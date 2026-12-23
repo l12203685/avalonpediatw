@@ -161,6 +161,12 @@ describe('投票先看尾家：自己的派票、梅林、範圍', () => {
     expect([at(0.17, true), at(0.17, false), at(0.25, false)].map((r) => why(ON, r))).toEqual(['suspect', 'idleOn', 'suspect']);
   });
 
+  it('位元 4：紅方兩勝時在隊上，等下去比較好就內黑，不留差距', () => {
+    const r = read(0.3, 0.33, [['s2', 0.5, 0.3], ['s3', 0.2, 0.4]], { key: true });
+    const vote4 = (gain: number, mode: number): boolean => tailFirstDecide({ myPlayerId: 's1', myRole: 'loyal', ...ON } as PlayerObservation, { ...r, wait: r.go + gain }, mode).vote;
+    expect([vote4(0.03, 3), vote4(0.03, 7), vote4(-0.01, 7)]).toEqual([true, false, true]);
+  });
+
   it('後面只剩確定是紅的隊長：等下去算輸', () => {
     const r = tailFirstRead(DEFAULT_AGENT_TUNING, game(ONLY_REDS_LEFT, { me: '0', lakes: [[2, '0', '1', 'good']] }))!;
     expect(r.later.map((l) => l.red)).toEqual([1, 1]);
@@ -221,6 +227,6 @@ describe('投票先看尾家：自己的派票、梅林、範圍', () => {
     expect([0, 1, 2, 3].map(applies)).toEqual([[false, false], [true, false], [false, true], [true, true]]);
     expect(DEFAULT_AGENT_TUNING.tailFirstVote).toBe(3);
     expect(parseTuningFlag('tailFirstVote')).toEqual({ tailFirstVote: 3 });
-    expect(() => parseTuningFlag('tailFirstVote=4')).toThrow();
+    expect(() => parseTuningFlag('tailFirstVote=8')).toThrow();
   });
 });

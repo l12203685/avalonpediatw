@@ -52,7 +52,7 @@ export const TAIL_FIRST = {
   lonePair: 0.5,
 } as const;
 
-/** 位元 1 = 在隊上（內黑／內白）；2 = 不在隊上（外白／外黑）。 */
+/** 位元 1 = 在隊上（內黑／內白）；2 = 不在隊上（外白／外黑）；4 = 紅方兩勝時在隊上不留差距：等下去比較好就內黑（量測用，預設關）。 */
 export function tailFirstMode(tuning: Readonly<Partial<AgentTuning>>): number {
   return tuning.tailFirstVote ?? 0;
 }
@@ -195,7 +195,7 @@ export function tailFirstVote(tuning: Readonly<AgentTuning>, obs: PlayerObservat
     const c = goodVouchTeamConstraint(obs);
     if (c && (c.banned.some((id) => team.includes(id)) || c.required.some((id) => !team.includes(id)))) return { vote: false, why: 'vouch', read };
   }
-  const own = tailFirstDecide(obs, read);
+  const own = tailFirstDecide(obs, read, tailFirstMode(tuning));
   // 派西的內黑等於說「我分得出拇指」，非必要不要（wiki-148 4.5）：只有他看得出來時，紅方還沒兩勝就照正常票。
   if (obs.myRole === 'percival' && !read.key && own.vote !== on && tailFirstVote(tuning, loyalViewOf(obs))?.vote === on) return { vote: on, why: 'asLoyal', read };
   return { ...own, read };
@@ -215,17 +215,17 @@ export function tailFirstMerlinKeeps(tuning: Readonly<AgentTuning>, obs: PlayerO
 type Verdict = Pick<TailFirstVerdict, 'vote' | 'why'>;
 
 /** 兩邊都讀好之後怎麼投（只有規則，不再看紀錄）。 */
-export function tailFirstDecide(obs: PlayerObservation, r: TailFirstRead): Verdict {
-  return (obs.proposedTeam ?? []).includes(obs.myPlayerId) ? onTeam(obs, r) : offTeam(obs, r);
+export function tailFirstDecide(obs: PlayerObservation, r: TailFirstRead, mode = 3): Verdict {
+  return (obs.proposedTeam ?? []).includes(obs.myPlayerId) ? onTeam(obs, r, r.key && (mode & 4) !== 0 ? 0 : TAIL_FIRST.edgeKey) : offTeam(obs, r);
 }
 
 /** 尾家可信，而且他派的隊會比這隊可靠。 */
 const tailTrusted = (r: TailFirstRead, tail: LaterLeader): boolean => tail.red <= TAIL_FIRST.trust * r.base && tail.safe > r.go;
 
 /** 在隊上：預設贊成；等下去明顯比較可靠才內黑。 */
-function onTeam(obs: PlayerObservation, r: TailFirstRead): Verdict {
+function onTeam(obs: PlayerObservation, r: TailFirstRead, near: number): Verdict {
   const gain = r.wait - r.go - 1e-9;
-  if (gain < TAIL_FIRST.edgeKey || r.go >= TAIL_FIRST.clear) return { vote: true, why: 'normalOn' };
+  if (gain < near || r.go >= TAIL_FIRST.clear) return { vote: true, why: 'normalOn' };
   if (!r.key && gain < TAIL_FIRST.edge) return { vote: true, why: 'calmOn' };
   if (!r.decides && gain < TAIL_FIRST.edgeIdle) return { vote: true, why: 'idleOn' };
   if (r.later.some((l) => l.id === obs.myPlayerId && l.safe > r.go)) return { vote: false, why: 'keepOwn' };

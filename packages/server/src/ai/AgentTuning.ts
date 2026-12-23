@@ -2219,7 +2219,7 @@ export interface AgentTuning extends ConsensusTuningRB {
   /**
    * 2026-12-23 好人的票先看尾家（`TailFirstVote.ts`；#678，百科〈尾家與強制局〉wiki-206、〈聽牌與決勝局〉wiki-207、〈內黑〉wiki-148）：第 3 局起、非強制，
    * 比「這隊現在出任務」和「否決之後，後面的隊長一路到尾家派的隊」，不跟固定門檻比；第 4 局問兩個紅。位元 1 = 在隊上（預設贊成，尾家可信、這隊可疑才內黑）；
-   * 2 = 不在隊上（預設反對，看不出會失敗、夠好又明顯比等下去可靠、最後機會才外白）。取代 `goodBayesVote`、`goodReuseWhite`、`earlyGo84`、尾家外白、區間投票和五格規則在第 3 局起的票。0 = 關。
+   * 2 = 不在隊上（預設反對，看不出會失敗、夠好又明顯比等下去可靠、最後機會才外白）；4 = 紅方兩勝時在隊上不留差距（量測用）。取代 `goodBayesVote`、`goodReuseWhite`、`earlyGo84`、尾家外白、區間投票和五格規則在第 3 局起的票。0 = 關。
    */
   tailFirstVote: number;
 }
@@ -5677,7 +5677,7 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
   }
   if (name === 'tailFirstVote') {
     const value = raw === undefined ? 3 : Number.parseInt(raw, 10);
-    if (!Number.isInteger(value) || value < 0 || value > 3) throw new Error(`tailFirstVote needs 0–3, got "${raw}"`);
+    if (!Number.isInteger(value) || value < 0 || value > 7) throw new Error(`tailFirstVote needs 0–7, got "${raw}"`);
     return { tailFirstVote: value };
   }
   if (name === 'goodCleanLead') {
