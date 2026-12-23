@@ -40,3 +40,10 @@ packages/server/src/ai/infl/abnormalVotes.ts
 packages/server/src/arena/fidelityMetrics.ts
 docs/ai/rsi/redblue/anchors.json
 docs/ai/rsi/redblue/human_metrics.json
+# 給 AI 的規則檔和隱藏檔：放在哪個資料夾都不行。
+*/CLAUDE.md
+*/CLAUDE.local.md
+*/AGENTS.md
+*/AGENTS.override.md
+*/GEMINI.md
+*/.*

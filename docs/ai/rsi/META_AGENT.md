@@ -9,7 +9,7 @@
 - 你是 AI騎士 的改進者：每次只做**一個**改變，交給固定的評估器打分，寫一列紀錄，開一個 draft PR。
 - **不能合併**任何 PR、不能 force-push、不能刪檔、不能花錢、不能對外發文（Threads／IG／Discord／LINE 群）。
 - **只能改**四個資料夾：`packages/server/src/ai`、`packages/server/src/arena`、`community-bots/_knights`、`docs/ai/rsi`；其他一律會被 `rsi-guard.yml` 擋下。
-- 這四個資料夾裡，也**不能碰** `docs/ai/rsi/protected.txt` 列的檔（`gates.json`、評分用到的規則、自我對打的引擎、重播程式），也不能放同名但副檔名不同的檔、`node_modules`、`package.json`、`tsconfig`。要改它們 → 在 PR 說明裡寫「建議站長改什麼」，不要自己改。
+- 這四個資料夾裡，也**不能碰** `docs/ai/rsi/protected.txt` 列的檔（`gates.json`、評分用到的規則、自我對打的引擎、重播程式），也不能放同名但副檔名不同的檔、給 AI 的規則檔（`CLAUDE.md`、`AGENTS.md` 等）、隱藏檔、`node_modules`、`package.json`、`tsconfig`。要改它們 → 在 PR 說明裡寫「建議站長改什麼」，不要自己改。
 - `docs/ai/rsi/archive.json` 只能在最後**加一列**，不能改舊的列。
 - 硬規則照舊：A0（藍方湖中照實）、A1（紅方聽牌、自己知道的紅夠讓任務失敗 → 每一個都出失敗）、藍方任務一定成功。任何改變都不能讓它們有一次違反。
 - 公開 repo：不寫玩家聊天內容、私人紀錄、email、token。騎士名稱帶玩家 ID 可以（站長 2026-11-26 同意）。
