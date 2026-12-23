@@ -48,7 +48,7 @@ import { flowLogs1210, flowReadApplies, flowReadParts, merlinInfoApplies1210, pe
 // 2026-12-11 忠臣視角的資訊流（`loyalFlowView`）：純計算；隊長合理度用 `Round50.proposalReads50` 的 d。
 import { loyalFlowItems, loyalFlowLogs, loyalFlowOwnViewApplies, percivalConsistencyItems, percivalLeaderVision, loyalFlowViewApplies, percivalReadsOnlyApplies, PERCIVAL_SELF_TERMS, LOYAL_FLOW_READS_1215, LOYAL_FLOW_ACT_DEDUPE, LOYAL_FLOW_RED_OPPOSE, loyalFlowStrengthsOf, LOYAL_FLOW_TERMS, type LoyalFlowItem, type LoyalFlowStrengths, type LoyalFlowViewCfg } from './loyalFlowView';
 import { proposalReads50 } from '../Round50';
-import { obsContentOf, type ObsContent } from '../sharedObs';
+import { obsContentOf, publicRecordOf, type ObsContent, type PublicRecord } from '../sharedObs';
 
 interface Table {
   vote: Record<string, [number, number]>;
@@ -105,12 +105,12 @@ const blendW = (m: number, human: number, bot: number): number => (m > 0 ? (1 - 
  * Memo of the blended table lookups for the current `mix` (the posterior asks the same few hundred cells millions of
  * times per game; building the string keys was ~40% of a game's CPU). Pure cache: same numbers as the uncached path.
  */
-interface ProbMemo { vote: Float64Array; voteLog: Float64Array; proposal: Float64Array; mission: Float64Array }
+interface ProbMemo { vote: Float64Array; voteLog: Float64Array; proposal: Float64Array; mission: Float64Array; alone: Float64Array }
 // One store keyed by every input of the cached cells (blend weight, which bot table for votes/proposals and for missions, strong parts):
 // the old per-store numeric key `m * 100 + parts` collided (e.g. m 0.1 + parts 5 and m 0 + parts 15 both 15) and the strong store ignored
 // `next`/`missionNext`, so a posterior could read cells cached by an earlier call made with other options.
 const memos = new Map<string, ProbMemo>();
-const newMemo = (): ProbMemo => ({ vote: new Float64Array(64).fill(NaN), voteLog: new Float64Array(128).fill(NaN), proposal: new Float64Array(48).fill(NaN), mission: new Float64Array(216).fill(NaN) });
+const newMemo = (): ProbMemo => ({ vote: new Float64Array(64).fill(NaN), voteLog: new Float64Array(128).fill(NaN), proposal: new Float64Array(48).fill(NaN), mission: new Float64Array(216).fill(NaN), alone: new Float64Array(8).fill(NaN) });
 let memo: ProbMemo = newMemo();
 memos.set('0|0|0|0', memo);
 /** The arguments of the last `useMix` (round 33: a posterior computed inside another — the recursive reader's level-0 seat views — restores them). */
@@ -190,21 +190,21 @@ function biteVoteLog(mode: number, red: boolean, approve: boolean): number | nul
   return v;
 }
 
-/** log P(vote) of a red on the team, R3+, from the `voteAlone` cells (bot table only); null when the cell is missing (`redAloneCells`). */
-const aloneMemo = new Map<string, number | null>();
-function redAloneVoteLog(alone: boolean, keyRound: boolean, approve: boolean): number | null {
-  const k = `${TH === TS ? 'S' : ''}${TB === TB_NEXT ? 'n' : 'c'}|${mixV}|${alone ? 'alone' : 'ally'}|${keyRound ? 'key' : 'r3'}|${approve ? 1 : 0}`;
-  if (aloneMemo.has(k)) return aloneMemo.get(k)!;
+/** log P(vote) of a red on the team, R3+, from the `voteAlone` cells (bot table only); Infinity when the cell is missing (`redAloneCells`). */
+function redAloneVoteLog(alone: boolean, keyRound: boolean, approve: boolean): number {
+  const at = (alone ? 4 : 0) | (keyRound ? 2 : 0) | (approve ? 1 : 0);
+  const had = memo.alone[at];
+  if (!Number.isNaN(had)) return had;
   // The strong table carries its own `voteAlone` cells (round 26); otherwise only the bot table has them.
   const src = TH === TS ? TS : mixV > 0 ? TB : undefined;
   const c = src ? src.voteAlone?.[`evil|${alone ? 'alone' : 'ally'}|${keyRound ? 'key' : 'r3'}`] ?? (keyRound ? src.voteAlone?.[`evil|${alone ? 'alone' : 'ally'}|r3`] : undefined) : undefined;
-  let v: number | null = null;
+  let v = Infinity;
   if (c) {
     const pBot = smooth(c[0], c[1]);
     const p = TH === TS ? pBot : blendW(mixV, voteProbIn(T, 'evil', true, true, 3, keyRound), pBot);
     v = Math.log(approve ? p : 1 - p);
   }
-  aloneMemo.set(k, v);
+  memo.alone[at] = v;
   return v;
 }
 
@@ -1428,6 +1428,8 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
       teamMask,
       leaderBit: bit(v.leader),
       leaderOn: v.team.includes(v.leader),
+      /** 一般提議項：每個世界紅的人數都一樣，所以只看隊長是不是紅（+6）和隊上其他紅幾個；算過就留著（NaN = 還沒算）。 */
+      prop: new Float64Array(12).fill(NaN),
       doomed: v.round <= 2 && v.attempt < 5 && !early,
       earlyMixed: earlyMix < 1 && v.round <= 2 && v.attempt < 5 && (mixRound === 0 || v.round === mixRound),
       r3: v.round > 2,
@@ -1463,7 +1465,9 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
   // Percival (his own view): the good thumb is Merlin in each world.
   const vp53Thumbs = vp53 && obs.myRole === 'percival' && obs.publicLoyalView !== true && (obs.knownWizards ?? []).length === 2 ? view.maskOf(obs.knownWizards ?? []) : 0;
   const dmPre = dm89 ? dm89Pre(obs, dm89Perc ? 'percival' : 'loyal', dm89, bit, (t) => view.maskOf(t), (round, k) => proposalProb('good', round, k), (on, hasRed, round) => voteProb('good', on, hasRed, round, true)) : null;
-  const mixPre = mixMode > 0 && !recMix && !dm89Loyal ? merlinMixturePre(obs, view, mixMode, zone, early, earlyMix, mixRound, policy || recVotes) : null;
+  const mixOn = mixMode > 0 && !recMix && !dm89Loyal;
+  const mixPre = mixOn && ac ? merlinMixturePre(obs, view, mixMode, zone, early, earlyMix, mixRound, policy || recVotes) : null;
+  const mixTerms = mixOn && !ac ? sharedMixture(obs, view, mixMode, zone, early, earlyMix, mixRound, policy || recVotes) : null;
   // Round 33: the recursive reader (Percival's strict-Merlin thumbs keep their own proposal model).
   const recLogs = rec > 0 ? recursiveLogs(obs, opts.recursiveLevel0 ?? {}, rec, (leader) => strict.includes(leader)) : null;
   const policyLog = recVotes ? recLogs?.votes ?? null : policy ? policyVoteLog(obs) : null;
@@ -1554,17 +1558,21 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
         if (tempered) lpp += Math.log(f); else lp += Math.log(f);
       } else if (v.leader !== me && p.leaderOn && (!(recProps || recMix) || (strictMask & p.leaderBit) !== 0)) {
         // Proposal (the leader on its own team; not the viewer's own).
-        const others = all & ~p.leaderBit;
-        const redsAvail = sizeOf(w & others);
-        const goodsAvail = sizeOf(others) - redsAvail;
         const k = sizeOf(w & teamMask & ~p.leaderBit);
-        const n = choose(redsAvail, k) * choose(goodsAvail, v.team.length - 1 - k);
-        if (n > 0) {
+        const at = ((w & p.leaderBit) !== 0 ? 6 : 0) + k;
+        let x = p.prop[at];
+        if (Number.isNaN(x)) {
+          const others = all & ~p.leaderBit;
+          const redsAvail = sizeOf(w & others);
+          const goodsAvail = sizeOf(others) - redsAvail;
+          const n = choose(redsAvail, k) * choose(goodsAvail, v.team.length - 1 - k);
           const ci = campIx(p.leaderBit);
           // Round 63 `loyalCopyCap63`: the repeated proposal's term × 1/√k (mode 1: blue-leader worlds only).
           const cw = p.capW !== 1 && (copyCap === 2 || ci === 0) ? p.capW : 1;
-          if (tempered) lpp += cw * Math.log(proposalProbIx(ci, p.r3, k) / n); else lp += cw * Math.log(proposalProbIx(ci, p.r3, k) / n);
+          x = n > 0 ? cw * Math.log(proposalProbIx(ci, p.r3, k) / n) : 0;
+          p.prop[at] = x;
         }
+        if (tempered) lpp += x; else lp += x;
       }
       // Round 96 `biteRead96`: the bite's own cell (leader camp × a red among the bitten × leader on the failed team — his own card is private info × 3+1),
       // on top of the generic proposal term. Not under the proposals' temper: the default reader tempers proposals to ~0 (`beliefTemper`), so this
@@ -1600,7 +1608,7 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
         }
         if (aloneCells && x.on && p.r3 && campIx(x.b) === 1) {
           const la = redAloneVoteLog(sizeOf(w & teamMask) === 1, p.keyRound, x.yes);
-          if (la !== null) { if (tempered) lv += la; else lp += la; continue; }
+          if (la !== Infinity) { if (tempered) lv += la; else lp += la; continue; }
         }
         if (tempered) lv += voteLogIx(campIx(x.b), x.on, hasRed, p.r3, x.yes, p.keyRound); else lp += voteLogIx(campIx(x.b), x.on, hasRed, p.r3, x.yes, p.keyRound);
         if (p.retro91 && !x.on && (w & x.b) !== 0) { const r = rw91 * (x.yes ? -RETRO_A : RETRO_R); if (tempered) lv += r; else lp += r; }
@@ -1652,8 +1660,8 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
       const p = adjustR1Hide92(q.round, reds, q.fails, p0);
       lp += p > 0 ? q.pow91 * Math.log(p) : -1e9;
     }
-    if (mixPre) {
-      const mx = merlinMixtureLog(mixPre, w);
+    if (mixTerms) {
+      const mx = sharedMixtureLog(mixTerms, me, w);
       if (tempered) lv += mx; else lp += mx;
     }
     if (dmPre) { const x = dm89Log(dmPre, w); if (tempered && !dmPre.cfg.untempered) lv += x; else lp += x; }
@@ -2128,7 +2136,7 @@ let mixFlags = new Uint8Array(0);
  * log Σ_{Merlin m, Mordred d} P(m) P(d) Π (Merlin model / generic blue model) over m's R3+ votes (and, strict, its
  * R3+ proposals) — the factor by which "one of the blues is Merlin" re-weighs world `w` (`merlinMixture`).
  */
-function merlinMixtureLog(pre: MixPre, w: number, loo?: MixLoo): number {
+function merlinMixtureLog(pre: MixPre, w: number, loo?: MixLoo, each?: Float64Array): number {
   const { ids, me, all, mode } = pre;
   const sizeOf = (x: number): number => { let c = 0; while (x) { x &= x - 1; c++; } return c; };
   const blues = pre.bits.filter((x) => x.id !== me && (w & x.b) === 0);
@@ -2148,6 +2156,7 @@ function merlinMixtureLog(pre: MixPre, w: number, loo?: MixLoo): number {
   const flags = mixFlags;
   const vt = pre.voteTerms;
   let sum = 0;
+  let nEach = 0;
   for (const m of blues) {
     const mIx = loo ? pre.bits.indexOf(m) : -1;
     const others = all & ~m.b;
@@ -2226,6 +2235,7 @@ function merlinMixtureLog(pre: MixPre, w: number, loo?: MixLoo): number {
         if ((f & 2) !== 0) lr += terms[4 * i + 2 + s];
       }
       const ex = Math.exp(lr);
+      if (each) each[nEach++] = ex;
       sum += ex;
       mSum += ex;
       if (ks) {
@@ -2253,6 +2263,39 @@ function merlinMixtureLog(pre: MixPre, w: number, loo?: MixLoo): number {
     loo!.out[k] = Math.log((other + (j >= 0 && loo!.mOn[j] ? loo!.rep[k] : 0)) / nn);
   }
   return Math.log(sum / nn);
+}
+
+/**
+ * 梅林混合裡跟誰在看無關的那一半：每個世界、每一組（梅林候選, 莫德雷德）的 exp(…)。同一份公開紀錄、同一組表，十個座位只算一次；
+ * 每個座位自己的混合 = 照同樣的順序加總、跳過自己（自己不會是自己猜的梅林）。
+ */
+interface MixTerms { pre: MixPre; byWorld: Map<number, Float64Array> }
+const mixByRecord = new WeakMap<PublicRecord, Map<string, MixTerms>>();
+function sharedMixture(obs: PlayerObservation, view: ReturnType<typeof buildCertainty>, mode: number, zone: boolean, earlyStrict: boolean, earlyMix: number, mixRound: number, skipVotes: boolean): MixTerms {
+  const rec = publicRecordOf(obs);
+  let m = mixByRecord.get(rec);
+  if (!m) { m = new Map(); mixByRecord.set(rec, m); }
+  const key = `${mode}|${zone ? 1 : 0}${earlyStrict ? 1 : 0}${skipVotes ? 1 : 0}|${earlyMix}|${mixRound}|${mixArgs.join(',')}`;
+  let t = m.get(key);
+  if (!t) { t = { pre: merlinMixturePre({ ...obs, myPlayerId: '' }, view, mode, zone, earlyStrict, earlyMix, mixRound, skipVotes), byWorld: new Map() }; m.set(key, t); }
+  return t;
+}
+function sharedMixtureLog(t: MixTerms, me: string, w: number): number {
+  const { bits } = t.pre;
+  let reds = 0;
+  for (const x of bits) if ((w & x.b) !== 0) reds++;
+  let ex = t.byWorld.get(w);
+  if (!ex) { ex = new Float64Array((bits.length - reds) * reds); merlinMixtureLog(t.pre, w, undefined, ex); t.byWorld.set(w, ex); }
+  let sum = 0;
+  let blues = 0;
+  let at = 0;
+  for (const x of bits) {
+    if ((w & x.b) !== 0) continue;
+    if (x.id === me) { at += reds; continue; }
+    blues++;
+    for (let d = 0; d < reds; d++) sum += ex[at++];
+  }
+  return blues === 0 || reds === 0 ? 0 : Math.log(sum / (blues * reds));
 }
 
 /** 梅林混合「拿掉一個動作」的暫存（`merlinMixtureLog` 的 `loo`）。 */
