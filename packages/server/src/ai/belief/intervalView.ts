@@ -13,8 +13,9 @@
  *   S4 陣營光譜（`spectrum`）：那群人由好到壞的順序，不管裡面有幾壞都一樣才算（1 ＞ 4 ＞ 9）。
  *   S5 不變量：每一條路都成立的結論（26 最多一壞 → 26 至少一個一定可以選）；`safe` = 每條路都不差的隊。
  *   S6 自己的資訊（呼叫端）：派西每個拇指世界各跑一次（`filter`）；梅林先用公開忠臣視角。
- *   S7 區間份量：每個區間在後驗裡的份量（`weight`）；`path` = 份量夠重、照它走的那一條。
- *   S8 選隊（`intervalPick`）：照比較可能的那條路挑最好的隊，分數差不多時選每條路都不差的隊（平滑、容錯），再照光譜、公開紀錄。
+ *   S7 區間份量：每個區間在後驗裡的份量（`weight`）。
+ *   S8 選隊（`intervalPick`）：一律照比較重的那條路挑最好的隊；走的那條份量不到 `INTERVAL_PATH`（兩條路差不多可能）而且分數差不多時，
+ *      換成容錯比較高的隊（平滑、容錯），再照光譜、公開紀錄。
  */
 import type { PlayerObservation, VoteRecord } from '../types';
 import { failCards } from '../missionFacts';
@@ -94,8 +95,6 @@ export interface IntervalView {
    * 這是世界的定義、不是推出來的，白話不把它寫成不變量（#619）；「最多 n 壞」也不拿他們湊（「2、6 最多一壞」在 6 是梅林的世界裡是廢話）。
    */
   fixed: string[];
-  /** 份量至少 `INTERVAL_PATH` 的那條路（照它走）；兩條都不夠重 = null（走兩條路都不差的隊）。 */
-  path: 'low' | 'high' | null;
   /** 一隊在兩條路各自的乾淨機率 [low, high]。 */
   cleanIn: (team: readonly string[]) => [number, number];
   /**
@@ -114,7 +113,10 @@ export const INTERVAL_LEAN = 0.1;
 export const INTERVAL_FLIP_SIDE = 0.03;
 /** 一條路的份量至少這麼多才算一條路（比較輕的不拿來判斷不變量、爭議）。 */
 export const INTERVAL_MIN = 0.1;
-/** 一條路的份量至少這麼多 → 說「這條路比較可能」（白話用；S8 一律照比較重的那條路走）。 */
+/**
+ * 一條路的份量至少這麼多 → 白話說「這條路比較可能」。S8 一律照比較重的那條路走；走的那條不到這個份量（兩條路差不多可能）時，
+ * 才看容錯換隊（`intervalPick` 第 3 步）。
+ */
 export const INTERVAL_PATH = 0.55;
 /**
  * 守住不變量的隊（`IntervalView.safe`）在每一條份量夠的路上至少要這麼可能乾淨（S5 的 τ）：低於這個 = 那條路上幾乎一定失敗（極化）。
@@ -244,7 +246,7 @@ function intervalViewCore(
   const overall = redOf(base);
   const groups = opts.groups ?? tiedGroups(obs);
   const empty: IntervalView = {
-    anchors, splits: [], primary: null, spectrum: null, invariantLeans: [], flips: [], invariants: [], fixed: [], path: null,
+    anchors, splits: [], primary: null, spectrum: null, invariantLeans: [], flips: [], invariants: [], fixed: [],
     cleanIn: () => [0, 0], safe: () => true, clear: () => true,
   };
   if (!(base.mass > 0)) return empty;
@@ -335,8 +337,7 @@ function intervalViewCore(
     const c = cleanIn(team);
     return (!liveLo || c[0] >= INTERVAL_SAFE_CLEAN) && (!liveHi || c[1] >= INTERVAL_SAFE_CLEAN);
   };
-  const path: IntervalView['path'] = primary.high.weight >= INTERVAL_PATH ? 'high' : primary.low.weight >= INTERVAL_PATH ? 'low' : null;
-  return { anchors, splits, primary, spectrum, invariantLeans, flips, invariants, fixed, path, cleanIn, safe, clear };
+  return { anchors, splits, primary, spectrum, invariantLeans, flips, invariants, fixed, cleanIn, safe, clear };
 }
 
 /** S4：那群人每一種份量夠的紅數 j（0 ＜ j ＜ 人數）下照 P(紅 | j 壞) 由好到壞；每一種 j 的順序都一樣才回傳。 */
