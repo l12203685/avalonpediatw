@@ -68,6 +68,7 @@ export type SimCommand =
    * `branches`：2-5＋湖（lakeBranches.ts）派隊連湖一行答（站長 2026-12-14「/派 abcd 成功湖z 一張湖x 兩張湖y」）：
    * `/派 2390 成功湖3 一張湖2 兩張湖5 因為…`；`why` 是湖後面的那一句。
    * `branchSlips`：連湖裡寫錯的那幾組（`湖3` 沒寫結果、`成功湖` 沒寫座位、`一張湖11`，#574）：回覆講出來，不當成為什麼。
+   * `plainWhy`：有寫錯的湖時，座位後面的整句（不是 2-5＋湖 的題目沒有湖這一步，那整句是為什麼，#585）。
    */
   | { kind: 'propose'; team: number[]; why?: string; branches?: BranchPick[]; branchSlips?: BranchSlip[]; plainWhy?: string }
   /**
@@ -127,9 +128,14 @@ export function splitAnswerWhy(rest: string): { seats: string; why?: string } {
   return why ? { seats, why } : { seats };
 }
 
+/** 全形轉半形、換行和連續的空白併成一格。讀湖的正規表示式有好幾段 `\s*` 疊在一起，不先併的話一則幾千個空白的訊息會算上好幾分鐘。 */
+function oneLine(raw: string | null | undefined): string {
+  return (raw ?? '').normalize('NFKC').replace(/\s+/gu, ' ');
+}
+
 /** 一句為什麼：換行變空白、去掉開頭的標點、最多 SIM_WHY_MAX 字；空的 → undefined。 */
 export function clipWhy(raw: string | null | undefined): string | undefined {
-  const t = (raw ?? '').normalize('NFKC').replace(/\s+/gu, ' ').replace(/^[：:，,。.\-—]+/u, '').trim();
+  const t = oneLine(raw).replace(/^[：:，,。.\-—]+/u, '').trim();
   return t ? [...t].slice(0, SIM_WHY_MAX).join('') : undefined;
 }
 
@@ -165,20 +171,30 @@ export function parseBranchWord(raw: string): BranchFails | null {
 
 /**
  * 一段開頭的分支字＋座位（`成功湖3`、`一張 湖2`、`兩張湖7`；舊的 /湖 寫法 `全藍 3`、`1失敗:5`）。座位後面緊接著數字開頭的下一個分支字
- * （`成功湖31張湖2`）也可以；其他緊接著的數字不行（`成功湖12` 看不懂）。座位 0–2 後面緊接著「張／失敗」時那個數字是下一組的分支字
- * （`成功湖 1張湖2` = 成功湖沒寫座位、一張湖2，#574），不是座位。
+ * （`成功湖31張湖2`）也可以；其他緊接著的數字不行（`成功湖12` 看不懂；`成功湖13張` 的 13 不是 1家：分支字只有 0–2 開頭；
+ * /派 連湖的下一組還要接「湖」，`成功湖12張` 的 12 也不是 1家）。座位寫了「家／號」就到那裡為止（`成功湖1家2張` = 成功湖1家）。
+ * 座位 0–2 後面緊接著「張／失敗」時那個數字是下一組的分支字（`成功湖 1張湖2` = 成功湖沒寫座位、一張湖2，#574），不是座位；
+ * 10 一定是 0家（`成功湖10 失敗湖5` 不拆成 成功湖1、0失敗湖5）。「湖」和座位中間可以有冒號（`成功湖:3`）。
  */
 const BRANCH_WORD_SRC = '(成功|全成功|全藍|全蓝|藍|蓝|沒有?失敗|没有?失败|無失敗|无失败|零失敗|零失败|[0-2一二兩两]\\s*(?:張|张)\\s*(?:失敗|失败|敗|败)?|[0-2一二兩两]\\s*(?:失敗|失败|敗|败))';
 const CARD_SRC = '(?:張|张|失敗|失败|敗|败)';
 /** 座位後面接的是下一組的分支字（`1張湖2`、`1 張湖2`：後面真的接「湖」才算；`成功湖2張三可疑` 的 2 是座位）。 */
 const NEXT_WORD_SRC = '\\s*(?:(?:張|张)\\s*(?:失敗|失败|敗|败)?|(?:失敗|失败|敗|败))\\s*[：:=]?\\s*湖';
-const BRANCH_PAIR_RE = new RegExp(`^\\s*${BRANCH_WORD_SRC}\\s*[：:=]?\\s*湖?\\s*(10|[3-9]|[0-2](?!${NEXT_WORD_SRC}))\\s*[家號号]?(?![0-9](?!\\s*${CARD_SRC}))\\s*[,，、;；/]?`, 'u');
-/** /派 連湖用的：一定要寫「湖」（`/派 2890 沒失敗 3家好` 的「沒失敗 3」是為什麼，不是湖）。 */
-const BRANCH_PAIR_LAKE_RE = new RegExp(BRANCH_PAIR_RE.source.replace('湖?', '湖'), BRANCH_PAIR_RE.flags);
+const LAKE_SRC = '湖(?:\\s*[：:=])?';
+/** `next`：座位後面緊接著的 0–2 要接什麼才算下一組的分支字。 */
+const pairRe = (lake: string, next: string): RegExp => new RegExp(`^\\s*${BRANCH_WORD_SRC}\\s*[：:=]?\\s*${lake}\\s*(10|[3-9]|[0-2](?!${NEXT_WORD_SRC}))\\s*(?:[家號号]|(?![3-9]|[0-2](?!${next})))\\s*[,，、;；/]?`, 'u');
+const BRANCH_PAIR_RE = pairRe(`(?:${LAKE_SRC})?`, `\\s*${CARD_SRC}`);
+/** /派 連湖用的：一定要寫「湖」（`/派 2890 沒失敗 3家好` 的「沒失敗 3」是為什麼，不是湖），下一組也是。 */
+const BRANCH_PAIR_LAKE_RE = pairRe(LAKE_SRC, NEXT_WORD_SRC);
+/**
+ * 寫錯的一組裡打的座位（一串數字）：最後一個數字是 0–2、後面接「張／失敗」和「湖」時，它是下一組的分支字，不算在座位裡
+ * （`湖112張湖5` = 湖11、兩張湖5，#585）；整串剛好是 10 就是 0家，跟寫對的那一邊一樣。
+ */
+const SLIP_SEAT_SRC = `(10(?![0-9])|[0-9]+(?![3-9]|[0-2](?!${NEXT_WORD_SRC})|(?<=[0-2])${NEXT_WORD_SRC}))`;
 /** /派 連湖寫錯的一組（#574）：`湖3`（沒寫結果）。 */
-const SLIP_NO_RESULT_RE = new RegExp(`^\\s*湖\\s*([0-9]+)(?![0-9]|${NEXT_WORD_SRC})\\s*[家號号]?\\s*[,，、;；/]?`, 'u');
+const SLIP_NO_RESULT_RE = new RegExp(`^\\s*${LAKE_SRC}\\s*${SLIP_SEAT_SRC}\\s*[家號号]?\\s*[,，、;；/]?`, 'u');
 /** `成功湖`（沒寫座位）、`一張湖11`（沒有這個座位）。 */
-const SLIP_WORD_RE = new RegExp(`^\\s*${BRANCH_WORD_SRC}\\s*[：:=]?\\s*湖(?:\\s*([0-9]+)(?![0-9]|${NEXT_WORD_SRC})\\s*[家號号]?)?\\s*[,，、;；/]?`, 'u');
+const SLIP_WORD_RE = new RegExp(`^\\s*${BRANCH_WORD_SRC}\\s*[：:=]?\\s*${LAKE_SRC}(?:\\s*${SLIP_SEAT_SRC}\\s*[家號号]?)?\\s*[,，、;；/]?`, 'u');
 
 /** 開頭是寫錯的一組湖 → 哪裡錯、用掉幾個字；不是 → null。 */
 function branchSlipAt(t: string): { slip: BranchSlip; length: number } | null {
@@ -195,9 +211,10 @@ function branchSlipAt(t: string): { slip: BranchSlip; length: number } | null {
  * 一段文字開頭是不是分支作答：一組或幾組「分支字 座位」，後面可以接一句為什麼（`成功湖3 一張湖2 兩張湖5 因為…`）。
  * 不是分支寫法（開頭不是分支字）→ null。同一個分支寫兩次 → 後面的算數。
  * `needLake`（/派 連湖）：寫錯的那幾組（`湖3`、`成功湖`、`一張湖11`）記在 `slips`、跳過去接著讀（#574），不會把後面寫對的變成為什麼。
+ * `rest` 先用 oneLine 整理過（一則只整理一次：branchSplit 會從好幾個地方試）。
  */
 export function parseBranchPicks(rest: string, opts: { needLake?: boolean } = {}): { picks: BranchPick[]; slips: BranchSlip[]; tail: string } | null {
-  let t = (rest ?? '').normalize('NFKC');
+  let t = rest;
   const got = new Map<BranchFails, number>();
   const slips: BranchSlip[] = [];
   const re = opts.needLake ? BRANCH_PAIR_LAKE_RE : BRANCH_PAIR_RE;
@@ -378,18 +395,18 @@ export function parseTeam(raw: string): { team: number[] } | { problem: string }
  * /派 的內容 → 派票作答（LINE 的 /派、Discord 的 /派 隊伍:）。座位後面空一格接中文（#246：/派 2890 不出失敗）→ 隊伍照座位，
  * 那句話當「為什麼」存起來（2026-11-27 出題學思考）。2-5＋湖（站長 2026-12-14）：座位後面先接湖
  * `/派 2390 成功湖3 一張湖2 兩張湖5 因為…` → `branches`，湖後面的才是為什麼。寫錯的那幾組（`湖3`、`成功湖`、`一張湖11`，#574）
- * → `branchSlips`，也不算為什麼；只有寫錯、沒有寫對的湖時，`plainWhy` 留著整句（不是 2-5＋湖 的題目，`/派 1450 湖3 說好` 是一句為什麼）。
+ * → `branchSlips`，也不算為什麼；有寫錯的湖時，`plainWhy` 留著整句（不是 2-5＋湖 的題目，`/派 1450 湖3 說好`、
+ * `/派 1450 湖3 兩張湖5 說好` 都是一句為什麼，#585）。
  */
 export function parseProposeArgs(rest: string): Extract<SimCommand, { kind: 'propose' }> | Extract<SimCommand, { kind: 'usage' }> {
-  const t = (rest ?? '').normalize('NFKC');
+  const t = oneLine(rest);
   const split = branchSplit(t);
   const r = parseTeam(split ? split.seats : t);
   if (!('team' in r)) return { kind: 'usage', command: 'propose', problem: r.problem };
-  const note = /^\s*[0-9][0-9\s,、;；/]*?\s+(?=\p{Script=Han})(.+)$/su.exec(t)?.[1];
   if (split) {
     const { picks, slips, tail } = split.picked;
     const why = clipWhy(tail);
-    const plainWhy = picks.length === 0 ? clipWhy(note ?? t.slice(split.seats.length)) : undefined;
+    const plainWhy = slips.length ? clipWhy(t.slice(split.at)) : undefined;
     return {
       kind: 'propose',
       team: r.team,
@@ -399,16 +416,18 @@ export function parseProposeArgs(rest: string): Extract<SimCommand, { kind: 'pro
       ...(plainWhy ? { plainWhy } : {}),
     };
   }
-  const why = clipWhy(note);
+  const why = clipWhy(/^\s*[0-9][0-9\s,、;；/]*?\s+(?=\p{Script=Han})(.+)$/su.exec(t)?.[1]);
   return why ? { kind: 'propose', team: r.team, why } : { kind: 'propose', team: r.team };
 }
+
+interface BranchSplit { seats: string; at: number; picked: { picks: BranchPick[]; slips: BranchSlip[]; tail: string } }
 
 /**
  * `2390 成功湖3 …`、`2390 1張湖2 …`：座位後面（空白之後）從哪裡開始是湖。分支字可能是數字開頭（`1張`、`2張失敗`），所以在座位那一段的
  * 每一個空白、標點後面都試一次（`1 2 3 0` 這種純座位不會被當成湖：數字開頭的分支字一定要接「張」或「失敗」）；座位後面沒空白、直接接中文開頭的
- * 分支字（`2390成功湖3`）也可以。沒有湖 → null。
+ * 分支字（`2390成功湖3`）也可以。沒有湖 → null。`at` = 湖從第幾個字開始（前面是座位和分隔）。
  */
-function branchSplit(t: string): { seats: string; picked: { picks: BranchPick[]; slips: BranchSlip[]; tail: string } } | null {
+function branchSplit(t: string): BranchSplit | null {
   const lead = /^\s*[0-9][0-9\s,、;；/]*/u.exec(t)?.[0] ?? '';
   const cuts = [...lead.matchAll(/[\s,、;；/]+/gu)].map((m) => ({ seatsEnd: m.index ?? 0, at: (m.index ?? 0) + m[0].length }));
   if (lead && !/\s$/u.test(lead)) {
@@ -417,12 +436,12 @@ function branchSplit(t: string): { seats: string; picked: { picks: BranchPick[];
     if (/[0-9]$/u.test(lead)) cuts.push({ seatsEnd: lead.length - 1, at: lead.length - 1 });
   }
   // 寫對的湖優先：這一刀只讀到寫錯的、後面的刀讀得到寫對的 → 用後面的。
-  let slipsOnly: { seats: string; picked: { picks: BranchPick[]; slips: BranchSlip[]; tail: string } } | null = null;
+  let slipsOnly: BranchSplit | null = null;
   for (const { seatsEnd, at } of cuts) {
     const picked = parseBranchPicks(t.slice(at), { needLake: true });
     if (!picked || !t.slice(0, seatsEnd).trim()) continue;
-    if (picked.picks.length) return { seats: t.slice(0, seatsEnd), picked };
-    slipsOnly ??= { seats: t.slice(0, seatsEnd), picked };
+    if (picked.picks.length) return { seats: t.slice(0, seatsEnd), at, picked };
+    slipsOnly ??= { seats: t.slice(0, seatsEnd), at, picked };
   }
   return slipsOnly;
 }
@@ -588,7 +607,7 @@ export function parseSimCommand(text: string): SimCommand | null {
       // `/湖中女神好難`：沒有數字 → 聊天。
       if (chatty || rest.trim() === '') return null;
       // 2-5＋湖 的舊寫法（2026-12-09）：`/湖 全藍 3`、`/湖 1失敗 5 2失敗 7 因為…`（分支字在前）。照收，說明裡只寫 /派 一行答。
-      const branched = parseBranchPicks(rest);
+      const branched = parseBranchPicks(oneLine(rest));
       if (branched) {
         const bwhy = clipWhy(branched.tail);
         return { kind: 'lake', seat: branched.picks[0].seat, branches: branched.picks, ...(bwhy ? { why: bwhy } : {}) };
