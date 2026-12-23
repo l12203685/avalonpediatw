@@ -1702,7 +1702,7 @@ function nonePlain(obs: PlayerObservation, p: PercivalFlowPick, tail: string): {
 function bothPlain(obs: PlayerObservation, p: PercivalFlowPick): { rule: string; plain: string } {
   const [A, B] = p.worlds.thumbs;
   const rest = p.team.filter((id) => id !== A && id !== B && id !== obs.myPlayerId);
-  const txt = `這一局要兩張失敗才失敗，兩根拇指裡只有莫甘娜是紅，${seatsText(obs, rest)}又都站得住，所以${seatsText(obs, p.team)}兩根都帶也過得了；別的隊（${seatsText(obs, p.bothFor!)}）都比較不穩`;
+  const txt = `這一局開紅就輸，不過要兩張失敗才失敗；兩根拇指裡只有莫甘娜是紅，${seatsText(obs, rest)}又都站得住，所以${seatsText(obs, p.team)}兩根都帶也過得了；別的隊（${seatsText(obs, p.bothFor!)}）都比較不穩`;
   return { rule: `派西兩根拇指都帶（percivalStance 位元 8）：${txt}`, plain: `${txt}。` };
 }
 

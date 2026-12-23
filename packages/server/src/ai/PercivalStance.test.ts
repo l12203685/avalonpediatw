@@ -106,7 +106,7 @@ describe('紅方兩勝的第 4 局（要兩張失敗）：兩根都帶（#602 �
     // 機器人桌的讀法認為 23478 也差不多穩（不到 0.85 才算明顯），所以不用兩根都帶。
     everywhere(o, (t, n) => expect(t, n).toBe(n === 'bot' ? '23478' : '13478'));
     const p = percivalFlowPick(tuningOf(TABLES.human), o)!;
-    expect(percivalFlowPlain(o, p).plain).toMatch(/這一局要兩張失敗才失敗，兩根拇指裡只有莫甘娜是紅.*兩根都帶也過得了/);
+    expect(percivalFlowPlain(o, p).plain).toMatch(/要兩張失敗才失敗；兩根拇指裡只有莫甘娜是紅.*兩根都帶也過得了/);
     const off = sent(o, { ...TABLES.human, percivalStance: 7 });
     expect(off.includes('1') && off.includes('8')).toBe(false);
   });
