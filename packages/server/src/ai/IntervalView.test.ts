@@ -484,20 +484,19 @@ describe('區間判斷換掉的票：給人看的理由說的就是這一步（#
   const said = (obs: PlayerObservation, agent: HeuristicAgent, vote: boolean): string => explainTeamVote(explainSnapshot(obs, agent)!, vote, agent).plain!.choice;
 
   it('不接原本那條路徑讀的證據（那是另一個方向的決定讀的）', () => {
-    let flipped = 0;
-    for (const team of teams) {
-      const obs = voteOn(team, 'flip');
-      const agent = new HeuristicAgent('P5');
-      const a = agent.act(obs);
-      if (a.type !== 'team_vote') throw new Error('vote');
-      const c = said(obs, agent, a.vote);
-      expect(c, seats(team)).not.toContain('所以不列');
-      if (!c.includes('忠臣照區間判斷投票')) continue;
-      flipped++;
-      expect(c, seats(team)).not.toMatch(/少了這件事|最可能是|【經驗】/);
-      if (flipped >= 3) break;
-    }
-    expect(flipped).toBeGreaterThan(0);
+    // 1459 帶了兩條路都偏壞的 4、9：讀法反對。把留下的軌跡改成「照後驗贊成」、共識層關著：換票的就是區間判斷。
+    const obs = voteOn(ids('1459'), 'flip');
+    const agent = new HeuristicAgent('P5', undefined, undefined, { consensusLayerRB: 0 });
+    expect(agent.act(obs)).toEqual({ type: 'team_vote', vote: false });
+    const forward = agent.lastForward!.forward;
+    const made = forward.last!;
+    forward.last = {
+      ...made, action: { type: 'team_vote', vote: true },
+      reasoningTrace: { ...made.reasoningTrace, summary: '', chosen: { ...made.reasoningTrace.chosen, description: 'good Bayesian vote criteria (good)' } },
+    };
+    const c = said(obs, agent, false);
+    expect(c).toMatch(/忠臣照區間判斷投票.*所以反對/);
+    expect(c).not.toMatch(/少了這件事|最可能是|【經驗】/);
   });
 
   it('共識層要反對、區間判斷又換回同意：說的是區間判斷，不是原本那條規則', () => {
@@ -512,7 +511,9 @@ describe('區間判斷換掉的票：給人看的理由說的就是這一步（#
         const traced = agent.lastForward!.forward.last!.action;
         if (a.type !== 'team_vote' || !a.vote || traced.type !== 'team_vote' || !traced.vote) continue;
         back++;
-        expect(said(obs, agent, true), seats(team)).toMatch(/忠臣照區間判斷投票.*所以同意/);
+        const c = said(obs, agent, true);
+        expect(c, seats(team)).toMatch(/忠臣照區間判斷投票.*所以同意/);
+        expect(c, seats(team)).not.toMatch(/少了這件事|最可能是|【經驗】/);
       } finally {
         setIronProviderRB(undefined);
       }

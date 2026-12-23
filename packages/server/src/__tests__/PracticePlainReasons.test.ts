@@ -735,7 +735,11 @@ describe('白話理由第二批（#596、#600）', () => {
     expect(why({ moduleBin: true }, '鐵邏輯模組：直接讀 V-CERT 第2局')).toBe('假設他是好人，他派的隊或投的票就說不通');
     expect(why({ moduleBin: true }, '鐵邏輯模組：R-CHAIN R-CHAIN 第2局')).toBe('派了湖人的那位、卻沒帶他宣告是好人的人');
     expect(why({ source: 'thumbFake', red: ['S:s9'] })).toContain('莫甘娜');
-    expect(why({ red: ['T:s4'] })).not.toBe('');
+    // 任務和湖都沒有時才說派隊和票。
+    expect(why({ red: ['S:s9', 'T:s4'] })).toBe('派隊和票像是多知道了什麼，方向卻不對');
+    expect(why({ red: ['A:s9'] })).toBe('派隊和票像是多知道了什麼，還沒有驗證');
+    expect(why({ red: ['T:s4', 'V:s4', 'V:s7'] })).toBe('4、7家 帶過或挺過他，而 4、7家 比較像紅方');
+    expect(why({})).toBe('');
   });
 
   it('紅方第 1 局第 2 次提議（派法照真人比例抽）：照當時真的走的那一步說，不再抽一次；沒留下決定時照實際那一隊說', () => {

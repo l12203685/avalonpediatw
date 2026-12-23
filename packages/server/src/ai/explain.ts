@@ -454,8 +454,8 @@ function consensusRejects(tuning: Readonly<AgentTuning>, obs: PlayerObservation,
 }
 
 /**
- * 五格為什麼把一家放在紅的那一邊：照狀態機自己記的來源寫（推得出來的、鐵邏輯的讀法、出過的任務、湖的宣告；`SeatState`）。
- * （export 給測試用。）
+ * 五格為什麼把一家放在紅的那一邊：照狀態機自己記的來源寫（推得出來的、鐵邏輯的讀法、出過的任務、湖的宣告，都沒有才說派隊和票；
+ * `SeatState`、`sourceKeyLabel`）。沒有記來源 = ''。（export 給測試用。）
  */
 export function consensusRedWhy(obs: PlayerObservation, m: Pick<MachineState, 'seats' | 'history'>, id: string): string {
   const s = m.seats.get(id);
@@ -471,7 +471,11 @@ export function consensusRedWhy(obs: PlayerObservation, m: Pick<MachineState, 's
     quests.length > 0 ? `出過第 ${quests.join('、')} 局有失敗牌的任務` : '',
     lakes.length > 0 ? `被 ${plainSeats(obs, lakes)} 湖、宣告是壞人` : '',
   ].filter((x) => x.length > 0);
-  return said.length > 0 ? said.join('、') : '派隊和票跟紅方走在一起';
+  if (said.length > 0) return said.join('、');
+  if (of('S:').length > 0) return '派隊和票像是多知道了什麼，方向卻不對';
+  if (of('A:').length > 0) return '派隊和票像是多知道了什麼，還沒有驗證';
+  const by = [...new Set([...of('T:'), ...of('V:')])];
+  return by.length > 0 ? `${plainSeats(obs, by)} 帶過或挺過他，而 ${plainSeats(obs, by)} 比較像紅方` : '';
 }
 
 /** 共識層把贊成改成反對的理由（規則在 `consensus/ConsensusTeam.ts`：隊上有鐵紅、偏紅的人，或鐵藍沒放、隊上卻有可以換掉的人）。梅林用的是只看公開紀錄的五格。 */
@@ -489,7 +493,7 @@ function consensusVoteTxt(obs: PlayerObservation, tuning: Readonly<AgentTuning>)
   return {
     rule: '共識層投票（consensusLayerRB）：隊上有鐵紅或偏紅的人，或鐵藍沒派、隊上卻有可以換掉的人 → 反對',
     plain: reds.length > 0
-      ? `${by}，隊上比較像紅方的是 ${[...why].map(([w, ids]) => `${plainSeats(obs, ids)}（${w}）`).join('、')}，所以反對`
+      ? `${by}，隊上比較像紅方的是 ${[...why].map(([w, ids]) => `${plainSeats(obs, ids)}${w ? `（${w}）` : ''}`).join('、')}，所以反對`
       : `${by}，${plainSeats(obs, left)} 幾乎一定是好人卻沒有派，隊上的 ${plainSeats(obs, swap)} 可以換掉，所以反對`,
   };
 }

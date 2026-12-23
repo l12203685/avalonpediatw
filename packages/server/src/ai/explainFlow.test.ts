@@ -125,16 +125,16 @@ describe('flowReadFor：一個動作的讀法（整份紀錄算出來的）', ()
 
   it('「3家 如果是紅方，1家 比較像好人」：先說 3家 做了什麼，看得出兩個人的關係', () => {
     expect(flowReadFor(o, opts, voteHistory[2], undefined, 'P3', true, suspects)?.text).toBe('不認 1家、抄 2家');
-    expect(flowTailZh(flowReadFor(o, opts, voteHistory[2], undefined, 'P1', false, suspects), '1家')).toBe('——3家 不認 1家、抄 2家；它懷疑 3家，所以 1家 比較像好人');
+    expect(flowTailZh(flowReadFor(o, opts, voteHistory[2], undefined, 'P1', false, suspects), '1家')).toBe('——3家 不認 1家；它懷疑 3家，所以 1家 比較像好人');
   });
 
   it('一隊帶了兩個別人單獨空下的人：只在說的是同一位時補上「帶 1家 單獨空下的 2家」', () => {
     // 1家 派 135（單獨空下 2、4家）；6家 派 246，兩位都帶、不帶 1家。
     const vh = [vote(1, 'P1', ['P1', 'P3', 'P5']), vote(2, 'P6', ['P2', 'P4', 'P6'])];
     const g = { ...o, myPlayerId: 'P8', currentLeader: 'P8', failCount: 2, voteHistory: vh } as unknown as PlayerObservation;
-    // 只看這一項：其他讀法的強度歸零。
+    // 只看這一對讀法（空下的人、和空下他的那位打對立）：其他的強度歸零。
     const zero = Object.fromEntries(Object.keys(LOYAL_FLOW_VIEW).map((t) => [t, 0]));
-    const only = { ...opts, loyalFlow: { ...opts.loyalFlow!, strengths: { ...zero, contraPick: 1 } } } as typeof opts;
+    const only = { ...opts, loyalFlow: { ...opts.loyalFlow!, strengths: { ...zero, contra: 1, contraPick: 1 } } } as typeof opts;
     const said = (id: string): string => flowTailZh(flowReadFor(g, only, vh[1], undefined, id, true, suspects), '1家');
     expect(said('P2')).toBe('——6家 帶 1家 單獨空下的 2家；它懷疑 6家，所以 2家 也比較可疑');
     expect(said('P4')).toBe('——6家 如果是紅方，4家 也是紅方');
