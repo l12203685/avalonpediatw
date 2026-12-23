@@ -357,7 +357,7 @@ describe('production path (ForwardAgent) · R1–R2 anomaly votes only where the
     seatLoyalRejects: boolean | null;
   }
   /**
-   * `rules488` 位元 4、8 開著時共識層內黑的範圍（Issue #488 C 的規則面）：不對自己派的隊投反對（百科 wiki-148〈自派自黑？〉）；
+   * `rules488` 位元 4、8 開著（預設）時共識層內黑的範圍（Issue #488 C 的規則面）：不對自己派的隊投反對（百科 wiki-148〈自派自黑？〉）；
    * 派西維爾的內黑要同座位的忠臣的格子也反對（站長 2026-11-04「忠臣做得到 梅林跟派西維爾才能做」）。
    */
   function allowedStrict(a: Anomaly): boolean {
@@ -442,8 +442,8 @@ describe('production path (ForwardAgent) · R1–R2 anomaly votes only where the
     expect(isForwardRoutingActive()).toBe(true);
     const { votes, anomalies } = await scan(players, games);
     expect(votes).toBeGreaterThan(games * players * 2);
-    const bad = anomalies.filter((a) => !allowed(a));
-    const show = bad.slice(0, 8).map((a) => `game ${a.game} R${a.round}-P${a.attempt} ${a.role} ${a.kind}: ${a.rule}`).join('\n');
+    const bad = anomalies.filter((a) => !allowedStrict(a));
+    const show = bad.slice(0, 8).map((a) => `game ${a.game} R${a.round}-P${a.attempt} ${a.role} ${a.kind}${a.ownTeam ? ' (own team)' : ''}: ${a.rule}`).join('\n');
     expect(bad.length, `${bad.length} R1–R2 anomaly vote(s) outside the documented exceptions (${players} players):\n${show}`).toBe(0);
     // 第 1 局沒有任何公開資訊可以支持異常票：這批固定種子裡一張都不該有（梅林的 R1 外白就是 Issue #488 B）。
     // 唯一例外：派西隊長對自己 1-1 外灑的隊投贊成（Edward 2026-12-10「先決定要不要外灑」「當然是全套用」）。

@@ -18,7 +18,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { HeuristicAgent } from './HeuristicAgent';
 import { OPPONENT_TYPES, overridesForTable } from './humanProfile';
-import type { AgentTuning } from './AgentTuning';
+import { DEFAULT_AGENT_TUNING, type AgentTuning } from './AgentTuning';
 import type { PlayerObservation } from './types';
 
 // ── Helpers ────────────────────────────────────────────────────
@@ -279,9 +279,7 @@ describe('5p Baseline R1-P1 banned combos', () => {
     it('5p R1-P1 leader seat-5 Merlin (evils seats 2 & 3) never picks knownEvil', () => {
       // Pre-fix: natural `[p5, p1]` = `15` banned → swap p1 → p2 (evil)
       // → `25` not banned but includes knownEvil seat-2.
-      // 這一格是死角：不犯禁的夥伴只有 2、3 家，剛好都是他看得到的紅。這條測試釘的是「不帶看得到的紅」（留在禁派組合上），
-      // `rules488` 位元 32（預設關）開著的做法在下一條。
-      const agent = new HeuristicAgent('p5', 'normal', undefined, { rules488: 0 });
+      const agent = new HeuristicAgent('p5', 'normal');
       const obs = buildR1P1Obs(
         'p5',
         'merlin',
@@ -303,8 +301,8 @@ describe('5p Baseline R1-P1 banned combos', () => {
     });
 
     it('5p R1-P1 leader seat-5 Merlin (evils seats 2 & 3), rules488 bit 32: the legal team the loyal of his seat sends (25 or 35), not the banned 15 / 45', () => {
-      // 站長 2026-11-20「除非逼不得已…這時只能依據忠臣資訊去派拇指了」、2026-12-17「跟忠臣派的一樣」：派坐在他位置的忠臣會派的隊。
-      // 留在禁派組合上的話，整桌只有死角裡的梅林會派禁派組合，一派就把自己指出來。
+      // 上一條的同一格（死角：不犯禁的夥伴只有 2、3 家，剛好都是他看得到的紅），位元 32（預設關，等站長裁定）開著的做法：
+      // 站長 2026-11-20「除非逼不得已…這時只能依據忠臣資訊去派拇指了」、2026-12-17「跟忠臣派的一樣」——派坐在他位置的忠臣會派的隊。
       const agent = new HeuristicAgent('p5', 'normal', undefined, { rules488: 32 });
       const obs = buildR1P1Obs('p5', 'merlin', 'good', ['p2', 'p3'], []);
       const rng = vi.spyOn(Math, 'random').mockReturnValue(0.001);
@@ -412,9 +410,9 @@ describe('5p R1-P1 banned combos on the production path (Issue #488)', () => {
     return IDS.filter((id) => id !== obs.myPlayerId && !BANNED.has(seatString(obs, [obs.myPlayerId, id]))).every((id) => barred.has(id));
   }
 
-  // 死角（每一支不犯禁的隊都帶到自己看得到的紅／拇指）：`rules488` 位元 32 關著時照舊（2026-05-06 的做法：藍方隊長不換進私人資訊擋下的人，
-  // 所以梅林留在禁派組合上）；開著時梅林照派坐在這個位置的忠臣會派的隊（站長 11/20、12/17），不再有例外。兩邊各跑一次，預設值不影響這個測試。
-  it.each([0, 32])('every role, every seat, every arrangement: no banned combo (rules488 = %i: 0 keeps the corner cell as it was, 32 leaves no exception)', (rules488) => {
+  // 死角（每一支不犯禁的隊都帶到自己看得到的紅／拇指）：照正式的預設，梅林留在禁派組合上（2026-05-06 的做法：藍方隊長不換進私人資訊擋下的人）；
+  // 再開 `rules488` 位元 32（預設關，等站長裁定），梅林照派坐在這個位置的忠臣會派的隊（站長 11/20、12/17），就沒有例外。
+  it.each([0, 32])('every role, every seat, every arrangement: no banned combo (default + rules488 bit %i: 0 = except the corner cell, 32 = no exception)', (corner32) => {
     const seen: Record<string, number> = {};
     let corner = 0;
     for (const [n, seats] of arrangements().entries()) {
@@ -422,7 +420,7 @@ describe('5p R1-P1 banned combos on the production path (Issue #488)', () => {
       const leaders = [0, 1 + (n % 4)];
       for (const leader of leaders) {
         const obs = obsFor(seats, leader);
-        const agent = new HeuristicAgent(obs.myPlayerId, 'hard', undefined, { rules488 });
+        const agent = new HeuristicAgent(obs.myPlayerId, 'hard', undefined, { rules488: DEFAULT_AGENT_TUNING.rules488 | corner32 });
         agent.onGameStart(obs);
         const action = agent.act(obs);
         expect(action.type).toBe('team_select');
@@ -433,7 +431,7 @@ describe('5p R1-P1 banned combos on the production path (Issue #488)', () => {
         seen[obs.myRole] = (seen[obs.myRole] ?? 0) + 1;
         if (noCleanLegalPartner(obs)) {
           corner += 1;
-          if (rules488 === 0) {
+          if (corner32 === 0) {
             // Baseline decision of 2026-05-06 (v2 backlog #1): a blue leader never swaps in a seat his private knowledge bars.
             if (obs.myRole === 'merlin') for (const id of obs.knownEvils) expect(action.teamIds).not.toContain(id);
           } else {
