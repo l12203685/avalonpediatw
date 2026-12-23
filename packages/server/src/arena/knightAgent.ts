@@ -20,7 +20,7 @@ import { HeuristicAgent } from '../ai/HeuristicAgent';
 import { buildPublicCertainty } from '../ai/belief/Certainty';
 import { enforceObserverRules, exposedRed, observerLakeBreach } from '../ai/ObserverRules';
 import { enforceIronRules, ironFixDeclare, ironFixLake } from '../ai/IronGate';
-import { saveTimeKeepsApprove91 } from '../ai/Realism91';
+import { saveTimeKeepsApprove91, saveTimeWithheld91 } from '../ai/Realism91';
 import { percivalSeatRulesBreach } from '../ai/PercivalR1Lead';
 import { r1p1ComboOk } from '../ai/forward/ForwardAgent';
 import type { AgentTuning } from '../ai/AgentTuning';
@@ -195,7 +195,8 @@ export function residualTeam(r: KnightPolicy, tuning: Readonly<AgentTuning>, obs
 }
 
 /**
- * 藍方座位、引擎投反對時，模型想改成贊成會不會被擋下：這一隊過不了引擎的投票閘門（R3 起、非強制）或有梅林看得到的紅（R3 起）。
+ * 藍方座位、引擎投反對時，模型想改成贊成會不會被擋下：這一隊過不了引擎的投票閘門（R3 起、非強制）、有梅林看得到的紅（R3 起），
+ * 或只有自己看得到的資訊才證得出它不可能失敗（`rules488` 位元 1、16，`saveTimeWithheld91`）。
  * （`scripts/knights/fidelityExtract.ts` 也用它記下「硬規則擋下真人的贊成」的決策點。）
  */
 export function blueVoteBlocked(tuning: Readonly<AgentTuning>, obs: PlayerObservation, engineVote: boolean): boolean {
@@ -273,11 +274,15 @@ function redCardLocked(obs: PlayerObservation): boolean {
   return failsOf(obs) >= 2 || winsOf(obs) >= 2 || obs.proposedTeam.some((id) => id !== obs.myPlayerId && obs.knownEvils.includes(id));
 }
 
-/** 藍方把引擎的反對改成贊成時要過的閘門（同 `residualBlueVote`；閘門一律開，`BLUE_LOGIC_GATES`）；不過 → true。 */
-function blueApproveBlocked(_tuning: Readonly<AgentTuning>, obs: PlayerObservation): boolean {
+/**
+ * 藍方把引擎的反對改成贊成時要過的閘門（殘差層、心情、簡單判斷共用；邏輯閘門一律開，`BLUE_LOGIC_GATES`）；不過 → true。
+ * 引擎因為 `rules488` 位元 1、16 不投的贊成也改不回來（Issue #488 B，`saveTimeWithheld91`；看這位座位自己的開關）。
+ */
+function blueApproveBlocked(tuning: Readonly<AgentTuning>, obs: PlayerObservation): boolean {
   if (goodVoteGate(obs, BLUE_LOGIC_GATES) !== null) return true;
   const team = obs.proposedTeam ?? [];
-  return (obs.currentRound ?? 1) >= 3 && obs.failCount < 4 && obs.myRole === 'merlin' && team.some((id) => obs.knownEvils.includes(id));
+  if ((obs.currentRound ?? 1) >= 3 && obs.failCount < 4 && obs.myRole === 'merlin' && team.some((id) => obs.knownEvils.includes(id))) return true;
+  return saveTimeWithheld91(tuning, obs);
 }
 
 /**

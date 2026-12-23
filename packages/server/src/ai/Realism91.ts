@@ -167,7 +167,11 @@ function earlyRound91(obs: PlayerObservation): boolean {
  * 在隊上的贊成是正常票，也照自己的確定層。
  */
 function saveTimeProof91(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, team: readonly string[]): boolean {
-  if (!certainlyPasses(obs, buildCertainty(obs), team)) return false;
+  return certainlyPasses(obs, buildCertainty(obs), team) && seatLoyalAllows91(tuning, obs, team);
+}
+
+/** 上面說的「同座位的忠臣也證得出來」那一半：這一格不需要、或忠臣也證得出來 → true。 */
+function seatLoyalAllows91(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, team: readonly string[]): boolean {
   const rules = tuning.rules488 ?? 0;
   if ((rules & 17) === 0 || team.includes(obs.myPlayerId) || (obs.myRole !== 'merlin' && obs.myRole !== 'percival')) return true;
   const blueWins = obs.questResults.filter((r) => r === 'success').length;
@@ -205,11 +209,24 @@ export function saveTimeVote91(tuning: Readonly<AgentTuning>, obs: PlayerObserva
  * 不然開關在騎士身上等於沒開（殘差層學的是玩家的票，可能剛好是反對）。
  */
 export function saveTimeKeepsApprove91(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation): boolean {
+  return saveTimeVoteApplies91(tuning, obs) && saveTimeProof91(tuning, obs, obs.proposedTeam ?? []);
+}
+
+/**
+ * 反過來的一邊（`rules488` 位元 1、16）：自己的確定層證得出這一隊不可能失敗、同座位的忠臣證不出來，引擎因此不投「省時間」的贊成——
+ * AI騎士 的殘差層／心情也不能把那張反對改回贊成（`arena/knightAgent.blueApproveBlocked`），不然梅林騎士照樣一票把自己指出來。
+ */
+export function saveTimeWithheld91(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation): boolean {
+  const team = obs.proposedTeam ?? [];
+  return saveTimeVoteApplies91(tuning, obs) && !seatLoyalAllows91(tuning, obs, team) && certainlyPasses(obs, buildCertainty(obs), team);
+}
+
+/** 位元 1 管得到的票：藍方座位、第 3 局起、非強制，隊上沒有梅林看得到的紅。 */
+function saveTimeVoteApplies91(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation): boolean {
   if (((tuning.saveTime91 ?? 0) & 1) === 0 || (obs.seatTeam ?? obs.myTeam) !== 'good' || obs.gamePhase !== 'team_vote' || (obs.failCount ?? 0) >= 4) return false;
   if (earlyRound91(obs)) return false;
   const team = obs.proposedTeam ?? [];
-  if (team.length === 0 || (obs.myRole === 'merlin' && team.some((id) => obs.knownEvils.includes(id)))) return false;
-  return saveTimeProof91(tuning, obs, team);
+  return team.length > 0 && !(obs.myRole === 'merlin' && team.some((id) => obs.knownEvils.includes(id)));
 }
 
 /** (c) 位元 2：紅方隊長派「公開確定不可能失敗、又含自己」的隊（有好幾支時挑和最近一次成功任務重疊最多的；同分照雜湊）。 */

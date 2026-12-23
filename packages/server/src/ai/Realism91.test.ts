@@ -11,7 +11,7 @@ import { buildReplayObservation, seatId } from './benchmark/replayObservation';
 import { withSeededRandom } from './benchmark/agreement';
 import { bayesOptionsOf, bayesRedShare } from './belief/BayesBelief';
 import {
-  certainlyPasses, hash01, loyalReuseSkip91, nearTieTeam91, saveTimeKeepsApprove91, saveTimeRedLead91, saveTimeVote91,
+  certainlyPasses, hash01, loyalReuseSkip91, nearTieTeam91, saveTimeKeepsApprove91, saveTimeRedLead91, saveTimeVote91, saveTimeWithheld91,
 } from './Realism91';
 import { buildCertainty, buildPublicCertainty } from './belief/Certainty';
 import { loyalViewOf } from './RedR1Teammate';
@@ -144,6 +144,11 @@ describe('saveTime91 — never in R1–R2 (Issue #488: Merlin\'s private certain
     expect(saveTimeKeepsApprove91(T({ saveTime91: 1, rules488: 1 }), off)).toBe(false);
     expect(saveTimeKeepsApprove91(T({ saveTime91: 1, rules488: 0 }), off)).toBe(true);
     expect(saveTimeKeepsApprove91(T({ saveTime91: 1, rules488: 1 }), on)).toBe(true);
+    // 反過來：引擎因為位元 1 不投的贊成，殘差層不能改回來（`saveTimeWithheld91`）；位元關著、在隊上、`saveTime91` 關著時不管。
+    expect(saveTimeWithheld91(T({ saveTime91: 1, rules488: 1 }), off)).toBe(true);
+    expect(saveTimeWithheld91(T({ saveTime91: 1, rules488: 0 }), off)).toBe(false);
+    expect(saveTimeWithheld91(T({ saveTime91: 0, rules488: 1 }), off)).toBe(false);
+    expect(saveTimeWithheld91(T({ saveTime91: 1, rules488: 1 }), on)).toBe(false);
   });
 
   it('rules488 bit 16: at 1:1 the same proof is needed only with this bit; bit 1 alone leaves the approve (wiki-38: let a team you know is clean go)', () => {
@@ -157,6 +162,7 @@ describe('saveTime91 — never in R1–R2 (Issue #488: Merlin\'s private certain
     for (const [rules488, approve] of [[0, true], [1, true], [15, true], [16, false], [17, false]] as const) {
       expect(saveTimeVote91(T({ saveTime91: 1, rules488 }), obs, false, () => true), `rules488=${rules488}`).toBe(approve);
       expect(saveTimeKeepsApprove91(T({ saveTime91: 1, rules488 }), obs), `rules488=${rules488}`).toBe(approve);
+      expect(saveTimeWithheld91(T({ saveTime91: 1, rules488 }), obs), `rules488=${rules488}`).toBe(!approve);
     }
   });
 
@@ -172,6 +178,7 @@ describe('saveTime91 — never in R1–R2 (Issue #488: Merlin\'s private certain
     expect(certainlyPasses(obs, buildCertainty(loyalViewOf(obs)), ['P2', 'P3'])).toBe(false);
     expect(saveTimeVote91(T({ saveTime91: 1, rules488: 17 }), obs, false, () => true)).toBe(true);
     expect(saveTimeKeepsApprove91(T({ saveTime91: 1, rules488: 17 }), obs)).toBe(true);
+    expect(saveTimeWithheld91(T({ saveTime91: 1, rules488: 17 }), obs)).toBe(false);
   });
 
   it('rules488 bit 1: a proof the loyal of the seat also has still approves — Percival off 1234 + 6 at R4 (public A1)', () => {
@@ -199,6 +206,7 @@ describe('saveTime91 — never in R1–R2 (Issue #488: Merlin\'s private certain
       expect(saveTimeVote91(T({ saveTime91: 1, rules488: 0 }), obs, false, () => true)).toBe(true);
       expect(saveTimeVote91(T({ saveTime91: 1, rules488: 1 }), obs, false, () => true)).toBe(approves);
       expect(saveTimeKeepsApprove91(T({ saveTime91: 1, rules488: 1 }), obs)).toBe(approves);
+      expect(saveTimeWithheld91(T({ saveTime91: 1, rules488: 1 }), obs)).toBe(!approves);
     }
   });
 
