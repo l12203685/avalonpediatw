@@ -363,7 +363,7 @@ const lakes = new WeakMap<PlayerObservation, MadeLake>();
 function keptLakeRule(obs: PlayerObservation, targetId: string): LakeRule | null | undefined {
   const t = lakes.get(obs)?.target;
   if (!t) return undefined;
-  return [t.engine, t.gated, t.layer].every((id) => id === targetId) ? t.rule : null;
+  return [t.engine, t.gated ?? targetId, t.layer ?? targetId].every((id) => id === targetId) ? t.rule : null;
 }
 
 /** 一個決定當時真的走的前向推理（動作和軌跡在 `forward.last`）和所有層之後的動作（最後一步的鐵邏輯閘門之前，見 `ironFinal`）。 */
@@ -1615,7 +1615,7 @@ export function explainLakeTarget(
   const ex = lakeTargetReason(obs, targetId, eligible, tuning);
   const made = lakes.get(obs);
   if (!made?.target || keptLakeRule(obs, targetId) !== null) return ex;
-  const { engine, gated, layer } = made.target;
+  const { engine, gated = targetId, layer = gated } = made.target;
   const imitated = made.knight && layer !== gated && layer === targetId;
   // 模仿的：引擎（連同它自己的鐵邏輯閘門）本來會湖 `gated`；不是模仿的：最後一次被換掉之前要湖的人。
   const before = imitated ? gated : layer === targetId ? engine : layer;
