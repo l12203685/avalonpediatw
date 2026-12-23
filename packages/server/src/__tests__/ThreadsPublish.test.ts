@@ -536,7 +536,7 @@ describe('prepare + post', () => {
     expect(server.posts).toHaveLength(1);
   });
 
-  it('checkpoints the state after A and after the comment (pushed to a real git remote); a rerun after a crash posts nothing new', async () => {
+  it('checkpoints the state before A, after A and after the comment (pushed to a real git remote); a rerun after a crash posts nothing new', async () => {
     const git = (args: string[], cwd: string): string => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
     const base = tmp();
     const bare = path.join(base, 'state.git');
@@ -562,7 +562,7 @@ describe('prepare + post', () => {
         if (label === 'A') await gitCheckpoint(run1, `threads: ${plan.date} ${label}`, { sleep: async () => {} });
       },
     });
-    expect(labels).toEqual(['A', '第一則留言']);
+    expect(labels).toEqual(['準備發文', 'A', '第一則留言']);
     expect(server.replies).toHaveLength(1);
 
     // 重跑：新的 clone 只看得到推上去的（A 有 id、留言是 null）→ 先查自己的回覆，沿用，不再發
@@ -580,6 +580,56 @@ describe('prepare + post', () => {
     // 再一次：推上去的狀態已經有留言 id → 什麼都不做
     const run3 = clone('run3');
     expect(readState(run3, plan.date)).toMatchObject({ postId: r1.postId, commentId: r1.commentId });
+  });
+
+  describe('A went out but the run died before the state was pushed (#580)', () => {
+    const at = (hm: string) => (): Date => new Date(`2026-11-18T${hm}:00+08:00`);
+    /** 第一次：checkpoint 推上去的只有「準備發文」那一次，之後就中斷；回傳遠端上的狀態。 */
+    const crashed = async (server: FakeServer): Promise<{ plan: DailyPlan; remote: string }> => {
+      const { plan, stateDir } = prepared();
+      const remote = tmp();
+      const push = (): void => fs.cpSync(path.join(stateDir, 'state'), path.join(remote, 'state'), { recursive: true });
+      push();
+      await postDaily(plan, { api: fakeApi({ failReply: true }, server).api, stateDir, now: at('12:00'), checkpoint: (label) => (label === '準備發文' ? push() : undefined) });
+      return { plan, remote };
+    };
+
+    it('the next run finds that post even when the pick changed in between: nothing is posted twice', async () => {
+      const server = fakeServer();
+      const { plan, remote } = await crashed(server);
+      expect(readState(remote, plan.date)).toMatchObject({ postId: null, exerciseId: plan.exerciseId });
+      expect(postedFromState(remote)(plan.date)).toBe(false); // 還不確定有沒有發出去：不算發過
+      const other = gen(tmp()).pickFor('2026-11-25'); // 另一個週三的題目
+      const g = other && gen(tmp()).gameOf(other.gameId);
+      if (!other || !g) throw new Error('no other pick');
+      const changed = new Map([[plan.date, exerciseIdOfPick(other, g.game)]]);
+      expect(gen(tmp(), changed).draftFor(plan.date)?.exerciseId).not.toBe(plan.exerciseId); // 沒有存下題目的話就會換一題
+      const again = prepareDaily(plan.date, { gen: gen(remote, changed), stateDir: remote, commentsDir: tmp(), outDir: tmp(), names }) as DailyPlan;
+      expect(again.exerciseId).toBe(plan.exerciseId);
+      // 貼文格式也在中間改了（第一行不一樣）：照存下來的草稿認
+      const r = await postDaily({ ...again, text: `新格式的標題\n${again.text}` }, { api: fakeApi({}, server).api, stateDir: remote, now: at('12:05') });
+      expect(r.status).toBe('found-existing');
+      expect(server.posts).toHaveLength(1);
+      expect(readState(remote, plan.date)).toMatchObject({ postId: server.posts[0].id, commentId: r.commentId });
+    });
+
+    it('not in the recent posts yet: holds for 30 minutes, then posts once', async () => {
+      const { plan, remote } = await crashed(fakeServer());
+      const early = fakeApi();
+      await expect(postDaily(plan, { api: early.api, stateDir: remote, now: at('12:29') })).rejects.toThrow('結果不明');
+      expect(early.calls.filter((c) => c.method === 'POST')).toHaveLength(0);
+      const later = fakeApi();
+      expect((await postDaily(plan, { api: later.api, stateDir: remote, now: at('12:30') })).status).toBe('published');
+      expect(later.server.posts).toHaveLength(1);
+      expect(readState(remote, plan.date)?.postId).toBe(later.server.posts[0].id);
+    });
+
+    it('does not post when the state cannot be pushed first', async () => {
+      const { plan, stateDir } = prepared();
+      const { api, calls } = fakeApi();
+      await expect(postDaily(plan, { api, stateDir, checkpoint: () => Promise.reject(new Error('threads-state 推不上去')) })).rejects.toThrow('推不上去');
+      expect(calls.filter((c) => c.method === 'POST')).toHaveLength(0);
+    });
   });
 
   it('a puzzle card that needs a continuation image (record too long) is a warning in the dry run and is not published live', async () => {

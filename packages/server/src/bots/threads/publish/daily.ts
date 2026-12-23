@@ -9,6 +9,7 @@
  * 不會重複發：狀態檔（threads-state 分支的 state/<日期>.json）有貼文 id 就不再發 A；
  * 沒有的話再查自己最近的貼文裡有沒有今天那一篇（同一天、同一個標題；舊貼文看「題號 <今天的題號>」——上次發了卻沒記下來）。
  * A 發了、第一則留言沒成功（狀態檔 commentId 是 null）的話，之後的執行只補發留言。
+ * 發 A 之前先把「要發了」（attemptAt）和這一份題目推上去，推不上去就不發：發出去卻沒記下來就中斷時，下一次認得出那一篇。
  * 每次真的發出東西就馬上把狀態檔推上去（checkpoint）；發佈的回應不明時先查是不是已經發了（threadsApi）；
  * 發留言前先查自己的回覆裡有沒有回這一篇的，有就沿用。
  * 內容檢查沒過時，plan.json 不放貼文、留言的內容（CI 的附件是公開的），只放檢查訊息。
@@ -65,6 +66,8 @@ export interface ThreadsStateRecord {
   draft: ThreadsDraft;
   /** auto＝這條管線發的；manual＝站長手動發、事後補記。 */
   source: 'auto' | 'manual';
+  /** 發 A 之前記的時間；有這個、沒有 postId＝那一次發的結果不明（見 postDaily）。 */
+  attemptAt?: string;
   postId: string | null;
   permalink?: string;
   quotePostId?: string | null;
@@ -443,11 +446,12 @@ export function titleOf(text: string): string {
 export type TitleMatch = string | readonly (string | undefined)[] | undefined;
 
 /**
- * 這一天這一題可以認的標題：實際的第一行，加上 2026-11-25 以前的格式（「【阿瓦隆每日一題｜週三・1-5 尾派】」；
- * 站長照舊草稿手動發的那幾天）。兩種都只認那一天（台北）發的，不會認錯別天的貼文。
+ * 這一天這一題可以認的標題：實際的第一行、存下來的草稿的第一行（上次試著發過之後貼文格式改了也認得），
+ * 加上 2026-11-25 以前的格式（「【阿瓦隆每日一題｜週三・1-5 尾派】」；站長照舊草稿手動發的那幾天）。
+ * 都只認那一天（台北）發的，不會認錯別天的貼文。
  */
-export function dayTitles(text: string, date: string, draft?: Pick<ThreadsDraft, 'pick'> | null): string[] {
-  const out = [titleOf(text)];
+export function dayTitles(text: string, date: string, draft?: (Pick<ThreadsDraft, 'pick'> & Partial<Pick<ThreadsDraft, 'post'>>) | null): string[] {
+  const out = [titleOf(text), titleOf(draft?.post?.text ?? '')];
   if (draft?.pick) out.push(legacyPostTitle(weekdayOf(date), draft.pick));
   return [...new Set(out.filter(Boolean))];
 }
@@ -482,8 +486,8 @@ export interface PostDeps {
   imageUrls?: readonly string[];
   now?: () => Date;
   /**
-   * 每次真的發出東西（A、第一則留言）、寫好狀態檔之後馬上呼叫：CI 用它把狀態檔 commit＋push 上 threads-state，
-   * 中途中斷也不會丟掉「已經發了」的紀錄。失敗只記進 notes（下一次靠最近的貼文和自己的回覆補記，不會重發）。
+   * 發 A 之前、每次真的發出東西（A、第一則留言）之後，寫好狀態檔就馬上呼叫：CI 用它把狀態檔 commit＋push 上 threads-state，
+   * 中途中斷也不會丟掉紀錄。發 A 之前的失敗就不發；之後的失敗只記進 notes（下一次靠最近的貼文和自己的回覆補記，不會重發）。
    */
   checkpoint?: (label: string) => Promise<void> | void;
 }
@@ -524,6 +528,9 @@ async function ensureComment(plan: DailyPlan, postId: string, deps: PostDeps, no
   }
 }
 
+/** 上一次發的結果不明、最近的貼文裡又沒有時，隔多久才再發（剛發的那一篇可能還查不到）。 */
+const ATTEMPT_HOLD_MS = 30 * 60_000;
+
 export async function postDaily(plan: DailyPlan, deps: PostDeps): Promise<PostResult> {
   const notes: string[] = [];
   const now = deps.now ?? ((): Date => new Date());
@@ -550,6 +557,9 @@ export async function postDaily(plan: DailyPlan, deps: PostDeps): Promise<PostRe
     if (commentId) await saveCheckpoint(deps, { ...rec, commentId }, '第一則留言', notes);
     return { status: 'found-existing', postId: dup.id, permalink: dup.permalink, commentId, notes: ['自己最近的貼文裡已經有今天那一篇，補記、不再發', ...notes] };
   }
+  if (existing?.attemptAt && now().getTime() - Date.parse(existing.attemptAt) < ATTEMPT_HOLD_MS) {
+    throw new Error('上一次發文的結果不明，還不到 30 分鐘：這次先不發，下一次執行再查');
+  }
 
   let quotePostId: string | null = plan.quote?.postId ?? null;
   if (plan.quote && !quotePostId) {
@@ -572,6 +582,11 @@ export async function postDaily(plan: DailyPlan, deps: PostDeps): Promise<PostRe
   // 題目不完整（少了續圖、要看圖卻沒有圖）就不發（fail closed）。補留言、補記不受影響。
   const missing = imageProblem(plan, imageUrls);
   if (missing) throw new Error(`這天不自動發：${missing}`);
+  // 先把「要發了」和這一份題目推上去才發：發出去、還沒記下就中斷的話，下一次照這一份題目找（題庫或選題變了，標題也一樣）。
+  // 同一天 IG 可能先發了（只開 IG 的時候）：保留狀態檔裡已有的欄位。
+  const attempt: ThreadsStateRecord = { ...existing, date: plan.date, exerciseId: plan.exerciseId, draft: plan.draft, source: 'auto', attemptAt: now().toISOString(), postId: null };
+  writeState(deps.stateDir, attempt);
+  await deps.checkpoint?.('準備發文');
   const postId = await deps.api.publishPost({
     text: plan.text,
     imageUrls,
@@ -580,8 +595,7 @@ export async function postDaily(plan: DailyPlan, deps: PostDeps): Promise<PostRe
     find: async () => findByExercise(await deps.api.recentPosts(), plan.exerciseId, plan.date, dayTitles(plan.text, plan.date, plan.draft))?.id ?? null,
   });
   // 先記下 A（並推上去）：留言失敗或中斷時重跑不會再發一次 A。
-  // 同一天 IG 可能先發了（只開 IG 的時候）：保留狀態檔裡已有的欄位。
-  const rec: ThreadsStateRecord = { ...existing, date: plan.date, exerciseId: plan.exerciseId, draft: plan.draft, source: 'auto', postId, quotePostId, commentId: null, publishedAt: now().toISOString() };
+  const rec: ThreadsStateRecord = { ...attempt, postId, quotePostId, commentId: null, publishedAt: now().toISOString() };
   await saveCheckpoint(deps, rec, 'A', notes);
 
   // 留言一發成功就記下（並推上去）：之後查網址失敗或中斷，下一次也不會以為留言沒發、再留一次。
