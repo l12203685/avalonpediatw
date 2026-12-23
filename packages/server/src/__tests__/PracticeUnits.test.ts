@@ -390,13 +390,17 @@ describe('explain (read-only reasons)', () => {
     const lake = explainLakeTarget(obs({ myPlayerId: 's10' }), 's7', ['s1', 's2', 's7', 's8']);
     expect(lake.reason).toMatch(/^湖 7家：候選 4 人/);
     expect(lake.reason).toContain('還沒出過任務');
-    // Production default `goodLakeInfoMax`: the review shows the model the pick used.
-    expect(lake.rule).toBe('好人湖：共同資訊極大化');
-    expect(lake.reason).toMatch(/藍方共同資訊預期增加 \d\.\d\d bits/);
-    expect(lake.reason).toContain('模型總分前三：');
+    // Production default `lakeValue`: the review shows the model the pick used.
+    expect(lake.rule).toMatch(/^好人湖/);
+    expect(lake.reason).toContain('下一隊會過的機率預期多');
     expect(lake.suspectsLabel).toBe('紅方機率（持湖者看法）');
+    const infoMax = explainLakeTarget(obs({ myPlayerId: 's10' }), 's7', ['s1', 's2', 's7', 's8'], { ...DEFAULT_AGENT_TUNING, lakeValue: 0 });
+    expect(infoMax.rule).toBe('好人湖：共同資訊極大化');
+    expect(infoMax.reason).toMatch(/藍方共同資訊預期增加 \d\.\d\d bits/);
+    expect(infoMax.reason).toContain('模型總分前三：');
     const oldRule = explainLakeTarget(obs({ myPlayerId: 's10' }), 's7', ['s1', 's2', 's7', 's8'], {
       ...DEFAULT_AGENT_TUNING,
+      lakeValue: 0,
       goodLakeInfoMax: false,
     });
     expect(oldRule.rule).toBeUndefined();

@@ -300,21 +300,35 @@ export function consensusActRB(tuning: Readonly<AgentTuning>, obs: PlayerObserva
   return action;
 }
 
-/** 共識層的湖（藍方持湖者）：見檔頭。 */
-export function consensusLakeRB(tuning: Readonly<AgentTuning>, obs: PlayerObservation, target: string, valid: readonly string[]): string {
+/** 藍方持湖者的五格（湖用的）；共識層不管這一湖時 = null。 */
+function lakeMachine(tuning: Readonly<AgentTuning>, obs: PlayerObservation): MachineState | null {
   const mode = consensusMode(tuning);
-  if (mode === 0 || obs.allPlayerIds.length !== 10 || valid.length === 0) return target;
-  if (obs.publicLoyalView === true || obs.redLoyalView === true) return target;
+  if (mode === 0 || obs.allPlayerIds.length !== 10) return null;
+  if (obs.publicLoyalView === true || obs.redLoyalView === true) return null;
   const kind = kindOf(mode, obs);
-  if (!kind || kind === 'red') return target;
+  if (!kind || kind === 'red') return null;
   // 還沒有任何提議（真實的局不會發生）：沒有公開格子可讀，照引擎
-  if (obs.voteHistory.length === 0) return target;
-  consensusStats.lake.seen++;
+  if (obs.voteHistory.length === 0) return null;
   // 派西的湖用忠臣的格子（INV-PL2：派西湖的人＝帶著「兩根拇指剛好一紅」的忠臣會湖的人）
   // （同一份觀察、角色換成忠臣，拇指照留——和不變量檢查用的觀察一樣；位元 1、2 都開時兩邊才會一致）
-  const m = kind === 'percival' ? machineOf(tuning, { ...obs, myRole: 'loyal' }, 'loyal') : machineOf(tuning, obs, kind);
+  return kind === 'percival' ? machineOf(tuning, { ...obs, myRole: 'loyal' }, 'loyal') : machineOf(tuning, obs, kind);
+}
+const ironBin = (m: MachineState, id: string): boolean => { const b = m.seats.get(id)?.bin; return b === 'ironBlue' || b === 'ironRed'; };
+
+/** `ids` 拿掉五格裡的鐵藍、鐵紅（湖了沒有資訊，站長 12/05）；拿完沒人時照原本的名單。 */
+export function lakeOffIron(tuning: Readonly<AgentTuning>, obs: PlayerObservation, ids: readonly string[]): string[] {
+  const m = lakeMachine(tuning, obs);
+  const kept = m ? ids.filter((id) => !ironBin(m, id)) : [];
+  return kept.length > 0 ? kept : [...ids];
+}
+
+/** 共識層的湖（藍方持湖者）：見檔頭。 */
+export function consensusLakeRB(tuning: Readonly<AgentTuning>, obs: PlayerObservation, target: string, valid: readonly string[]): string {
+  const m = valid.length > 0 ? lakeMachine(tuning, obs) : null;
+  if (!m) return target;
+  consensusStats.lake.seen++;
   // 資訊最大化：鐵藍、鐵紅湖了沒有資訊。引擎的目標不在鐵格就照引擎（它本身就是資訊最大化）
-  const iron = (id: string): boolean => { const b = m.seats.get(id)?.bin; return b === 'ironBlue' || b === 'ironRed'; };
+  const iron = (id: string): boolean => ironBin(m, id);
   if (!iron(target)) return target;
   // 還湖（上一湖宣告自己紅 → 把湖交給確定是好人的人；站長「還湖照舊 100% 硬」）：照引擎，不換（和 IronRead 的 L-BLUE 例外同一條）
   const lakes = obs.lakeHistory ?? [];

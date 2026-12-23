@@ -144,7 +144,7 @@ export function loyalIntervalPick(tuning: Readonly<Partial<AgentTuning>>, obs: P
   if (!view.primary) return null;
   const order = (t: readonly string[]): string => t.map((id) => obs.allPlayerIds.indexOf(id)).sort((a, b) => a - b).map((n) => String.fromCharCode(65 + n)).join('');
   // 第 1、2 局：只在回應上家說得通的隊裡挑（`respondLead`，RespondLead.ts）——區間判斷法不把照派找回來。
-  const cands: IntervalCandidate[] = respondPool(tuning, obs, teams, (t) => t).map((team) => ({ team, byPath: view.cleanIn(team) }));
+  const cands: IntervalCandidate[] = respondPool(tuning, obs, teams, (t) => t).items.map((team) => ({ team, byPath: view.cleanIn(team) }));
   // 同分時照座位序（確定，不用亂數）。
   const result = intervalPick(view, cands, (a, b) => order(a.team) < order(b.team), { safe: view.safe });
   if (!result) return null;

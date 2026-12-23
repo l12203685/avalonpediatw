@@ -41,7 +41,7 @@
  *   - 紅藍紅的第 4 局（`wcRbrR4WC` 開）：不整隊照派第 2 局的隊（同篇【經驗】；忠臣隊長的 `r4KeepGuard` 同一條）。
  * 其他時候回傳原本的動作。最後一步仍是 `enforceIronRules`。
  */
-import { respondPool } from './RespondLead';
+import { respondPool, type RespondWhy } from './RespondLead';
 import { AVALON_CONFIG } from '@avalon/shared';
 import type { AgentTuning } from './AgentTuning';
 import type { AgentAction, PlayerObservation } from './types';
@@ -491,6 +491,8 @@ export interface PercivalFlowPick {
   explainedFor: PercivalScored | null;
   /** C6：沒有這道關卡時會選的隊，因為只看公開資訊派不出來而不派（沒有 = null）。 */
   gatedOut: PercivalPublicBlock | null;
+  /** `respondLead`：照同一條路線本來會選的隊，因為回應上家的規則（`why`）沒有留在候選裡（沒有 = null）。 */
+  respondOut: { team: string[]; why: RespondWhy } | null;
   /** C7：分數差不多、換成容錯比較高的隊之前的那隊（沒有換 = null）。 */
   robustFor: PercivalScored | null;
   /** C7 比的格子（`cells` 的索引：選定的世界裡有份量的子假設；少於兩格 = C7 不比）。 */
@@ -839,7 +841,8 @@ export function percivalFlowPick(
   const blockOf: (team: readonly string[]) => PercivalPublicBlock | null = pubView ? loyalViewGate(pubView, obs, need, finiteAll.map((s) => s.team)) : () => null;
   const okPub = pubView ? finiteAll.filter((s) => blockOf(s.team) === null) : finiteAll;
   // 第 1、2 局：只在回應上家說得通的隊裡挑（`respondLead`，RespondLead.ts）。
-  const finite = respondPool(tuning, obs, okPub.length > 0 ? okPub : finiteAll, (s) => s.team);
+  const asked = okPub.length > 0 ? okPub : finiteAll;
+  const { items: finite, why: respondWhy } = respondPool(tuning, obs, asked, (s) => s.team);
   const better = percivalFlowBetter(obs);
   const best: Partial<Record<PercivalTeamKind, PercivalScored>> = {};
   const bestRaw: Partial<Record<PercivalTeamKind, PercivalScored>> = {};
@@ -1096,6 +1099,16 @@ export function percivalFlowPick(
     const blk = blockOf(topAll.team);
     if (blk && better(topAll, robustFor ?? avoidedFor ?? explainedFor ?? chosen)) gatedOut = blk;
   }
+  // 回應上家說明用：同一條路線本來會選的隊，被拿掉了才記。
+  let respondOut: PercivalFlowPick['respondOut'] = null;
+  if (respondWhy && finite.length < asked.length) {
+    const routed = committed !== null
+      ? asked.filter((s) => !ivScore || !s.team.includes(committed === 0 ? B : A)).map((s) => ({ ...s, score: ivScore ? ivScore(s) : inWorld(s, committed!) }))
+      : asked;
+    const topAsked = routed.reduce((m, s) => (better(s, m) ? s : m));
+    const rw = respondWhy(topAsked.team);
+    if (rw && better(topAsked, robustFor ?? avoidedFor ?? explainedFor ?? chosen)) respondOut = { team: topAsked.team, why: rw };
+  }
   const rbrTop = rbrScored.filter((s) => Number.isFinite(s.score))
     .map((s) => (committed !== null ? { ...s, score: inWorld(s, committed) } : s))
     .reduce<PercivalScored | null>((m, s) => (!m || better(s, m) ? s : m), null);
@@ -1130,6 +1143,7 @@ export function percivalFlowPick(
     commitReason,
     explainedFor,
     gatedOut,
+    respondOut,
     robustFor,
     robustCells,
     cellClean,
@@ -1205,6 +1219,16 @@ function gateText(obs: PlayerObservation, g: PercivalPublicBlock | null, where: 
     return `${head}；但這隊帶了出過失敗的${teamDigits(obs, b.mission)}裡的${seatsText(obs, b.took)}，等於鐵咬${seatsText(obs, b.left)}——坐在它這個位置的忠臣只看公開資訊咬不到${seatsText(obs, b.left)}，別的忠臣不會信這隊，所以不派`;
   }
   return `${head}；但只看公開資訊的忠臣派不出這隊，別的忠臣不會信，所以不派`;
+}
+
+/** `respondLead` 的說明：照讀法最好的隊為什麼不在候選裡。 */
+function respondOutText(obs: PlayerObservation, r: PercivalFlowPick['respondOut']): string {
+  if (!r) return '';
+  const why = r.why === 'copy' ? '這一局有人派過、還沒成功，不重派，也不只是把隊長換成自己'
+    : r.why === 'core' ? '會拆掉自己出過、成功的那一隊，所以不派'
+      : r.why === 'carried' ? '帶了這一局已經被三個隊長帶過的人，所以不派'
+        : '沒有回應到前面隊長派的人，所以不派';
+  return `照讀法本來會選${seatsText(obs, r.team)}；${why}`;
 }
 
 /**
@@ -1322,16 +1346,18 @@ function percivalCommitPlain(obs: PlayerObservation, p: PercivalFlowPick): { rul
   const s3 = p.explainedFor ?? last;
   const s2 = p.avoidedFor ?? s3;
   const s1 = p.robustFor ?? s2;
+  // 帶他的隊是因為回應上家的規則不在候選裡時，只能說剩下的隊。
+  const noK = p.respondOut?.team.includes(K) ? '剩下的隊裡，帶他的沒有這隊好' : '帶他的隊沒有這隊好';
   const sendsK = s1.team.includes(K);
   const pick = sendsK
       ? `這個世界裡最好的隊是${seatsText(obs, s1.team)}，${seatText(obs, K)}也上（算進派梅林的代價，這隊還是最好）`
-      : `這個世界裡最好的隊是${seatsText(obs, s1.team)}，不派${seatText(obs, K)}本人（派梅林等於多丟一個忠臣在外面，也幫刺客認人；算進這個代價，帶他的隊沒有這隊好）`;
+      : `這個世界裡最好的隊是${seatsText(obs, s1.team)}，不派${seatText(obs, K)}本人（派梅林等於多丟一個忠臣在外面，也幫刺客認人；算進這個代價，${noK}）`;
   const robTxt = robustText(obs, p, p.robustFor ? s1.team : null, s2.team);
   const avoidTxt = p.avoidedFor
     ? `不過${seatsText(obs, s2.team.filter((id) => p.disputed.includes(id) && !s3.team.includes(id)))}在這個世界的不同讀法裡一下偏好、一下偏壞；${seatsText(obs, s3.team)}差不多安全、又避開他，所以改派${seatsText(obs, s3.team)}`
     : '';
   const exTxt = p.explainedFor ? explainText(obs, p.explainedFor, p.team) : '';
-  const gTxt = gateText(obs, p.gatedOut, '這個世界');
+  const gTxt = [gateText(obs, p.gatedOut, '這個世界'), respondOutText(obs, p.respondOut)].filter((x) => x.length > 0).join('；');
   const tail = [robTxt, avoidTxt, exTxt].filter((x) => x.length > 0).join('；');
   const head = `派西維爾把兩根拇指分成兩個世界來讀（${seatText(obs, A)}是梅林，或${seatText(obs, B)}是梅林）。`;
   // 區間判斷法（位元 32）：選定的世界裡照錨點、區間、光譜、不變量讀，照比較可能的那條路挑隊（覆盤的寫法，不寫機率）。
@@ -1341,7 +1367,7 @@ function percivalCommitPlain(obs: PlayerObservation, p: PercivalFlowPick): { rul
     const ivTxt = intervalPlain(obs, ivView, iv.result, p.team, { once: iv.once });
     const thumbTxt = p.team.includes(K)
       ? `${seatText(obs, K)}也上（算進派梅林的代價，這隊還是最好）`
-      : `不派${seatText(obs, K)}本人（派梅林等於多丟一個忠臣在外面，也幫刺客認人；算進這個代價，帶他的隊沒有這隊好）`;
+      : `不派${seatText(obs, K)}本人（派梅林等於多丟一個忠臣在外面，也幫刺客認人；算進這個代價，${noK}）`;
     const plainIv = `${head}${commitTxt}。${readsTxt ? `${readsTxt}。` : ''}${seatText(obs, K)}是梅林的世界裡，${ivTxt}。${gTxt ? `${gTxt}。` : ''}${thumbTxt}。`;
     const ruleIv = `派西照兩個世界挑隊（區間判斷法）：${[`兩個世界：${seatText(obs, A)}梅林${seatText(obs, B)}莫甘娜，或反過來`, commitTxt, readsTxt, ivTxt, gTxt, thumbTxt].filter((x) => x.length > 0).join('；')}`;
     return { rule: ruleIv, plain: plainIv };
@@ -1576,7 +1602,7 @@ export function percivalFlowPlain(obs: PlayerObservation, pIn: PercivalFlowPick)
   // C4（第六輪）：只看隱藏資訊差不多，改派公開紀錄支持的隊。C6：只看隱藏資訊最好的隊忠臣派不出來。
   const exTxt0 = explainText(obs, pIn.avoidedFor ? (pIn.explainedFor ? pIn.explainedFor : null) : pIn.explainedFor, pIn.team);
   const gTxt0 = gateText(obs, pIn.gatedOut, '照上面的挑法');
-  const avoidTxt = [gTxt0, avoidTxt0, exTxt0].filter((x) => x.length > 0).join('；');
+  const avoidTxt = [gTxt0, respondOutText(obs, pIn.respondOut), avoidTxt0, exTxt0].filter((x) => x.length > 0).join('；');
   const plainTxt = `${head}${cellTxt ? `${cellTxt}。` : ''}${readsTxt ? `${readsTxt}。` : ''}${common ? `${common}。` : ''}${perWorld ? `${perWorld}。` : ''}${leanTxt ? `${leanTxt}。` : ''}${rbrTxt ? `${rbrTxt}。` : ''}${pick}${avoidTxt ? `；${avoidTxt}` : ''}。`;
   return { rule: avoidTxt ? `${rule}；${avoidTxt}` : rule, plain: plainTxt };
 }

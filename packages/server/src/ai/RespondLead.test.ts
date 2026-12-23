@@ -5,15 +5,16 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_AGENT_TUNING, parseTuningFlag, type AgentTuning } from './AgentTuning';
 import { HeuristicAgent } from './HeuristicAgent';
-import { shareOwnViewOffsets } from './belief/BayesBelief';
 import { withSeededRandom } from './benchmark/agreement';
 import { buildReplayObservation } from './benchmark/replayObservation';
 import { replayRule } from './explain';
-import { unknownTeamSteps } from './explainPlain';
+import { plainTeamSteps, unknownTeamSteps } from './explainPlain';
 import { overridesForTable } from './humanProfile';
 import { teamsWithMe } from './LoyalInterval';
 import { merlinSeatLoyalObs } from './MerlinLoyalBase';
-import { respondApplies, respondRead, respondSet } from './RespondLead';
+import { bayesOptionsOf, bayesTeamClean, shareOwnViewOffsets } from './belief/BayesBelief';
+import { percivalFlowPick, percivalFlowPlain } from './PercivalFlowLead';
+import { RESPOND_BAND, respondApplies, respondRead, respondSet } from './RespondLead';
 import { buildScenario, observationOf } from './scenarios/scenarioSuite';
 import type { PlayerObservation } from './types';
 
@@ -157,6 +158,40 @@ describe('第 1、2 局對上家的回應（完整路徑）', () => {
   });
 });
 
+describe('派西第 2 局：不為了守規則派髒很多的隊、不拆自己坐過的成功隊', () => {
+  // 刺娜德奧派梅。
+  it('518 紅開，6278、7268、8267 之後派西 9（拇指 7、0）：合規則的都髒很多就放寬，不派 3489', () => {
+    for (const roles of ['502197', '572190']) {
+      const s: Spot = { roles, record: ['164', '278', '357', '457', '518', 'oox', '6278', '7268', '8267'], seat: '9' };
+      for (const [table, t] of Object.entries(TABLES)) for (const names of NAMES) {
+        const { obs } = observe(s, names);
+        const ids = (team: string): string[] => [...team].map((c) => obs.allPlayerIds[(Number(c) + 9) % 10]);
+        const clean = (team: string): number => bayesTeamClean(obs, ids(team), bayesOptionsOf(t)) ?? 0;
+        const sent = send(s, t, names);
+        expect(sent, `${table} ${names}`).not.toBe('3489');
+        expect(clean(sent), `${table} ${names} ${sent}`).toBeGreaterThanOrEqual(RESPOND_BAND * clean('2689') * RESPOND_BAND);
+      }
+    }
+  });
+  it.each<[string, Spot]>([
+    ['589', { roles: '482691', record: ['189', '234', '348', '239 4+', '589', 'ooo', '1589 6+', '5789', '2589'], seat: '9' }],
+    ['567', { roles: '162479', record: ['127', '124', '347', '470', '567', 'ooo', '5670'], seat: '7' }],
+    ['569', { roles: '174896', record: ['147', '258', '369', '480', '569', 'ooo', '3569', '1679', '5689'], seat: '9' }],
+  ])('自己出過的 %s 成功：留著整隊，換加進來的人', (core, s) => {
+    every(s, (t, w) => {
+      expect(shares(t, core), `${w} ${t}`).toBe(3);
+      expect(s.record, w).not.toContain(t);
+    });
+  });
+  it('拿掉的隊寫進理由：不說帶那根拇指的隊沒有這隊好，說那一隊這一局派過', () => {
+    const { obs } = observe({ roles: '482691', record: ['189', '234', '348', '239 4+', '589', 'ooo', '1589 6+', '5789', '2589'], seat: '9' });
+    const p = percivalFlowPick(TABLES.機器人桌, obs)!;
+    expect(digits(obs, p.team)).toMatch(/589/);
+    if (p.respondOut) expect(percivalFlowPlain(obs, p).plain).toMatch(/照讀法本來會選.*(不重派|不派)/);
+    expect(p.respondOut).not.toBeNull();
+  });
+});
+
 describe('梅林', () => {
   /** 坐在他位置的忠臣為什麼不派這一隊（null = 派得出來），和有沒有忠臣派得出來、又不帶看得到的紅的隊。 */
   const judge = (s: Spot, t: AgentTuning, names: string): { why: string | null; team: string; free: boolean } => {
@@ -244,6 +279,21 @@ describe('範圍', () => {
 });
 
 describe('說明', () => {
+  it('理由對得上真的觸發的那一條：只拿沒人提過的人湊滿，和「沒有理由認定他是紅方」是兩句', () => {
+    const { obs } = observe({ roles: '912065', record: ['128', '278 78-'], seat: '3' });
+    for (const t of Object.values(TABLES)) {
+      expect(respondRead(t, obs).map((r) => r.identity).at(-1)).toBe('red');
+      const teams = teamsWithMe(t, obs, 3);
+      const set = respondSet(t, obs, teams)!;
+      const whys = new Set(teams.map((x) => set.why(x)));
+      expect(whys.has('reversed')).toBe(false); // 上家像紅方時沒有這一條
+      expect(whys.has('unnamed')).toBe(true);
+    }
+    const said = (why: string): string => plainTeamSteps(`team → answers the leaders before him: ${why} (respondLead)`).steps[0];
+    expect(said('unnamed')).not.toBe(said('reversed'));
+    expect(said('unnamed')).not.toMatch(/上家一個人|他是紅方/);
+    expect(new Set(['copy', 'oppose', 'extend', 'respect', 'span', 'reversed', 'unnamed', 'carried', 'core', 'support', 'stance', 'regions'].map(said)).size).toBe(12);
+  });
   it('重播和實際派的隊一致，白話只講邏輯', () => {
     const spots: Spot[] = [T26a, T15a, T15c, T15e, { roles: '890653', record: ['156'], seat: '2' }, { roles: '890653', record: ['137'], seat: '2' },
       { roles: '890652', record: [], seat: '1' }, { roles: '314928', record: ['125'], seat: '2' }];

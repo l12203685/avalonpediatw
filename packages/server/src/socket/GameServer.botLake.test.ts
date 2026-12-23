@@ -115,13 +115,18 @@ describe('GameServer bot lake — agent decides target and claim', () => {
     server.botAgents.set('p7', new HeuristicAgent('p7', undefined, undefined, PRODUCTION));
     const eligible = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p8', 'p9'];
     const target = server.pickBotLakeTarget(room, 'p7', eligible, ENGINE);
-    // 1-1 and the holder went on the passed R2 mission: `goodLakeInfoMax`
-    // (GoodLakeInfo.ts, production default since 2026-10-13) lakes a fellow
-    // R2 member — most likely good, so a trusted next holder (Edward:
-    // 「信任鏈的湖中選擇對於一紅一藍時幾乎成立」); p3 / p8 / p9 tie → seat order.
+    // 1-1 and the holder went on the passed R2 mission: `lakeValue` (LakeValue.ts, production default since
+    // 2026-12-23) lakes a fellow R2 member — most likely good, so a trusted next holder (Edward:
+    // 「信任鏈的湖中選擇對於一紅一藍時幾乎成立」).
     expect(target).toBe('p3');
+    // This room has no proposals on record, so p3 / p8 / p9 are exactly alike: the last tie follows the leader order of the next
+    // round (its fifth leader, then the earliest), never the seat number — turning the table changes nothing, moving the lead does.
+    const seatsFrom = (k: number): Room => ({ ...room, players: Object.fromEntries([...Object.entries(room.players).slice(k), ...Object.entries(room.players).slice(0, k)]) } as Room);
+    for (let k = 1; k < 10; k++) expect(server.pickBotLakeTarget(seatsFrom(k), 'p7', eligible, ENGINE)).toBe('p3');
+    const ledBy = (id: string): string | undefined => server.pickBotLakeTarget(room, 'p7', eligible, { getCurrentLeaderId: () => id } as unknown as GameEngine);
+    expect([ledBy('p8'), ledBy('p4'), ledBy('p5')]).toEqual(['p8', 'p8', 'p9']);
     // The old production rule (`goodLakeTargetMostSuspicious`) inspects the failed R1 mission.
-    const mostSuspicious = { ...PRODUCTION, goodLakeTargetMostSuspicious: true, goodLakeInfoMax: false };
+    const mostSuspicious = { ...PRODUCTION, lakeValue: 0, goodLakeTargetMostSuspicious: true, goodLakeInfoMax: false };
     server.botAgents.set('p7', new HeuristicAgent('p7', undefined, undefined, mostSuspicious));
     expect(['p2', 'p5', 'p6']).toContain(server.pickBotLakeTarget(room, 'p7', eligible, ENGINE));
     const claimRoom = { ...room, ladyOfTheLakeResult: 'evil' } as Room;

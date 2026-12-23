@@ -13,6 +13,7 @@
  *   e 成功的隊要再加人：先加支持過這一隊的人；
  *   f 第 4 次提議對下一家（強制局的隊長）和下一局的尾家表態：信得過的帶一個，不兩個一起帶；
  *   g 隊上兩個以上的人反對自己這一隊 → 那個隊長當成像紅方。
+ * 派西自己坐在成功的隊上時（忠臣本來就幾乎都留）：合的隊裡有留得住整隊、又差不多乾淨的，就只在那幾隊裡挑——「不照派」拿掉的是那個加的人，不是成功的隊。
  * a 永遠不放寬；其他的在沒有合理的隊時照 d → b、c 放寬。e、f 只在差不多乾淨的隊裡排先後。
  */
 import { AVALON_CONFIG } from '@avalon/shared';
@@ -48,7 +49,7 @@ export const RESPOND_CARRIED = 3;
 
 export type RespondIdentity = 'good' | 'undecided' | 'red';
 /** 改了隊的原因（說明用）。 */
-export type RespondWhy = 'regions' | 'copy' | 'oppose' | 'extend' | 'respect' | 'reversed' | 'carried' | 'support' | 'stance';
+export type RespondWhy = 'regions' | 'copy' | 'oppose' | 'extend' | 'respect' | 'span' | 'reversed' | 'unnamed' | 'carried' | 'core' | 'support' | 'stance';
 
 export interface RespondLeaderRead {
   leader: string;
@@ -195,10 +196,10 @@ function answerWhy(obs: PlayerObservation, reads: readonly RespondLeaderRead[], 
     if (usable.length > 0 && kept.length === 0) return 'reversed';
     if (kept.length + (him ? 1 : 0) > Math.max(1, prev.picks.length - 1)) return 'respect';
     const regions = mates.filter((id) => !prev.team.includes(id)).map((id) => regionOf(obs, prev.team, id));
-    if (new Set(regions).size < regions.length) return 'respect';
+    if (new Set(regions).size < regions.length) return 'span';
   }
   const named = new Set(reads.flatMap((r) => r.team));
-  if (reads.some((r) => r.identity !== 'red') && mates.every((id) => !named.has(id)) && [...named].some((id) => id !== me && reachable.has(id) && who(id) !== 'red')) return 'reversed';
+  if (reads.some((r) => r.identity !== 'red') && mates.every((id) => !named.has(id)) && [...named].some((id) => id !== me && reachable.has(id) && who(id) !== 'red')) return 'unnamed';
   return null;
 }
 
@@ -219,10 +220,10 @@ function hasContext(obs: PlayerObservation): boolean {
 }
 
 /**
- * 這一次提議的候選集合。`teams` = 過了閘門的隊；`floor` = 最乾淨的合格隊不到最乾淨的隊的 `RESPOND_BAND` 倍就放寬
- * （派西先選世界再挑隊，那裡只看合不合，不看乾淨）。沒有要回應的東西時 null。
+ * 這一次提議的候選集合。`teams` = 過了閘門的隊；最乾淨的合格隊不到最乾淨的隊的 `RESPOND_BAND` 倍就放寬（忠臣、派西一樣）。
+ * 沒有要回應的東西時 null。
  */
-export function respondSet(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, teams: readonly (readonly string[])[], floor = true): RespondSet | null {
+export function respondSet(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, teams: readonly (readonly string[])[]): RespondSet | null {
   if (!respondApplies(tuning, obs) || teams.length === 0 || !hasContext(obs)) return null;
   const post = bayesWorlds(obs, bayesOptionsOf(tuning));
   if (post.worlds.length === 0) return null;
@@ -273,11 +274,19 @@ export function respondSet(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerOb
   let level: 0 | 1 | 2 = 2;
   for (const l of [0, 1] as const) {
     const set = free.filter((c) => whyAt(l)(c.team) === null);
-    if (set.length > 0 && (!floor || Math.max(...set.map((c) => c.evid)) >= RESPOND_BAND * top)) { level = l; break; }
+    if (set.length > 0 && Math.max(...set.map((c) => c.evid)) >= RESPOND_BAND * top) { level = l; break; }
   }
   if (level > 0) respondStats.relaxed++;
-  const why = whyAt(level);
-  const set = free.filter((c) => why(c.team) === null);
+  const answers = whyAt(level);
+  const fits = free.filter((c) => answers(c.team) === null);
+  // 派西坐在成功的隊上：留得住整隊、又差不多乾淨的隊還在，就留著它。
+  const sat = obs.myRole === 'percival' ? cores.filter((c) => c.includes(me)) : [];
+  const keeps = (team: readonly string[]): boolean => sat.some((c) => c.every((id) => team.includes(id)));
+  const cleanest = (cs: readonly Cand[]): number => Math.max(0, ...cs.map((c) => c.clean));
+  const kept = fits.filter((c) => keeps(c.team));
+  const stay = kept.length > 0 && cleanest(kept) >= RESPOND_BAND * cleanest(fits) - 1e-12;
+  const why = (team: readonly string[]): RespondWhy | null => answers(team) ?? (stay && !keeps(team) ? 'core' : null);
+  const set = stay ? kept : fits;
 
   // e、f
   const supporters = (bits & RESPOND_SUPPORT) !== 0 ? cores.map((c) => ({ core: c, by: supportersOf(obs, c) })) : [];
@@ -325,15 +334,16 @@ export function respondAllowed(tuning: Readonly<AgentTuning>, obs: PlayerObserva
   };
 }
 
-/** 區間判斷法、派西的候選：留下合的；全部不合時照舊。 */
-export function respondPool<T>(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, items: T[], teamOf: (x: T) => readonly string[]): T[] {
-  if (((tuning.respondLead ?? 0) & RESPOND_POOLS) === 0 || !respondApplies(tuning, obs)) return items;
-  const set = respondSet(tuning, obs, items.map(teamOf), obs.myRole === 'loyal');
-  if (!set) return items;
+/** 區間判斷法、派西的候選：留下合的；全部不合時照舊。`why` = 沒留下的是哪一條（沒有在篩 = null）。 */
+export function respondPool<T>(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, items: T[], teamOf: (x: T) => readonly string[]): { items: T[]; why: RespondSet['why'] | null } {
+  const all = { items, why: null };
+  if (((tuning.respondLead ?? 0) & RESPOND_POOLS) === 0 || !respondApplies(tuning, obs)) return all;
+  const set = respondSet(tuning, obs, items.map(teamOf));
+  if (!set) return all;
   const ok = items.filter((x) => set.ok(teamOf(x)));
   // e、f：差不多乾淨的隊裡先後排得出來時，只留排在前面的。
   const first = set.prefWhy && obs.myRole === 'loyal' ? ok.filter((x) => set.band.has(key(teamOf(x))) && set.pref(teamOf(x)) === set.maxPref) : ok;
-  return first.length > 0 ? first : ok.length > 0 ? ok : items;
+  return ok.length === 0 ? all : { items: first.length > 0 ? first : ok, why: set.why };
 }
 
 /** `loyalFlowPick`、`loyalR2View` 的「完全反向」：這個開關開著時由 b、c 決定可不可以反對，這裡不擋。 */

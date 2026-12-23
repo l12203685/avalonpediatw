@@ -278,7 +278,7 @@ function readSides(obs: PlayerObservation, ranked: readonly PlainRanked[], why: 
  * 每一家講推動那個判斷的那件事（`why`：這一手的決定讀的那個後驗；沒給時用公開紀錄裡的事實）；兩邊都說不出是哪一件事時合成一句。
  * 不貼「偏壞／偏好」之類的標籤：標籤只是分數的換句話說，不是理由（站長 2026-12-10）。
  */
-export function plainReadRed(obs: PlayerObservation, ranked0: readonly PlainRanked[], scope = '', why: SeatWhy = factWhy(obs)): string {
+export function plainReadRed(obs: PlayerObservation, ranked0: readonly PlainRanked[], scope = '', why: SeatWhy = factWhy(obs), who = '它'): string {
   // 派西的兩根拇指不放進排名，另外照兩個世界說（#596）。
   const thumbs = percivalThumbs(obs, ranked0);
   const ranked = thumbs.length > 0 ? ranked0.filter((r) => !thumbs.includes(r.id)) : ranked0;
@@ -289,9 +289,9 @@ export function plainReadRed(obs: PlayerObservation, ranked0: readonly PlainRank
   if (allTied(ranked)) return `${lead}照${readBasis(obs)}還分不出誰比較可疑，先保留。`;
   const { topIds, lowIds, up, down, vague } = readSides(obs, ranked, why);
   if (vague) {
-    return `${lead}它稍微懷疑 ${plainSeats(obs, topIds)}${lowIds.length > 0 ? `、稍微放心 ${plainSeats(obs, lowIds)}` : ''}，不過沒有哪一件紀錄特別指得出誰好誰壞，先保留。`;
+    return `${lead}${who}稍微懷疑 ${plainSeats(obs, topIds)}${lowIds.length > 0 ? `、稍微放心 ${plainSeats(obs, lowIds)}` : ''}，不過沒有哪一件紀錄特別指得出誰好誰壞，先保留。`;
   }
-  const parts = [`它最懷疑 ${plainSeats(obs, topIds)}${up}${up.startsWith('：') ? '' : '，先保留'}`];
+  const parts = [`${who}最懷疑 ${plainSeats(obs, topIds)}${up}${up.startsWith('：') ? '' : '，先保留'}`];
   if (lowIds.length > 0) parts.push(`相對最放心 ${plainSeats(obs, lowIds)}${down}`);
   return `${lead}${parts.join('。')}。`;
 }
@@ -591,8 +591,11 @@ const RESPOND_TXT: Readonly<Record<string, string>> = {
   oppose: '不帶上家（他看起來像紅方），他的人自己站得住才留',
   extend: '留上家的人，再帶一個新的人（他看起來是好人）',
   respect: '把上家的人留一個、不全留（還看不出他是誰）',
+  span: '不從上家跳過的同一個區間拿兩個人（還看不出他是誰）',
   reversed: '留上家一個人，不整組反對（沒有理由認定他是紅方）',
-  carried: '換掉這一局已經被三個隊長帶過的人',
+  unnamed: '留一個前面有人派過的人，不全拿沒人提過的人湊（前面的隊長不是每個都像紅方）',
+  carried: '換掉這一局已經被三個隊長帶過、不帶他也一樣說得通的人',
+  core: '留著自己出過、成功的那一隊，只換加進來的人',
   support: '加人時先加支持過成功的隊的人',
   stance: '先對下一家和下一局的尾家表態（再沒過就是強制局）',
 };
