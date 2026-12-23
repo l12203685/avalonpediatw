@@ -11,6 +11,7 @@ import { execFileSync } from 'child_process';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import vm from 'vm';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { buildSimBank, readSimBankFile, type SimBank } from '../bots/simulation/bank';
 import { readRecordPosts } from '../bots/simulation/recordsIndex';
@@ -104,6 +105,8 @@ function fakeApi(
     onPermalink?: () => void;
     losePublish?: { post?: number; reply?: number };
     failPublish?: { post?: number; reply?: number };
+    /** 還沒發佈就失敗：圖沒過（容器變成 ERROR）、權杖失效（容器建不起來）。 */
+    refuse?: 'image' | 'token';
   } = {},
   server: FakeServer = fakeServer(),
 ) {
@@ -122,6 +125,7 @@ function fakeApi(
     }
     if (opts.failReply && u.pathname.endsWith('/threads') && init?.method === 'POST' && u.searchParams.get('reply_to_id')) return reply(400, { error: { message: 'reply rejected' } });
     if (u.pathname.endsWith('/threads') && init?.method === 'POST') {
+      if (opts.refuse === 'token') return reply(400, { error: { message: 'Session has expired', code: 190 } });
       const id = `c${++n}`;
       server.containers.set(id, new URLSearchParams(u.searchParams));
       return reply(200, { id });
@@ -156,6 +160,7 @@ function fakeApi(
       return reply(200, { data: page, paging: { cursors: { after: String(start + server.pageSize) }, ...(more ? { next: 'https://next' } : {}) } });
     }
     if (u.searchParams.get('fields') === 'status,error_message') {
+      if (opts.refuse === 'image') return reply(200, { status: 'ERROR', error_message: 'image not accepted' });
       const cid = u.pathname.split('/').pop() ?? '';
       return reply(200, { status: server.publishCalls.includes(cid) && [...server.posts, ...server.replies].some((x) => x.id === `p${cid}`) ? 'PUBLISHED' : 'FINISHED' });
     }
@@ -535,7 +540,7 @@ describe('prepare + post', () => {
     expect(server.posts).toHaveLength(1);
   });
 
-  it('checkpoints the state after A and after the comment (pushed to a real git remote); a rerun after a crash posts nothing new', async () => {
+  it('checkpoints the state before A, after A and after the comment (pushed to a real git remote); a rerun after a crash posts nothing new', async () => {
     const git = (args: string[], cwd: string): string => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
     const base = tmp();
     const bare = path.join(base, 'state.git');
@@ -561,7 +566,7 @@ describe('prepare + post', () => {
         if (label === 'A') await gitCheckpoint(run1, `threads: ${plan.date} ${label}`, { sleep: async () => {} });
       },
     });
-    expect(labels).toEqual(['A', '第一則留言']);
+    expect(labels).toEqual(['準備發文', 'A', '第一則留言']);
     expect(server.replies).toHaveLength(1);
 
     // 重跑：新的 clone 只看得到推上去的（A 有 id、留言是 null）→ 先查自己的回覆，沿用，不再發
@@ -579,6 +584,73 @@ describe('prepare + post', () => {
     // 再一次：推上去的狀態已經有留言 id → 什麼都不做
     const run3 = clone('run3');
     expect(readState(run3, plan.date)).toMatchObject({ postId: r1.postId, commentId: r1.commentId });
+  });
+
+  describe('A went out but the run died before the state was pushed (#580)', () => {
+    const at = (hm: string) => (): Date => new Date(`2026-11-18T${hm}:00+08:00`);
+    /** 第一次：checkpoint 推上去的只有「準備發文」那一次，之後就中斷；回傳遠端上的狀態。 */
+    const crashed = async (server: FakeServer): Promise<{ plan: DailyPlan; remote: string }> => {
+      const { plan, stateDir } = prepared();
+      const remote = tmp();
+      const push = (): void => fs.cpSync(path.join(stateDir, 'state'), path.join(remote, 'state'), { recursive: true });
+      push();
+      await postDaily(plan, { api: fakeApi({ failReply: true }, server).api, stateDir, now: at('12:00'), checkpoint: (label) => (label === '準備發文' ? push() : undefined) });
+      return { plan, remote };
+    };
+
+    it('the next run finds that post even when the pick changed in between: nothing is posted twice', async () => {
+      const server = fakeServer();
+      const { plan, remote } = await crashed(server);
+      expect(readState(remote, plan.date)).toMatchObject({ postId: null, exerciseId: plan.exerciseId });
+      expect(postedFromState(remote)(plan.date)).toBe(false); // 還不確定有沒有發出去：不算發過
+      const other = gen(tmp()).pickFor('2026-11-25'); // 另一個週三的題目
+      const g = other && gen(tmp()).gameOf(other.gameId);
+      if (!other || !g) throw new Error('no other pick');
+      const changed = new Map([[plan.date, exerciseIdOfPick(other, g.game)]]);
+      expect(gen(tmp(), changed).draftFor(plan.date)?.exerciseId).not.toBe(plan.exerciseId); // 沒有存下題目的話就會換一題
+      const again = prepareDaily(plan.date, { gen: gen(remote, changed), stateDir: remote, commentsDir: tmp(), outDir: tmp(), names }) as DailyPlan;
+      expect(again.exerciseId).toBe(plan.exerciseId);
+      // 貼文格式也在中間改了（第一行不一樣）：照存下來的草稿認
+      const r = await postDaily({ ...again, text: `新格式的標題\n${again.text}` }, { api: fakeApi({}, server).api, stateDir: remote, now: at('12:05') });
+      expect(r.status).toBe('found-existing');
+      expect(server.posts).toHaveLength(1);
+      expect(readState(remote, plan.date)).toMatchObject({ postId: server.posts[0].id, commentId: r.commentId });
+    });
+
+    it('not in the recent posts yet: holds for 30 minutes, then posts once', async () => {
+      const { plan, remote } = await crashed(fakeServer());
+      const early = fakeApi();
+      await expect(postDaily(plan, { api: early.api, stateDir: remote, now: at('12:29') })).rejects.toThrow('結果不明');
+      expect(early.calls.filter((c) => c.method === 'POST')).toHaveLength(0);
+      const later = fakeApi();
+      expect((await postDaily(plan, { api: later.api, stateDir: remote, now: at('12:30') })).status).toBe('published');
+      expect(later.server.posts).toHaveLength(1);
+      expect(readState(remote, plan.date)?.postId).toBe(later.server.posts[0].id);
+    });
+
+    it('does not post when the state cannot be pushed first', async () => {
+      const { plan, stateDir } = prepared();
+      const { api, server } = fakeApi();
+      await expect(postDaily(plan, { api, stateDir, checkpoint: () => Promise.reject(new Error('threads-state 推不上去')) })).rejects.toThrow('推不上去');
+      expect(server.publishCalls).toHaveLength(0); // 容器建了也不會出現在 Threads 上，沒有發佈就是沒發
+      expect(server.posts).toHaveLength(0);
+    });
+
+    it.each(['image', 'token'] as const)('failed before publishing (%s refused): no mark is left, so the rerun after the fix posts at once', async (refuse) => {
+      const { plan, stateDir } = prepared();
+      const labels: string[] = [];
+      const deps = { stateDir, imageUrls: ['https://x/a.png', 'https://x/b.png'], checkpoint: (label: string): void => { labels.push(label); } };
+      const bad = fakeApi({ refuse });
+      await expect(postDaily(plan, { ...deps, api: bad.api, now: at('12:00') })).rejects.toThrow(refuse === 'image' ? '容器 ERROR' : 'HTTP 400');
+      expect(bad.server.publishCalls).toHaveLength(0);
+      expect(labels).toEqual([]);
+      expect(readState(stateDir, plan.date)?.attemptAt).toBeUndefined();
+      const fixed = fakeApi();
+      expect((await postDaily(plan, { ...deps, api: fixed.api, now: at('12:01') })).status).toBe('published');
+      expect(fixed.server.posts).toHaveLength(1);
+      expect(labels[0]).toBe('準備發文');
+      expect(readState(stateDir, plan.date)?.attemptAt).toBe('2026-11-18T04:01:00.000Z');
+    });
   });
 
   it('a puzzle card that needs a continuation image (record too long) is a warning in the dry run and is not published live', async () => {
@@ -1052,14 +1124,30 @@ describe('instagram', () => {
 });
 
 describe('workflow', () => {
-  // 沒有 YAML 套件：照兩格縮排的「- name:／- uses:」切出每一步，只看 id、if、continue-on-error 這幾行。
+  let hasBash = true;
+  try { execFileSync('bash', ['-c', 'true'], { stdio: 'ignore' }); } catch { hasBash = false; }
+  let hasJq = true;
+  try { execFileSync('jq', ['--version'], { stdio: 'ignore' }); } catch { hasJq = false; }
+  const yml = (): string => fs.readFileSync(path.join(serverRoot, '..', '..', '.github', 'workflows', 'threads-publish.yml'), 'utf8');
+  /** 一個 job 的內容（到下一個 job 為止）。 */
+  const jobText = (id: string): string => new RegExp(`\\n {2}${id}:\\n([\\s\\S]*?)(?=\\n {2}[\\w-]+:\\n|$)`).exec(yml())?.[1] ?? '';
+  /** 算 GitHub 的運算式（這裡只用到 ==、!=、&&、||、字串與 format，JS 算出來一樣）。 */
+  const evalExpr = (expr: string, ctx: Record<string, unknown>): unknown =>
+    vm.runInNewContext(expr, { ...ctx, format: (t: string, ...a: unknown[]) => t.replace(/\{(\d)\}/g, (_: string, i: string) => String(a[Number(i)])) });
+  const gateIf = (): string => /^ {4}if: (.*)\n/.exec(jobText('gate'))?.[1] ?? '';
+  const gateRunOutput = (run: string, skip: string, idle = ''): unknown =>
+    evalExpr(/\n {6}run: \$\{\{ (.*) \}\}\n/.exec(jobText('gate'))?.[1] ?? '', { steps: { gate: { outputs: { run } }, refresh: { outputs: { idle } }, state: { outputs: { skip } } } });
+  /** gate 的結果是這個 mode／ig 時，publish 排哪一組。 */
+  const groupOf = (mode: string, ig: string): unknown =>
+    evalExpr(/\n {6}group: \$\{\{ (.*) \}\}\n/.exec(jobText('publish'))?.[1] ?? '', { needs: { gate: { outputs: { mode, ig } } }, github: { run_id: 42 } });
+
+  // 沒有 YAML 套件：照兩格縮排的「- name:／- uses:」切出每一步，只看 id、if、continue-on-error 這幾行（「- &名字」是給 publish 重用的錨點）。
   const steps = (): { name: string; id?: string; cond: string; continueOnError: boolean; body: string }[] => {
-    const yml = fs.readFileSync(path.join(serverRoot, '..', '..', '.github', 'workflows', 'threads-publish.yml'), 'utf8');
-    return yml
+    return yml()
       .split(/\n {6}- /)
       .slice(1)
       .map((body) => ({
-        name: /^(?:name|uses): (.*)/.exec(body)?.[1] ?? '',
+        name: /^(?:&\w+\n {8})?(?:name|uses): (.*)/.exec(body)?.[1] ?? '',
         id: /\n {8}id: (\S+)/.exec(body)?.[1],
         cond: /\n {8}if: (.*)/.exec(body)?.[1] ?? '',
         continueOnError: /\n {8}continue-on-error: true/.test(body),
@@ -1155,32 +1243,83 @@ describe('workflow', () => {
 
   // 2026-11-18 伺服器 12:07 觸發兩次、12:16 又一次：正式發時不能同時跑、後到的要看得到前一個記下的狀態。
   describe('duplicate runs are serialized and the later one skips a day that is already posted', () => {
-    const yml = (): string => fs.readFileSync(path.join(serverRoot, '..', '..', '.github', 'workflows', 'threads-publish.yml'), 'utf8');
-
-    it('one fixed concurrency group for every run that may post (not split by date or event) that never cancels a run in progress', () => {
-      const m = /\nconcurrency:\n {2}group: (.*)\n {2}cancel-in-progress: (.*)\n/.exec(yml());
-      expect(m?.[2]).toBe('false');
-      // 會發文的（排程、伺服器觸發、手動、整併成功後）都在固定的 threads-publish 一組；
-      // 只有不會發文的（整併沒成功或不是 main 的 workflow_run、只檢查權杖）各自一組，排隊時不會把等著發文的那一次取消掉。
-      const group = m?.[1] ?? '';
-      expect(group).toMatch(/\|\| 'threads-publish' \}\}$/);
-      expect(group).toContain("format('threads-publish-aside-{0}', github.run_id)");
-      const aside = /^\$\{\{ \((.*)\) && format\(/.exec(group)?.[1] ?? '';
-      expect(aside).toContain("github.event_name == 'workflow_run' && (github.event.workflow_run.conclusion != 'success' || github.event.workflow_run.head_branch != 'main')");
-      expect(aside).toContain("inputs.mode == 'verify-tokens'");
-      expect(aside).not.toMatch(/schedule|workflow_dispatch|inputs\.date/);
-      // 沒有 job 層的 concurrency 蓋過它
-      expect(yml().split(/\njobs:\n/)[1]).not.toMatch(/\n\s+concurrency:/);
+    it('one fixed concurrency group for every run that may post (not split by date or event) that never cancels a run in progress; the gate job runs outside it (#580)', () => {
+      expect(yml()).not.toMatch(/\nconcurrency:/); // workflow 這一層沒有：gate 不排隊
+      expect(jobText('gate')).not.toContain('concurrency:');
+      const publish = jobText('publish');
+      expect(publish).toMatch(/^ {4}needs: gate\n {4}if: needs\.gate\.outputs\.run == '1'\n/);
+      expect(publish).toMatch(/\n {4}concurrency:\n {6}group: .*\n {6}cancel-in-progress: false\n/);
+      // 會發文、會寫 threads-state 的都在固定的一組
+      for (const [mode, ig] of [['live', 'live'], ['live', 'dry-run'], ['live', 'off'], ['dry-run', 'live'], ['record-manual', 'off']]) expect(groupOf(mode, ig)).toBe('threads-publish');
+      // 只試跑的各自一組，排隊時不會把等著發文的那一次取消掉
+      for (const ig of ['dry-run', 'off']) expect(groupOf('dry-run', ig)).toBe('threads-publish-aside-42');
+      // 閘門說不做、或今天已經發過：publish 整個不跑
+      expect([gateRunOutput('1', '0'), gateRunOutput('1', '1'), gateRunOutput('0', '')]).toEqual(['1', '0', '0']);
+      // 觸發的整併今天已經做過、整個跳過：也不跑；查不到（空的）照跑
+      expect([gateRunOutput('1', '0', 'true'), gateRunOutput('1', '0', 'false')]).toEqual(['0', '1']);
     });
+
+    it('publish repeats the same checks after its turn in the queue, before it posts or writes anything', () => {
+      const publish = jobText('publish');
+      const at = ['- *read_live\n', '- *decide\n', 'git clone', '- *posted\n', '- uses: actions/checkout@v4\n'].map((x) => publish.indexOf(x));
+      expect(at.every((i) => i >= 0)).toBe(true);
+      expect([...at].sort((a, b) => a - b)).toEqual(at);
+      for (const a of ['read_live', 'decide', 'posted']) expect(jobText('gate').split(`- &${a}\n`)).toHaveLength(2);
+      const gate = steps().find((x) => x.id === 'gate');
+      for (const k of ['date', 'mode', 'ig']) {
+        expect(jobText('gate')).toContain(`\n      ${k}: \${{ steps.gate.outputs.${k} }}\n`);
+        expect(gate?.body).toContain(`FIRST_${k.toUpperCase()}: \${{ needs.gate.outputs.${k} }}\n`);
+      }
+    });
+
+    it.skipIf(!hasBash)('the gate job reads one state file through the API; when it cannot, publish decides', () => {
+      const script = (steps().find((x) => x.name.startsWith('讀今天的狀態檔'))?.body.split(/\n {8}run: \|\n/)[1] ?? '').replace(/^ {10}/gm, '');
+      expect(script).toContain('contents/state/${DATE}.json?ref=threads-state');
+      const read = (gh: string): string | null => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'threads-read-'));
+        try {
+          // -e、沒有 pipefail：這個檔的步驟沒寫 shell，GitHub 就是用 bash -e 跑（下一個測試也一樣）
+          execFileSync('bash', ['-ec', `gh() { ${gh}; }\n${script}`], { env: { PATH: process.env.PATH ?? '', STATE_DIR: dir, DATE: '2026-11-18', REPO: 'o/r' }, stdio: 'pipe' });
+          const f = path.join(dir, 'state', '2026-11-18.json');
+          return fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : null;
+        } finally {
+          fs.rmSync(dir, { recursive: true, force: true });
+        }
+      };
+      expect(read(`printf '{"postId":"p1"}'`)).toBe('{"postId":"p1"}');
+      expect(read(`printf '{"message":"Not Found"}'; return 1`)).toBeNull();
+    }, 60_000);
+
+    it.skipIf(!hasBash || !hasJq)('a consolidation that skipped itself (today already done) also ends as a success, but does not post', () => {
+      const step = steps().find((x) => x.id === 'refresh');
+      expect(step?.cond).toBe("github.event_name == 'workflow_run' && steps.gate.outputs.run == '1'");
+      const script = (step?.body.split(/\n {8}run: \|\n/)[1] ?? '').replace(/^ {10}/gm, '');
+      const name = /\.name == "([^"]+)"/.exec(script)?.[1] ?? '';
+      const refresh = fs.readFileSync(path.join(serverRoot, '..', '..', '.github', 'workflows', 'refresh-analysis-cache.yml'), 'utf8').replace(/\r\n/g, '\n');
+      expect(refresh.split(`- name: ${name}\n`)[1]).toMatch(/^ {8}id: regen\n {8}if: steps\.creds\.outputs\.secret != ''\n/); // 跳過時不跑的那一步
+      const idle = (gh: string): string => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'threads-idle-'));
+        try {
+          const out = path.join(dir, 'out');
+          execFileSync('bash', ['-ec', `gh() { ${gh}; }\n${script}`], { env: { PATH: process.env.PATH ?? '', GITHUB_OUTPUT: out, REPO: 'o/r', REFRESH_RUN: '7' }, stdio: 'pipe' });
+          return fs.readFileSync(out, 'utf8').trim();
+        } finally {
+          fs.rmSync(dir, { recursive: true, force: true });
+        }
+      };
+      const jobs = (conclusion: string): string => `echo '${JSON.stringify({ jobs: [{ steps: [{ name: 'Checkout main', conclusion: 'success' }, { name, conclusion }] }] })}'`;
+      expect(idle(jobs('success'))).toBe('idle=false');
+      expect(idle(jobs('skipped'))).toBe('idle=true');
+      for (const gh of ['return 1', `echo '{"message":"Not Found"}'; return 1`]) expect(idle(gh)).toBe('idle='); // 查不到：當有做
+    }, 60_000);
 
     it('posts right after the nightly consolidation (Refresh analysis cache) finishes successfully on main (站長 2026-12-14)', () => {
       const refresh = fs.readFileSync(path.join(serverRoot, '..', '..', '.github', 'workflows', 'refresh-analysis-cache.yml'), 'utf8');
       const name = /^name: (.*)$/m.exec(refresh)?.[1];
       expect(name).toBe('Refresh analysis cache');
       expect(yml()).toContain(`  workflow_run:\n    workflows: ['${name}']\n    types: [completed]\n    branches: [main]\n`);
-      // 整併沒成功、不是 main 的執行：publish 整個跳過；只檢查權杖的手動執行也不跑 publish
-      const job = /\n {2}publish:\n {4}if: (.*)\n/.exec(yml())?.[1] ?? '';
-      expect(job).toBe("inputs.mode != 'verify-tokens' && (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main'))");
+      // 整併沒成功、不是 main 的執行：gate 不跑，publish（needs: gate）也就跳過；只檢查權杖的手動執行也一樣
+      expect(gateIf()).toBe("inputs.mode != 'verify-tokens' && (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main'))");
     });
 
     it('the run name carries mode and date in the form the server dispatcher looks for', () => {
@@ -1194,8 +1333,6 @@ describe('workflow', () => {
       const to = lines.findIndex((l) => l.startsWith('echo "skip=$SKIP"'));
       return lines.slice(from, to + 1).join('\n');
     };
-    let hasJq = true;
-    try { execFileSync('jq', ['--version'], { stdio: 'ignore' }); } catch { hasJq = false; }
     const skip = (env: { MODE: string; IG: string }, state?: unknown): string => {
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'threads-skip-'));
       try {
@@ -1243,10 +1380,10 @@ describe('workflow', () => {
   });
 
   it('job-level env does not use the runner context (GitHub rejects the whole workflow if it does)', () => {
-    const yml = fs.readFileSync(path.join(serverRoot, '..', '..', '.github', 'workflows', 'threads-publish.yml'), 'utf8');
     // `runner.*` 只能用在 steps 裡；在 workflow／job 的 env 用了，整個 workflow 會解析失敗、排程也不會跑。
-    const beforeSteps = yml.split(/\n {4}steps:\n/)[0];
-    expect(beforeSteps).not.toMatch(/\$\{\{\s*runner\./);
+    const beforeSteps = [yml().split(/\njobs:\n/)[0], ...['gate', 'publish', 'verify-tokens'].map((id) => jobText(id).split(/\n {4}steps:\n/)[0])];
+    expect(beforeSteps.every((t) => t.length > 0)).toBe(true);
+    for (const t of beforeSteps) expect(t).not.toMatch(/\$\{\{\s*runner\./);
   });
 
   it('a Threads token refresh whose secret write fails only warns and still publishes with the refreshed token', () => {
@@ -1277,11 +1414,7 @@ describe('workflow', () => {
       const run = gate?.body.split(/\n {8}run: \|\n/)[1] ?? '';
       return run.split('\n').map((l) => l.replace(/^ {10}/, '')).join('\n');
     };
-    let hasBash = true;
-    try { execFileSync('bash', ['-c', 'true'], { stdio: 'ignore' }); } catch { hasBash = false; }
     const today = new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10);
-    let hasJq = true;
-    try { execFileSync('jq', ['--version'], { stdio: 'ignore' }); } catch { hasJq = false; }
     // file：threads_live.json 的內容（物件會轉成 JSON，字串照寫）；沒給＝沒有檔。
     // hour：假裝台北現在幾點（用一個包住 date 的小腳本，只改 `date +%H`）；沒給就用真的時間。
     const runGate = (env: Record<string, string>, file?: unknown, hour?: number): Record<string, string> => {
@@ -1370,6 +1503,72 @@ describe('workflow', () => {
       expect(runGate({ ...wr, PUBLISH: '0', IG_PUBLISH: '0' }, { liveFrom: '2026-01-01', paused: false }, 4)).toMatchObject({ mode: 'dry-run', ig: 'dry-run' });
     });
 
+    /** 台北某天 hh:mm 的 UTC 時間（GitHub 事件的格式）。 */
+    const utc = (day: string, hm: string): string => new Date(Date.parse(`${day}T${hm}:00+08:00`)).toISOString().replace('.000Z', 'Z');
+    const yesterday = addDays(today, -1);
+
+    it.skipIf(!hasBash || !hasJq)('after the consolidation: the 03:00 line is when the consolidation finished, not when this run got its turn (#580)', () => {
+      const run = (day: string, hm: string, hour: number): string => runGate({ ...wr, WR_UPDATED_AT: utc(day, hm) }, undefined, hour).run;
+      expect(run(today, '03:00', 3)).toBe('1');
+      expect(run(today, '03:42', 5)).toBe('1'); // 排隊等了一下
+      expect(run(today, '23:30', 23)).toBe('1');
+      expect(run(today, '02:59', 3)).toBe('0'); // 半夜跑完、過了 03:00 才輪到
+      expect(run(today, '01:10', 1)).toBe('0');
+      expect(run(yesterday, '23:50', 0)).toBe('0');
+      expect(run(yesterday, '23:50', 3)).toBe('0'); // 昨天跑完、今天 03:00 後才輪到：不能拿來發今天的
+      expect(runGate({ ...wr, WR_UPDATED_AT: 'not a time' }, undefined, 5).run).toBe('0');
+    }, 60_000);
+
+    it.skipIf(!hasBash || !hasJq)('the second look (in publish, after the queue) may only be stricter than the first (#580)', () => {
+      const ok = { liveFrom: '2026-01-01', paused: false };
+      const look = (FIRST_MODE: string, FIRST_IG: string, file: unknown): Record<string, string> => runGate({ EVENT: 'workflow_dispatch', IN_MODE: 'auto', FIRST_MODE, FIRST_IG }, file);
+      expect(look('live', 'live', ok)).toMatchObject({ mode: 'live', ig: 'live', run: '1' });
+      expect(look('live', 'live', { ...ok, paused: true })).toMatchObject({ mode: 'dry-run', ig: 'dry-run' }); // 排隊時暫停了
+      expect(look('dry-run', 'dry-run', ok)).toMatchObject({ mode: 'dry-run', ig: 'dry-run', run: '1' }); // 排隊時解除暫停
+      expect(look('dry-run', 'off', ok)).toMatchObject({ mode: 'dry-run', ig: 'dry-run' });
+      expect(look('live', 'dry-run', ok)).toMatchObject({ mode: 'live', ig: 'dry-run' });
+      // 排隊排過了半夜：前一天的那次不拿來發新的一天；指定日期的不受影響
+      const auto = { EVENT: 'workflow_dispatch', IN_MODE: 'auto', FIRST_MODE: 'live', FIRST_IG: 'live' };
+      expect(runGate({ ...auto, FIRST_DATE: today }, ok)).toMatchObject({ mode: 'live', run: '1' });
+      expect(runGate({ ...auto, FIRST_DATE: yesterday }, ok).run).toBe('0');
+      expect(runGate({ ...auto, FIRST_DATE: '2026-11-17', IN_DATE: '2026-11-17' }, ok).run).toBe('1');
+    }, 60_000);
+
+    it.skipIf(!hasBash || !hasJq)('sample events: only runs that will post or record take a place in the threads-publish queue (#580)', () => {
+      const live = { liveFrom: '2026-01-01', paused: false };
+      const paused = { ...live, paused: true };
+      const consolidation = (hm: string, conclusion = 'success', head_branch = 'main') => ({ event_name: 'workflow_run', event: { workflow_run: { conclusion, head_branch, updated_at: utc(today, hm) } } });
+      /** 這個事件排哪一組；null＝publish 不跑。posted＝threads-state 記著今天發過了。 */
+      const queue = (github: { event_name: string; event?: { workflow_run: { conclusion: string; head_branch: string; updated_at: string } } }, hour: number, file: unknown, mode = '', posted = false): unknown => {
+        if (evalExpr(gateIf(), { github, inputs: { mode } }) !== true) return null;
+        const w = github.event?.workflow_run;
+        const r = runGate({ EVENT: github.event_name, IN_MODE: mode, WR_CONCLUSION: w?.conclusion ?? '', WR_BRANCH: w?.head_branch ?? '', WR_UPDATED_AT: w?.updated_at ?? '' }, file, hour);
+        return gateRunOutput(r.run, posted ? '1' : '0') === '1' ? groupOf(r.mode, r.ig) : null;
+      };
+      const schedule = { event_name: 'schedule' };
+      const manual = { event_name: 'workflow_dispatch' };
+      const aside = 'threads-publish-aside-42';
+      const table: [string, unknown, unknown][] = [
+        ['每小時的排程，還沒 07:00', queue(schedule, 5, live), null],
+        ['每小時的排程，今天還沒發', queue(schedule, 8, live), 'threads-publish'],
+        ['每小時的排程，今天發過了', queue(schedule, 8, live, '', true), null],
+        ['整併 03:42 跑完', queue(consolidation('03:42'), 3, live), 'threads-publish'],
+        ['整併 03:42 跑完，還沒開始正式發', queue(consolidation('03:42'), 3, paused), aside],
+        ['整併 01:00 跑完', queue(consolidation('01:00'), 1, live), null],
+        ['整併 02:59 跑完，03:00 才輪到', queue(consolidation('02:59'), 3, live), null],
+        ['整併失敗', queue(consolidation('03:42', 'failure'), 3, live), null],
+        ['整併跳過（手動匯入帶不動）', queue(consolidation('03:42', 'skipped'), 3, live), null],
+        ['別的分支的整併', queue(consolidation('03:42', 'success', 'claude/x'), 3, live), null],
+        ['伺服器 07:07 的備援', queue(manual, 7, live, 'auto'), 'threads-publish'],
+        ['伺服器 07:07 的備援，今天發過了', queue(manual, 7, live, 'auto', true), null],
+        ['伺服器 07:07 的備援，暫停中', queue(manual, 7, paused, 'auto'), aside],
+        ['手動試跑', queue(manual, 12, live, 'dry-run'), aside],
+        ['補記手動發的', queue(manual, 12, live, 'record-manual'), 'threads-publish'],
+        ['只檢查權杖', queue(manual, 12, live, 'verify-tokens'), null],
+      ];
+      for (const [name, got, want] of table) expect(got, name).toBe(want);
+    }, 60_000);
+
     it.skipIf(!hasBash)('verify-tokens never reaches the publish steps (run=0, IG off)', () => {
       expect(runGate({ EVENT: 'workflow_dispatch', IN_MODE: 'verify-tokens' }, undefined, 9)).toMatchObject({ run: '0', ig: 'off' });
     });
@@ -1446,14 +1645,13 @@ describe('workflow', () => {
     });
 
     it('the whole workflow file is valid YAML (a script line at column 1 would end the run block)', () => {
-      const yml = fs.readFileSync(path.join(serverRoot, '..', '..', '.github', 'workflows', 'threads-publish.yml'), 'utf8');
       // 每一行不是空行就要縮排在 run: | 的區塊裡；最上層的鍵只有 name/on/permissions/concurrency/jobs/env
-      const topLevel = yml.split('\n').filter((l) => l.length > 0 && !/^\s/.test(l) && !l.startsWith('#'));
+      const topLevel = yml().split('\n').filter((l) => l.length > 0 && !/^\s/.test(l) && !l.startsWith('#'));
       for (const l of topLevel) expect(l, l).toMatch(/^(name|on|permissions|concurrency|jobs|env|defaults|run-name):/);
       let hasPyYaml = true;
       try { execFileSync('python3', ['-c', 'import yaml'], { stdio: 'ignore' }); } catch { hasPyYaml = false; }
       if (hasPyYaml) {
-        execFileSync('python3', ['-c', 'import sys, yaml; yaml.safe_load(sys.stdin)'], { input: yml });
+        execFileSync('python3', ['-c', 'import sys, yaml; yaml.safe_load(sys.stdin)'], { input: yml() });
       }
     });
 
@@ -1490,8 +1688,7 @@ describe('workflow', () => {
       const users = all.filter((s) => s.body.includes('THREADS_LIVE_FROM:'));
       expect(users.map((s) => s.name)).toEqual(['產生今天的貼文並檢查', '補記手動發的那一天']);
       for (const s of users) expect(s.body).toContain('THREADS_LIVE_FROM: ${{ steps.gate.outputs.live_from }}');
-      const yml = fs.readFileSync(path.join(serverRoot, '..', '..', '.github', 'workflows', 'threads-publish.yml'), 'utf8');
-      expect(yml.match(/vars\.THREADS_LIVE_FROM/g)).toHaveLength(1); // 只有閘門讀 repo 變數
+      expect(yml().match(/vars\.THREADS_LIVE_FROM/g)).toHaveLength(1); // 只有閘門讀 repo 變數
     });
 
     it('the committed threads_live.json has the shape the gate and the console sync expect', () => {
@@ -1503,7 +1700,6 @@ describe('workflow', () => {
   });
 
   describe('verify-tokens: a read-only check of THREADS_ACCESS_TOKEN / INSTAGRAM_ACCESS_TOKEN', () => {
-    const yml = (): string => fs.readFileSync(path.join(serverRoot, '..', '..', '.github', 'workflows', 'threads-publish.yml'), 'utf8');
     const job = (): string => yml().split(/\n {2}verify-tokens:\n/)[1] ?? '';
 
     it('is a manual mode with its own job that only reads (no publish, no refresh, no secret write, no state branch)', () => {

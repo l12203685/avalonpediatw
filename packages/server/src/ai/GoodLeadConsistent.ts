@@ -61,6 +61,11 @@ function innerBlacked(obs: PlayerObservation): Set<string> {
   return new Set(obs.voteHistory.filter((v) => v.round === round && v.team.includes(me) && v.votes[me] === false).map((v) => key(v.team)));
 }
 
+/** 這一局自己在隊上、投過反對的隊（內黑過）。 */
+export function innerBlackedThisRound(obs: PlayerObservation, team: readonly string[]): boolean {
+  return innerBlacked(obs).has(key(team));
+}
+
 /** `goodLeadConsistent` (pick side): a loyal / Percival leader does not re-propose a team it inner-blacked this round. */
 export function goodNoInnerBlackRepeat(
   tuning: Readonly<AgentTuning>,

@@ -11,6 +11,7 @@ import {
   LOYAL_FLOW_DONE_ROUND_DECAY, LOYAL_FLOW_LOGIC, LOYAL_FLOW_TABLE_PRIOR, LOYAL_FLOW_TERMS, LOYAL_FLOW_VIEW, LOYAL_FLOW_VIEW_ONCE, type LoyalFlowItem,
 } from './loyalFlowView';
 import { proposalReads50 } from '../Round50';
+import { clearSharedRecords } from '../sharedObs';
 
 /**
  * 忠臣視角的資訊流（`loyalFlowView`，Edward 2026-12-11；`docs/ai/LOYAL_VIEW.md`）。
@@ -602,6 +603,7 @@ describe('跨層只算一次：真的紀錄上原本的後驗那一份有接上�
     }
   }
   it('Spot 3（預設 51）：這一層讀到的每一個動作，原本的後驗都讀得到', () => {
+    clearSharedRecords(); // 同一份紀錄前面的測試問過：清掉才會重算、才數得到
     baseActStats.hits = 0;
     baseActStats.misses = 0;
     const p = bayesWorlds(S3(), bayesOptionsOf({ ...DEFAULT_AGENT_TUNING }));
@@ -610,6 +612,7 @@ describe('跨層只算一次：真的紀錄上原本的後驗那一份有接上�
     expect(baseActStats.misses).toBe(0);
   });
   it('位元 32 關（19）：不接原本的後驗', () => {
+    clearSharedRecords();
     baseActStats.hits = 0;
     baseActStats.misses = 0;
     bayesWorlds(S3(), bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, loyalFlowView: 19 }));

@@ -71,10 +71,18 @@ function kindOf(mode: number, obs: PlayerObservation): Kind | null {
   return null;
 }
 
+const optsKeys = new WeakMap<Readonly<AgentTuning>, string>();
+/** 調參的識別字串：四百多個鍵走一遍，一份調參只做一次。 */
+function optsKeyOf(tuning: Readonly<AgentTuning>): string {
+  let k = optsKeys.get(tuning);
+  if (k === undefined) { k = describeAgentTuning(tuning); optsKeys.set(tuning, k); }
+  return k;
+}
+
 /** 這個角色做決策用的五格（忠臣、派西：自己的視角；梅林、紅方：公開視角）。 */
 export function machineOf(tuning: Readonly<AgentTuning>, obs: PlayerObservation, kind: Kind): MachineState {
   const opts = bayesOptionsOf(tuning);
-  const optsKey = describeAgentTuning(tuning);
+  const optsKey = optsKeyOf(tuning);
   if (kind === 'loyal') return spectrumMachine(obs, opts, optsKey);
   if (kind === 'percival') return spectrumMachine(obs, opts, optsKey, obs.knownWizards ?? []);
   return spectrumMachine(publicView93(obs), opts, optsKey);
@@ -222,6 +230,18 @@ export function teamViolates(m: MachineState, team: readonly string[], leader: s
   const missing = [...m.seats.values()].some((s) => s.bin === 'ironBlue' && !team.includes(s.id));
   if (!missing) return false;
   return team.some((id) => id !== leader && id !== me && m.seats.get(id)?.bin !== 'ironBlue');
+}
+
+/**
+ * 五格規則不准隊長派的隊（有偏紅、鐵紅的人，或鐵藍還沒帶滿就帶別人）：給挑完就送出、不經過 `consensusTeamRB` 的步驟用（第 1 局的隊拆開派，Round85.ts）。
+ * 用投票時的局面看，和隊長自己那一票是同一個答案。這個角色沒開共識層 → false。
+ */
+export function consensusExcludesRB(tuning: Readonly<AgentTuning>, obs: PlayerObservation, team: readonly string[]): boolean {
+  const mode = consensusMode(tuning);
+  if (mode === 0 || obs.allPlayerIds.length !== 10 || obs.publicLoyalView === true || obs.redLoyalView === true) return false;
+  const kind = kindOf(mode, obs);
+  if (!kind || kind === 'red') return false;
+  return teamViolates(machineOf(tuning, { ...obs, gamePhase: 'team_vote', proposedTeam: [...team] }, kind), team, obs.myPlayerId, obs.myPlayerId);
 }
 
 /** 共識層的投票、刺殺（派隊在 `consensusTeamRB`）。 */

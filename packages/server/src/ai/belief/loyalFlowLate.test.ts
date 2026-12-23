@@ -6,6 +6,7 @@ import { campOf } from '../benchmark/sheetsReplay';
 import { tuningForOpponent } from '../humanProfile';
 import { answerScenario, buildScenario, observationOf, type ScenarioAsk, type ScenarioFile, type ScenarioFixture } from '../scenarios/scenarioSuite';
 import { rationalityAdj50, W50_ALL } from '../Round50';
+import { clearSharedRecords } from '../sharedObs';
 import type { PlayerObservation } from '../types';
 import { baseActStats, baseActValues, baseActLive, bayesOptionsOf, bayesWorlds } from './BayesBelief';
 import { lateClasses, loyalFlowItems, loyalFlowLogs, LOYAL_FLOW_TABLE_PRIOR, LOYAL_FLOW_VIEW_ONCE, type LoyalFlowItem } from './loyalFlowView';
@@ -369,6 +370,7 @@ describe('loyalFlowLate：一個動作只算一次', () => {
   });
   it('這一層讀到的每一個動作，原本的後驗那一份都接得上', () => {
     for (const obs of [voteOf(R, FORCED, '5', '12345'), obsOf(RED2_ROLES, SPOT_35, '5'), obsOf(RED2_ROLES, R4_12, '6'), voteOf(RED2_ROLES, R5_22, '6', '13468')]) {
+      clearSharedRecords(); // 同一份紀錄前面的測試問過：清掉才會重算、才數得到
       baseActStats.hits = 0;
       baseActStats.misses = 0;
       post(obs);

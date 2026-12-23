@@ -106,6 +106,9 @@ async function waitFor<T>(
   throw new Error(`Timed out waiting for: ${label}`);
 }
 
+/** 局後回顧要等每一步的理由分段補完才送（純 CPU）：慢的機器上一局就要 20 秒以上，等久一點。 */
+const waitTrace = (h: Human): Promise<PracticeTracePayload> => waitFor(() => h.trace, { label: 'trace after end', timeoutMs: 60000 });
+
 function connect(port: number, uid: string, name: string, token?: string): Promise<ClientSocket> {
   const socket = ioClient(`http://127.0.0.1:${port}`, {
     transports: ['websocket'],
@@ -127,7 +130,7 @@ function emitAck<T>(socket: ClientSocket, event: string, ...args: unknown[]): Pr
 
 /**
  * Scripted human: re-evaluates the latest state every 25 ms and acts when it
- * is their turn (each action is re-sent at most every few hundred ms).
+ * is their turn (each action is sent once).
  */
 function makeHuman(socket: ClientSocket, uid: string, evilCard: 'success' | 'fail'): Human {
   const h: Human = {
@@ -143,11 +146,11 @@ function makeHuman(socket: ClientSocket, uid: string, evilCard: 'success' | 'fai
   socket.on('practice:trace', (payload: PracticeTracePayload) => { h.trace = payload; });
   socket.on('error', (msg: string) => { h.errors.push(msg); });
 
-  const lastSent: Record<string, number> = {};
-  const once = (key: string, gapMs: number, fn: () => void): void => {
-    const now = Date.now();
-    if (lastSent[key] !== undefined && now - lastSent[key] < gapMs) return;
-    lastSent[key] = now;
+  // 每個動作只送一次、記得自己送過，不等狀態回音再補送：慢的機器上回音晚到，補送的那一次到伺服器時階段已經換了，會回「Not in voting phase」。
+  const sent = new Set<string>();
+  const once = (key: string, fn: () => void): void => {
+    if (sent.has(key)) return;
+    sent.add(key);
     fn();
   };
 
@@ -161,10 +164,10 @@ function makeHuman(socket: ClientSocket, uid: string, evilCard: 'success' | 'fai
     if (room.state === 'voting' && room.questTeam.length === 0 && leaderId === uid) {
       const size = AVALON_CONFIG[ids.length].questTeams[round - 1];
       const team = [uid, ...ids.filter((id) => id !== uid)].slice(0, size);
-      once(`team-${round}-${room.failCount}`, 1500, () => socket.emit('game:select-quest-team', room.id, team));
+      once(`team-${round}-${room.failCount}`, () => socket.emit('game:select-quest-team', room.id, team));
     } else if (room.state === 'voting' && room.questTeam.length > 0 && !(uid in room.votes)) {
       // Approve when on the team, otherwise reject — the "normal" vote.
-      once(`vote-${round}-${room.failCount}`, 400, () => socket.emit('game:vote', room.id, uid, room.questTeam.includes(uid)));
+      once(`vote-${round}-${room.failCount}`, () => socket.emit('game:vote', room.id, uid, room.questTeam.includes(uid)));
     } else if (room.state === 'quest' && room.questTeam.includes(uid) && h.myCards[round] === undefined) {
       const card = me?.team === 'evil' ? evilCard : 'success';
       h.myCards[round] = card;
@@ -177,13 +180,13 @@ function makeHuman(socket: ClientSocket, uid: string, evilCard: 'success' | 'fai
       if (room.ladyOfTheLakeHolder === uid && !room.ladyOfTheLakeTarget) {
         const used = room.ladyOfTheLakeUsed ?? [];
         const target = ids.find((id) => id !== uid && !used.includes(id));
-        if (target) once(`lake-${round}`, 2000, () => socket.emit('game:lady-of-the-lake', room.id, uid, target));
+        if (target) once(`lake-${round}`, () => socket.emit('game:lady-of-the-lake', room.id, uid, target));
       } else if (last && last.holderId === uid && last.round === round && !last.declared && room.ladyOfTheLakeResult) {
-        once(`declare-${round}`, 2000, () => socket.emit('game:declare-lake-result', room.id, room.ladyOfTheLakeResult));
+        once(`declare-${round}`, () => socket.emit('game:declare-lake-result', room.id, room.ladyOfTheLakeResult));
       }
     } else if (room.state === 'discussion' && me?.role === 'assassin') {
       const target = ids.find((id) => id !== uid && room.players[id].team !== 'evil');
-      if (target) once('assassinate', 3000, () => socket.emit('game:assassinate', room.id, uid, target));
+      if (target) once('assassinate', () => socket.emit('game:assassinate', room.id, uid, target));
     }
   };
   const timer = setInterval(tick, 25);
@@ -347,7 +350,7 @@ describe('practice mode — full games over sockets', () => {
       }));
       throw err;
     }
-    await waitFor(() => human.trace, { label: 'trace after end' });
+    await waitTrace(human);
     human.stop();
     return { human, roomId };
   }
@@ -364,14 +367,18 @@ describe('practice mode — full games over sockets', () => {
       vi.spyOn(GameHistoryRepository.prototype, 'saveGameRecord').mockResolvedValue(undefined as never),
       vi.spyOn(GameHistoryRepositoryV2.prototype, 'saveV2').mockResolvedValue(undefined as never),
       vi.spyOn(ComputedStatsRepositoryV2.prototype, 'recomputeForGame').mockResolvedValue(undefined as never),
+      vi.spyOn(console, 'error'),
     );
   });
 
   afterEach(async () => {
+    // 百科AI 出錯時伺服器改用備案動作，局照樣打得完：只能從紀錄看出來
+    const botErrors = vi.mocked(console.error).mock.calls.filter(([m]) => String(m).startsWith('[bot'));
     for (const h of humans.splice(0)) h.stop();
     for (const s of sockets.splice(0)) if (s.connected) s.disconnect();
     for (const s of spies.splice(0)) s.mockRestore();
     await new Promise<void>((resolve) => io.close(() => httpServer.close(() => resolve())));
+    expect(botErrors).toEqual([]);
   });
 
   const CASES: Array<{ seat: number | null; role: string | null; evilCard: 'success' | 'fail' }> = [
@@ -482,7 +489,7 @@ describe('practice mode — full games over sockets', () => {
     expect(otherErrors).toContain('練習房不開放觀戰');
 
     await waitFor(() => human.ended, { label: 'ends', timeoutMs: 45000 });
-    await waitFor(() => human.trace, { label: 'trace' });
+    await waitTrace(human);
     human.stop();
     const trace = human.trace!;
     expect(trace.entries.length).toBeGreaterThan(20);
