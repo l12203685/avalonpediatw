@@ -89,11 +89,14 @@ describe('myKnightEntrySlot（讀取中先留位置）', () => {
     vi.unstubAllGlobals();
   });
 
-  it('首頁三步驟不被往下推：小卡先看剛登入回來的 token；GitHub 那行字放在標題右邊、不另外佔一行（#663）', () => {
-    const e = readFileSync(join(WEB, 'components', 'start', 'MyKnightEntry.tsx'), 'utf8');
-    expect(e).toContain('myKnightTokenLikely(arrivingLoginToken() ?? getStoredToken(), Date.now())');
-    const c = readFileSync(join(WEB, 'components', 'start', 'ContributeBlock.tsx'), 'utf8');
-    expect(c).toMatch(/<div className="flex items-center gap-3">\s*<h2 id="contribute-block-title"[\s\S]*?<\/h2>\s*<GitHubSignedInNote testId="start-github-signed-in" \/>\s*<\/div>/);
+  it('首頁三步驟不被推動：小卡、「用 GitHub 登入」按鈕都先看剛登入回來的 token；GitHub 那行字放在標題右邊、最多兩行，不另外佔一行（#663）', () => {
+    const src = (...p: string[]): string => readFileSync(join(WEB, ...p), 'utf8');
+    expect(src('hooks', 'useMemberTokenLikely.ts')).toContain('myKnightTokenLikely(arrivingLoginToken() ?? getStoredToken(), Date.now())');
+    expect(src('components', 'start', 'MyKnightEntry.tsx')).toContain('const tokenLikely = useMemberTokenLikely();');
+    const g = src('components', 'GitHubLogin.tsx');
+    expect(g).toMatch(/const memberLikely = useMemberTokenLikely\(\);\s*if \(!provider && memberLikely\) return null;/);
+    expect(g).toContain('<span className="line-clamp-2 [overflow-wrap:anywhere]">');
+    expect(src('components', 'start', 'ContributeBlock.tsx')).toMatch(/<div className="flex items-center gap-3">\s*<h2 id="contribute-block-title"[\s\S]*?<\/h2>\s*<GitHubSignedInNote testId="start-github-signed-in" \/>\s*<\/div>/);
   });
 
   it('正式帳號：還沒讀到先留位置，讀到了畫讀到的，讀不到收起來；換帳號不畫上一個的', () => {
