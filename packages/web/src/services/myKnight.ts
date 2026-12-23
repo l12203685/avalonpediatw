@@ -495,6 +495,8 @@ export interface MyKnightBranchView {
   line: MyKnightLineView;
   reviews: Record<string, SelfReviewMark>;
   viewedAt?: number;
+  /** 這條分支先看哪幾列（照分支自己的牌譜對過；沒再打到 spot 就沒有）。 */
+  focus?: MyKnightFocus;
 }
 
 /** 「改」順便給動作時，分支的結果（見伺服器 `MyKnightBranchOutcome`）。 */

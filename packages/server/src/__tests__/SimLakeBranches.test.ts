@@ -192,6 +192,9 @@ describe('/派 連湖的少見寫法 (#585、#574 第 2、4 點)', () => {
     expect(parseSimCommand('/派 2390 成功湖12張三可疑')).toEqual({
       kind: 'propose', team: [2, 3, 9, 10], branchSlips: [{ kind: 'badSeat', fails: 0, seat: '12' }], why: '張三可疑', plainWhy: '成功湖12張三可疑',
     });
+    // 不空格又漏寫後面幾組的「湖」也一樣：回「沒有 31 家」請他重打（以前收成功湖3，其餘悄悄變成為什麼）。
+    expect(parseSimCommand('/派 2390 成功湖31張22張5')).toMatchObject({ branchSlips: [{ kind: 'badSeat', fails: 0, seat: '31' }] });
+    expect(parseSimCommand('/派 2390 成功湖31張22張5')).not.toHaveProperty('branches');
     // 座位寫了「家」就到那裡為止：後面的數字是別的字，「家」不會掉進為什麼。
     expect(parseSimCommand('/派 2390 成功湖0家2張')).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 0, seat: 10 }], why: '2張' });
     expect(parseSimCommand('/派 2390 成功湖1家35')).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 0, seat: 1 }], why: '35' });

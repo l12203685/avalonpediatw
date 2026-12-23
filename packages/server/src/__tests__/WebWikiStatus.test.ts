@@ -38,6 +38,8 @@ const jsonArticles = JSON.parse(
   fs.readFileSync(path.resolve(__dirname, '..', '..', 'wiki_data.json'), 'utf-8'),
 ) as JsonArticle[];
 const jsonById = new Map(jsonArticles.map((a) => [a.id, a]));
+/** 讀 repo 裡的文字檔；Windows 的工作樹可能是 CRLF（autocrlf），一律當 LF 讀（#561）。 */
+const readText = (file: string): string => fs.readFileSync(file, 'utf-8').replace(/\r\n/g, '\n');
 
 const categoryIds = new Set(WIKI_CATEGORIES.map((c) => c.id));
 const wiki = (...ns: number[]): string[] => ns.map((n) => `wiki-${n}`);
@@ -579,7 +581,7 @@ describe('wiki restructure (Edward 2026-10-29: 讀完全部文章後整併、分
       '角色/梅林.md': 'wiki-175',
     };
     for (const [file, id] of Object.entries(files)) {
-      expect(fs.readFileSync(path.join(DOCS, file), 'utf-8').trim(), file).toBe(jsonById.get(id)!.content.trim());
+      expect(readText(path.join(DOCS, file)).trim(), file).toBe(jsonById.get(id)!.content.trim());
     }
     const gone = [
       '入門基礎/新手常見錯誤.md', '入門基礎/名詞說明與簡稱.md', '派票策略/五人局視角區間範例.md',
@@ -685,7 +687,7 @@ describe('wiki consolidation (2026-11-11 站長: 文章數量有點多，值得�
 });
 
 describe('前半區／後半區 (2026-11-12 站長：「前置位」改成「前半區（1-5）」)', () => {
-  const docsFile = (f: string): string => fs.readFileSync(path.join(DOCS, f), 'utf-8');
+  const docsFile = (f: string): string => readText(path.join(DOCS, f));
 
   it('the articles say 前半區（1～5 家）／後半區（6～0 家）; the old words stay only where they name something else', () => {
     const left: string[] = [];

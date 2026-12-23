@@ -4,11 +4,13 @@
  * 試算表沒有「是這一版才寫」的原子寫入：比版本、寫那一列是兩個請求。A 比完版本、B 寫了一份、A 再寫，就把 B 那一份蓋掉，
  * 而且兩邊都收到成功。這裡確認：寫完等一下再讀一次版本，被蓋掉的那一台（B）會收到 conflict，照原本的「重讀、合併、再寫」
  * 把自己的那一份補回去，最後兩份都在。假的試算表兩台共用，用閘門排出「A 比完版本 → B 寫完 → A 才寫進去」的順序。
- * 關機前最後寫的那一次也一樣：程序要等到補寫完才結束（flushSimulation）。
+ * 關機前最後寫的那一次也一樣：程序要等到補寫完才結束（bots/index.ts 的 shutdownBots，server 的 index.ts 收到 SIGTERM 時叫的）。
  */
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { shutdownBots } from '../bots';
 import type { CellValue, SheetTab } from '../bots/digest/sheets';
-import { __setSimForTests, flushSimulation } from '../bots/simulation';
+import { initializePrivateBot } from '../bots/privateBot';
+import { __setSimForTests } from '../bots/simulation';
 import { SheetsSimBackend, SimPersistence, snapshotFromFile } from '../bots/simulation/persist';
 import { SimEngine, type SimRequest } from '../bots/simulation/session';
 import { LIVE_STATE_TAB, LiveStateStore, deriveLiveStateKey, openJson, type LiveSlot, type LiveStateSheets } from '../services/liveStateStore';
@@ -187,7 +189,7 @@ describe('LiveStateStore: two servers writing the same row at once (#574 d)', ()
   });
 });
 
-describe('關機前最後寫的那一份也被另一台蓋掉（#574）', () => {
+describe('關機：shutdownBots 等到存檔寫完才讓程序結束（#574）', () => {
   const BANK = fixtureBankWithMid();
   const OLD_USER: SimRequest = { platform: 'line', chatId: 'U-old', userId: 'U-old' };
   const NEW_USER: SimRequest = { platform: 'line', chatId: 'U-new', userId: 'U-new' };
@@ -220,13 +222,24 @@ describe('關機前最後寫的那一份也被另一台蓋掉（#574）', () => 
     return got.snapshot.sessions.map((s) => `${s.exerciseId}:${[...s.answers.values()].flat().map((a) => a.team.join('')).join(',')}`).sort();
   }
 
-  afterEach(() => {
+  /** 站長自用 bot 換成假的（沒給權杖 → 不下載，直接用 fallback），只看它的收尾。 */
+  async function privateBot(flush: () => Promise<void>): Promise<void> {
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    await initializePrivateBot(
+      { PEARL_LINE_CHANNEL_ACCESS_TOKEN: 'a', PEARL_LINE_CHANNEL_SECRET: 'b', PEARL_LINE_GROUP_ID: 'c', PEARL_LOG_SHEET_ID: 'd' },
+      { fallback: { HOST_API: 1, initialize: () => undefined, start: () => undefined, flush, status: () => ({}), handleWebhook: async () => false } },
+    );
+  }
+
+  beforeEach(() => { vi.useFakeTimers({ now: Date.UTC(2026, 11, 23, 0, 0) }); });
+  afterEach(async () => {
     __setSimForTests({ engine: null, persistence: null });
+    await initializePrivateBot({});
     vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
   it('the process stays up until the overwritten answer is merged and written again (each request takes 1 s)', async () => {
-    vi.useFakeTimers({ now: Date.UTC(2026, 11, 23, 0, 0) });
     const sheets = new SharedSheets();
     sheets.latencyMs = 1_000;
     const old = simServer(sheets);
@@ -247,7 +260,7 @@ describe('關機前最後寫的那一份也被另一台蓋掉（#574）', () => 
     await say(old.engine, '/派 469', OLD_USER);
     __setSimForTests({ engine: old.engine, persistence: old.persistence });
     const sigterm = Date.now();
-    const atExit = flushSimulation().then(() => ({ rows: saved(sheets), tookMs: Date.now() - sigterm }));
+    const atExit = shutdownBots().then(() => ({ rows: saved(sheets), tookMs: Date.now() - sigterm }));
     await vi.advanceTimersByTimeAsync(3_000);
     freshWrite.gate.resolve();
 
@@ -261,5 +274,42 @@ describe('關機前最後寫的那一份也被另一台蓋掉（#574）', () => 
     expect(fresh.persistence.status()).toMatchObject({ conflicts: 0, writeFailures: 0 });
     old.persistence.stop();
     fresh.persistence.stop();
+  });
+
+  it('試算表一直不回應：等 20 秒以上才放手，趕在 index.ts 的 25 秒之前；站長自用 bot 的收尾馬上開始，不排在後面', async () => {
+    const sheets = new SharedSheets();
+    const old = simServer(sheets);
+    await run(old.persistence.restore());
+    await say(old.engine, '/模擬 W0000-4', OLD_USER);
+    __setSimForTests({ engine: old.engine, persistence: old.persistence });
+    sheets.hold = { gate: deferred(), arrived: deferred() };
+    const sigterm = Date.now();
+    let botFlushAt = Number.NaN;
+    await privateBot(async () => { botFlushAt = Date.now() - sigterm; });
+    const tookMs = await run(shutdownBots().then(() => Date.now() - sigterm));
+    expect(botFlushAt).toBe(0);
+    expect(tookMs).toBeGreaterThan(20_000);
+    expect(tookMs).toBeLessThan(25_000);
+  });
+
+  it('一邊出錯，另一邊照樣做完；從不丟錯，log 只有固定文字', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const sheets = new SharedSheets();
+    const old = simServer(sheets);
+    await run(old.persistence.restore());
+    await say(old.engine, '/模擬 W0000-4', OLD_USER);
+    await say(old.engine, '/派 469', OLD_USER);
+    __setSimForTests({ engine: old.engine, persistence: old.persistence });
+    await privateBot(async () => { throw new Error('private'); });
+    await run(shutdownBots());
+    expect(saved(sheets)).toEqual(['W0000-4:469']);
+    expect(warn).not.toHaveBeenCalled();
+
+    __setSimForTests({ persistence: { stop: () => { throw new Error('private'); } } as unknown as SimPersistence });
+    let botFlushed = false;
+    await privateBot(async () => { await new Promise<void>((r) => { setTimeout(r, 3_000); }); botFlushed = true; });
+    await run(shutdownBots());
+    expect(botFlushed).toBe(true);
+    expect(warn.mock.calls).toEqual([['[sim] flushing open exercises at shutdown failed']]);
   });
 });

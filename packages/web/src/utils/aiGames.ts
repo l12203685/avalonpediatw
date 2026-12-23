@@ -152,9 +152,9 @@ export function resultText(t: Pick<AiGameTrace, 'winner' | 'missions' | 'assassi
   return `勝負不明（${score}）`;
 }
 
-/** 決定在哪一段：「第 2 局第 1 次」「第 2 局任務後」「刺殺」。 */
+/** 決策卡標頭的位置：「第 2 局第 1 次」「第 2 局任務後」；刺殺沒有第幾局，種類那一格已經寫「刺殺」，不重複（空字串）。 */
 export function decisionWhere(d: Pick<AiDecision, 'kind' | 'round' | 'attempt'>): string {
-  if (d.kind === 'assassinate') return '刺殺';
+  if (d.kind === 'assassinate') return '';
   if (d.kind === 'lake' || d.kind === 'declare') return `第 ${d.round} 局任務後`;
   if (d.kind === 'mission') return `第 ${d.round} 局${d.attempt ? `第 ${d.attempt} 次` : ''}任務`;
   return `第 ${d.round} 局第 ${d.attempt} 次`;
