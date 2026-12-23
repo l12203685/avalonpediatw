@@ -906,10 +906,10 @@ export class ForwardAgent implements AvalonAgent {
    * 換誰進來：藍方不把自己私下知道有問題的人（梅林看得到的紅、派西維爾的拇指）換進來（基準路徑 2026-05-06「v2 backlog #1」的既有決定），
    * 也不換成自己的確定層認定必敗／被支配的隊；紅方盡量維持隊上看得到的隊友人數。同分用座位代號的雜湊挑（固定、不用亂數、不照座位順序）。
    * 找不到這樣的換法只有一種情況：5 人局隊長能合法同隊的兩個人剛好都是他看得到的紅／拇指（梅林坐 1 家、紅方坐 3、4 家，約六分之一）。
-   * `rules488` 位元 2（預設開）：照派坐在同一個位置的忠臣會派的隊，帶到一個看得到的紅也照派——站長 2026-12-17「跟忠臣派的一樣」、
-   * 2026-11-20「除非逼不得已…這時只能依據忠臣資訊去派拇指了」。其他角色坐在這裡都只派 13、14（派西維爾遇到兩根拇指也一樣），
-   * 留在 12、15 等於告訴 3、4 家「1 家是梅林」。代價：這一隊真的出任務會帶一個紅（第 1 局都投正常票時兩票對三票，過不了）。
-   * 真人桌同一條：站長的禁派組合是「所有玩家」。關著：維持原隊，和基準路徑一樣。
+   * 這一格維持原隊（12 或 15，兩個都是藍的），和基準路徑一樣。
+   * `rules488` 位元 32（預設關，等站長裁定）：照派坐在同一個位置的忠臣會派的隊（13 或 14，帶一個看得到的紅），禁派組合就沒有例外——
+   * 站長 2026-12-17「跟忠臣派的一樣」、2026-11-20「除非逼不得已…這時只能依據忠臣資訊去派拇指了」；其他角色坐在這裡都只派 13、14，
+   * 留在 12、15 也等於告訴 3、4 家「1 家是梅林」。代價是三藍變少（量測見 PR #488），所以先不開。
    */
   private enforceR1P1Ban(obs: PlayerObservation, action: AgentAction): AgentAction {
     if (action.type !== 'team_select' || r1p1ComboOk(obs, action.teamIds)) return action;
@@ -933,7 +933,7 @@ export class ForwardAgent implements AvalonAgent {
       }
     }
     if (best) return { type: 'team_select', teamIds: best.team };
-    if (good && privateBar.size > 0 && ((this.baseline.tuning.rules488 ?? 0) & 2) !== 0) {
+    if (good && privateBar.size > 0 && ((this.baseline.tuning.rules488 ?? 0) & 32) !== 0) {
       const loyal = this.forecastTeam64(merlinSeatLoyalObs(obs));
       if (loyal && loyal.length === team.length && r1p1ComboOk(obs, loyal)) return { type: 'team_select', teamIds: loyal };
     }
