@@ -1,10 +1,10 @@
 /* eslint-disable no-console -- CLI script: stdout is the interface */
 /**
  * 練習房「第 1 局的隊整隊坐在開紅的任務上」那一格（`r1Split85`，百科回報 #RNJ9B5DRC），第 3 局隊長（1 家，忠臣）派什麼隊的對照表。
- * #621 留下三種還整隊照派的局面（234＋7、234＋8、345＋6，#623）；這支腳本把同一種牌譜換過每一個第 1 局的隊、每一個第 2 局多帶的人，比三種讀法：
- *   - main：#621 之前的讀法（`loyalFlowView=19`）；
- *   - 絕對：`r1Split85Scope=2`，拆開的隊照絕對的乾淨票門檻；
- *   - 相對：`r1Split85Scope=10`，沒有一個拆開的隊過得了絕對門檻時拿原本那一隊當尺（`Round85.ts` `r1SplitBar85`）。
+ * #621 留下三種還整隊照派的局面（234＋7、234＋8、345＋6，#623）；這支腳本把同一種牌譜換過每一個第 1 局的隊、每一個第 2 局多帶的人，比三種設定：
+ *   - #621 之前：`loyalFlowView=19`；
+ *   - 現在：練習房的設定（`r1Split85Scope=2`），拆開的隊照絕對的乾淨票門檻；
+ *   - 位元 8：`r1Split85Scope=10`，沒坐過第 1 局那一隊的隊長拿整隊當尺（`Round85.ts` `r1SplitBar85`；量過，沒有地方開）。
  *
  * 牌譜：第 1 局前 4 次提議被否決（128、234、345、456）、第 5 次強制 t 出任務全成功；第 2 局前 4 次提議（t＋另一個人）被否決、
  * 第 5 次強制 t＋x 出任務一張失敗；第 3 局 1 家當隊長。隊長是忠臣、看不到角色：同一份公開紀錄，紅藏在哪一家，派的隊都一樣
@@ -35,12 +35,12 @@ const arg = (n: string): string | undefined => { const i = argv.indexOf(n); retu
 
 const SEATS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'];
 const practice = (extra: Partial<AgentTuning>): AgentTuning => ({ ...DEFAULT_AGENT_TUNING, ...overridesForTable('avgHuman', { practice: true }), ...extra });
-const READINGS = ['main', '絕對', '相對'] as const;
+const READINGS = ['#621 之前', '現在', '位元 8'] as const;
 type Reading = typeof READINGS[number];
 const TUNING: Record<Reading, AgentTuning> = {
-  main: practice({ r1Split85Scope: 2, loyalFlowView: 19 }),
-  絕對: practice({ r1Split85Scope: 2 }),
-  相對: practice({ r1Split85Scope: 10 }),
+  '#621 之前': practice({ r1Split85Scope: 2, loyalFlowView: 19 }),
+  現在: practice({ r1Split85Scope: 2 }),
+  '位元 8': practice({ r1Split85Scope: 10 }),
 };
 
 const mates = (t: string): string[] => [...t].filter((s) => s !== '1');
@@ -104,7 +104,7 @@ function votesNo(built: Built, tuning: AgentTuning, team: string): boolean {
   return ownVoteRejects(tuning, obs, ids) || agents(built, tuning).some((a) => { const v = a.act(vote); return v.type !== 'team_vote' || !v.vote; });
 }
 
-/** `no` = 相對的尺派出去的隊（兩條路）裡，隊長自己的規則或實際的票會反對的；`kept`／`best`／`got` = 整隊照派最乾淨的、拆開最乾淨的、實際派出去的（相對的尺）沒有紅的機率。 */
+/** `no` = 位元 8 派出去的隊（兩條路）裡，隊長自己的規則或實際的票會反對的；`kept`／`best`／`got` = 整隊照派最乾淨的、拆開最乾淨的、實際派出去的（位元 8）沒有紅的機率。 */
 interface Row { t: string; x: string; live: Record<Reading, string>; flow: Record<Reading, string>; no: string[]; roleDiff: Reading[]; kept: number; best: number; got: number }
 
 function run(t: string, x: string): Row {
@@ -117,13 +117,13 @@ function run(t: string, x: string): Row {
     row.flow[name] = text((answerScenario(built, TUNING[name], '').team ?? []).map((n) => String(n % 10)));
     if (liveTeam(other, TUNING[name]) !== row.live[name]) row.roleDiff.push(name);
   }
-  row.no = [...new Set([row.live['相對'], row.flow['相對']])].filter((team) => votesNo(built, TUNING['相對'], team));
-  const opts = bayesOptionsOf(TUNING['相對']);
+  row.no = [...new Set([row.live['位元 8'], row.flow['位元 8']])].filter((team) => votesNo(built, TUNING['位元 8'], team));
+  const opts = bayesOptionsOf(TUNING['位元 8']);
   for (let a = 1; a < 10; a++) for (let b = a + 1; b < 10; b++) for (let c = b + 1; c < 10; c++) {
     const team = `1${SEATS[a]}${SEATS[b]}${SEATS[c]}`;
     const p = bayesTeamClean(obs, idsOf(obs, team), opts) ?? 0;
     if (whole(t, team)) row.kept = Math.max(row.kept, p); else row.best = Math.max(row.best, p);
-    if (text([...team]) === row.live['相對']) row.got = p;
+    if (text([...team]) === row.live['位元 8']) row.got = p;
   }
   return row;
 }
@@ -138,9 +138,9 @@ function report(rows: readonly Row[], label: string): string[] {
     const kept = n((r) => whole(r.t, r.live[name]));
     out.push(`| ${name} | ${kept} | ${rows.length - kept} | ${n((r) => !whole(r.t, r.live[name]) && r.live[name].includes(r.x))} | ${mean('A')} | ${mean('B')} | ${mean('C')} | ${n((r) => whole(r.t, r.flow[name]))} | ${n((r) => r.roleDiff.includes(name))} |`);
   }
-  out.push('', `「絕對」和「相對」派的隊不一樣：${n((r) => r.live['絕對'] !== r.live['相對'])} 種（只跑正式流程 ${n((r) => r.flow['絕對'] !== r.flow['相對'])} 種）；其中「絕對」本來就拆開的：${n((r) => r.live['絕對'] !== r.live['相對'] && !whole(r.t, r.live['絕對']))} 種`,
-    `「相對」隊長自己的投票規則或實際的票反對自己派的隊：拆開的 ${n((r) => r.no.some((team) => !whole(r.t, team)))} 種、整隊照派的 ${n((r) => r.no.some((team) => whole(r.t, team)))} 種`,
-    `「相對」拆開的 ${n((r) => !whole(r.t, r.live['相對']))} 種裡，派的就是拆開的隊裡最乾淨的：${n((r) => !whole(r.t, r.live['相對']) && r.got >= r.best - 1e-9)} 種`, '');
+  out.push('', `「現在」和「位元 8」派的隊不一樣：${n((r) => r.live['現在'] !== r.live['位元 8'])} 種（只跑正式流程 ${n((r) => r.flow['現在'] !== r.flow['位元 8'])} 種）；其中「現在」本來就拆開的：${n((r) => r.live['現在'] !== r.live['位元 8'] && !whole(r.t, r.live['現在']))} 種`,
+    `「位元 8」隊長自己的投票規則或實際的票反對自己派的隊：拆開的 ${n((r) => r.no.some((team) => !whole(r.t, team)))} 種、整隊照派的 ${n((r) => r.no.some((team) => whole(r.t, team)))} 種`,
+    `「位元 8」拆開的 ${n((r) => !whole(r.t, r.live['位元 8']))} 種裡，派的就是拆開的隊裡最乾淨的：${n((r) => !whole(r.t, r.live['位元 8']) && r.got >= r.best - 1e-9)} 種`, '');
   return out;
 }
 
@@ -157,9 +157,9 @@ function main(): void {
   const lines = wide
     ? [...report(rows.filter((r) => !r.t.includes('1')), '隊長不在第 1 局的隊上'), ...report(rows.filter((r) => r.t.includes('1')), '隊長在第 1 局的隊上')]
     : report(rows, '#621 的局面');
-  lines.push('| 第 1 局的隊＋多帶的人 | main | 絕對 | 相對 | 整隊最乾淨 | 拆開最乾淨 | 比例 |', '|---|---|---|---|---|---|---|');
-  // --wide 只列「絕對」還整隊照派、或兩把尺派的隊不一樣的。
-  for (const r of rows.filter((x) => !wide || whole(x.t, x.live['絕對']) || x.live['絕對'] !== x.live['相對'] || x.flow['絕對'] !== x.flow['相對'])) {
+  lines.push('| 第 1 局的隊＋多帶的人 | #621 之前 | 現在 | 位元 8 | 整隊最乾淨 | 拆開最乾淨 | 比例 |', '|---|---|---|---|---|---|---|');
+  // --wide 只列「現在」還整隊照派、或兩把尺派的隊不一樣的。
+  for (const r of rows.filter((x) => !wide || whole(x.t, x.live['現在']) || x.live['現在'] !== x.live['位元 8'] || x.flow['現在'] !== x.flow['位元 8'])) {
     const cell = (name: Reading): string => `${r.live[name]}${whole(r.t, r.live[name]) ? '（照派）' : ''}${r.flow[name] !== r.live[name] ? `〔正式流程 ${r.flow[name]}${whole(r.t, r.flow[name]) ? '（照派）' : ''}〕` : ''}`;
     lines.push(`| ${r.t}＋${r.x} | ${READINGS.map(cell).join(' | ')} | ${r.kept.toFixed(3)} | ${r.best.toFixed(3)} | ${(r.best / r.kept).toFixed(2)} |`);
   }
