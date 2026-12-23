@@ -234,6 +234,7 @@ describe('AgentTuning — flags', () => {
       'evilLakeHumanStrategy',
       'evilVouchFollowUp',
       'exactCopy93=0.6',
+      'exactPick53=3', // 站長 2026-12-17（LOYAL_VIEW.md §17）
       'flowRead1210=1',
       'forcedVoteZeroBits',
       'goodBayesBad=0.8',

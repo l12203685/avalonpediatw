@@ -921,7 +921,9 @@ export class HeuristicAgent implements AvalonAgent {
     // tsx, and compiled CJS (`node dist/`) all follow `USE_FORWARD_REASONING`.
     if (forwardReasoningEnabled()) {
       const fa = createForwardAgent(this.agentId, this);
-      // Round 53 `exactPick53` (Round53.ts): a loyal / Percival leader's final team → the highest P(no red) team (off by default).
+      // Round 53 `exactPick53` (Round53.ts): a loyal leader's forward-reasoning team → the highest P(no red) team of its own posterior when that one is clearly cleaner
+      // (default 3 since 2026-12-23: loyal only, 10 players, round 3 on and the forced round 2 proposal; the re-sent successful team, the R4 match-point rules, the five-tier
+      // composition, the copy rules, the practice-room split and the own-lake word stay; the interval method in act0 still runs after it).
       // Round 98 `overFail98c` (Round98.ts): a lone red's fail card may turn into a success when a red it cannot see may be on the team (off: unchanged).
       // `redKeepCard99` (RedKeepCard99.ts): two recognised reds on one team — the one who already played a mission keeps its card, the newcomer reads the mate's last card from the record (off: unchanged, nothing remembered).
       return this.keptCard99(obs, loneRedCard98(this.tuning, obs, exactPick53Team(this.tuning, obs, fa.act(obs))));

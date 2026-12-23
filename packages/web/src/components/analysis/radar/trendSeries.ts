@@ -6,6 +6,9 @@ import type { TheoryTrendGames } from '../../../services/api';
  * 不碰 React，伺服器的 vitest 直接測（WebTrendRolling.test.ts）。
  */
 
+/** generate_cache.py RATING_CONFIG 的值：資料沒帶 config 時用，說明頁的數字也讀這一份（site-copy.test.mjs 檢查兩邊一樣）。 */
+export const RATING_DEFAULTS = { eloBase: 1500, provisionalGames: 30, lineupMinGames: 30, lineupProvisionalCap: 50 } as const;
+
 export type TrendAxis = 'date' | 'games';
 
 export interface TrendView {

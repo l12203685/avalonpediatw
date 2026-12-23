@@ -2,6 +2,7 @@ import { BlockHeader } from './ui/BlockHeader';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { outcomeBlocks, theorySettings, type OutcomeBlocks } from '../../services/api';
+import type { StatTopicId } from '../../i18n/help';
 import { StatTable, Term, OUTCOME_COLORS, type StatColumn, type Tone } from './ui';
 import { useAnalysisOverview } from './useAnalysisOverview';
 
@@ -43,6 +44,8 @@ export interface OutcomeBlocksTableProps {
   caption?: ReactNode;
   /** 接在預設說明後面。 */
   footnote?: ReactNode;
+  /** 「完整說明」跳到說明區的哪一條（預設三種結局的算法）。 */
+  footnoteHelp?: StatTopicId;
   groupLabel?: ReactNode;
   maxHeight?: number | string;
   className?: string;
@@ -55,7 +58,7 @@ export function useMinCellGames(): number {
 }
 
 export default function OutcomeBlocksTable({
-  rows, caption, footnote, groupLabel, maxHeight, className = '',
+  rows, caption, footnote, footnoteHelp = 'help-outcomes', groupLabel, maxHeight, className = '',
 }: OutcomeBlocksTableProps): JSX.Element {
   const { t } = useTranslation('common');
   const min = useMinCellGames();
@@ -126,9 +129,10 @@ export default function OutcomeBlocksTable({
       highlightRow={row => row.reference === true}
       caption={caption}
       maxHeight={maxHeight}
+      footnoteHelp={footnoteHelp}
       footnote={
         <>
-          {t(`${k}.note`)} {t(`${k}.lowSample`, { min })}
+          {t('analytics.r6.teams.blocks.note')} {t(`${k}.lowSample`, { min })}
           {footnote && <> {footnote}</>}
         </>
       }

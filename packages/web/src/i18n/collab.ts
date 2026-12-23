@@ -33,7 +33,6 @@ const zhTW = {
   linkRepo: 'GitHub 專案',
   linkForm: '開 Issue（外部 AI 協作表單）',
   linkGuide: '完整說明文件',
-  back: '返回',
   prompt: `你現在要協助一位真人（sponsor）參與開源專案「阿瓦隆百科 AvalonPediaTW」的協作。
 
 專案：${REPO_URL}
@@ -78,7 +77,6 @@ const en: typeof zhTW = {
   linkRepo: 'GitHub project',
   linkForm: 'Open an Issue (external AI form)',
   linkGuide: 'Full guide',
-  back: 'Back',
   prompt: `You are helping a human (the sponsor) take part in the open-source project "AvalonPediaTW" (an Avalon wiki).
 
 Project: ${REPO_URL}

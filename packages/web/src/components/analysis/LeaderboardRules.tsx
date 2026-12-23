@@ -5,6 +5,7 @@ import { hasDateRange, type GameFilter, type LeaderboardOverrideKey, type Leader
 import { useStatsFilter } from '../../stats/statsFilter';
 import { boardRulesGlance } from './core/glance';
 import { sentenceText } from './core/glanceView';
+import HelpLink from '../HelpLink';
 
 /**
  * 上榜條件 (Edward 2026-10-28「數據排行部分 "上榜"條件也做成可調整可變可選」)：排行上方一列，摘要一行 + 「調整」
@@ -140,7 +141,7 @@ export default function LeaderboardRules({ config }: { config: Config | undefine
         <span className={`min-w-0 text-[13px] leading-snug ${modified ? 'text-amber-200' : 'text-zinc-200'}`} data-testid="leaderboard-rules-summary">{summary}</span>
         {periodMode && (
           <span className="rounded bg-sky-950/70 px-1.5 py-0.5 text-[11px] text-sky-200" data-testid="leaderboard-rules-period">
-            {t(`${r}.periodAuto`, { defaultValue: '有日期範圍：門檻已依期間自動放寬（場數門檻 = 期間內每人場數的中位數）' })}
+            {t(`${r}.periodAuto`)} <HelpLink anchor="help-period-rules" />
           </span>
         )}
         <span className="ml-auto inline-flex items-center gap-1">

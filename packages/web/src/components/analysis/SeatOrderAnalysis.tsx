@@ -127,7 +127,8 @@ export default function SeatOrderAnalysis(): JSX.Element {
           groupLabel={t('analytics.deep.seatOrder.permCol')}
           showRules={wide}
           lowSample={lowSample}
-          footnote={<>{t('analytics.r6.tabsb.order.sub', { games: data.totalGames })} {t('analytics.r6.tabsb.order.blocksNote')}</>}
+          note={t('analytics.r6.tabsb.order.blocksNote')}
+          footnote={t('analytics.r6.tabsb.order.sub', { games: data.totalGames })}
         />
         {hasInterleave && (
           <StatTable

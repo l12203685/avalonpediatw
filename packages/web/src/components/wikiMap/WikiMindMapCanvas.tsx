@@ -480,7 +480,7 @@ export default function WikiMindMapCanvas({ graph, articlesById, onOpen }: WikiM
               </span>
             </>
           ) : (
-            <span className="text-zinc-400">滑過文章看關聯・點一下固定・雙擊開啟・點分類收合・滾輪捲動・Ctrl／⌘＋滾輪縮放・拖曳移動</span>
+            <span className="text-zinc-400">點一下看關聯・雙擊開啟・點分類收合・拖曳移動・Ctrl／⌘＋滾輪縮放</span>
           )}
         </span>
       </div>
@@ -754,7 +754,7 @@ function MapPanel({ graph, articlesById, activeId, left, onSelect, onOpen, onClo
           <div>
             <div className="text-sm font-bold text-white">{graph.rootLabel}心智圖</div>
             <p className="text-xs text-zinc-400 leading-relaxed mt-1">
-              {Object.keys(graph.articles).length} 篇文章、{graph.edges.length} 條互相引用。滑過或點一篇文章，會標出它引用的與引用它的文章；雙擊或在這裡點標題開啟。
+              {Object.keys(graph.articles).length} 篇文章、{graph.edges.length} 條互相引用；點一篇看它跟哪些文章有關，雙擊開啟。
             </p>
           </div>
           {graph.readingOrder.length > 0 && (

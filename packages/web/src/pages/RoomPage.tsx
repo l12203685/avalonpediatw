@@ -1379,9 +1379,6 @@ export default function RoomPage(): JSX.Element {
           <p className="text-xs sm:text-[13px] text-amber-100">
             {t('game:teamSelect.youAreLeaderInstruction', { count: expectedTeamSize })}
           </p>
-          <p className="text-[11px] sm:text-xs text-gray-400">
-            {t('game:teamSelect.shieldHint')}
-          </p>
         </motion.div>
       )}
 
@@ -1498,7 +1495,6 @@ export default function RoomPage(): JSX.Element {
                   components={{ holder: <span className="text-blue-400 font-bold" /> }}
                 />
               </p>
-              <p className="text-gray-500 text-[10px] sm:text-[11px]">{t('game:lady.waitingNote')}</p>
             </div>
           )}
         </motion.div>

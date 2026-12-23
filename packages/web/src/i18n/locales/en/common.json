@@ -4,9 +4,6 @@
     "name": "Avalon Pedia",
     "tagline": "The Resistance",
     "loading": "Loading…",
-    "playersRange": "5-10 players / Real-time Online",
-    "teamBattle": "Team Battle",
-    "realtime": "Real-time",
     "skipToStats": "Skip — view stats now (no login needed)"
   },
   "language": {
@@ -17,20 +14,9 @@
   },
   "nav": {
     "back": "Back",
-    "home": "Home",
-    "leaderboard": "Leaderboard",
-    "friends": "Friends",
-    "profile": "Profile",
-    "wiki": "Wiki & Guide",
-    "aiStats": "AI Stats",
     "analysis": "Analysis",
-    "analytics": "Analytics",
-    "profileSettings": "Settings",
-    "settings": "System Settings",
     "binding": "Account Binding",
-    "personalStats": "Personal Stats",
-    "siteRecords": "Records",
-    "admin": "Admin"
+    "personalStats": "Personal Stats"
   },
   "wiki": {
     "all": "All",
@@ -47,11 +33,11 @@
       "retry": "Retry",
       "allRow": "All",
       "seatCol": "Seat",
-      "note": "The first row (All) is {{role}} across all seats; the rows below are seats 1–9 and 0. All seven roles are in every game, so that row is the whole team's result and roles on the same team match; differences between roles show up by seat and on the player radar.",
+      "note": "All = every seat together, then each seat below. Roles on the same team share the same total; the differences show up by seat.",
       "loyalNote": "There are several Loyal Servants per game, so n counts each one.",
-      "source": "Same statistics as the Analytics page (all games), updated daily.",
-      "sourceFiltered": "Same statistics as the Analytics page, with the Analytics page's filter applied.",
-      "openStats": "Open Analytics"
+      "source": "Same statistics as the Analysis page (all games), updated daily.",
+      "sourceFiltered": "Same statistics as the Analysis page, with that page's filter applied.",
+      "openStats": "Open Analysis"
     },
     "category": {
       "rules": "Rules & Terms",
@@ -83,92 +69,19 @@
     "oauthUnavailable": "Not available right now",
     "viewPlayerStats": "View {{name}}'s stats (player radar)"
   },
-  "badge": {
-    "guest": "Guest",
-    "guestHint": "Guest mode · tap a lobby button to bind and keep your stats",
-    "primaryProvider": "Primary: {{provider}}"
-  },
   "auth": {
-    "login": "Login",
-    "logout": "Logout",
-    "guest": "Guest",
-    "logoutFailed": "Logout failed, please try again later"
+    "guest": "Guest"
   },
   "action": {
-    "confirm": "Confirm",
     "cancel": "Cancel",
-    "submit": "Submit",
     "save": "Save",
-    "refresh": "Refresh",
-    "close": "Close",
-    "copy": "Copy",
-    "edit": "Edit",
-    "delete": "Delete",
-    "approve": "Approve",
-    "reject": "Reject",
-    "join": "Join",
-    "create": "Create",
-    "quickPractice": "Quick Practice",
-    "spectate": "Spectate"
+    "close": "Close"
   },
   "home": {
-    "title": "Avalon - Resistance",
-    "subtitle": "Hidden Identity · Logical Deduction · Mutual Deception",
-    "createRoom": "Create Room",
-    "joinRoom": "Join Room",
-    "playOnPlatform": "Play on signage-cloud",
-    "playPlatformNotice": "Games are now played on signage-cloud; this site keeps the wiki and stats.",
-    "playPlatformNoticeLink": "Go to signage-cloud",
-    "wikiAndGuide": "Wiki & Guide",
-    "leaderboard": "Win Rate",
-    "profileShort": "Profile",
-    "profile": "My Profile",
-    "personalStats": "Personal Stats",
-    "friendsShort": "Follow List",
-    "aiStats": "AI Self-play",
-    "analysis": "Analytics",
-    "analytics": "Analytics",
-    "profileSettings": "Settings",
-    "stats": "Leaderboard",
-    "settings": "System Settings",
-    "binding": "Account Binding",
-    "currentAs": "Current: {{name}}",
     "faq": "FAQ",
-    "lobbyChat": "Lobby Chat",
-    "lobbyChatPlaceholder": "Not available yet — coming soon",
-    "lobbyChatEmpty": "No messages yet — say hi",
-    "lobbyChatInputPlaceholder": "Type a message…",
-    "lobbyChatGuestPlaceholder": "Register to join the chat",
-    "lobbyChatGuestNotice": "Guests can read only — click to link an account",
-    "lobbyChatGuestNoticeHover": "Go to System Settings to link Google / Line / Discord",
-    "lobbyChatSend": "Send",
-    "lobbyChatErr": {
-      "notAuth": "Sign in to chat",
-      "guest": "Guests can read only — register to chat",
-      "rate": "Slow down — wait a moment before sending again",
-      "invalid": "Messages must be 1–200 characters",
-      "offline": "Server offline — please wait"
-    },
-    "openRooms": "Open Rooms",
-    "inProgress": "In Progress",
-    "spectate": "Spectate",
-    "privateRoom": "Private Room",
-    "enterPassword": "Enter password for {{name}}",
-    "roomPassword": "Room Password",
-    "roomPasswordOptional": "Room password (optional, leave blank for public)",
-    "yourName": "Your name",
-    "roomCodePlaceholder": "Room code (4 digits)",
-    "forceRefreshButton": "Having trouble? Force refresh",
-    "enterYourName": "Please enter your name",
-    "enterRoomCode": "Please enter the room code",
-    "enterNameFirst": "Please enter your name first",
-    "createRoomFailed": "Failed to create room — server connection failed, please refresh",
-    "joinRoomFailed": "Failed to join room — server connection failed, please refresh",
-    "thinkingTimeLabel": "Thinking Time Multiplier",
-    "thinkingTimeHint": "Base: Team vote 90s / Quest vote 30s / Lady of the Lake 90s / Assassination 180s. The multiplier scales each phase proportionally.",
     "installApp": "Add to Home Screen",
     "forceUpdate": "Update & Re-login",
-    "forceUpdateConfirm": "Clear cache and re-login?",
+    "forceUpdateConfirm": "Clear saved data and sign in again?",
     "installIosTitle": "Add to Home Screen",
     "installIosSubtitle": "Follow these steps in Safari to install the app on your home screen.",
     "installIosStep1Pre": "Tap the",
@@ -187,29 +100,12 @@
     "newVersionBanner": "New version available",
     "updateNow": "Update now"
   },
-  "controls": {
-    "audio": "Audio",
-    "theme": "Theme",
-    "feedbackReport": "Report Issue / Suggest Feature",
-    "bug": "Bug",
-    "suggestion": "Suggestion",
-    "bugPlaceholder": "Describe the issue you encountered…",
-    "suggestionPlaceholder": "What feature would you like to suggest?",
-    "feedbackThanks": "Thanks for the report! We'll handle it ASAP",
-    "feedbackFailed": "Submission failed, please try again later"
-  },
   "settings": {
     "basic": "Basic Info",
     "password": "Password",
     "email": "Email Management",
     "binding": "Account Binding",
-    "history": "Match History",
     "watchlist": "Watchlist",
-    "pairStats": "Watchlist Matchups",
-    "logout": "Log Out",
-    "logoutHint": "Logging out clears local cache; next visit will require login or guest mode again.",
-    "logoutConfirm": "Log out?",
-    "logoutConfirmBody": "Logging out clears your local game cache and player name. Continue?",
     "upgradeGuest": "Bind guest data to a registered account (Google/Discord/Line) while keeping all records.",
     "upgradeWithGoogle": "Bind with Google",
     "upgradeWithDiscord": "Bind with Discord",
@@ -217,7 +113,6 @@
     "upgradeGoogleUnavailable": "Google login is not configured in this environment",
     "upgradeFailed": "Bind failed, please try again later",
     "upgradeHint": "After signing in, your guest history moves to the new account.",
-    "alreadyRegistered": "Already a registered account — no binding needed.",
     "currentName": "Current name",
     "comingSoon": "Coming soon",
     "pwChanged": "Password updated",
@@ -234,25 +129,11 @@
     "advanced": {
       "title": "Advanced",
       "clearLocalAndReload": "Clear local data and reload",
-      "clearWarning": "This clears local login state and caches — you'll need to sign in again"
-    }
-  },
-  "auth2": {
-    "accountLabel": "Account",
-    "passwordLabel": "Password",
-    "loginBtn": "Log In",
-    "forgotLink": "Forgot password?",
-    "signupLink": "Create an account",
-    "registerTitle": "Create Account",
-    "registerSubmit": "Create Account",
-    "bindOptional": "Bind social accounts (optional)",
-    "bindSkip": "Skip for now — bind later in settings",
-    "forgotTitle": "Forgot Password",
-    "forgotSubmit": "Send",
-    "forgotSubmittedMsg": "If the details match, a reset link has been sent",
-    "resetTitle": "Reset Password",
-    "resetSubmit": "Reset Password",
-    "resetDoneMsg": "Password updated — please log in with your new password"
+      "clearWarning": "This clears the sign-in and saved data in this browser; you will need to sign in again."
+    },
+    "unlinkConfirm": "Unlink {{provider}}?",
+    "unlinkSuccess": "Unlinked",
+    "unlinkFailed": "Could not unlink. Please try again."
   },
   "stats": {
     "claimHistoryBtn": "Claim historical records",
@@ -272,9 +153,6 @@
     "mergeUuidSuccess": "Merge complete",
     "mergeUuidFailed": "Merge failed",
     "mergeConfirm": "Merge"
-  },
-  "personalStats": {
-    "footerHint": "Watchlist and matchup stats will be populated in Phase 2"
   },
   "analytics": {
     "ui": {
@@ -304,10 +182,10 @@
         "missionRule": "3-Blue = blue wins, 3-Red = red wins",
         "assassinationRule": "3-Blue games only: Merlin alive = blue, killed = red",
         "finalRule": "3-Blue Merlin alive = blue, anything else = red",
-        "missionHint": "Missions: 3-Red is a red win, 3-Blue (Merlin killed or not) is a blue win; denominator = all of this group's games",
-        "assassinationHint": "Assassination: only games that reached 3 blue missions; Merlin killed is a red win, Merlin alive a blue win; denominator = this group's 3-Blue games (3-Red games have no assassination)",
-        "finalHint": "Game result: 3-Blue Merlin alive is a blue win, 3-Red and 3-Blue Merlin killed are red wins; denominator = all of this group's games",
-        "cellNote": "Each cell is the group's own side's win rate (red groups count red wins, blue groups blue wins); n = the denominator. Assassination counts only games that reached 3 blue missions.",
+        "missionHint": "3-Red = red wins, 3-Blue = blue wins; out of all games",
+        "assassinationHint": "3-Blue games only: Merlin killed = red wins, alive = blue wins",
+        "finalHint": "3-Blue with Merlin alive = blue wins, anything else = red wins; out of all games",
+        "cellNote": "Each cell = that side's own win rate; assassination counts 3-Blue games only.",
         "lowSampleNote": "Faded = fewer than {{min}} games."
       },
       "info": {
@@ -316,21 +194,10 @@
         "period": "Window: "
       }
     },
-    "tab": {
-      "leaderboard": "Precision Board",
-      "radar": "Player Radar",
-      "aiSelfplay": "AI Self-play",
-      "deepAnalysis": "Deep Analysis",
-      "featureStudies": "Feature Studies",
-      "boards": "Boards",
-      "analysis": "Analysis"
-    },
-    "collapseTiers": "Hide tier view",
-    "radarHint": "Tap a player to see the radar",
     "featureStudies": {
       "subtitle": "Behavioral signals derived from {{count}} community games",
       "loading": "Loading feature studies…",
-      "loadFailed": "Feature studies cache not yet generated",
+      "loadFailed": "No study data yet; it arrives after the next daily update",
       "retry": "Retry",
       "chartError": "This study's data could not be displayed",
       "sampleSize": "{{games}} games",
@@ -338,12 +205,10 @@
       "role": "Role",
       "consistency": "Consistency",
       "consistInconsist": "Consist. / Inconsist.",
-      "highEvCells": "High-EV conditional cells (Top 5)",
-      "noteLabel": "Note:",
+      "highEvCells": "Combinations with the largest 3-red gaps",
       "loadError": "Failed to load feature studies",
-      "notFound": "Study {{loopId}} is not in the cache yet",
+      "notFound": "No data for this study yet",
       "lowSample": "Low sample",
-      "lowSampleHint": "n < {{min}} is flagged as low sample",
       "tier": "Lead count",
       "hitRate": "Hit rate",
       "seat": "Seat",
@@ -358,54 +223,21 @@
       }
     },
     "deep": {
-      "subtitle": "{{count}}+ live games",
       "subtitleSource": "Source: Google Sheets game log",
       "loading": "Loading analytics…",
       "loadFailed": "Failed to load",
-      "tabs": {
-        "overview": "Overview",
-        "seat": "Seat Analysis",
-        "seatOrder": "P/M/M Seat Order",
-        "chemistry": "Chemistry Matrix",
-        "mission": "Mission Analysis",
-        "rounds": "Rounds Analysis",
-        "lake": "Lady of the Lake",
-        "captain": "Captain Analysis"
-      },
       "outcomes": {
         "threeRed": "3-Red",
         "threeBlueDead": "3-Blue Merlin Killed",
-        "threeBlueAlive": "3-Blue Merlin Alive",
-        "threeRedFull": "3-Red (3 missions failed)",
-        "threeBlueDeadFull": "3-Blue Merlin Killed (Blue 3 missions, Merlin assassinated)",
-        "threeBlueAliveFull": "3-Blue Merlin Alive (Blue 3 missions, Merlin survives)"
+        "threeBlueAlive": "3-Blue Merlin Alive"
       },
       "common": {
-        "games": "games",
-        "gamesUnit": "games",
         "totalGames": "Total Games",
-        "totalPlayers": "Players",
-        "redWinRate": "Red Win Rate",
-        "blueWinRate": "Blue Win Rate",
-        "redSide": "Red",
-        "blueSide": "Blue",
-        "merlinKillRate": "Merlin Kill Rate",
-        "merlinKillSub": "Assassination success in 3-Blue games",
-        "redHeld": "Red holds",
-        "blueHeld": "Blue holds"
+        "totalPlayers": "Players"
       },
       "overview": {
-        "outcomeBreakdown": "Outcome Breakdown",
-        "outcomeCardLabel": "Outcome Distribution",
-        "gamesRanking": "Most Played",
         "gamesColumn": "Games",
-        "seatPositionTitle": "Seat Position Win Rate",
-        "seatPositionSub": "Overall win rate per seat with role distribution",
-        "seatLabel": "Seat {{seat}}",
-        "seatGames": "Seat {{seat}} ({{games}} games)",
-        "overallWinRate": "Overall Win Rate",
         "stages": {
-          "title": "Three-stage outcome",
           "mission": "Mission stage",
           "assassination": "Assassination stage",
           "final": "Final",
@@ -413,133 +245,35 @@
           "blue": "Blue",
           "killed": "Killed",
           "survived": "Survived",
-          "gamesSuffix": "{{count}} games",
           "rule": "Mission stage: 3-Red = red, 3-Blue = blue → Assassination stage: was Merlin killed in 3-Blue games → Final: blue only wins with 3-Blue and Merlin alive; 3-Red or 3-Blue-killed is a red win",
-          "derived": "Legacy cache: derived from the outcome breakdown"
+          "derived": "Worked out from the three-outcome counts"
         },
-        "theoryRanking": "Role-theory win rate (each player's last {{games}} games, {{games}}+ career games)",
-        "roleTheoryColumn": "Role theory",
-        "positionTheoryColumn": "Position theory",
-        "careerGames": "{{count}} career games",
-        "theoryLegend": "Role theory = Σ chance of being dealt the role (Loyal Servant 4/10, every other role 1/10) × the player's final win rate as that role.",
-        "theoryTopUp": " A role with fewer than {{n}} games is topped up to {{n}} at the population rate.",
-        "theoryScope": " Not limited to recent players; see the Boards tab for the current ranking.",
-        "theoryBaseline": "Dashed line = population baseline {{baseline}}% (someone who plays every role at the population average); red = below it.",
-        "theoryEmpty": "No player has {{games}} games yet",
-        "theoryPending": "The ranking is switching to the role-theory win rate; it appears after the next daily refresh",
-        "finalWinRateColumn": "Final WR",
-        "seatPositionBasis": "Overall and per-role win rates use the mission-stage basis (3-Blue-killed counts as blue); hover for the outcome breakdown",
-        "seatPositionBasisSameOutcomes": "Overall and per-role win rates use the mission-stage basis (3-Blue-killed counts as blue). Each game has one outcome shared by all 10 seats, so the outcome split is the same for every seat and is not listed per seat (see Overview)"
+        "careerGames": "{{count}} career games"
       },
       "lake": {
         "loading": "Loading Lady of the Lake analysis…",
         "tabFirst": "1st Lake Holder",
         "tabSecond": "2nd Lake Holder",
-        "tabThird": "3rd Lake Holder",
-        "holderFactionVsRedWin": "{{lake}} Holder Faction × Outcome Breakdown",
-        "comboFactionTitle": "{{lake}} Holder → Target Faction Combo",
-        "holderRoleVsRedWin": "{{lake}} Holder Role × Outcome Breakdown",
-        "targetRoleVsRedWin": "{{lake}} Target Role × Outcome Breakdown",
-        "sameFactionLabel": "Same Faction (holder = target)",
-        "diffFactionLabel": "Cross Faction (holder ≠ target)"
+        "tabThird": "3rd Lake Holder"
       },
       "mission": {
         "loading": "Loading mission analysis…",
-        "missionPassRate": "Mission Pass Rate",
-        "passLabel": "Pass",
-        "failLabel": "Fail",
-        "failBallTitle": "Fail Card Distribution",
-        "failBallSub": "Number of fail cards (black balls) revealed per mission",
-        "fail0": "0 fails",
         "fail1": "1 fail",
         "fail2": "2+ fails",
-        "missionVsOutcomeTitle": "Mission Result vs Final Outcome",
-        "missionVsOutcomeSub": "Outcome breakdown after each mission pass/fail (Mission 5 omitted, always 100%)",
-        "missionLabel": "Mission {{round}}",
-        "missionPass": "Mission Passed",
-        "missionFail": "Mission Failed",
-        "samples": "games"
-      },
-      "rounds": {
-        "loading": "Loading rounds analysis…",
-        "firstVoteTitle": "Mission 1 Vote 1 Analysis",
-        "firstVoteSub": "1-1 = Mission 1's first vote. How team composition affects later rounds.",
-        "merlinIn": "Merlin on team",
-        "merlinOut": "Merlin off team",
-        "percivalIn": "Percival on team",
-        "percivalOut": "Percival off team",
-        "passRateLabel": "Mission 1 pass rate",
-        "progressionTitle": "Per-Mission Blue/Red Win Ratio",
-        "progressionBlue": "Blue (pass)",
-        "progressionRed": "Red (fail)",
-        "redCountTitle": "Red Players in Vote 1 × Outcome Breakdown",
-        "redCountSub": "Number of red roles on Mission 1 first-vote team",
-        "redCountLabel": "{{count}} red",
-        "mission1BranchTitle": "Mission 1 Branch",
-        "branchPassed": "Mission 1 Passed",
-        "branchFailed": "Mission 1 Failed",
-        "branchSamples": "games",
-        "stateTitle": "Common Game States",
-        "stateSub": "State = mission result sequence (R=fail, B=pass). 3-Red + 3-BlueDead + 3-BlueAlive = 100%, only states with 20+ games and not all-red/all-blue."
-      },
-      "captain": {
-        "loading": "Loading captain analysis…",
-        "noData": "No captain data available",
-        "headerTitle": "Captain Faction Analysis",
-        "headerSub": "Parsed from text records, captain seat per mission mapped via seat→role config. {{count}}+ games analyzed.",
-        "perMissionTitle": "Captain Faction Rate per Mission",
-        "perMissionSub": "Share of red vs blue captains for each mission. Red share drops in later missions as Blue starts excluding red after failures.",
-        "redCaptain": "Red Captain",
-        "blueCaptain": "Blue Captain",
-        "captainSampleSize": "Sample Size",
-        "factionVsResultTitle": "Captain Faction vs Mission Result",
-        "factionVsResultSub": "Mission pass rate when red captain leads vs blue captain. Red captains intentionally fail missions, so their pass rate is far lower.",
-        "missionPass": "Mission Pass",
-        "missionFail": "Mission Fail",
-        "winRateTitle": "Captain Faction × Mission Result → Outcome",
-        "winRateSub": "Final outcome breakdown when red/blue captain leads a passed/failed mission.",
-        "captainCol": "Captain",
-        "resultCol": "Result",
-        "missionCount": "Missions",
-        "leaderRedShort": "Red Cpt.",
-        "leaderBlueShort": "Blue Cpt."
+        "missionLabel": "Mission {{round}}"
       },
       "seat": {
         "loading": "Loading seat data…",
         "noData": "Insufficient data",
-        "modeOverall": "Overall",
-        "modeRed": "Red Win Rate",
-        "modeBlue": "Blue Win Rate",
-        "guideTitle": "Seat analysis notes:",
-        "guide1": "Avalon seat order affects info flow and vote order. Seat numbers are fixed positions (1-9, then 0).",
-        "guide2": "Different seats have different strategic value: seats near the captain are picked more often, speaking order affects information weight.",
-        "guide3Overall": "Value = player's overall win rate (%) at that seat. Color = deviation from seat average across all players. Green = above seat avg, red = below.",
-        "guide3Red": "Value = player's red-side win rate (%) at that seat. Color = deviation from seat average across all players. Green = above seat avg, red = below.",
-        "guide3Blue": "Value = player's blue-side win rate (%) at that seat. Color = deviation from seat average across all players. Green = above seat avg, red = below.",
-        "playerCol": "Player",
-        "seatCol": "Seat {{n}}",
-        "footnoteOverall": "Players with 30+ games — values are overall win rate (%)",
-        "footnoteRed": "Players with 30+ games — values are red-side win rate (%)",
-        "footnoteBlue": "Players with 30+ games — values are blue-side win rate (%)"
+        "playerCol": "Player"
       },
       "seatOrder": {
         "loading": "Loading seat order analysis…",
         "noData": "No seat order data available",
-        "title": "Percival/Merlin/Morgana Seat Order",
-        "sub": "Six clockwise orderings of Percival/Merlin/Morgana and their effect on win rate. {{games}} valid games analyzed, overall red win rate {{rate}}%.",
-        "gamesLabel": "Games",
-        "merlinKillRate": "Merlin Kill Rate",
-        "interleaveRate": "Interleave Rate",
-        "redCompareTitle": "Outcome Breakdown per Permutation",
-        "outcomeTitle": "Outcome Distribution (3-Red | 3-Blue Merlin Killed | 3-Blue Merlin Alive)",
         "interleaveTitle": "Interleave Analysis",
         "interleaveSub": "Interleave = other players seated between the trio (non-adjacent).",
         "permCol": "Order",
-        "interleaveCount": "Interleaved",
-        "interleaveRateCol": "Interleave %",
-        "interleaveRedRate": "Interleaved Red Win",
-        "noInterleaveRedRate": "Adjacent Red Win",
-        "overallRedRate": "Overall Red Win"
+        "interleaveRateCol": "Interleave %"
       },
       "chemistry": {
         "loading": "Loading chemistry matrix…",
@@ -558,16 +292,12 @@
           "coWinMinusLose": "\"When I win, so do they\" − \"when I lose, so do they\" (higher is better)",
           "outcomePair": "The pair's shared games in three outcome blocks"
         },
-        "guideTitle": "How to read:",
         "guideCoWin": "Value = games the two played on one team and won (both winning means the same team). Row = me, column = them.",
         "guideCoLose": "Value = games the two played on one team and lost.",
         "guideWinCorr1": "Value = won together ÷ my total wins (%): of my wins, the share where they were on the winning team too. Not a correlation coefficient, so never negative; row = me, column = them, and the two directions differ.",
         "guideWinCorr2": "A high value mostly means the two often share a team, not good chemistry; see \"Net chemistry\" for that.",
         "guideCoWinMinusLose1": "Value = \"when I win, so do they\" minus \"when I lose, so do they\" (percentage points). Positive (green) = on my team they win with me more often; negative (red) = they lose with me more often.",
         "guideCoWinMinusLose2": "How often the two share a team cancels out, so this is the real chemistry.",
-        "guideOutcomePair1": "Value = % of 3-Red outcomes in the pair's shared games. Hover for the full 3-outcome split.",
-        "guideOutcomePair2": "Red = red dominance; blue = blue dominance; gray = balanced.",
-        "pairGames": "{{count}} shared games",
         "labelHigh": "+15 or above = great",
         "labelMid": "−5 to +5 = neutral",
         "labelLow": "−15 or below = poor",
@@ -577,21 +307,14 @@
         "labelShareLow": "below 10% = rarely win together",
         "labelShareMid": "10–30% = typical",
         "labelShareHigh": "30%+ = often win together",
-        "labelCount": "Value = games (not colored)",
-        "labelOutcomeHighRed": "55%+ = red dominant",
-        "labelOutcomeMid": "40-50% = balanced",
-        "labelOutcomeHighBlue": "below 35% = blue dominant",
-        "labelOutcomeThin": "Dashed = fewer than {{n}} shared games, indicative only"
+        "labelCount": "Value = games (not colored)"
       },
       "assassination": {
         "title": "Assassination stage",
         "sub": "3-Blue games only (after blue completes three missions): did the Assassin hit Merlin",
-        "rule": "3-Blue-killed = red wins the game; 3-Blue-alive = blue wins. 3-Red games have no assassination and are excluded",
-        "legacy": "Legacy cache: derived from merlinKillRate (3-Blue kill rate)"
+        "legacy": "Older data: this hit rate is an estimate"
       },
       "roleFinal": {
-        "title": "Final win rate by role",
-        "sub": "Red roles = 3-Red + 3-Blue-killed; blue roles = 3-Blue-alive (all players, all time)",
         "note": "The role-theory population baseline is Σ chance of being dealt × this table.",
         "noteTopUp": " Role theory tops up a role with fewer than {{n}} games to {{n}} using this table."
       },
@@ -615,8 +338,6 @@
       "datesNote": "{{parsed}} games dated, {{unparsed}} undated",
       "principle": "Who is listed depends on recent activity (a game in the last {{days}} days); the numbers always come from each player's own last N games, never a short date window, so a few lucky games cannot top a board.",
       "exception": "Exception: all games",
-      "attempts": "{{hits}}/{{attempts}}",
-      "points": "{{value}} pts",
       "tip": {
         "career": "{{count}} career games",
         "span": "{{from}} to {{to}}",
@@ -625,12 +346,7 @@
       "empty": "Nobody qualifies yet (a game in the last {{days}} days and at least {{games}} career games)",
       "precisionTitle": "Precision Board (8 metrics)",
       "col": {
-        "rank": "#",
-        "name": "Player",
-        "roleTheory": "Role theory",
-        "positionTheory": "Position theory",
-        "finalWinRate": "Final WR",
-        "games": "Games"
+        "name": "Player"
       },
       "theory": {
         "title": "Theory win rates",
@@ -665,13 +381,6 @@
         "career": "Whole career",
         "atLeast": "At least {{count}}",
         "noMin": "No minimum",
-        "minGamesShort": "role / position ≥ {{count}} games",
-        "roleWindowsShort": "role windows {{k}}/{{kl}} full",
-        "roleWindowsOffShort": "role windows need not be full",
-        "overallShort": "overall theory ≥ {{count}} games",
-        "titleAutoShort": "role champions: auto",
-        "titleFixedShort": "role champions {{other}}/{{loyal}} games",
-        "assassinShort": "≥ {{count}} assassinations",
         "activeDays": "Recent activity",
         "mainGames": "Position theory / rates over",
         "theoryMinGames": "Role / position min. games",
@@ -680,7 +389,6 @@
         "requireRoleWindows": "Full role windows to list",
         "requireOn": "Required",
         "requireOff": "Not required (dimmed)",
-        "overallMinGames": "Overall theory career games",
         "roleTitles": "Role champion games",
         "titleAuto": "Auto: {{full}}→{{fallback}}, Loyal {{loyal}}→{{loyalFallback}}",
         "titleAutoDefault": "Auto: {{full}}→{{fallback}}, Loyal {{loyal}}→{{loyalFallback}}",
@@ -689,7 +397,8 @@
         "attempts": "At least {{count}}",
         "overallLinked": "Overall theory min. games",
         "overallLinkedValue": "{{count}} (2×, linked)",
-        "overallLinkedHint": "The overall-theory minimum is always twice the role / position minimum and follows it."
+        "overallLinkedHint": "The overall-theory minimum is always twice the role / position minimum and follows it.",
+        "periodAuto": "Dates selected: listing rules relaxed automatically"
       }
     },
     "analysis": {
@@ -704,41 +413,15 @@
         "position": "Seats",
         "roles": "Roles & chemistry",
         "strength": "Lineup strength",
-        "stateTree": "State tree",
-        "players": "Player radar",
-        "findings": "Findings"
-      },
-      "votesNote": "Votes currently has a single study (vote flip rate after a team change); other vote metrics (approval rate, reject chains, follow votes) are not in the cache yet and will land here when they are.",
-      "section": {
-        "captain": "Captain analysis",
-        "firstVote": "Mission 1 vote 1",
-        "feature": "Feature studies",
-        "seatHeatmap": "Seat win-rate heatmap",
-        "seatOrder": "P/M/M seat order",
-        "chemistry": "Chemistry matrix"
+        "players": "Player radar"
       },
       "findings": {
-        "discovery": "Auto findings",
-        "twoRedCohort": "Teams after two reds, by group"
+        "discovery": "Auto findings"
       },
       "overviewTheoryLink": "Per-player role / seat / overall theory rankings are under Leaderboards › Theory win rate (with adjustable listing rules)",
       "more": {
         "tab": "More details",
         "intro": "Less-used views, small samples or very narrow questions live here. Click a title to open it."
-      },
-      "howTo": {
-        "overview": "Start with the big picture: how often each side wins and how many games reach the assassination. Numbers on the other tabs compare against this.",
-        "findings": "The site compares many groupings and lists clear, unlikely-to-be-chance differences, each with what you could do about it. Start here for things to try; small samples are marked.",
-        "teams": "For proposing teams: who leads, how the first team is picked, how missions go, and who wins in the end.",
-        "votes": "For deciding approve or reject: how often teams with a red get rejected and all-good teams get approved.",
-        "missions": "Pass rate of each mission and the chance of each ending after a mission passes or fails, to judge how dangerous the current spot is.",
-        "lake": "For picking a Lady of the Lake target and reading announcements: holder and target sides, and how trustworthy announcements are.",
-        "assassination": "For the assassin's pick and how Merlin hides: hit rate versus Merlin's and the assassin's seats.",
-        "position": "Results of each role from seat 1 to seat 9 and seat 0, to judge what a seat gives or costs you.",
-        "roles": "Win rate of each role, and whom you win with most often.",
-        "strength": "How table strength changes results; when comparing your own games, check you compare tables of similar strength.",
-        "stateTree": "Find the current spot by mission order and lake announcements and see who usually wins from there, to decide how careful the next step should be.",
-        "players": "Pick your name and compare with your PR group: the items clearly below your group are the ones most worth practising."
       },
       "startHere": {
         "title": "Start here: what do you want to know?",
@@ -747,19 +430,19 @@
         "q": {
           "improve": {
             "q": "Where can I improve?",
-            "how": "Pick yourself in Advanced › Player radar and compare with your PR group; items below the group are the most worth practising. The After two reds block shows how your teams and votes differ from the group."
+            "how": "Pick yourself in Advanced › Player radar; items below your group are the most worth practising."
           },
           "situation": {
             "q": "What works best in a given spot (teams, votes, lake, after two reds)?",
-            "how": "Mission results › Missions × lake (state tree) finds the current spot by mission order and lake announcements and shows which paths blue wins more often; Teams & votes shows how strong players pick after two reds; Lady of the Lake covers whom to check and how to read announcements."
+            "how": "Find the current spot in Mission results › Missions × lake (state tree) and see which paths blue wins more often."
           },
           "role": {
             "q": "How do I win more with this role?",
-            "how": "In Advanced, look at each role's win rate, then how much the same role's results change by seat."
+            "how": "In Advanced, look at the role's win rate, then how much it changes by seat."
           },
           "strategy": {
             "q": "Which strategies has the site found in the data?",
-            "how": "Advanced › Auto findings lists clear, unlikely-to-be-chance differences, each with what you could do. Start with the large samples; See the numbers takes you back to the source table."
+            "how": "Advanced › Auto findings lists clear differences; start with the large samples."
           }
         },
         "go": {
@@ -781,11 +464,11 @@
           "advanced": "Advanced"
         },
         "howTo": {
-          "overview": "The big picture first: who wins more often on top, then one card per layer (mission results → Lady of the Lake → teams & votes) with one conclusion, one key number and what to do about it. Open a layer when you want the details.",
-          "missions": "Mission results are the most important information: how often each mission passes, who wins after a mission passes or fails, where a mission order plus lake announcements leads (state tree), and how often the assassin hits after three blue missions. Use it to judge how dangerous the current spot is.",
-          "lake": "For picking a Lady of the Lake target and reading announcements: lake in blue or red hands, holder and target roles, and how trustworthy announcements are.",
-          "teamsVotes": "For proposing and for approve/reject: how often teams with a red get rejected, how often all-good teams get approved, how leaders pick, and how strong players pick after two reds.",
-          "advanced": "Details and cross-cuts: the full auto-findings list, player radar, seats, roles & chemistry, lineup strength. Not needed day to day; come here to dig into a question."
+          "overview": "See who wins more often, then open one of the three cards below for details.",
+          "missions": "Mission results say the most about a game: after a pass or a fail, who usually wins in the end.",
+          "lake": "Look here when choosing whom to check and how far to trust an announcement.",
+          "teamsVotes": "Look here when picking a team or voting on one.",
+          "advanced": "Details and cross-comparisons, for when you want to dig into one question."
         },
         "sub": {
           "missions": "Missions",
@@ -803,16 +486,16 @@
         "advancedIntro": "Details and cross-cuts live here; seats, roles and lineup strength can also be sliced with the filter above.",
         "missions": {
           "title": "Mission results",
-          "action": "Treat mission 1 as a key mission and send the safest team; three blue missions are not a win yet, so Merlin must hide and loyal servants and Percival should draw the assassin's attention."
+          "action": "Send your safest team on mission 1; three blue missions are not a win yet, so Merlin must hide while Loyal Servants and Percival draw the Assassin."
         },
         "lake": {
           "title": "Lady of the Lake",
-          "action": "Give the lake to the player you are surest is blue; discount the announcement of a suspicious holder (see announcement trust).",
+          "action": "Give the lake to whoever you are surest is blue; discount what a suspicious holder announces.",
           "stateTreeLink": "Mission results and lake announcements together: Missions × lake (state tree)"
         },
         "teamsVotes": {
           "title": "Teams & votes",
-          "action": "Reject when a suspicious player is on the team; don't block a team that looks all good just to make a point. After two reds, pick like strong players do."
+          "action": "Reject when a suspicious player is on the team; don't block a team that looks all good just to make a point."
         }
       }
     },
@@ -856,7 +539,7 @@
           "cellTitle": "{{name}} · {{seat}} · {{mode}}: missions {{rate}} (n={{n}}), everyone {{ref}}",
           "cellGames": "All games in this seat (either side): 3-Red {{threeRed}} (n={{n}}), Merlin killed in 3-Blue games {{kill}} (n={{nBlue}})",
           "note": "Players with {{min}}+ games (up to {{max}}). Each cell = the player's own-side mission win rate in that seat (3-Red = red win, 3-Blue = blue win), n = games; green / red = above / below everyone's rate in that seat (same side).",
-          "noteBlocks": "The assassination and game-result blocks need 3-Blue killed / alive counts per side, which this cache does not have yet; hover a cell for all games in that seat.",
+          "noteBlocks": "This table shows mission results only; hover a cell for all games in that seat.",
           "best": "Best seat",
           "worst": "Worst seat",
           "noteMarks": "Big number = mission win rate (%), small = difference from everyone in that seat (points); ▲ yellow ring = the seat where this player beats everyone the most, ▼ white ring = where they trail the most (cells with enough games only)."
@@ -865,17 +548,17 @@
           "all": "All",
           "sub": "The 6 seating orders of Percival (P), Merlin (M) and Morgana (Mo), {{games}} games.",
           "blocksTitle": "Outcome blocks per order (red's view)",
-          "blocksNote": "Groups are games (one order per game), so from red's view: missions = 3-Red rate, assassination = Merlin killed in 3-Blue games, game result = red win rate; blue = 100% minus the same cell, same n.",
+          "blocksNote": "Each game has one order, so this is from Red's side; Blue = 100% minus the same cell.",
           "interleaveRed": "Interleaved: red mission wins",
           "noInterleaveRed": "Not interleaved: red mission wins",
           "overallRed": "All: red mission wins",
-          "interleaveNote": "The cache only has mission results (3-Red = red win) for the interleave split; assassination and game result need counts the cache does not have yet.",
+          "interleaveNote": "The interleave comparison only has mission results so far (3-Red = red win), not assassination or game results.",
           "summary": "Kill rate lowest {{killLow}} {{killLowV}} (n={{killLowN}}), highest {{killHigh}} {{killHighV}} (n={{killHighN}}); 3-Red rate lowest {{redLow}} {{redLowV}} (n={{redLowN}}), highest {{redHigh}} {{redHighV}} (n={{redHighN}})."
         },
         "roleBlocks": {
           "title": "Outcome blocks by role (all players, all time)",
           "roleCol": "Role",
-          "pending": "Missions and assassination: available after the next daily update (this cache only has game results).",
+          "pending": "Mission and assassination results arrive with the next daily update.",
           "note": "Every game has all seven roles, so roles of one side differ only by unnamed seats and look almost the same; differences between roles show in \"Seat × role\" and the player radar."
         },
         "chemistry": {
@@ -921,8 +604,7 @@
           "final": "Game result",
           "finalRule": "evil wins ÷ games",
           "finalTitle": "Game result: share of games evil finally won (3-red + 3-blue dead); denominator = the group's games",
-          "note": "Seen from evil: mission result = 3-red rate; assassination = share of the 3-blue games where Merlin was shot (n = 3-blue games); game result = evil's final win rate (3-red + 3-blue dead). Good's number = 100% minus the same cell, same denominator.",
-          "lowSample": "Faded = denominator under {{min}} games (the same threshold as the theory top-up)."
+          "lowSample": "Faded = fewer than {{min}} games."
         },
         "missions": {
           "tabs": {
@@ -932,16 +614,12 @@
           "round": "Mission",
           "reached": "Reached",
           "reachedTitle": "Games that reached this mission (the denominator)",
-          "passRate": "Pass rate",
-          "passRateTitle": "Share of this mission with 0 fail cards (the cache's definition of a pass)",
           "passCaption": "Success rate and fail cards by mission",
-          "passNote": "Denominator = games that reached the mission. \"Pass\" follows the cache: 0 fail cards; on mission 4 a single fail card counts under \"1 fail\" here even where the rules let the mission pass.",
           "group": "Mission",
           "passed": "Mission {{round}} passed",
           "failed": "Mission {{round}} failed",
           "outcomeCaption": "Mission result → three endings (conditional rates)",
-          "outcomeNote": "\"Passed\" = 0 fail cards, \"failed\" = 1 or more; mission 5 is left out (it decides 3-red or 3-blue by itself).",
-          "noCorrelation": "This cache has no mission → ending data; available after the next daily update."
+          "noCorrelation": "\"Mission result → ending\" arrives with the next daily update."
         },
         "lake": {
           "tabs": {
@@ -979,15 +657,13 @@
           "seatCaption": "Hit rate when Merlin / the Assassin sits in each seat (3-blue games only)",
           "merlinSeat": "Merlin here",
           "assassinSeat": "Assassin here",
-          "seatRule": "3-blue dead ÷ 3-blue games",
           "merlinSeatTitle": "Games with Merlin in this seat that reached 3-blue: share where Merlin was shot; n = those 3-blue games",
           "assassinSeatTitle": "Games with the Assassin in this seat that reached 3-blue: share where the Assassin hit Merlin; n = those 3-blue games",
-          "seatNote": "Hit rate = 3-blue dead ÷ (3-blue dead + 3-blue alive); n = 3-blue games with that role in that seat.",
-          "seatMissing": "This cache has no per-seat role results; available after the next daily update."
+          "seatMissing": "Role results by seat arrive with the next daily update."
         },
         "studyTable": {
           "lowHint": "Faded = n < {{min}} (small sample).",
-          "computedCi": "\"95% CI (computed)\" is computed by the site from n and the rate with the Wilson method (the cache has no interval).",
+          "computedCi": "The 95% interval is worked out by the site from the sample and the rate.",
           "ciComputed": "95% CI (computed)",
           "byLake": "By lake",
           "redHolder": "Evil holder",
@@ -1011,17 +687,17 @@
           "deltaThreeRed": "Δ 3-red",
           "deltaThreeBlueDead": "Δ 3-blue dead",
           "deltaThreeBlueAlive": "Δ 3-blue alive",
-          "highEvNote": "Δ 3-red = this group's 3-red rate − the rate over all games; these cells were picked from many combinations for the largest gaps, and most have a small n.",
+          "highEvNote": "Δ 3-red = this group's 3-red rate − the rate over all games; these were picked from many combinations and most samples are small.",
           "flipRed": "Flip % (red)",
           "flipBlue": "Flip % (blue)",
-          "flipColsTitle": "Cache fields flipRedPct / flipBluePct: the role's flip rate under two groupings; see Method",
-          "signedEv": "Flip gap (signed EV)",
-          "signedEvTitle": "signed EV = flip % (blue) − flip % (red), in points; the original study reads a positive value as a \"good signal\"",
+          "flipColsTitle": "Red = games that ended 3-red, blue = games that reached 3-blue",
+          "signedEv": "Flip gap",
+          "signedEvTitle": "Flip % (blue) − flip % (red), in points",
           "chances": "Chances",
           "chancesTitle": "Votes this role cast after the team changed",
           "flipSummary": "Overall flip rate: good {{blue}}, evil {{red}}, only {{delta}}pp apart.",
-          "flipNote": "signed EV = flip % (blue) − flip % (red); roles differ by only about ±2pp. The two raw flip columns and how to read them are in the full study.",
-          "flipNoteFull": "signed EV = flip % (blue) − flip % (red). A player's several votes in one game are not independent samples, so no interval is given.",
+          "flipNote": "Flip gap = flip % (blue) − flip % (red); roles differ by only about ±2 points.",
+          "flipNoteFull": "Flip gap = flip % (blue) − flip % (red). A player's several votes in one game are not independent samples, so no interval is given.",
           "forcedRound": "Round reaching P5",
           "forcedRoundTitle": "Games where this round's mission went all the way to the fifth proposal (P5, forced)",
           "forcedBaseline": "Δ = this group's share − all games (baseline 3-red {{baseline}}%).",
@@ -1045,15 +721,14 @@
             "read": "How to read · caveats"
           },
           "question": "Question",
-          "takeaway": "Conclusion (generated from the numbers by the data layer)",
+          "takeaway": "Conclusion",
           "fullData": "Full data",
           "method": "Method & definitions",
           "noMethod": "No method write-up for this study yet.",
-          "legacyL141": "This is the old cache's L141 (lake lie rate by role, a one-off study). The new \"lake claim reliability\" is recomputed from the game logs every day; its method write-up appears after the next daily update.",
+          "legacyL141": "This is still the older version of the study; the new one and its method arrive with the next daily update.",
           "sampleTitle": "Sample and date",
           "howToRead": "How to read",
           "caveats": "Caveats",
-          "source": "Source: {{source}}",
           "units": {
             "links": "{{value}} lake checks",
             "chances": "{{value}} vote chances",
@@ -1065,12 +740,12 @@
           "L141": {
             "question": "When the lake holder announces that the target is evil or good, how often is the target really on that side? Split by first / second / third lake and by the holder's own side.",
             "method": [
-              "Recomputed every day by generate_cache.py (compute_lake_claim_feature) from every game log in the spreadsheet: this time {{games}} games and {{links}} lake checks, data as of {{date}}.",
+              "Recomputed every day from all game logs: this time {{games}} games and {{links}} lake checks, data as of {{date}}.",
               "A lake check is a line \"H>T x\" in the text record: H is the holder's seat, T the target's seat (seats are written 1-9 and 0), a trailing x = announced evil, o = announced good, nothing (or ?) = no announcement. Only the first three lake lines of a game count, as the first, second and third lake.",
               "Sides come from the game's role sheet: Assassin, Morgana, Mordred and Oberon are evil, every other role is good.",
               "Reliability = announcements that match the target's real side ÷ announcements in the cell (n).",
               "\"By holder\" pools the three lakes and splits them by the holder's own side into four cells.",
-              "95% intervals are Wilson score intervals (z = 1.96) from the cache; cells with n < {{min}} are flagged as small samples.",
+              "95% intervals use the Wilson method; cells with fewer than {{min}} samples are flagged as small samples.",
               "Lake lines with no announcement ({{undeclared}} this time) are left out of every cell but counted in the total."
             ],
             "read": [
@@ -1088,21 +763,21 @@
           "L142": {
             "question": "After announcing a lake result, does the holder pick teams that match the announcement when they lead? Does the consistency rate differ by role?",
             "method": [
-              "Recomputed from the game log every day (generate_cache.py compute_lake_follow_feature; since 2026-12-12, before that a hard-coded one-off snapshot): the same per-game data as the stats page, currently {{games}} games, {{links}} lake checks, {{leaderEvents}} teams picked by a holder who had announced a lake result.",
-              "generate_cache.py (annotate_feature_studies) writes the conclusion from the day's numbers and flags cells with n < {{min}} as small samples; when good holders' consistency is at least 5 points above evil holders' (both n ≥ {{min}}), it reads \"a team that contradicts the holder's own claim is worth suspecting as evil\".",
+              "Recomputed every day from all game logs: currently {{games}} games, {{links}} lake checks and {{leaderEvents}} teams picked by a holder who had announced a lake result.",
+              "The conclusion is written from the day's numbers; cells with fewer than {{min}} samples are flagged as small. When good holders' consistency is at least 5 points above evil holders' (both with {{min}}+ samples), it reads \"a team that contradicts the holder's own claim is worth suspecting as evil\".",
               "One event = one team picked by a holder who announced lake 1 / 2 / 3 (after mission 2 / 3 / 4) when they lead in a later round (leaders follow from the seat rotation); a team that has the target after a good call, or lacks the target after an evil call, is \"consistent\", otherwise \"inconsistent\" (the typical inconsistency is calling someone evil and then putting them on the team). Unannounced lake checks and games whose leaders cannot be derived (including games with a round of votes not recorded properly) are left out.",
               "Consistency = consistent ÷ (consistent + inconsistent), n = events for the role; the role is the holder's own role.",
-              "High-EV cells: among the combinations role × announced evil / good × consistent or not with n ≥ {{min}}, the {{cellCount}} whose games ended 3-red furthest from the baseline (3-red rate over all games, {{baseline}}%); Δ 3-red = the group's 3-red rate − baseline.",
-              "95% intervals are computed by the site: consistency from consistent / total; high-EV cells from the 3-red rate × n back to a count, then the Wilson method (z = 1.96)."
+              "Largest gaps: among the combinations role × announced evil / good × consistent or not with {{min}}+ samples, the {{cellCount}} whose games ended 3-red furthest from the baseline (3-red rate over all games, {{baseline}}%); Δ 3-red = the group's 3-red rate − baseline.",
+              "95% intervals are worked out by the site from the sample and the rate (Wilson method)."
             ],
             "read": [
-              "Read n and the interval first, then how far good and evil holders' consistency differ (the conclusion above is written from the day's numbers).",
+              "Read the sample and the interval first, then how far good and evil holders' consistency differ.",
               "A holder whose team contradicts their own claim is worth a question; but most evil holders follow their claim too, so a consistent team does not make someone good.",
-              "Treat the high-EV cells as hints only: they are the extremes picked from many cells and will most likely shrink with new data."
+              "Treat the largest gaps as hints only: they are the extremes picked from many cells and will most likely shrink with new data."
             ],
             "caveats": [
               "Only holders who later lead produce events; one player can produce several events in a game, which are not independent, so the intervals are too narrow.",
-              "The high-EV cells are the largest gaps picked from all combinations: picking extremes exaggerates them (multiple comparisons).",
+              "Picking the largest gaps from all combinations exaggerates them.",
               "Δ 3-red is a correlation, not a cause: consistency and how the game is going affect each other.",
               "Leaders are derived from the seat rotation: a round of votes missing or mistyped in the log often breaks that, and the game is left out."
             ]
@@ -1110,11 +785,11 @@
           "L143": {
             "question": "When the Assassin shoots after 3-blue, is the target related to how often they led or where they sat? Does the chance of hitting Merlin change with that?",
             "method": [
-              "Recomputed from the game log every day (generate_cache.py compute_assassin_seat_feature; since 2026-12-12, before that a hard-coded one-off snapshot): the same per-game data as the stats page, currently {{games}} games, {{attempts}} assassinations (games that reached 3-blue with the target written down).",
+              "Recomputed every day from all game logs: currently {{games}} games, {{attempts}} assassinations (games that reached 3-blue with the target written down).",
               "Hit rate = shots in games that ended 3-blue-dead (Merlin hit) ÷ shots in the group (n); missed = 100% − hit rate.",
               "Leader tiers: in each game the ten seats are ranked by how often they led (leaders follow from the seat rotation), most first, ties in seat order 1-9, 0; a target in the first 4 is \"most\", the next 3 \"middle\", the last 3 \"least\" (the original study's cut). Games whose leaders cannot be derived get no tier; the three tiers add up to {{tierTotal}} shots.",
               "The seat table splits by the target's seat and lists the {{seatCount}} seats with the highest hit rate among those with n ≥ {{min}}.",
-              "95% intervals are computed by the site from hit rate × n back to a count, then the Wilson method (z = 1.96); n < {{min}} is flagged as a small sample."
+              "95% intervals are worked out by the site from the sample and the rate (Wilson method); fewer than {{min}} samples is flagged as small."
             ],
             "read": [
               "Hit rate is \"how often the Assassin was right when choosing this kind of player\", not \"how often this kind of player gets chosen\".",
@@ -1130,15 +805,15 @@
           "L136": {
             "question": "After the team changes, do players change their vote (approve to reject or back)? Do good, evil and each role flip at different rates?",
             "method": [
-              "Recomputed from the game log every day (generate_cache.py compute_vote_flip_feature; since 2026-12-12, before that a hard-coded one-off snapshot): the same per-game data as the stats page, currently {{games}} games, {{chances}} vote chances.",
+              "Recomputed every day from all game logs: currently {{games}} games, {{chances}} vote chances.",
               "A chance = one player's two votes on two proposals in a row of the same round whose members differ; a flip = the two votes differ (about {{perPlayerGame}} chances per player per game). The fifth proposal has no vote and is not counted; rounds whose votes are incomplete in the log are not counted.",
-              "Overall flip rate by side (cache summary): good {{blue}}%, evil {{red}}%, a {{delta}}pp gap.",
+              "Overall flip rate by side: good {{blue}}%, evil {{red}}%, {{delta}} points apart.",
               "Each role also has two flip columns: \"red\" = the role's flip rate in games that ended 3-red, \"blue\" = in games that ended 3-blue (alive + dead).",
-              "signed EV = flip % (blue) − flip % (red), in points; the original study reads a positive value as a \"good signal\".",
+              "Flip gap = flip % (blue) − flip % (red), in points.",
               "No interval: a player's several votes in one game are not independent, so the {{chances}} chances cannot be treated as independent samples."
             ],
             "read": [
-              "Roles' signed EV fall within {{span}}pp; the sides differ by only {{delta}}pp overall.",
+              "Roles' flip gaps fall within {{span}} points; the sides differ by only {{delta}} overall.",
               "A player has about {{perPlayerGame}} chances per game, so a {{delta}}pp gap is about {{perGameDiff}} more or fewer flips per game: impossible to tell at the table.",
               "Do not infer a side from a changed vote."
             ],
@@ -1151,12 +826,12 @@
           "L139": {
             "question": "In games where a round's mission went all the way to the fifth proposal (P5, forced), do the three endings come out differently from other games?",
             "method": [
-              "Recomputed from the game log every day (generate_cache.py compute_forced_p5_feature; since 2026-11-20, before that scripts/build_feature_studies.py baked in a snapshot): the same per-game data as the stats page, currently {{games}} games. The definition is restored from the original study; recomputed on the spreadsheet games it matches the snapshot's counts.",
+              "Recomputed every day from all game logs: currently {{games}} games.",
               "P5 = the fifth proposal of a round: when the first four teams are all rejected, the fifth goes on the mission without a vote (forced). \"P5 in R3\" = games whose third mission went to the fifth proposal.",
               "3-red rate = share of these games that ended 3-red; baseline {{baseline}}% = the 3-red rate over all games. Δ 3-red / Δ 3-blue dead / Δ 3-blue alive = the group's share of that ending − the share over all games (points); the three add up to about 0.",
               "\"With / without P5 in R3\" splits all games in two: {{withN}} + {{withoutN}} = {{games}} games.",
               "R1 is left out: nearly every game here reaches the forced 1-5, so there is no comparison group.",
-              "95% intervals are computed by the site from the 3-red rate × n back to a count, then the Wilson method (z = 1.96); n < {{min}} is flagged as a small sample."
+              "95% intervals are worked out by the site from the sample and the rate (Wilson method); fewer than {{min}} samples is flagged as small."
             ],
             "read": [
               "This is a conditional rate: among games reaching P5 in R3, 3-red differs from the baseline by {{r3delta}}pp. It only says these games end 3-red at a different frequency, not that reaching P5 makes evil stronger.",
@@ -1166,7 +841,7 @@
               "Selection bias: rejecting all the way to P5 is itself the result of a game already tilting evil (good cannot control the table); P5 is a symptom of a bad position, not the cause, and not evidence of evil cover.",
               "The numbers are recomputed from the game log every day and do not follow the stats page filter."
             ],
-            "baselineNow": "The {{baseline}}% baseline is the 3-red rate over all games of this study; the current cache's 3-red rate over all games is {{currentThreeRed}}% (they should match; if not, one of them is not updated yet)."
+            "baselineNow": "The {{baseline}}% baseline is the 3-red rate over all games; the Analysis page currently shows {{currentThreeRed}}%. If they differ, one of them is not updated yet."
           }
         }
       },
@@ -1175,8 +850,7 @@
         "tabs": {
           "captain": "Captains",
           "firstVote": "Vote 1-1",
-          "progression": "Mission flow",
-          "study": "Study L139"
+          "study": "5th proposal"
         },
         "loading": "Loading team-pick analysis…",
         "pending": "Available after the next daily update",
@@ -1190,9 +864,9 @@
           "final": "Game result",
           "finalSub": "Red win rate",
           "finalHint": "Game result: (3-Red + 3-Blue dead) ÷ all of this group's games; blue win rate = 3-Blue alive ÷ all",
-          "note": "All three blocks are from red's side; blue = 100% − red. Missions = 3-Red ÷ all; Assassination = 3-Blue dead ÷ 3-Blue games (3-Red games have no assassination); Game result = (3-Red + 3-Blue dead) ÷ all. The n after each rate is its denominator.",
+          "note": "From Red's side; Blue = 100% minus the same cell.",
           "lowSample": "Faded = fewer than {{min}} games.",
-          "pendingNote": "This cache has no three-outcome counts: Missions uses the legacy field for now, Assassination and Game result arrive after the next daily update."
+          "pendingNote": "This data has no three-outcome counts yet: only Missions is listed for now; Assassination and Game result come with the next daily update."
         },
         "captain": {
           "intro": "Captain = the leader of the team that actually went on each mission (seat from the text record mapped to the role), {{count}} games. Red captains get rarer in later missions, and the same failed mission ends differently depending on whose captain it was.",
@@ -1214,7 +888,6 @@
           "nNote": "The captain table counts missions: a game has several missions and each counts once (n = missions)."
         },
         "firstVote": {
-          "intro": "1-1 = the first team vote of mission 1. Whether that team had Merlin / Percival and how many reds it had, and how mission 1 and the game turned out.",
           "visionCaption": "Who was on the 1-1 team",
           "redCountCaption": "Reds on the 1-1 team",
           "team": "1-1 team",
@@ -1229,20 +902,10 @@
           "m1PassHint": "How often mission 1 passed (whether or not the 1-1 team went); n = this group's games"
         },
         "progression": {
-          "roundCaption": "Pass rate per mission",
-          "round": "Mission",
-          "roundN": "Mission {{n}}",
-          "pass": "Pass (blue)",
-          "fail": "Fail (red)",
-          "roundHint": "Of the games that reached this mission, how often it passed / failed; n = games that reached it",
-          "branchCaption": "After mission 1 passed / failed",
-          "branchGroup": "Mission 1",
-          "branchPassed": "passed",
-          "branchFailed": "failed",
           "pathCaption": "Full mission paths",
           "path": "Path",
           "pathAria": "Mission path {{path}}",
-          "pathNote": "Path squares: red = mission failed, blue = mission passed; sorted by games (the cache keeps the {{count}} most common)."
+          "pathNote": "Path squares: red = mission failed, blue = mission passed; sorted by games, the {{count}} most common."
         }
       },
       "boards": {
@@ -1256,7 +919,6 @@
           "assassin": "Assassin",
           "newcomers": "Newcomers",
           "roleTitles": "Role champions",
-          "precision": "Precision",
           "theory": "Theory"
         },
         "who": "Who: ",
@@ -1266,10 +928,10 @@
         "pending": {
           "positionTitle": "Position-theory win rate",
           "position": "The position-theory board (each player's last {{games}} games) arrives with the next daily refresh.",
-          "positionDef": "Position theory = Σ 1/10 × the player's final win rate in that seat.",
+          "positionDef": "Position theory = the average of the player's final win rates in the ten seats.",
           "overallTitle": "Overall theory win rate",
           "overall": "The overall-theory board (at least {{games}} career games, whole career) arrives with the next daily refresh.",
-          "overallDef": "Overall theory = Σ chance of being dealt the role (Loyal Servant 4/10, every other role 1/10) × 1/10 × the player's final win rate as that role in that seat (70 role × seat cells over the whole career; thin cells topped up at the population rate of the cell)."
+          "overallDef": "Overall theory = the final win rates of the 70 seat × role cells, weighted by the odds of drawing them (Loyal Servant 4/10, other roles 1/10 each; seats 1/10 each). Whole career; cells with too few games are topped up with everyone's win rate in that cell."
         },
         "col": {
           "rankName": "# Player",
@@ -1320,14 +982,8 @@
         "outcomes": {
           "title": "Outcomes and most played",
           "viewLabel": "View",
-          "viewDonut": "Donuts",
           "viewTable": "Table",
-          "overall": "All games",
-          "topPlayers": "Top {{count}} by games: each player's own outcome split (either side); centre = games",
-          "topPlayersGames": "Top {{count}} by games",
-          "playerDonut": "{{name}}: {{games}} games",
-          "playersPending": "Per-player outcome splits arrive with the next daily refresh.",
-          "tableNote": "% = share of the row's games (either side); count in brackets (hidden on phones)."
+          "playersPending": "Per-player outcome splits arrive with the next daily refresh."
         },
         "theory": {
           "title": "Theory win-rate rankings",
@@ -1360,10 +1016,6 @@
           "sentenceSep": "; ",
           "roleUpgrade": "From the next daily refresh, role theory uses each role's last {{special}} games (Loyal Servant {{loyal}}; every window must be full to be ranked); the current version is shown meanwhile.",
           "pendingTitle": "{{names}} rankings: available after the next daily refresh"
-        },
-        "tabs": {
-          "label": "Overview sections",
-          "outcomes": "Outcomes"
         }
       },
       "radar": {
@@ -1408,9 +1060,6 @@
           "redMerlinKillRate": "Red assassination result: 3-Blue-killed / red 3-Blue games (3-Red games excluded)",
           "experience": "Total games / 10 (capped at 100); not a win rate"
         },
-        "colAxis": "Metric",
-        "colValue": "Value",
-        "colDef": "How it is computed",
         "chartAria": "{{name}}'s skill radar",
         "tooFewAxes": "Fewer than three metrics can be drawn; the numbers are in the table.",
         "radarNote": "Only computable axes are drawn (missing ones are not drawn as 0%). n = the denominator; for theory win rates n = the games used.",
@@ -1443,7 +1092,7 @@
           "careerGames": "{{count}} games",
           "cells": "{{count}} cells",
           "overallLocked": "Shown from {{min}} career games",
-          "note": "Role theory = Σ chance of being dealt the role (Loyal Servant 4/10, every other role 1/10) × the player's recent final WR in that role (each role's last {{special}}, Loyal Servant's last {{loyal}}); position theory = Σ 1/10 × the player's final WR in each seat over the last {{position}} games; overall theory = Σ chance of the role × 1/10 × the career final WR as that role in that seat (70 role × seat cells), listed from {{overall}} career games.",
+          "note": "Role theory uses the last {{special}} games in each role ({{loyal}} as Loyal Servant), position theory the last {{position}} games; overall theory needs {{overall}} career games.",
           "noteTopUp": "Cells with fewer than {{n}} games are topped up to {{n}} at the population final WR.",
           "colRole": "Role",
           "colWins": "Won / played",
@@ -1469,7 +1118,7 @@
             "忠臣": "Loyal"
           },
           "badge": "{{count}}",
-          "summary": "This player led as Blue after Red had two wins in {{games}} games · {{twoRed}} games in the current filter reached two reds ({{skipped}} of them skipped: the leaders could not be worked out or the proposal record has gaps)",
+          "summary": "This player led as Blue after two reds in {{games}} games ({{twoRed}} two-red games in range, {{skipped}} of them left out for incomplete records).",
           "loading": "Computing teams after two reds…",
           "error": "Could not compute: {{message}}",
           "roundCaption": "Mission {{round}}",
@@ -1479,20 +1128,8 @@
           "attempt": "No. {{n}}",
           "forced": "Last (5th, forced)",
           "total": "Total",
-          "r4Safe": "Round 4 at most one red (all good + Mordred only + one thumb; the mission is sure to pass): {{pct}} ({{k}}/{{n}}), all {{all}}",
-          "allShort": "all {{pct}}",
-          "allN": "all {{n}}",
-          "cellTitle": "This player {{k}} / {{n}}; everyone {{allK}} / {{allN}}",
-          "round35Note": "Mission {{round}} (one fail makes it Red), teams Blue leaders proposed after Red had two wins, in three categories (mutually exclusive; each row adds up to 100%): all good = no Red on the team; no thumb, but Mordred = no Red Merlin can see (Assassin, Morgana, Oberon), but Mordred is on the team; at least one thumb = at least one Assassin, Morgana or Oberon on the team (with or without Mordred). The large figure is the share, the small one next to it the count, and the one below everyone's share for the same cell; rows with fewer than 5 proposals are faded.",
-          "round4Note": "Mission 4 (two fails make it Red), four categories (mutually exclusive; each row adds up to 100%): all good = no Red; no thumb, but Mordred = Mordred is the only Red; exactly one thumb = exactly one Red and it is the Assassin, Morgana or Oberon; two+ Reds = two or more Reds (Mordred counted). The large figure is the share, the small one next to it the count, and the one below everyone's share for the same cell; rows with fewer than 5 proposals are faded.",
-          "help": {
-            "when": "When: at the time of the proposal Red has exactly two mission wins and the game is not over — mission 3 (Red won 1 and 2), mission 4 (two Reds and one Blue so far), mission 5 (2–2). By then everyone has proposed at least once and the Lady of the Lake has been used at least once.",
-            "leader": "Who proposed: the leader of each proposal is worked out from the rotation across missions (as in the mistake checks); games where it cannot be worked out, or whose proposal record has gaps (the rotation would be off after a gap), are left out. Only proposals this player made as Merlin / Percival / Loyal count; rows are the proposal number within the mission: 1st–4th, last (5th, forced) and total.",
-            "categories": "Categories: Red = Assassin, Morgana, Mordred, Oberon; thumb = a Red Merlin sees at night (Assassin, Morgana, Oberon; Merlin cannot see Mordred). Missions 3 and 5 have three: all good (no Red), no thumb but Mordred (no thumb, Mordred on the team), at least one thumb. Mission 4 has four: all good, no thumb but Mordred (Mordred is the only Red), exactly one thumb (one Red and it is a thumb), two+ Reds (two or more, Mordred counted). The categories are mutually exclusive and each row adds up to 100% (rounded to whole numbers, so it can be off by 1).",
-            "compare": "The large figure is this player's share and the small one next to it the count; the small \"all\" figure below is the pooled share of every leader in the current filter for the same cell (same role, mission and proposal number). Rows where this player has fewer than {{min}} proposals are faded: with 4 or fewer, one proposal moves the share by 25 points or more. Hover a cell for everyone's counts.",
-            "scope": "The data has 10-player games only (4 Reds: Assassin, Morgana, Mordred, Oberon); follows the filter above.",
-            "group": "My group: the small line under each cell is the combined share of every leader in this player's group (strong / regular / newer by the pre-game PR of their latest game in the filter; the cut points can be changed in \"Two-red teams by group\") for the same cell, excluding this player's own proposals (each proposal is grouped by the PR at that game, so a player who rose from newer is compared with how players were leading while they were in his current group). You can switch back to everyone. Most players have only a few proposals per cell, so the group is the fairer comparison; the full group tables and the S × PR grid are under Lineup strength > \"Two-red teams by group\"."
-          },
+          "round35Note": "All good = no Red; thumb = a Red Merlin can see (Assassin, Morgana, Oberon). Counts under {{min}} are dimmed.",
+          "round4Note": "Round 4 needs two fails, so \"exactly one thumb\" and \"two or more Reds\" are separate. Counts under {{min}} are dimmed.",
           "cellTitleRef": "This player {{k}} / {{n}}; {{label}} {{allK}} / {{allN}}",
           "refShort": "{{label}} {{pct}}",
           "refN": "{{label}} {{n}}",
@@ -1505,14 +1142,13 @@
             "mine": "Latest PR in the filter {{pr}} → {{tier}} ({{range}})",
             "noPr": "This player has no PR (provisional or unrated), so only the overall comparison is available",
             "link": "See the groups →"
-          }
+          },
+          "tip": "Teams this player proposed as a blue leader once Red had won two missions."
         }
       }
     },
     "filter": {
       "title": "Filter",
-      "presets": "Quick filters",
-      "edit": "Custom filter",
       "more": "More filters",
       "collapse": "Collapse",
       "apply": "Apply",
@@ -1523,7 +1159,7 @@
       "copied": "Link copied",
       "copyFailed": "Could not copy automatically; copy the address bar instead",
       "computing": "Computing…",
-      "none": "No filter: showing all {{total}} games (the daily cache).",
+      "none": "No filter: showing all {{total}} games (updated daily).",
       "summary": "{{games}} of {{total}} games after filtering",
       "afterClauses": " ({{games}} after the game conditions)",
       "dropped": "games of {{count}} players dropped",
@@ -1536,9 +1172,8 @@
       "unavailable": "Filtering is temporarily unavailable (the daily dataset is not ready); the numbers below are for all games.",
       "retry": "Retry",
       "notFiltered": "This block does not follow the filter (all games).",
-      "chemistryFiltered": "With a filter only the recomputed three-outcome pairs are shown; the four sheet matrices have no complete formula and cannot be recomputed, so they are hidden.",
+      "chemistryFiltered": "With a filter, only the recomputed three-ending pairs are shown; the four older tables are hidden.",
       "pending": "Changes not applied yet",
-      "clauseCount": "{{count}} conditions",
       "remove": "Remove",
       "invert": "Invert",
       "sections": {
@@ -1565,7 +1200,6 @@
         "playerPlaceholder": "Type a name",
         "role": "Role",
         "side": "Side",
-        "seat": "Seat",
         "anyRole": "Any role",
         "anySide": "Any side",
         "result": "Result",
@@ -1601,7 +1235,7 @@
         "activityFiltered": "The filtered games (default)",
         "activityAll": "All games",
         "activityNone": "No activity rule (no newcomers board)",
-        "json": "Filter JSON (editable; every condition: missions, lakes, role seats, game state, captains…, see docs/stats/filter_engine.md)",
+        "json": "Filter JSON (editable, supports every condition)",
         "applyJson": "Apply JSON",
         "jsonInvalid": "Invalid JSON",
         "jsonDropped": "Skipped {{count}} unrecognised conditions"
@@ -1728,10 +1362,11 @@
         "namePlaceholder": "Add a player name",
         "addName": "Add",
         "removeName": "Remove {{name}}",
-        "hint": "Merging happens before every condition: all sections then treat these names as one player (typing an original name in a condition finds the merged player). Custom groups are never pooled. When several pooled players are in one game they occupy several seats: games and win rates count each seat (two pooled players in one game = two games), chemistry counts each game once.",
+        "hint": "After merging, every section treats them as one player.",
         "chip": "Merged: {{parts}}",
         "chipPoolCount": "{{name}} ({{count}} players)",
-        "chipGroups": "{{count}} custom groups"
+        "chipGroups": "{{count}} custom groups",
+        "tip": "When one game has several pooled players, games and win rates count each seat; chemistry counts the game once."
       }
     },
     "winRates": {
@@ -1806,39 +1441,34 @@
           "assassination": "{{name}} · assassination lost: {{win}} / {{n}} {{unit}} ({{pct}})",
           "final": "{{name}} · final lost: {{win}} / {{n}} {{unit}} ({{pct}})"
         },
-        "note": "Sorted by games. In each game-result part solid = the player won, striped = lost; the solid parts add up to the final win rate. Missions / assassination / final = share their side won; assassination counts three-success games only. Hover (or tap) a segment for counts; tap a column name for its definition.",
-        "tableNote": "Outcome columns = share of the player's games (hidden on phones); missions, assassination, final = share their side won, assassination n = three-success games. All players = every player-game once."
+        "note": "Sorted by games. In each part of the game result, solid = won and striped = lost; the solid parts add up to the final win rate. Hover (or tap) a part for counts.",
+        "tableNote": "Ending columns = share of the player's games (hidden on phones); missions, assassination and final = share their side won. All players = every player-game once."
       },
       "seatKill": {
         "front": "Seats 1–5",
         "back": "Seats 6–0",
         "rateLabel": "Hit rate",
-        "note": "Hit rate = Merlin hit ÷ three-success games; n = three-success games with that role in that seat; the white line = the hit rate over all three-success games. \"Real / could be luck\" comes from a chi-square test over the hit / miss counts of all 10 seats."
+        "note": "Hit rate over 3-Blue games only; the white line = the rate over all of them."
       },
       "firstVote": {
         "end": ".",
         "introRest": " = the first team proposal for mission 1. Whether Merlin / Percival was on it and how many Red players it had, versus mission 1 success and the result; \"real / could be luck\" compares the three-outcome shares."
       },
-      "progression": {
-        "branch": "When mission 1 failed Red won {{failed}} (n={{failedN}}); when it succeeded {{passed}} (n={{passedN}}). ",
-        "hardest": "The hardest is {{label}} (success {{rate}}, n={{n}}). ",
-        "topPath": "The most common path is {{path}} ({{share}} of games, n={{n}})."
-      },
       "missions": {
         "success": "Success",
         "zeroFail": "0 fails",
         "m4": "On mission 4, {{rate}} of games showed a single fail card — with 7+ players the mission still succeeds.",
-        "passNote": "Denominator = games that reached the mission. Success follows the rules (same data as Teams › Mission progress): with 7+ players mission 4 needs two fail cards to fail; 0 / 1 / 2+ fails = how many fail cards came out, adding up to 100%. The old table used \"0 fails\" as the pass rate, which made mission 4 look too low.",
+        "passNote": "Out of the games that reached the mission; mission 4 needs two fail cards to fail.",
         "r4Zero": "Mission 4: 0 fail cards",
         "r4Some": "Mission 4: some fail cards",
-        "outcomeNote": "\"Passed\" = 0 fail cards, \"failed\" = 1 or more (the cache's grouping). With 7+ players mission 4 still succeeds on a single fail card, so mission 4 rows say \"0 / some fail cards\" and are left out of the summary; mission 5 is omitted (its result decides three fails or three successes)."
+        "outcomeNote": "One fail card does not fail mission 4, so it is split by whether there were any; mission 5 decides 3-Red or 3-Blue by itself and is not listed."
       },
       "votes": {
         "tabs": {
           "overview": "Voting overview",
           "flip": "Flips after changes"
         },
-        "missing": "This cache has no per-player vote counts; available after the next daily update.",
+        "missing": "Per-player vote counts arrive with the next daily update.",
         "caption": {
           "team": "By team: how people voted",
           "voter": "By voter: rejections from mission 3 on"
@@ -1862,13 +1492,12 @@
     },
     "help": {
       "title": "Stats terms & formulas",
-      "intro": "Every term, formula and table note used on the leaderboards and in the analysis tabs is listed here. On the tables, hover over (or tap) a term with a dotted underline to see the same definition and formula; the ⓘ next to a table title explains that table.",
+      "intro": "Every term and formula used on the leaderboards and in the analysis tables. On the tables, hover over (or tap) a dotted-underlined term or the ⓘ next to a title for the short version.",
       "terms": "Terms (definition / formula / how to read)",
       "symbols": "Table markings (faded cells, top-ups, n)",
       "boards": "Leaderboards",
       "tables": "Analysis tables",
-      "colon": ": ",
-      "sep": " / "
+      "colon": ": "
     },
     "elo": {
       "tab": "Elo",
@@ -1899,7 +1528,7 @@
       "dataThrough": "data through {{date}}",
       "current": "now",
       "noPoints": "No dated game yet, so there is no trend to draw.",
-      "chartNote": "Line = Elo at the end of each day played; band = ±1σ (estimation error); grey dashes = 1500 (average veteran). The final dashed segment: while the player sat out, other players' games moved their current Elo.",
+      "chartNote": "Line = Elo on each day played, band = margin of error, grey dashes = the average veteran (1500).",
       "chartAria": "Elo trend of {{name}}, {{from}} to {{to}}, now {{elo}}",
       "col": {
         "rankName": "Rank / player",
@@ -1920,12 +1549,11 @@
       "role": "Role theory",
       "position": "Position theory",
       "overall": "Overall theory",
-      "full": "Window full",
       "partial": "Window not full (dashed)",
       "current": "now",
       "gamesSoFar": "{{count}} career games",
       "notFull": "not full",
-      "chartNote": "The leaderboard's numbers at the end of each day played, using only the games up to that day (the population rates used for top-ups too). Dashed = the window is not full yet: role theory needs each role's last {{role}} games (Loyal Servant {{loyal}}); position theory {{position}} career games; overall theory {{overall}} career games (not ranked before). The thin final dashes: while the player sat out, other players' games moved the population rates and so the current value.",
+      "chartNote": "Each point is the value as of that day; dashed = not enough games yet, thin dashes at the end = days without playing.",
       "chartAria": "{{name}}'s role, position and overall theory win rates from {{from}} to {{to}}"
     },
     "trendView": {
@@ -1935,7 +1563,6 @@
       "byGames": "Games",
       "gamesUnavailable": "The games axis comes with the next daily refresh",
       "smooth": "Rolling average",
-      "window": "Window",
       "unitDays": "days",
       "unitGames": "games",
       "windowAria": "Rolling-average window ({{unit}})",
@@ -1943,7 +1570,6 @@
       "noteGames": "The x axis is the career game number: a day with many games spreads out, long breaks take no space.",
       "raw": "raw",
       "smoothed": "avg",
-      "gameN": "game {{count}}",
       "undated": "undated"
     },
     "benchmark": {
@@ -1994,7 +1620,7 @@
       "sortBy": "Sort by",
       "sortByCol": "Sort by \"{{col}}\"",
       "sort": {
-        "score": "Decisive accuracy (shrunk)",
+        "score": "Decisive accuracy (adjusted)",
         "raw": "Raw accuracy",
         "n": "Decisive votes",
         "yes": "Approve accuracy",
@@ -2009,23 +1635,16 @@
       "groupLow": "fewer than {{min}} votes in this group; sorted after players with enough",
       "rightWrong": "{{right}}✓ {{wrong}}✗",
       "roleSplitTitle": "Non-neutral decisive votes: Loyal {{loyal}}, Percival {{percival}}, Merlin {{merlin}}",
-      "scoreTitle": "{{right}} / {{n}} = raw {{raw}}; shrunk toward the overall {{p0}} (k = {{k}}) = {{score}}",
+      "scoreTitle": "{{right}} / {{n}} = {{raw}}; pulled toward the overall {{p0}}, giving {{score}}",
       "nTitle": "{{n}} non-neutral decisive votes (plus {{neutral}} neutral round-4 one-red votes); in {{games}} games",
       "onShareTitle": "{{on}} cast on the team, {{off}} off the team",
-      "summary": "{{proposals}} proposals (attempts 1–4) in the filter · {{votes}} decisive blue votes ({{neutral}} neutral round-4 one-red; {{unnamed}} from unnamed seats, counted only in totals) · overall accuracy {{p0}}",
-      "legend": {
-        "onYes": "on the team, approve. The usual vote.",
-        "onNo": "= inside reject: on the team but rejects. Unusual.",
-        "offYes": "= outside approve: off the team but approves. Unusual.",
-        "offNo": "off the team, reject. The usual vote."
-      },
-      "legendRate": "overall {{rate}} ({{right}}✓ {{wrong}}✗)",
+      "summary": "{{votes}} decisive votes; {{neutral}} are neutral, and {{p0}} of the rest were right.",
       "tableTitle": "Players",
-      "minNote": "Listed: at least {{min}} non-neutral decisive votes — {{count}} players, {{coverage}} of named players' decisive votes. Default here: {{def}} (30 without a filter, 10 with one). 30 is chosen for coverage, not because 30 votes are reliable: splitting each player's games into two random halves, regulars with 30+ votes do not agree with themselves (their differences are mostly luck); a small agreement (correlation about 0.3) appears only when players with 15–29 votes are included. Noise is handled by shrinking toward the overall average; k = {{k}} is a chosen strength, not an estimate.",
+      "minNote": "Listed: at least {{min}} votes ({{count}} players). Individual ranks are mostly luck.",
       "empty": "No player has {{min}} decisive votes; lower the minimum or widen the filter.",
       "col": {
         "accuracy": "Decisive accuracy",
-        "score": "Accuracy (shrunk)",
+        "score": "Accuracy (adjusted)",
         "raw": "Raw",
         "n": "Decisive",
         "onYes": "On approve",
@@ -2064,9 +1683,9 @@
           "chance": "Per chance"
         },
         "viewNote": {
-          "rate": "Each role's decisive accuracy and the four group rates (unnamed seats included); hover a cell for counts and role shares.",
-          "share": "Who cast each cell's votes. Loyal servants are four seats and have two thirds of the chances; compare with the first row.",
-          "chance": "Per voting chance (one blue player × one proposal). Being decisive depends on the others' votes, so it is about equal for all roles; the difference is right vs wrong."
+          "rate": "How often each role was right; hover a cell for the counts.",
+          "share": "Who cast each cell's votes; there are four Loyal Servants, so compare with the first row, \"Voting chances\".",
+          "chance": "How likely one blue player is to cast this vote on one proposal."
         },
         "role": {
           "忠臣": "Loyal",
@@ -2084,29 +1703,16 @@
         "colDecisive": "Decisive",
         "colRightPer": "Decisive right",
         "colWrongPer": "Decisive wrong",
-        "help": {
-          "rate": "Accuracy: share of a role's decisive votes that were right (let an all-good team go, stopped a failing team).",
-          "share": "Share: how many of each cell's votes each role cast. Loyal servants are more numerous; compare with their share of chances.",
-          "chance": "Per chance: every blue player's vote on every proposal is one chance; rates of decisive right / wrong votes are comparable across roles."
-        },
-        "merlinNote": "Merlin sees every red except Mordred: decisive accuracy {{merlin}} (Loyal {{loyal}}). When the only red on the team is Mordred (invisible to him) Merlin gets {{mo}} ({{moN}} votes), Loyal {{lo}} ({{loN}}). Very accurate off-team and inside rejects may also expose Merlin to the assassin."
-      },
-      "help": {
-        "what": "A decisive vote is one that changed the result: the proposal passed with exactly 6 approvals and this player approved, or failed with exactly 5 and this player rejected (the other nine split 5–4). Votes are revealed at once, so nobody knows in advance. Only blue players (Loyal, Percival, Merlin) on attempts 1–4; the 5th attempt is forced.",
-        "cells": "Eight cells: on/off the team × approve/reject × right/wrong. All-good teams (no red; Mordred counts as red) should go; failing teams (round 4: two or more reds; other rounds: one or more) should be stopped. Round-4 teams with exactly one red cannot fail and are neutral.",
-        "abnormal": "Usual votes are on-team approve and off-team reject; unusual ones are on-team reject (inside reject) and off-team approve (outside approve), shaded in the table. Here the off approve ✓ and on reject ✓ cells count decisive votes only (e.g. an off-team approve when the team passed with exactly 6). The \"key outside approve\" (every blue off-team approve on a proposal that went early, even with 7 approvals) and \"key inside reject\" (every blue on-team reject on a proposal one approval short) are in the group block's \"Unusual votes\" tab.",
-        "scope": "Scope: \"after red's 2 wins\" = red has exactly two missions (rounds 3–5), the original idea; \"rounds 3–5\" = any score. Rounds 1–2 are not ranked: always rejecting beats the average there.",
-        "rank": "Ranking: decisive accuracy = right ÷ non-neutral decisive votes, shrunk toward the overall average: (right + {{k}} × average) ÷ (votes + {{k}}).",
-        "baselineBelow": "On the current decisive spots (follows scope and filter): always approve {{approve}}, always reject {{reject}}, usual voting (approve on-team, reject off-team) {{usual}} — all below the overall {{p0}}, so the score does not reward one-sided or habitual voting.",
-        "baselineNotBelow": "Caution: on the current decisive spots (follows scope and filter): always approve {{approve}}, always reject {{reject}}, usual voting (approve on-team, reject off-team) {{usual}}, overall {{p0}}. At least one fixed strategy is not below average here, so the score may reward one-sided or habitual voting; read the ranking cautiously.",
-        "honest": "Honestly: whether a vote is decisive depends on the others, so decisive votes are a small random slice of a player's votes. Split-half checks (all games, no filter): regulars with 30+ votes do not agree with themselves, so differences between them are mostly luck; a small agreement appears only when players with 15–29 votes are included. Treat the table as counts and stories, not a stable skill measure.",
-        "data": "10-player games, following the filter. Proposals whose votes contradict the result are record errors and excluded. No leader needed; gaps in the proposal record do not matter. Unnamed seats count in totals and roles only."
+        "merlinNote": "When Mordred is the only Red on the team, Merlin cannot tell either: right {{mo}} ({{moN}} votes), Loyal {{lo}} ({{loN}}). Overall: Merlin {{merlin}}, Loyal {{loyal}}.",
+        "tip": "The same decisive votes, split by whether the voter was a Loyal Servant, Percival or Merlin."
       },
       "player": {
         "line": "Decisive votes after red's 2 wins: {{n}}, accuracy {{raw}} (all {{p0}}) · decisive outside approve {{oyR}}✓ {{oyW}}✗ · decisive inside reject {{onR}}✓ {{onW}}✗",
         "none": "No decisive votes after red's 2 wins.",
         "link": "Open the decisive-votes board"
-      }
+      },
+      "tip": "A decisive vote would change the result if flipped: an approval when the team passed with exactly 6, or a rejection when it failed with exactly 5. Blue players only, proposals 1–4.",
+      "oneSided": "In this scope, always approving ({{approve}}), always rejecting ({{reject}}) or voting by habit ({{usual}}): at least one does no worse than everyone ({{p0}}), so read the ranks with caution."
     },
     "cohort": {
       "player": {
@@ -2119,21 +1725,17 @@
       "table": {
         "high": "High-end",
         "normal": "Normal",
-        "casual": "Casual",
-        "unrated": "Unrated",
-        "all": "All"
+        "casual": "Casual"
       },
       "playerRange": {
         "strong": "PR ≥ {{hi}}",
         "regular": "PR {{lo}}–{{top}}",
-        "novice": "PR < {{lo}}",
-        "unrated": "No PR"
+        "novice": "PR < {{lo}}"
       },
       "tableRange": {
         "high": "S ≥ {{hi}}",
         "normal": "S {{lo}}–{{hi}}",
-        "casual": "S < {{lo}}",
-        "unrated": "No S"
+        "casual": "S < {{lo}}"
       },
       "cellTitle": "{{k}} / {{n}} {{unit}} ({{pct}}) · {{players}} players · {{games}} games",
       "lowSample": "fewer than {{min}}, indicative only",
@@ -2146,19 +1748,14 @@
       "rowTotal": "Total",
       "colTotal": "Total",
       "mine": "(me)",
-      "unratedNote": "Unrated is outside the grid and only counted in the totals: {{pn}} {{unit}} from seats with no PR at the time (provisional, unnamed or unrated games; every player is provisional for their first 30 games, so nearly everyone has some here, it is not a separate group of people), and {{gn}} {{unit}} from games without S.",
-      "shadeNote": "Background: compared with the overall corner, higher is yellow, lower is blue, on a fixed scale (darkest at {{full}}+ points away; a 1-2 point gap barely shows). Small cells are first pulled toward the overall rate ({{prior}} pseudo-{{unit}} at the overall rate), so a cell of a few dozen cannot turn darkest by luck.",
+      "unratedNote": "{{pn}} {{unit}} without a PR and {{gn}} {{unit}} without S are only in the totals, not in the grid.",
+      "shadeNote": "Background: yellow = above everyone, blue = below, darkest at {{full}}+ points.",
       "loading": "Computing groups…",
-      "note": "Each player's sample is too small (the median player has only a few per cell), so players are pooled by group here: the group numbers are the stable ones.",
-      "help": {
-        "grid": "Grid: rows are players (the seat's pre-game PR in that game: strong / regular / newer), columns are tables (the game's S = mean pre-game PR of the 10 seats: high-end / normal / casual). Each cell shows the share (rounded once), then the sample size and number of players (a player may fall in different groups at different times). The right column totals by player group, the bottom row by table group, the corner is everyone. Cells with fewer than 5 are faded; the background shows the gap from the overall rate on a fixed scale (darkest at 10+ points, small cells pulled toward the overall first), so the grid stays almost uncoloured when the groups barely differ.",
-        "causality": "PR is partly determined by results (winning raises it), so group differences show what stronger players do; they do not prove the habit causes the strength."
-      },
+      "note": "Each player has too few, so players are pooled by group; the group numbers are steadier.",
       "dist": {
-        "seats": "Named seats in the current filter ({{rated}} with a PR; {{unrated}} = {{unratedPct}} without, mostly provisional players under 30 career games): strong / regular / newer = {{cur}} (cuts {{hi}}/{{lo}}; default 80/20 gives {{def}}).",
-        "players": "By each player's latest PR ({{rated}} players with a PR, {{unrated}} without): {{cur}}.",
-        "games": "Games ({{rated}} with S, {{unrated}} unrated): high-end / normal / casual = {{cur}} (cuts {{hi}}/{{lo}}; default 55/38 gives {{def}}).",
-        "terciles": "For reference, the tercile cuts are PR {{prHi}}/{{prLo}} and S {{sHi}}/{{sLo}}."
+        "seats": "Seats now: strong / regular / newer = {{cur}}",
+        "games": "Games now: high-end / normal / casual = {{cur}}",
+        "terciles": "For three equal groups, cut PR at {{prHi}}/{{prLo}} and S at {{sHi}}/{{sLo}}."
       },
       "cuts": {
         "title": "Group cut points",
@@ -2170,12 +1767,7 @@
         "sLo": "S below which a table is casual (exclusive)",
         "reset": "Default",
         "invalid": "Cut points must be 1–99 with the upper above the lower (PR whole numbers, S at most one decimal)",
-        "help": {
-          "player": "Player groups use the seat's pre-game PR in that game (the same PR as the benchmark rows and Lineup strength: the Elo percentile among players with 30+ career games, computed daily on all games and not affected by the filter). Strong = PR ≥ upper cut, newer = PR < lower cut, regular in between; the default 80/20 matches the benchmark rows' default top 20% / bottom 20%. Provisional seats (under 30 career games at the time), unnamed seats and unrated games have no PR and count as unrated (totals only).",
-          "table": "Table groups use the game's S (mean pre-game PR of the 10 seats; provisional and unnamed seats count at most 50). High-end = S ≥ upper cut, casual = S < lower cut, normal in between.",
-          "why": "Why 55 and 38 by default: they are the existing Lineup strength boundaries (S ≥ 65 very strong, 55–65 strong, 38–55 normal, < 38 weak); high-end = very strong + strong, casual = weak. That split resembles the players' 80/20 (the live share of each group under the current filter is shown next to the cuts). For three equal groups, use the tercile cuts below.",
-          "adjust": "Changing the cuts only changes how groups are split, never anyone's numbers; each viewer's choice is remembered and written into the share link (&c=… in the address). Opening someone's link uses their cuts (none written = the defaults) for that visit only; your remembered cuts are kept."
-        }
+        "tip": "Cut points only change the grouping, never anyone's numbers. They are remembered and carried in share links."
       },
       "twoRed": {
         "title": "Teams after two reds: by PR group",
@@ -2191,11 +1783,7 @@
         "round": "Grid round",
         "roundN": "Round {{round}}",
         "gridCaption": "Grid: round {{round}} · {{role}} leader · {{slot}}",
-        "help": {
-          "what": "The same proposals as the radar's \"After two reds\": teams proposed by a Merlin / Percival / loyal leader when red had exactly two missions. Instead of individuals, leaders are pooled by their pre-game PR in that game.",
-          "tiers": "Each table row is a group: strong / regular / newer (adjustable cuts) and everyone (including leaders without a PR). Large text is the share, small text the count; cells with fewer than 5 are faded. The Proposal menu picks the attempt (default: total).",
-          "radar": "The radar's \"After two reds\" compares each cell with the player's own group by default."
-        }
+        "tip": "Teams blue leaders proposed once Red had won two missions, pooled by how strong the leader was at the time."
       },
       "decisive": {
         "title": "Groups (strong / regular / newer)",
@@ -2211,14 +1799,7 @@
         "colAcc": "Accuracy",
         "votesTitle": "{{n}} non-neutral, {{neutral}} neutral (round-4 single-red teams) · {{games}} games",
         "reliableNote": "Read the group numbers: groups have large samples and are stable; the individual ranks below are mostly luck.",
-        "unrated": "{{n}} votes from seats with no PR at the time (provisional, unnamed, unrated games) are counted only in All; every player is provisional for their first 30 games, so nearly everyone has some votes here.",
         "gridCaption": "Grid: {{kind}} · {{role}}",
-        "help": {
-          "what": "The same eight cells (on/off team × approve/reject × right/wrong) and four group rates, pooled by the voter's pre-game PR instead of per person: one row per group with players, votes, accuracy, the four rates and right/wrong counts.",
-          "all": "\"All votes\" = every blue vote, not only decisive ones, scored the same way (approving an all-good team or rejecting a failing team is right; round-4 single-red is neutral). All votes are far more reliable than decisive votes: splitting each player's games at random into two halves, the halves' accuracy correlates (mean over 200 splits) about 0.2–0.4 for all votes (similar for rounds 3–5 and after two reds; lower when only frequent players are counted, and single splits range from 0 to 0.5) and about 0 for decisive votes. The exact figure moves with the split and the threshold; what is clear is that all votes are much steadier than decisive votes.",
-          "tiers": "Strong = PR ≥ upper cut, newer = PR < lower cut, regular in between (adjustable, default 80/20); All includes voters without a PR. The role menu narrows to loyal, Percival or Merlin.",
-          "gridN": "Grid sample sizes are non-neutral votes (neutral votes are neither right nor wrong)."
-        },
         "view": {
           "cells": "Eight cells",
           "offTeam": "Off-team blue votes",
@@ -2227,7 +1808,7 @@
         "viewLabel": "View"
       },
       "offTeam": {
-        "note": "Only blue votes from players not on the proposed team (off-team votes; proposals 1-4, the forced 5th does not count; red votes do not count). For each team type the reject rate = 100% − the approve rate, so the table shows approvals only; the grid measure can switch to rejections.",
+        "note": "Only blue votes from off the team. Reject rate = 100% − approve rate, so the table shows approvals only.",
         "colVotes": "Off-team",
         "col": {
           "yes": "Approve",
@@ -2251,16 +1832,8 @@
         },
         "cellTitle": "{{k}} / {{n}} votes",
         "kOfN": "{{k}}/{{n}}",
-        "tableNote": "{{n}} off-team votes from seats with no PR at the time (provisional, unnamed, unrated games) are only in the overall row.",
         "gridCaption": "Grid: {{scope}} · {{kind}} · {{role}}",
-        "help": {
-          "what": "Off-team blue votes: the blue voter (loyal servant, Percival, Merlin) is not on the proposed team. Proposals 1-4 only (the 5th is forced, the vote does not matter); on-team votes and red votes are excluded. Scope: after two reds = proposals made when red already has exactly two wins; rounds 3-5 = every proposal in rounds 3, 4 and 5.",
-          "rate": "Approve rate = off-team approvals ÷ off-team votes; reject rate = off-team rejections ÷ off-team votes. The two add up to 100%.",
-          "quality": "The approve rate alone mixes good and bad teams (it is low wherever bad teams are common), so it is also split by team: all-good = no red on the team; failing = enough reds to fail the mission (two or more in round 4, one or more otherwise); round 4 one red = exactly one red in round 4 (one fail does not fail it, neither choice counts as right or wrong). E.g. 'Approve rate (all-good teams)' = the share of off-team blue voters approving an all-good team; the reject rate on the same teams = 100% minus it.",
-          "right": "Approve accuracy = the share of off-team approvals that went to all-good teams = approve good ÷ (approve good + approve failing); reject accuracy = the share of off-team rejections that hit failing teams = reject failing ÷ (reject failing + reject good). The round-4 one-red class is left out. These equal the off-team approve / reject cells of the eight-cell view.",
-          "decisive": "Decisive vote = flipping it would change whether the proposal passed (approving at exactly 6 yes, rejecting at exactly 5 yes). Among decisive votes the approve rate mostly reflects which side happened to sit at 5-5, not a habit; use 'All votes' for habits.",
-          "gridN": "The grid's sample size is the measure's denominator (e.g. for 'Approve rate (all-good teams)', the off-team votes on all-good teams); players = those with votes in that denominator."
-        }
+        "tip": "How often blue players approve or reject from off the team, split by whether the team was all-good or failing."
       },
       "abnormal": {
         "title": "Unusual votes (inside reject / outside approve)",
@@ -2308,29 +1881,26 @@
         },
         "kOfN": "{{k}}/{{n}}",
         "note": {
-          "all": "Blue votes (Loyal, Percival, Merlin) on proposals 1–4 only (the forced 5th and red votes are not counted). Inside reject = rejecting while on the team; outside approve = approving while off the team. Correct uses the real roles after the game: an outside approve must back an all-good team (no Mordred), an inside reject must hit a team with at least one red (Mordred counts).",
-          "key": "Key outside approve = the proposal went early (passed on attempts 1–4) and he approved while off the team — every such blue vote counts, however many approvals. Key inside reject = the proposal was one approval short of going early (exactly 5) and he rejected while on the team — every such blue vote counts. Key rates are per chance (key outside approves ÷ blue off-team votes on proposals that went early; key inside rejects ÷ blue on-team votes on proposals with exactly 5 approvals)."
+          "all": "Blue votes only. Inside reject = rejecting while on the team, outside approve = approving while off it; right or wrong uses the real roles after the game.",
+          "key": "Blue votes only. Key outside approve = the team went early and they approved from off the team; key inside reject = one approval short of going early and they rejected from on the team."
         },
         "tableCaption": "{{mode}} · {{role}} · click a row for its grid",
-        "unrated": "{{situation}} · {{measure}}: {{n}} votes from seats without a PR at the time (provisional, unnamed, unrated games) count only in All, not in the grid (counted like the grid: the measure's denominator).",
-        "dropped": "{{situation}}: {{n}} proposals whose votes and result disagree are not counted (e.g. exactly 5 approvals yet the mission went; almost always only the team's approvals were recorded).",
+        "dropped": "{{situation}}: {{n}} proposals are left out because their votes contradict the result.",
         "gridCaption": "Grid: {{situation}} · {{mode}} · {{role}}",
-        "help": {
-          "what": "Unusual votes: blue votes against the usual habit. Players usually approve when on the team and reject when off it; the reverse — inside reject and outside approve — shows judgement best. Blue votes (Loyal, Percival, Merlin) on proposals 1–4 only.",
-          "situation": "Situation (score before the proposal, blue:red): after red's 2 wins = red already has two (round 3 at 0:2, round 4 at 1:2, round 5 at 2:2 together); round 3 is split into 0:2 and 1:1, 2:0 is not counted; round 4 only at 1:2 (2:1 is not counted); round 5 is always 2:2.",
-          "all": "All: inside-reject rate = on-team rejects ÷ on-team votes; inside-reject accuracy = share of inside rejects whose team really had a red. Outside-approve rate = off-team approves ÷ off-team votes; outside-approve accuracy = share of outside approves whose team was really all good.",
-          "key": "Key: key outside approve (\"the sixth white\") = the proposal went early and he approved while off the team; every one counts (7 approvals, 3 of them off-team — one red, blues A and B → A and B are both key). Key inside reject (\"the fifth black\") = the proposal had exactly 5 approvals, one short of going early, and he rejected while on the team; every one counts (5 approvals = 3 on-team + 2 off-team, the two on-team rejects by blues C and D → C and D are both key). Key rate = key votes ÷ chances.",
-          "right": "Correct uses the real roles known after the game: outside approve ✓ = the team was all good (no red, Mordred included); inside reject ✓ = at least one red on the team (Mordred counts). The same in every round: a round-4 team with one red counts as having a red.",
-          "notFlip": "Not the same as the decisive votes in the eight cells, off-team tab and ranking below: a decisive vote is one whose flip changes the result (approve when it passed with exactly 6, reject when it failed with exactly 5). An off-team approve when the team passed with 7 is a key outside approve but not a decisive vote.",
-          "data": "Proposals whose votes and result disagree are record errors and are not counted (in All and Key): e.g. exactly 5 approvals yet the mission went, or a 4-player team with 4 approvals that went. Almost all of them list exactly the team as approving, i.e. only the team's votes were recorded; counting them would treat every off-team vote as a reject and a mission that went as \"one short\". The count per situation is under the table.",
-          "gridN": "The grid's sample is the measure's denominator (inside-reject rate = on-team votes, inside-reject accuracy = inside rejects, key inside-reject rate = on-team votes on proposals with exactly 5 approvals, and so on); players = people with votes in that denominator."
-        },
         "player": {
           "title": "Unusual votes after red's 2 wins",
           "kOfN": " ({{k}}/{{n}})",
           "ref": " · {{label}} {{pct}}",
-          "help": "Each number is followed by the comparison group's (the same as the team table below: your PR group or everyone); the group excludes your own votes, and each vote is grouped by that game's PR. Measures with fewer than {{min}} votes in your denominator are faded. The per-situation, grouped and key versions are on the leaderboard's decisive-votes board, \"Unusual votes\" tab."
-        }
+          "tip": "The number after each is the comparison group; yours is dimmed when it rests on fewer than {{min}} votes."
+        },
+        "tip": "Blue votes against habit: rejecting while on the team (inside reject) or approving while off it (outside approve)."
+      },
+      "unratedVotes": "{{n}} votes without a PR count only in All, not in the grid.",
+      "unratedNonNeutral": "{{n}} votes without a PR (neutral ones left out) count only in All, not in the grid.",
+      "unratedMeasure": "Of the votes counted in \"{{measure}}\", the {{n}} without a PR count only in All, not in the grid.",
+      "tip": {
+        "grid": "Rows = the player's strength at the time, columns = the table's average strength; each cell shows the share, sample size and players.",
+        "cells": "The same eight cells, pooled by how strong the voter was at the time; group numbers are steadier than individual ones."
       }
     },
     "glance": {
@@ -2564,7 +2134,6 @@
         "tapHint": "Tap a player to open their player page.",
         "thin": "not enough games yet, treat as a hint",
         "pair": "{{label}} {{value}}",
-        "recentGames": "last {{n}} games",
         "careerGames": "{{n}} career games",
         "games": "{{n}} games",
         "threeBlue": "{{n}} of them reached the assassination",
@@ -2632,28 +2201,28 @@
           "experience": "Games played ÷ 10, capped at 100. Not a win rate, so it is not compared with everyone."
         },
         "note": "Items that cannot be computed are not drawn (never shown as zero). The small text on each row is how many games the number uses.",
-        "knightNote": "Numbers come from the arena leaderboard; no extra simulation is run. Items that cannot be computed or have too few games are not drawn (never shown as zero). The small text on each row is how many games the number uses.",
+        "knightNote": "Numbers come from the arena; items that cannot be worked out or have too few games are not drawn.",
         "knightTooFew": "Fewer than three metrics can be drawn (not enough games); the numbers are on the right.",
-        "knightRefLine": "The white line = all human players (excluding casual players under {{n}} career games), the same reference as the player radar. Knights play one knight plus nine Encyclopedia AIs in the arena, not human games, so the comparison is rough.",
+        "knightRefLine": "White line = all human players; arena games are not human games, so the comparison is rough.",
         "knightPending": {
           "winRate": "Not enough games",
           "redWinRate": "Not enough games",
-          "blueMerlinProtect": "Not enough games (the arena records only win or loss, not mission or assassination results)",
-          "missionWinRate": "Not enough games (the arena records only win or loss, not mission or assassination results)",
+          "blueMerlinProtect": "Not enough data (the arena does not record this)",
+          "missionWinRate": "Not enough data (the arena does not record this)",
           "roleTheory": "Not enough games",
           "positionTheory": "Not enough games",
           "redMerlinKillRate": "Not enough games",
           "experience": "Not enough games"
         },
         "knightDef": {
-          "winRate": "In the arena, how often the knight's own side wins (red and blue seats weighted by seat count).",
+          "winRate": "In the arena, how often the knight's own side wins.",
           "redWinRate": "In arena games as Red, how often Red wins.",
-          "blueMerlinProtect": "As Blue, in games where Blue completed three missions: share where Merlin was not assassinated. The arena does not record assassination results yet, so this cannot be drawn.",
-          "missionWinRate": "How often the knight's own side wins the missions. The arena does not record mission results yet, so this cannot be drawn.",
-          "roleTheory": "Expected win rate when roles are dealt at normal 10-player odds: the knight's arena win rate in each of the seven roles (one knight plus nine Encyclopedia AIs, all configurations), Loyal Servant 4/10 and every other role 1/10.",
-          "positionTheory": "Expected win rate if all ten seats are equally likely: the average of the knight's arena win rate in each seat (seat 1 to seat 0).",
-          "redMerlinKillRate": "As the Assassin, in games where Blue completed three missions: share where Merlin was assassinated (Assassin seat only: that shot is the knight's own decision).",
-          "experience": "Arena games played ÷ 10, capped at 100. Most knights are at the cap; it only shows whether the knight has played, and is not compared with everyone."
+          "blueMerlinProtect": "As Blue, in games where Blue completed three missions: how often Merlin was not killed.",
+          "missionWinRate": "How often the knight's own side wins the missions.",
+          "roleTheory": "Expected win rate when roles are dealt at normal 10-player odds.",
+          "positionTheory": "Expected win rate if all ten seats are equally likely.",
+          "redMerlinKillRate": "As the Assassin, in games where Blue completed three missions: how often Merlin was killed.",
+          "experience": "Arena games ÷ 10, capped at 100; not a win rate, so not compared with everyone."
         }
       },
       "decisive": {
@@ -2667,7 +2236,6 @@
           "offYes": "Off the team, approve",
           "offNo": "Off the team, reject"
         },
-        "usual": "usual",
         "unusual": "against habit",
         "votes": "{{n}} votes",
         "refLine": "The white line on each bar = everyone's rate.",
@@ -2725,14 +2293,12 @@
     }
   },
   "guest": {
-    "rename": "Rename Guest",
     "renameOrBind": "Bind Account & Rename",
     "renameOrBindHint": "Bind an account first (Google / Discord / Line) so your data survives a rename",
     "renamePlaceholder": "New name (2–20 chars)",
     "renameLimit": "Up to 3 renames per 24 hours",
     "renameLengthError": "Name must be 2–20 characters",
     "renameReservedPrefix": "Name cannot start with \"Guest_\" (reserved for system defaults)",
-    "renameEmptyError": "Name cannot be blank",
     "renameFailed": "Rename failed, please try again later",
     "renameSuccess": "Name updated"
   },
@@ -2937,14 +2503,14 @@
     "flipRate": {
       "name": "Flip rate",
       "def": "After a team changes, the share of votes that differ from the same player's vote on the previous team.",
-      "calc": "Flips ÷ votes after a team change (one-off study, numbers frozen at its snapshot).",
-      "meaning": "The two columns are the same role under the study's two groupings; see the full study."
+      "calc": "Flips ÷ votes after a team change.",
+      "meaning": "Both columns are the same role: red = games that ended 3-red, blue = games that reached 3-blue."
     },
     "signedEv": {
-      "name": "Flip gap (signed EV)",
+      "name": "Flip gap",
       "def": "The difference between a role's two flip-rate columns.",
       "calc": "Flip rate (Blue) − flip rate (Red), in percentage points.",
-      "meaning": "The study read positive values as a 'Blue signal', but roles differ by only about ±2 points — too small to notice at the table."
+      "meaning": "Positive = more flips in games that reached 3-blue; roles differ by only about ±2 points, too small to notice at the table."
     },
     "twoRedAllGood": {
       "name": "All good",
@@ -2986,7 +2552,7 @@
       "name": "Decisive accuracy",
       "def": "Share of decisive votes that were right: approving an all-good team or rejecting a failing team.",
       "calc": "(approve right + reject right) ÷ (right + wrong); neutral round-4 one-red votes excluded.",
-      "meaning": "Higher = votes right when it matters. Noisy with few votes; the ranking uses the shrunk value."
+      "meaning": "Higher = votes right when it matters. Noisy with few votes; the ranking uses the adjusted value."
     },
     "allVoteAccuracy": {
       "name": "All-vote accuracy",
@@ -2995,9 +2561,9 @@
       "meaning": "Higher = votes right in general. Far more votes, so much steadier than decisive accuracy."
     },
     "decisiveShrunk": {
-      "name": "Accuracy (shrunk)",
+      "name": "Accuracy (adjusted)",
       "def": "Decisive accuracy pulled toward the overall average, more so with fewer votes.",
-      "calc": "(right + k × average) ÷ (non-neutral votes + k), k = 150 (a chosen strength, not an estimate).",
+      "calc": "(right + 150 × overall average) ÷ (votes + 150), neutral votes left out. 100 votes keep 40% of a player's own gap, 30 votes under 20%.",
       "meaning": "The ranking score; a few lucky votes cannot top the table. Everyone close to average is expected."
     },
     "decisiveOnYes": {
