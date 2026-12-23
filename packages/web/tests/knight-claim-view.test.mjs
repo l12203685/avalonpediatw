@@ -32,4 +32,8 @@ test('ID 認領頁：沒登入／過期／400／409／503 各說清楚，並指�
   assert.doesNotMatch(knightClaimFailureText({ kind: 'http', status: 400, message: 'API 400' }), /API 400/);
   assert.match(knightClaimFailureText({ kind: 'network' }), /連不到伺服器/);
   assert.match(knightClaimFailureText({ kind: 'http', status: 409, code: 'claim_in_flight', message: 'x' }), /還在送出.*我的騎士/);
+  // 送出中的那筆可能是別的帳號的（同一個 ID）：不說「上一筆」，也不叫他去回報；沒綁上就再送。
+  const inFlight = knightClaimFailureText({ kind: 'http', status: 409, code: 'claim_in_flight', message: '這個玩家 ID 有另一筆認領還在送出，請過幾秒再送一次' });
+  assert.match(inFlight, /有一筆認領還在送出.*我的騎士.*再送一次/);
+  assert.doesNotMatch(inFlight, /上一筆|回報/);
 });
