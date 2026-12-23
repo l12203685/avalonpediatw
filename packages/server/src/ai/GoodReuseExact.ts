@@ -21,35 +21,62 @@ import { provenRedBar, provenRedStats, refillWithoutProven } from './ProvenRed';
 import { reuseHidesRed1129 } from './PracticeFix1129';
 import { loyalReuseSkip91 } from './Realism91';
 
+const keyOf = (team: readonly string[]): string => [...team].sort().join(',');
+
+/**
+ * 規則在這個座位、這一次提議說要照派的那一隊（`size` 人；還沒換掉被證明的紅、還沒過守門）；規則不管這一次 = null。
+ */
+function reuseTarget(tuning: Readonly<AgentTuning>, obs: PlayerObservation, size: number): string[] | null {
+  const mode = tuning.goodReuseExact ?? 0;
+  if (mode <= 0 || obs.myTeam !== 'good') return null;
+  // Round 26 `merlinReuseExact`: Merlin re-proposes the successful team the same way when it holds no red he sees — what a loyal with
+  // the same public record does (assassinReuseRead=11 reads "Merlin skipped a clean successful team" as Merlin-like: ×1.38).
+  const merlin = obs.myRole === 'merlin' && tuning.merlinReuseExact === true;
+  if (obs.myRole !== 'loyal' && obs.myRole !== 'percival' && !merlin) return null;
+  const round = obs.currentRound ?? 1;
+  if (round < 2) return null;
+  const last = obs.questHistory.find((q) => q.round === round - 1);
+  if (!last || obs.questResults[round - 2] !== 'success' || (last.failCount ?? 0) > 0) return null;
+  // Round 30 `goodReuseNoMatchPoint` (BlueRound30.ts): red has two fails (R5, or R4 after an R3 success) — the next fail loses, Merlin's
+  // norm and the assassin's re-proposal read stop there, and the exact re-proposal is less clean than the leader's own cleanest team
+  // (self-play R5: 79.7% vs 93.5%; human games 40.9% vs 63.1%) → keep the pipeline's team.
+  if (tuning.goodReuseNoMatchPoint === true && obs.questResults.filter((r) => r === 'fail').length >= 2) return null;
+  const me = obs.myPlayerId;
+  const on = last.team.includes(me);
+  let team: string[] | null = null;
+  if (!on && last.team.length === size) team = [...last.team];
+  else if (!on && last.team.length + 1 === size) team = [me, ...last.team];
+  else if (on && mode >= 2 && last.team.length === size) team = [...last.team];
+  if (team && merlin && team.some((id) => obs.knownEvils.includes(id))) return null;
+  return team;
+}
+
+/** 這一隊這一局已經有人派過（被否決了）。 */
+function proposedThisRound(obs: PlayerObservation, team: readonly string[]): boolean {
+  const key = keyOf(team);
+  return obs.voteHistory.some((v) => v.round === (obs.currentRound ?? 1) && keyOf(v.team) === key);
+}
+
+/**
+ * `team` 是不是這條規則照派的那一隊（被證明的紅換掉時，其他人都留著也算）。後面換隊的步驟用它認出照派的隊、照原樣留著
+ * （`Round53.ts` 的精確挑隊）。不抽亂數、不動計數。
+ */
+export function isGoodReuseExact(tuning: Readonly<AgentTuning>, obs: PlayerObservation, team: readonly string[]): boolean {
+  const target = reuseTarget(tuning, obs, team.length);
+  if (!target || proposedThisRound(obs, team)) return false;
+  const proven = provenRedBar(tuning, obs);
+  return !team.some((id) => proven.includes(id)) && target.every((id) => proven.includes(id) || team.includes(id));
+}
+
 export function goodReuseExactTeam(
   tuning: Readonly<AgentTuning>,
   obs: PlayerObservation,
   action: AgentAction,
   allowed: (team: readonly string[]) => boolean = () => true,
 ): AgentAction {
-  const mode = tuning.goodReuseExact ?? 0;
-  if (mode <= 0 || action.type !== 'team_select' || obs.myTeam !== 'good') return action;
-  // Round 26 `merlinReuseExact`: Merlin re-proposes the successful team the same way when it holds no red he sees — what a loyal with
-  // the same public record does (assassinReuseRead=11 reads "Merlin skipped a clean successful team" as Merlin-like: ×1.38).
-  const merlin = obs.myRole === 'merlin' && tuning.merlinReuseExact === true;
-  if (obs.myRole !== 'loyal' && obs.myRole !== 'percival' && !merlin) return action;
-  const round = obs.currentRound ?? 1;
-  if (round < 2) return action;
-  const last = obs.questHistory.find((q) => q.round === round - 1);
-  if (!last || obs.questResults[round - 2] !== 'success' || (last.failCount ?? 0) > 0) return action;
-  // Round 30 `goodReuseNoMatchPoint` (BlueRound30.ts): red has two fails (R5, or R4 after an R3 success) — the next fail loses, Merlin's
-  // norm and the assassin's re-proposal read stop there, and the exact re-proposal is less clean than the leader's own cleanest team
-  // (self-play R5: 79.7% vs 93.5%; human games 40.9% vs 63.1%) → keep the pipeline's team.
-  if (tuning.goodReuseNoMatchPoint === true && obs.questResults.filter((r) => r === 'fail').length >= 2) return action;
-  const me = obs.myPlayerId;
-  const size = action.teamIds.length;
-  const on = last.team.includes(me);
-  let team: string[] | null = null;
-  if (!on && last.team.length === size) team = [...last.team];
-  else if (!on && last.team.length + 1 === size) team = [me, ...last.team];
-  else if (on && mode >= 2 && last.team.length === size) team = [...last.team];
+  if (action.type !== 'team_select') return action;
+  let team = reuseTarget(tuning, obs, action.teamIds.length);
   if (!team) return action;
-  if (merlin && team.some((id) => obs.knownEvils.includes(id))) return action;
   // `goodProvenRedBar` (owner ruling 2026-11-16): a successful team that held a now-proven red is not re-proposed whole — the rest stays,
   // the open seats take the cleanest seats of the leader's own posterior.
   const proven = provenRedBar(tuning, obs);
@@ -62,9 +89,8 @@ export function goodReuseExactTeam(
   // (Percival: both thumbs on the successful team) — a hidden success, not a clean team → keep the pipeline's team. Checked after the
   // proven-red refill, so a re-proposal without the proven red stays.
   if (reuseHidesRed1129(tuning, obs, team)) return action;
-  const key = [...team].sort().join(',');
-  if (obs.voteHistory.some((v) => v.round === round && [...v.team].sort().join(',') === key)) return action;
-  if ([...action.teamIds].sort().join(',') === key || !allowed(team)) return action;
+  if (proposedThisRound(obs, team)) return action;
+  if (keyOf(action.teamIds) === keyOf(team) || !allowed(team)) return action;
   // The leader keeps its own lake word, and the reuse guard (lake hard rules, seats it treats as red) binds as on any reuse.
   if (tuning.goodVouchFollowUp) {
     const c = goodVouchTeamConstraint(obs);

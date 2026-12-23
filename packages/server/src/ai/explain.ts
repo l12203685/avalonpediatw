@@ -48,7 +48,7 @@ import { clearInfo97, infoText97, lastInfo97 } from './info/core97';
 import { scoreAssassinCandidates } from './assassin/AssassinModel';
 import { adjustedProbabilities, doomedTierCandidates, tierCandidates, visibleRedEvidence } from './assassin/VisibleRedProposals';
 import {
-  type PlainKind, type PlainReason, type SeatWhy, plainActionTxt, plainAlliesOn, plainKnow, plainMismatch, plainReadMerlin, plainReadRed, plainRuleText,
+  type PlainKind, type PlainReason, type SeatWhy, plainActionTxt, plainAlliesOn, plainKnow, plainMismatch, plainMissionsOn, plainReadMerlin, plainReadRed, plainRuleText,
   plainScored, plainSeat, plainSeats, plainTeamCompare, readBasis, teamStepLabels, unknownTeamSteps, voteKindTxt,
 } from './explainPlain';
 import { BayesEvidence, certaintyDrivers, eventZh } from './explainEvidence';
@@ -462,8 +462,9 @@ function replayPath(
       const ironSaved = { ...ironGateStats };
       let final: AgentAction = action;
       try { final = enforceIronRules(obs, action); } finally { Object.assign(ironGateStats, ironSaved); }
-      const rule = '忠臣精確挑隊（exactPick53）：含自己的隊裡，照自己讀到的公開紀錄最可能全好的一隊';
-      const plain = `把任務結果、派隊、投票一起看，含自己的隊裡 ${plainSeats(obs, action.teamIds)} 最可能全好，派這隊`;
+      const rule = '忠臣精確挑隊（exactPick53）：含自己、守得住前面規則的隊裡，照自己讀到的公開紀錄最可能全好的一隊';
+      const missions = plainMissionsOn(obs, action.teamIds);
+      const plain = `把任務結果、派隊、投票一起看，自己能派的隊裡 ${plainSeats(obs, action.teamIds)} 最可能全好${missions ? `：${missions}` : ''}`;
       if (sameAction(final, action)) return { rule, mismatch: !sameAction(action, real), plain };
       return { rule: `${rule}；鐵邏輯檢查再換：${ironExplain(obs, final)}`, mismatch: !sameAction(final, real), plain: ironPlain(obs, final) };
     }

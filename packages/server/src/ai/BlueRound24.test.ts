@@ -211,7 +211,7 @@ describe('beliefRedAloneCells (round 24, blue belief)', () => {
 });
 
 describe('goodReuseExact (round 24, loyal / Percival; Edward 2026-11-03 practice flag)', async () => {
-  const { goodReuseExactTeam } = await import('./GoodReuseExact');
+  const { goodReuseExactTeam, isGoodReuseExact } = await import('./GoodReuseExact');
   // R2 team P2 P8 P9 P10 succeeded; R3 (size 4) loyal leader P1 — the pipeline swapped itself in for P10.
   const o = {
     myPlayerId: 'P1', myRole: 'loyal', myTeam: 'good', playerCount: 10, allPlayerIds: IDS, knownEvils: [],
@@ -262,6 +262,29 @@ describe('goodReuseExact (round 24, loyal / Percival; Edward 2026-11-03 practice
     expect(goodReuseExactTeam(on(2), p, swap)).toEqual({ type: 'team_select', teamIds: ['P2', 'P8', 'P9', 'P10'] });
     expect(parseTuningFlag('goodReuseExact=2').goodReuseExact).toBe(2);
     expect(() => parseTuningFlag('goodReuseExact=3')).toThrow();
+  });
+  it('isGoodReuseExact：認得這條規則照派的隊（原樣、多一人加自己、換掉被證明的紅），規則不管的都不是', () => {
+    const S = ['P10', 'P9', 'P8', 'P2'];
+    expect(isGoodReuseExact(on(2), o, S)).toBe(true);
+    const r4 = { ...o, currentRound: 4, questResults: ['fail', 'success', 'success'], questHistory: [...o.questHistory, { round: 3, team: S, result: 'success', failCount: 0 }] } as unknown as PlayerObservation;
+    expect(isGoodReuseExact(on(2), r4, ['P1', ...S])).toBe(true);
+    expect(isGoodReuseExact(on(2), r4, ['P1', 'P2', 'P3', 'P8', 'P9'])).toBe(false);
+    const red = { ...o, lakeHistory: [{ round: 2, holderId: 'P1', targetId: 'P9', declaredClaim: 'evil' }] } as unknown as PlayerObservation;
+    const refilled = goodReuseExactTeam(on(2), red, pipe);
+    expect(refilled.type === 'team_select' && isGoodReuseExact(on(2), red, refilled.teamIds)).toBe(true);
+    expect(isGoodReuseExact(on(2), red, S)).toBe(false);
+    // 換掉一個、放自己；規則關著；上一局失敗；這一局已經被否決過；模式 1 時隊長在隊上；紅方已經兩勝（goodReuseNoMatchPoint）。
+    expect(isGoodReuseExact(on(2), o, ['P1', 'P2', 'P8', 'P9'])).toBe(false);
+    expect(isGoodReuseExact(on(0), o, S)).toBe(false);
+    expect(isGoodReuseExact(on(2), { ...o, questResults: ['fail', 'fail'] } as unknown as PlayerObservation, S)).toBe(false);
+    const rejected = { ...o, failCount: 1, voteHistory: [{ round: 3, attempt: 1, leader: 'P10', team: S, votes: {}, approved: false }] } as unknown as PlayerObservation;
+    expect(isGoodReuseExact(on(2), rejected, S)).toBe(false);
+    const onIt = { ...o, myPlayerId: 'P2', currentLeader: 'P2' } as unknown as PlayerObservation;
+    expect(isGoodReuseExact(on(1), onIt, S)).toBe(false);
+    expect(isGoodReuseExact(on(2), onIt, S)).toBe(true);
+    const mp = { ...r4, questResults: ['fail', 'fail', 'success'] } as unknown as PlayerObservation;
+    expect(isGoodReuseExact({ ...on(2), goodReuseNoMatchPoint: true }, mp, ['P1', ...S])).toBe(false);
+    expect(isGoodReuseExact({ ...on(2), goodReuseNoMatchPoint: false }, mp, ['P1', ...S])).toBe(true);
   });
 });
 

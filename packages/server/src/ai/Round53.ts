@@ -12,19 +12,24 @@
  *
  * `exactPick53`（舊的表 0）：1 = 用後驗、2 = 用均勻權重，在隊長最後的隊上換成 P(沒有紅) 最高的隊（機器人原本的隊已經是最高
  * ——差 1e-9 以內——就不換；同分的隊之間照種子亂數挑）。只換挑隊、不換投票；梅林、紅方座位不用。
- * 3（2026-12-19 起預設；站長 12/17「忠臣不派到姆指的機會跟思維要更高」；docs/ai/LOYAL_VIEW.md §17）：只給忠臣、10 人局、第 2 局起，
- * 用自己的後驗，候選和區間判斷法同一份，守住前面的規則（`exactPickLoyal`）。
+ * 3（2026-12-19 起預設；站長 12/17「忠臣不派到姆指的機會跟思維要更高」；docs/ai/LOYAL_VIEW.md §17）：只給忠臣、10 人局、第 3 局起（第 2 局只有
+ * 強制局），用自己的後驗，候選和區間判斷法同一份；明顯比較乾淨才換，前面照站長的話故意不派最乾淨那隊的步驟照留（`exactPickLoyal`）。
  */
 import type { AgentAction, PlayerObservation } from './types';
 import type { AgentTuning } from './AgentTuning';
+import { consensusTierGuard } from './consensus/ConsensusTeam';
 import { bayesOptionsOf, bayesTeamClean, bayesWorlds } from './belief/BayesBelief';
 import { buildCertainty } from './belief/Certainty';
 import { goodVouchTeamConstraint } from './GoodLakeFollowUp';
 import { ownVoteRejects } from './GoodLeadConsistent';
+import { isGoodReuseExact } from './GoodReuseExact';
 import { anyGate, certaintyFor, gateOptionsFrom, teamGateBreach } from './LogicGates';
-import { teamsWithMe } from './LoyalInterval';
+import { LOYAL_INTERVAL_VOTE_NEAR, teamsWithMe } from './LoyalInterval';
+import { provenRedBar } from './ProvenRed';
 import { r4KeepGuard } from './R4MatchPoint';
 import { r1Split85Applies, r1SplitCore85 } from './Round85';
+import { exactCopyTeam93, round93Stats } from './Round93';
+import { engineCopyGuardTeam98, round98Stats } from './Round98';
 
 export type CleanWeighting = 'posterior' | 'uniform';
 
@@ -87,10 +92,12 @@ export function exactPick53Applies(tuning: Readonly<Partial<AgentTuning>>, obs: 
   if (mode !== 1 && mode !== 2 && mode !== 3) return false;
   if (action.type !== 'team_select' || obs.myTeam !== 'good') return false;
   // 3 只給忠臣（2026-12-19，站長 12/17「忠臣不派到姆指的機會跟思維要更高」）；派西照自己的流程（拇指的兩個世界）。
-  // 10 人局（區間判斷法、梅林派忠臣的隊量的範圍）、第 2 局起（第 1 局沒有任務結果可以讀，派法照規則和慣例：1-1 禁組等）。
+  // 10 人局（區間判斷法、梅林派忠臣的隊量的範圍）。會出任務的提議：第 3 局起，和第 2 局的強制局。第 1 局沒有任務結果可以讀；第 2 局第 1–4 次提議
+  // 很少出任務，前面的步驟在那裡挑的是資訊，不是最乾淨的隊（`infoValue92`，站長 12/01「開紅有時候是換取資訊」；`loyalFresh43`）。
   if (mode === 3) {
+    const round = obs.currentRound ?? 1;
     return obs.myRole === 'loyal' && (obs.seatTeam ?? obs.myTeam) === 'good' && obs.publicLoyalView !== true && obs.redLoyalView !== true
-      && obs.playerCount === 10 && (obs.allPlayerIds ?? []).length === 10 && (obs.currentRound ?? 1) >= 2;
+      && obs.playerCount === 10 && (obs.allPlayerIds ?? []).length === 10 && (round >= 3 || (round === 2 && (obs.failCount ?? 0) >= 4));
   }
   return obs.myRole === 'loyal' || obs.myRole === 'percival';
 }
@@ -111,15 +118,44 @@ export function exactPick53Team(tuning: Readonly<Partial<AgentTuning>>, obs: Pla
 }
 
 /**
- * 模式 3（只給忠臣）：含自己、人數對的隊裡，自己的後驗（和 `bayesTeamClean` 同一份）P(沒有紅) 最高的一隊；原本的隊已經最高就不換。
- * 候選和區間判斷法同一份（`teamsWithMe`：不帶確定的紅、不違反鐵邏輯），而且不把前面的規則換回去：
+ * 模式 3 的「差不多乾淨」：原本的隊 P(沒有紅) ≥ (1 − 這個比例) × 最乾淨的隊 → 不換。和區間判斷法「和我會派的差不多就留著」同一個數。
+ * 大小照量測（docs/ai/LOYAL_VIEW.md §17）：差在這裡面的隊，照自己的後驗換了也只多 4pp，加起來是全部好處的 5%；好處都在差得更多的那些。
+ */
+export const EXACT_PICK_NEAR = LOYAL_INTERVAL_VOTE_NEAR;
+
+const key = (team: readonly string[]): string => [...team].sort().join(',');
+
+/**
+ * 照派的兩條規則（完全照派上一隊 `exactCopy93`，站長 #303；練習房再派一次這一局派過的隊 `engineCopyGuard98`，站長 #406）會不會把這一隊換掉：
+ * 會 → 精確挑隊不拿它來換。直接問那兩條規則（範圍、門檻是它們自己的，`ok` 是它們在流程裡用的關卡），所以這一步不會比它們寬、也不會比它們嚴；
+ * 只是問，診斷計數放回去。
+ */
+function copyRulesKeep(tuning: Readonly<AgentTuning>, obs: PlayerObservation, team: readonly string[], ok: (team: readonly string[]) => boolean): boolean {
+  const saved = [{ ...round93Stats }, { ...round98Stats }] as const;
+  const a: AgentAction = { type: 'team_select', teamIds: [...team] };
+  const kept = exactCopyTeam93(tuning, obs, a, ok) === a && engineCopyGuardTeam98(tuning, obs, a, ok) === a;
+  Object.assign(round93Stats, saved[0]);
+  Object.assign(round98Stats, saved[1]);
+  return kept;
+}
+
+/**
+ * 模式 3（只給忠臣）：含自己、人數對的隊裡，自己的後驗（和 `bayesTeamClean` 同一份）P(沒有紅) 最高的一隊；原本的隊差不多乾淨
+ * （`EXACT_PICK_NEAR`）就不換。候選和區間判斷法同一份（`teamsWithMe`：不帶確定的紅、不違反鐵邏輯）。
+ *
+ * 前面的流程本來就先挑自己最乾淨的隊（`goodCleanLead`），後面有幾步照站長的話故意離開它；那幾步這裡照留：
+ * - 照派上一局成功的隊（`goodReuseExact`；站長 11/03「為什麼沒有照派 2890？這不是第二局已經過的組合嗎？」）：不換。自己對自己一定是藍的，
+ *   「換掉一個、放自己」永遠比較乾淨，照乾淨挑的話每一家忠臣都會把自己換進去，只剩梅林還在照派。
  * - 紅方兩勝的第 4 局（`r4MatchPoint` 位元 1；wiki-207「不讓兩個壞人同車」：目標是隊上不到兩個紅，不是全好）、紅藍紅（`wcRbrR4WC`）：
  *   這一步不換（`r4KeepGuard`，共識層換隊時同一條）。
+ * - 五格規則（`consensusLayerRB`，站長 12/05：鐵藍必選、偏紅排除、中立能不選就不選）：換上的隊格子組成不能比原本的差（`consensusTierGuard`）。
+ *   共識層在同一格裡再把「超前未定」的人（派隊、投票比公開資訊超前、還沒驗證）排到最後；這個先後只是排序，自己讀到的公開紀錄明顯比較乾淨時不照它。
+ * - 少照派（`exactCopy93`，站長 #303 選 C；練習房 `engineCopyGuard98`，#406）：那兩條規則會換掉的隊不拿來換（`copyRulesKeep`），往下找。
  * - 練習房的拆車（`r1Split85`）：前面的流程已經把第 1 局的隊拆開時，不把整個第 1 局的隊找回來（區間判斷法同一條）。
  * - 自己湖過宣告的人（`goodVouchFollowUp`）：宣藍的要上、宣紅的不上（`r1Split85Team` 同一條）。
  * - 派隊閘門（`teamGateBreach`，前向推理換隊時同一道關）。
  * - 自己的票本來會贊成原本的隊時，換上的隊也要自己的票會贊成（`ownVoteRejects`）；原本的隊自己就會反對時不看這一條（換的是更乾淨的隊）。
- * 從最乾淨的一層往下找第一層有過得了關的隊；比原本的隊乾淨不到 1e-9 就不換。同一層照局面雜湊挑（不用亂數：網站的「為什麼」重播會挑到同一隊）。
+ * 從最乾淨的一層往下找第一層有過得了關的隊；同一層照局面雜湊挑（不用亂數：網站的「為什麼」重播會挑到同一隊）。
  */
 function exactPickLoyal(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, action: Extract<AgentAction, { type: 'team_select' }>): AgentAction {
   const me = obs.myPlayerId;
@@ -127,7 +163,7 @@ function exactPickLoyal(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObser
   if (size < 1 || size > obs.allPlayerIds.length || !obs.allPlayerIds.includes(me)) return action;
   const full = tuning as Readonly<AgentTuning>;
   const opts = bayesOptionsOf(tuning);
-  if (r4KeepGuard(full, obs, action.teamIds, opts, 0)) return action;
+  if (r4KeepGuard(full, obs, action.teamIds, opts, 0) || isGoodReuseExact(full, obs, action.teamIds)) return action;
   const post = bayesWorlds(obs, opts);
   if (post.worlds.length === 0 || post.wts.length !== post.worlds.length) return action;
   const clean = (team: readonly string[]): number => {
@@ -141,29 +177,34 @@ function exactPickLoyal(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObser
   const vouch = tuning.goodVouchFollowUp ? goodVouchTeamConstraint(obs) : null;
   const gates = gateOptionsFrom(full);
   const round = obs.currentRound ?? 1;
-  const allowed = (t: readonly string[]): boolean => !(split && core!.every((id) => t.includes(id)))
-    && !(vouch && (vouch.banned.some((id) => t.includes(id)) || vouch.required.some((id) => !t.includes(id))))
-    && !(anyGate(gates) && teamGateBreach(obs, certaintyFor(obs), t, round, gates) !== null);
+  const tierOk = consensusTierGuard(full, obs, action.teamIds);
+  const gateOk = (t: readonly string[]): boolean => !(anyGate(gates) && teamGateBreach(obs, certaintyFor(obs), t, round, gates) !== null);
+  const allowed = (t: readonly string[]): boolean => (tierOk === null || tierOk(t)) && !(split && core!.every((id) => t.includes(id)))
+    && !(vouch && (vouch.banned.some((id) => t.includes(id)) || vouch.required.some((id) => !t.includes(id)))) && gateOk(t);
   // 最乾淨的在前；同分照候選的順序（座位順序）。
   const scored = teamsWithMe(tuning, obs, size).filter(allowed).map((team) => ({ team, p: clean(team) }))
     .sort((x, y) => y.p - x.p);
-  // 原本的隊：在候選裡用候選的分數；不在（沒有自己、帶確定的紅、重複或不在場的人）照它自己的 P(沒有紅) 算，壞掉的隊一定換。
-  const key = (t: readonly string[]): string => [...t].sort().join(',');
+  // 原本的隊：在候選裡用候選的分數，差不多乾淨就留；不在（沒有自己、帶確定的紅、過不了上面的關）照它自己的 P(沒有紅) 算、有更乾淨的就換；
+  // 壞掉的隊（重複或不在場的人）一定換。
   const valid = new Set(action.teamIds).size === size && action.teamIds.every((id) => obs.allPlayerIds.includes(id));
-  const mineP = valid ? scored.find((x) => key(x.team) === key(action.teamIds))?.p ?? clean(action.teamIds) : -1;
+  const mine = valid ? scored.find((x) => key(x.team) === key(action.teamIds)) : undefined;
+  const mineP = mine ? mine.p : valid ? clean(action.teamIds) : -1;
+  const cleaner = (p: number): boolean => p > 0 && p > mineP + TIE && !(mine && mineP >= p * (1 - EXACT_PICK_NEAR) - 1e-12);
   let ownGate: boolean | null = null;
   const fits = (t: readonly string[]): boolean => {
     if (ownGate === null) ownGate = valid && !ownVoteRejects(full, obs, action.teamIds);
     return !ownGate || !ownVoteRejects(full, obs, t);
   };
+  const bar = provenRedBar(full, obs);
+  const copyOk = (t: readonly string[]): boolean => copyRulesKeep(full, obs, t, (x) => gateOk(x) && !x.some((id) => bar.includes(id)) && !ownVoteRejects(full, obs, x));
   let h = 0x811c9dc5;
   for (const ch of `${me}|${round}|${obs.failCount ?? 0}|${(obs.voteHistory ?? []).length}|exact53`) h = Math.imul(h ^ ch.charCodeAt(0), 0x01000193) >>> 0;
   for (let i = 0; i < scored.length;) {
     const top = scored[i].p;
-    if (!(top > mineP + TIE) || !(top > 0)) break;
+    if (!cleaner(top)) break;
     let j = i;
     while (j < scored.length && scored[j].p >= top - TIE && scored[j].p > 0) j++;
-    const ok = scored.slice(i, j).filter((x) => fits(x.team));
+    const ok = scored.slice(i, j).filter((x) => fits(x.team) && copyOk(x.team));
     if (ok.length > 0) return { type: 'team_select', teamIds: ok[h % ok.length].team };
     i = j;
   }

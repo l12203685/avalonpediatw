@@ -94,6 +94,25 @@ export function ruleVector(m: MachineState, ids: readonly string[], me: string, 
   return ids.filter((id) => id !== me).map((id) => classOf(m.seats.get(id))).sort((a, b) => a - b).slice(0, size - 1);
 }
 
+/** 一隊的格子組成（自己以外，由好到壞；不分同一格裡「超前未定」的先後）。 */
+const tiersOf = (m: MachineState, team: readonly string[], me: string): number[] => vecOf(m, team, me).map((c) => Math.floor(c / 2));
+
+/**
+ * 共識層後面再挑隊的步驟（忠臣精確挑隊 `exactPick53=3`，Round53.ts）用：換上的隊，格子的組成（鐵藍 → 偏藍 → 中立 → 偏紅 → 鐵紅各幾個人）不能比
+ * `from` 差；`from` 沒有自己時和規則要的組成比。五格規則（鐵藍必選、偏紅排除、中立能不選就不選）照守。同一格裡的先後（超前未定的人排後面）
+ * 不在這裡管：那是排序，不是格子。共識層對這個角色沒開、或不是它會看的局面 → null（不限制）。
+ */
+export function consensusTierGuard(tuning: Readonly<AgentTuning>, obs: PlayerObservation, from: readonly string[]): Allowed | null {
+  const mode = consensusMode(tuning);
+  if (mode === 0 || obs.publicLoyalView === true || obs.redLoyalView === true || obs.allPlayerIds.length !== 10) return null;
+  const kind = kindOf(mode, obs);
+  if (!kind || kind === 'red') return null;
+  const me = obs.myPlayerId;
+  const m = machineOf(tuning, obs, kind);
+  const base = from.includes(me) ? tiersOf(m, from, me) : ruleVector(m, obs.allPlayerIds, me, from.length).map((c) => Math.floor(c / 2));
+  return (team) => vecCmp(tiersOf(m, team, me), base) <= 0;
+}
+
 const logClean = (post: Post | null, team: readonly string[], need: number): number => (post ? Math.log(Math.max(1 - dirtyIn(post, team, need), 1e-6)) : 0);
 
 function pickBy(obs: PlayerObservation, cands: readonly string[][], score: (t: readonly string[]) => number, tag: string): string[] | null {
@@ -120,8 +139,12 @@ function hardOk(obs: PlayerObservation): Allowed {
   return (team) => !team.some((id) => proven.has(id)) && view.strictlyDominated(team) === null && (view.l1Empty || view.minReds(team, 'L1') === 0);
 }
 
-/** 共識層的派隊：見檔頭。不適用、已經照規則時回傳原本的動作（同一個物件）。 */
-export function consensusTeamRB(tuning: Readonly<AgentTuning>, obs: PlayerObservation, action: AgentAction, allowed: Allowed): AgentAction {
+/**
+ * 共識層的派隊：見檔頭。不適用、已經照規則時回傳原本的動作（同一個物件）。
+ * `loyalTeam`：梅林照派的那一隊（坐在他位置的忠臣整條流程派的隊；忠臣那邊已經過了共識層與精確挑隊）。原本的隊就是它、格子的組成也照規則時留著，
+ * 不再照同一格裡的先後換掉——忠臣那邊明顯比較乾淨才會放超前未定的人，梅林換掉就和忠臣派的不一樣（Edward 2026-12-17「跟忠臣派的一樣」）。
+ */
+export function consensusTeamRB(tuning: Readonly<AgentTuning>, obs: PlayerObservation, action: AgentAction, allowed: Allowed, loyalTeam: readonly string[] | null = null): AgentAction {
   const mode = consensusMode(tuning);
   if (mode === 0 || action.type !== 'team_select') return action;
   if (obs.publicLoyalView === true || obs.redLoyalView === true || obs.allPlayerIds.length !== 10) return action;
@@ -155,6 +178,7 @@ export function consensusTeamRB(tuning: Readonly<AgentTuning>, obs: PlayerObserv
   } else {
     const rv = ruleVector(m, obs.allPlayerIds, me, size);
     if (vecCmp(vecOf(m, action.teamIds, me), rv) === 0) return action;
+    if (kind === 'merlin' && loyalTeam && key(loyalTeam) === k0 && vecCmp(tiersOf(m, action.teamIds, me), rv.map((c) => Math.floor(c / 2))) === 0) return action;
     const iron = ironOk97(tuning, obs);
     const hard = hardOk(obs);
     // 紅方兩勝的第 4 局、紅藍紅：不把前面「最多一個不確定」「不整隊照派第 2 局」的隊換回去（R4MatchPoint.ts）
