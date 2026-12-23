@@ -80,7 +80,7 @@ npx tsx scripts/knights/rsi/fidelityCompare.ts --in /repo外/fid/extract3.json -
   它可以改自己的「策略」段，不能改評估器，**不能合併**。
 - `.github/workflows/rsi-evaluate.yml`：固定的評估器 workflow；母體、變體各跑一次（跑之前把評估器換回 main 的版本），再用 main 的 `evaluate.ts` 比。
 - `.github/workflows/rsi-guard.yml`：從 `rsi/*`、`claude/rsi-*`、`claude/knight-rsi*`、`auto/knight-rsi*` 開的 PR 只能改四個資料夾（`packages/server/src/ai`、`packages/server/src/arena`、`community-bots/_knights`、`docs/ai/rsi`）；
-  改到外面、碰到 `protected.txt` 的路徑、改了 META_AGENT.md 策略段以外、改了 archive 的舊列、分支太舊或接了 main 的兩個舊版本 → 不過（後兩種先合併 main）。
+  改到外面、碰到 `protected.txt` 的路徑（副檔名不同的同名檔也算）、放 `node_modules`／`package.json`／`tsconfig`、改了 META_AGENT.md 策略段以外、改了 archive 的舊列、分支太舊或接了 main 的兩個舊版本 → 不過（後兩種先合併 main）。
   用 `pull_request_target`，所以這個檔與清單照目標分支的版本（進 main 就是 main 的）；站長可以在 branch protection 把它設成必要檢查。
 - 排程：這份 PR 合併之後由站長（或 parent session）建立；這份 PR 不建排程。
 - 紅藍互相剝削（`redBlueMeta.ts`、`lockLedger.ts`、`lockFeatures.ts`、`lockAssassin.ts`、`knight-rsi-redblue.yml`）：見 [`RED_BLUE.md`](RED_BLUE.md)。

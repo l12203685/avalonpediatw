@@ -29,6 +29,7 @@ packages/server/scripts/styleKnights.ts
 packages/server/scripts/knights/fidelityExtract.ts
 packages/server/scripts/arena/shard.ts
 # 以下只擋自我改進的 PR，一般 PR 照平常的審查就能改：在它可以改的資料夾裡，但評分會用到的檔。
+# 副檔名不同的同名檔也一起擋（例：worlds.js）。把檔案搬出那四個資料夾時，舊的路徑要補進來，不然從舊版本分出去的 PR 改舊路徑會漏掉。
 packages/server/src/ai/belief/Certainty.ts
 packages/server/src/ai/worlds.ts
 packages/server/src/ai/ProvenRed.ts
@@ -37,3 +38,5 @@ packages/server/src/ai/infl/strongData.ts
 packages/server/src/ai/infl/strongCohort.ts
 packages/server/src/ai/infl/abnormalVotes.ts
 packages/server/src/arena/fidelityMetrics.ts
+docs/ai/rsi/redblue/anchors.json
+docs/ai/rsi/redblue/human_metrics.json

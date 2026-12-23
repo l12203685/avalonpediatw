@@ -2,7 +2,7 @@ name: RSI guard
 
 # 自我改進（RSI）的護欄（docs/ai/rsi/README.md）：從 rsi/*、claude/rsi-*、claude/knight-rsi*、auto/knight-rsi* 分支開的 PR
 #   1. 只能改四個資料夾：packages/server/src/ai、packages/server/src/arena、community-bots/_knights、docs/ai/rsi；
-#      其中 docs/ai/rsi/protected.txt 列的檔也不能碰。改名、刪除、只差大小寫都算；
+#      其中 docs/ai/rsi/protected.txt 列的檔（副檔名不同的同名檔也算）、node_modules、package.json、tsconfig 也不能碰。改名、刪除、只差大小寫都算；
 #   2. docs/ai/rsi/META_AGENT.md 只能改「策略」那一段（<!-- STRATEGY:BEGIN --> 到 <!-- STRATEGY:END -->）；
 #   3. docs/ai/rsi/archive.json 只能在後面加列，舊的列不能改；
 #   4. 分支太舊、或把 main 的兩個舊版本接在一起的，要先合併 main。
@@ -46,10 +46,15 @@ jobs:
           bad = [] if len(mbs) == 1 else ['more than one merge base: merge main first']
           # 套件設定、tsconfig、流程、評估器、給 AI 的規則都在這四個資料夾外面
           allowed = ('packages/server/src/ai/', 'packages/server/src/arena/', 'community-bots/_knights/', 'docs/ai/rsi/')
+          stem = lambda p: os.path.splitext(p.lower())[0]
           for f in changed:
+              parts = f.lower().split('/')
               if not f.startswith(allowed):
                   bad.append(f'outside the folders this agent may change: {f}')
-              elif any(fnmatch.fnmatchcase(f.lower(), p.lower()) for p in pats):
+              elif 'node_modules' in parts or parts[-1] == 'package.json' or fnmatch.fnmatchcase(parts[-1], 'tsconfig*.json'):
+                  bad.append(f'changes how modules are found: {f}')
+              # 比名字時不看副檔名：同名的 .js、.json 會比 .ts 先被讀到
+              elif any(fnmatch.fnmatchcase(f.lower(), p.lower()) or stem(f) == stem(p) for p in pats):
                   bad.append(f'protected path changed: {f}')
 
           def show(ref, path):
@@ -74,16 +79,14 @@ jobs:
               if new in (None, 'MARKERS-BROKEN') or new != outside(show(mb, m)):
                   bad.append(f'{m}: only the strategy section may change and each STRATEGY marker must stay exactly once (old branch: merge main first)')
           if a in changed:
-              if show(mb, a) is None:
-                  bad.append(f'{a}: old branch, merge main first')
               try:
                   # 比每一列的 JSON 文字：Python 覺得 False == 0、1 == 1.0，直接比會漏；NaN、Infinity 不是 JSON，int() 會報錯
-                  rows = lambda ref: [json.dumps(r, sort_keys=True) for r in json.loads(show(ref, a) or '{"variants": []}', parse_constant=int)['variants']]
+                  rows = lambda ref: [json.dumps(r, sort_keys=True) for r in json.loads(show(ref, a), parse_constant=int)['variants']]
                   old, new = rows(mb), rows(head)
                   if new[:len(old)] != old:
                       bad.append(f'{a}: existing rows were changed or removed (append only)')
               except Exception as ex:
-                  bad.append(f'{a}: not valid JSON ({ex})')
+                  bad.append(f'{a}: missing, not valid JSON, or the branch is older than this file (merge main first): {ex}')
           print(f'{len(changed)} files changed')
           for b in bad:
               print(f'::error::{b}')
