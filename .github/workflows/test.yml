@@ -1,8 +1,10 @@
 name: Test & Lint
 
 on:
+  # claude/** 只在開了 PR 時跑（PR 那一次測的是和 main 合起來的樣子）；推送再跑一次是同樣的測試，只會讓大家多排隊。
+  # 還沒寫完想先跑：開草稿 PR。
   push:
-    branches: [main, 'claude/**', 'gpt/**']
+    branches: [main, 'gpt/**']
     paths-ignore:
       - '**.md'
       - 'docs/**'
@@ -15,6 +17,12 @@ on:
       - 'docs/**'
       - 'LICENSE'
       - 'avalon-game-records/**'
+
+# 同一個 PR 推了新版，舊版那次就停掉：合併只看最後一版，舊版跑完也沒人用，只會讓大家多排隊。
+# 只有 PR 會這樣；main 和 gpt/** 的推送各自一組（run_id 不會重複），一定跑完。
+concurrency:
+  group: test-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 
 jobs:
   test:

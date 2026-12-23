@@ -75,7 +75,10 @@ export function simCommandFromInteraction(interaction: Pick<ChatInputCommandInte
       const r = parseProposeArgs(opts.getString(SIM_OPTIONS.TEAM, true) ?? '');
       const why = whyOf(opts.getString(SIM_OPTIONS.WHY, false));
       if (r.kind !== 'propose' || !why) return r;
-      return { ...r, why };
+      // 填了 為什麼: 就用它：隊伍那一格的整句（plainWhy）不留，不然不是 2-5＋湖 的題目會拿那一句蓋掉它。
+      const answer = { ...r, why };
+      delete answer.plainWhy;
+      return answer;
     }
     case COMMANDS.SIM_INTERVAL: {
       const content = (opts.getString(SIM_OPTIONS.CONTENT, false) ?? '').trim();
