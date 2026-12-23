@@ -31,7 +31,7 @@ import {
   loyalViewGate, percivalExplainBreak, percivalPublicSupport, percivalPublicSupportScore, publicLoyalView,
   type LoyalPublicView, type PercivalPublicBlock, type PercivalPublicSupport, type PercivalScored,
 } from './PercivalFlowLead';
-import { reuseOrFlow80 } from './Round80';
+import { reuseOrFlow80, type TeamGate80 } from './Round80';
 import { merlinBaseCells, merlinBaseRobust, merlinBaseRobustClaim } from './MerlinLoyalBase';
 
 /** 位元 1：梅林派隊照忠臣視角（M0／M2／M3）。 */
@@ -129,25 +129,25 @@ function publicCandidates(
 }
 
 /**
- * 第 80 回合（`Round80.loyalFree80Team`）換掉這一步照舊留下的隊時，依序試的關卡（#612），和 `merlinLoyalViewPick` 同一個次序：過得了 C6 →
- * 沒有就用能力避開（M0 後半），先不鐵咬 → 全都鐵咬才不管（`allowed`）。哪一關先換得出乾淨隊就用哪一關。位元 8 只擋鐵咬，沒有第一關。
+ * 第 80 回合（`Round80.loyalFree80Team`）換掉這一步照舊留下的隊時用的關卡，由嚴到寬（#612），和 `merlinLoyalViewPick` 同一個次序：過得了 C6 →
+ * 沒有就用能力避開（M0 後半），先不鐵咬 → 全都鐵咬才不管（`allowed`）。位元 8 只擋鐵咬，沒有第一關。
  * 位元 32、這一次提議不走忠臣視角、算不出來 = 只有 `allowed`（照舊）。
  */
 export function merlinLoyalViewGates80(
   tuning: Readonly<Partial<AgentTuning>>,
   obs: PlayerObservation,
   size: number,
-  allowed: (team: readonly string[]) => boolean,
-  publicAllowed: (team: readonly string[]) => boolean,
-): ((team: readonly string[]) => boolean)[] {
+  allowed: TeamGate80,
+  publicAllowed: TeamGate80,
+): TeamGate80[] {
   const bits = Math.round(tuning.merlinLoyalView ?? 0);
   if ((bits & MERLIN_LV_UNGATED_80) !== 0 || !merlinLoyalViewApplies(tuning, obs)) return [allowed];
   const need = AVALON_CONFIG[obs.playerCount]?.questFailsRequired[(obs.currentRound ?? 1) - 1] ?? 1;
   const view = publicLoyalView(tuning, obs, need);
   const ref = view ? publicCandidates(view, obs, need, size, publicAllowed) : null;
   if (!ref) return [allowed];
-  const justified = (team: readonly string[]): boolean => allowed(team) && publicAllowed(team) && ref.gate(team) === null;
-  const noBite = (team: readonly string[]): boolean => allowed(team) && publicAllowed(team) && (ref.gate(team)?.bites.length ?? 0) === 0;
+  const justified: TeamGate80 = (team) => allowed(team) && publicAllowed(team) && ref.gate(team) === null;
+  const noBite: TeamGate80 = (team) => allowed(team) && publicAllowed(team) && (ref.gate(team)?.bites.length ?? 0) === 0;
   return (bits & MERLIN_LV_BITE_ONLY) !== 0 ? [noBite, allowed] : [justified, noBite, allowed];
 }
 

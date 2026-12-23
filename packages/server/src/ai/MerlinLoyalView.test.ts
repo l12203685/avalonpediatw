@@ -17,6 +17,7 @@ import { overridesForTable } from './humanProfile';
 import { withSeededRandom } from './benchmark/agreement';
 import { loyalViewGate, percivalPublicSupportScore, publicLoyalView } from './PercivalFlowLead';
 import { MERLIN_LV_BITE_ONLY, MERLIN_LV_EXPLAIN, MERLIN_LV_KEEP_THUMB, MERLIN_LV_STRICT_C7, MERLIN_LV_TEAM, MERLIN_LV_UNGATED_80, merlinLoyalViewApplies, merlinLoyalViewGates80, merlinLoyalViewPick, merlinLoyalViewPlain, type MerlinLoyalViewPick } from './MerlinLoyalView';
+import type { TeamGate80 } from './Round80';
 import { replayRule } from './explain';
 import { buildScenario, observationOf } from './scenarios/scenarioSuite';
 import type { PlayerObservation } from './types';
@@ -212,7 +213,7 @@ describe('#612: the team round 80 puts in for a kept team with a red he sees pas
   it('the gates, strictest first: C6 → no iron bite → his own (bit 8 skips the first); outside the scope of the step only his own', () => {
     const obs = scenario(SEES_239, SPOT3);
     const own = (): boolean => true;
-    const gates = (ov: Partial<AgentTuning>, o: PlayerObservation = obs, allowed: (team: readonly string[]) => boolean = own): ((team: readonly string[]) => boolean)[] => merlinLoyalViewGates80(tuningOf(ov), o, 4, allowed, own);
+    const gates = (ov: Partial<AgentTuning>, o: PlayerObservation = obs, allowed: TeamGate80 = own): TeamGate80[] => merlinLoyalViewGates80(tuningOf(ov), o, 4, allowed, own);
     for (const only of [gates(BEFORE), gates(OLD), gates(KEEP, { ...obs, failCount: 4 }), gates(KEEP, { ...obs, questResults: ['fail', 'fail'] }), gates(KEEP, { ...obs, myRole: 'percival' })]) {
       expect(only).toHaveLength(1);
       expect(only[0]).toBe(own);
@@ -224,7 +225,7 @@ describe('#612: the team round 80 puts in for a kept team with a red he sees pas
     expect(blocks.some((b) => b === null)).toBe(true);
     expect(blocks.some((b) => b !== null && b.bites.length > 0)).toBe(true);
     expect(blocks.some((b) => b !== null && b.bites.length === 0)).toBe(true);
-    const passes = (g: (team: readonly string[]) => boolean): boolean[] => cleanFours(obs).map((t) => g(t));
+    const passes = (g: TeamGate80): boolean[] => cleanFours(obs).map((t) => g(t));
     const noBite = blocks.map((b) => b === null || b.bites.length === 0);
     const all = gates(ov);
     expect(all).toHaveLength(3);

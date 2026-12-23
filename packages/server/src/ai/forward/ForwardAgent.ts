@@ -1911,11 +1911,8 @@ export class ForwardAgent implements AvalonAgent {
         const seen80 = new Set(obs.knownEvils);
         const barred80 = [...merlinBarredReds54(this.baseline.tuning, obs), ...[...merlinKnownReds(obs)].filter((id) => !seen80.has(id))];
         // With `merlinLoyalView` on, the clean team round 80 puts in passes the step's own gates, strictest first (#612; bit 32 = as before).
-        let t80: readonly string[] = chosen.teamIds;
-        for (const gate80 of merlinLoyalViewGates80(this.baseline.tuning, obs, chosen.teamIds.length, gateOk, publicGateOk)) {
-          t80 = loyalFree80Team(this.baseline.tuning, obs, chosen.teamIds, gate80, publicGateOk, barred80);
-          if (t80 !== chosen.teamIds) break;
-        }
+        const gates80 = merlinLoyalViewGates80(this.baseline.tuning, obs, chosen.teamIds.length, gateOk, publicGateOk);
+        const t80 = loyalFree80Team(this.baseline.tuning, obs, chosen.teamIds, gates80, publicGateOk, barred80);
         if (t80 !== chosen.teamIds && ev88On) {
           const t88 = ev88(t80);
           if (t88 !== t80) return { ...d, action: { type: 'team_select', teamIds: [...t88] }, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → ${ev88Trace}` } };

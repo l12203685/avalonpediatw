@@ -165,6 +165,32 @@ describe('round 80: the plausible set and the pick', () => {
     expect(loyalFree80Team(T({ merlinLoyalFree80: 0.5 }), o, clean, () => true, thumbOnly, [])).toBe(clean);
   });
 
+  it('gates from strict to loose (#612): the first one that can put in a red-free team is used, the last stands when none can; one decision counts once', () => {
+    const o = obs();
+    const cur = [seatId(4), seatId(5), seatId(9)];
+    const any = (): boolean => true;
+    const none = (): boolean => false;
+    const pick = (scope: number, allowed: Parameters<typeof loyalFree80Team>[3], publicOk: (team: readonly string[]) => boolean = any): readonly string[] =>
+      loyalFree80Team(T({ merlinLoyalFree80: 0.5, merlinLoyalFreeScope80: scope }), o, cur, allowed, publicOk, []);
+    const best = pick(0, any);
+    const notBest = (team: readonly string[]): boolean => [...team].sort().join() !== [...best].sort().join();
+    const second = pick(0, notBest);
+    expect(notBest(second)).toBe(true);
+    const before = { ...round80Stats };
+    expect(pick(0, [none, notBest, any])).toEqual(second);
+    expect(round80Stats.applies).toBe(before.applies + 1);
+    expect(round80Stats.toClean + round80Stats.fallback).toBe(before.toClean + before.fallback + 1);
+    expect(pick(0, [none, none])).toBe(cur);
+    // Publicly only `best` and the teams with the red 5 pass, and the strict gate blocks `best`. Bit 4 goes on to the next gate instead of keeping the red;
+    // without bit 4 his own sight finds a team that passes the strict gate outside the plausible set.
+    const onlyBest = (team: readonly string[]): boolean => team.includes(seatId(5)) || !notBest(team);
+    expect(pick(4, notBest, onlyBest)).toBe(cur);
+    expect(pick(4, [notBest, any], onlyBest)).toEqual(best);
+    const own = pick(0, [notBest, any], onlyBest);
+    expect(notBest(own)).toBe(true);
+    expect(own.some((id) => seen.map(seatId).includes(id))).toBe(false);
+  });
+
   it('bit 8: among the clean plausible teams, Merlin\'s own P(clean) first', () => {
     const o = obs();
     const cur = [seatId(4), seatId(5), seatId(9)];
