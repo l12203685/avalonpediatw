@@ -2,10 +2,10 @@
  * 網站「百科AI 對局」頁的純函式（packages/web/src/utils/aiGames.ts；web 沒有測試執行器，在這裡測）與 #ai-games 深連結。
  * 虛構的一局（測試玩家N、百科AI_21）。網站的型別要跟伺服器的 trace 對得上：這裡直接拿伺服器格式的 trace 餵網站函式。
  */
+import { AI_DECISION_KINDS, AI_DECISION_KIND_LABEL, decisionWhere } from '@avalon/shared';
 import { describe, expect, it } from 'vitest';
 import {
-  AI_DECISION_KINDS, AI_DECISION_KIND_LABEL, aiGamesHash, decisionWhere, parseAiGameName, parseAiGamesHash, resultText, reviewSections,
-  type AiGameTrace as WebTrace,
+  aiGamesHash, parseAiGameName, parseAiGamesHash, resultText, reviewSections, type AiGameTrace as WebTrace,
 } from '../../../web/src/utils/aiGames';
 import { aiGameRecordGame } from '../../../web/src/utils/recordAdapters';
 import { recordsText } from '../../../web/src/utils/records';

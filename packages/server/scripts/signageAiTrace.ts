@@ -12,7 +12,7 @@
  * 純資料轉換（不碰瀏覽器、不連網路）；貼 DC 在 src/services/aiGameForum.ts。單元測試：src/__tests__/AiGameTrace.test.ts。
  * trace 含真人暱稱，只貼 DC；不要印到 stdout（公開的 GitHub Actions log 只能有時間、房號、狀態與數量）。
  */
-import type { Role } from '@avalon/shared';
+import type { AiDecisionKind, Role } from '@avalon/shared';
 import {
   explainAssassination, explainLakeClaim, explainLakeTarget, explainQuestCard, explainTeamProposal, explainTeamVote,
   type DecisionExplanation,
@@ -21,7 +21,7 @@ import type { HeuristicAgent } from '../src/ai/HeuristicAgent';
 import type { PlayerObservation } from '../src/ai/types';
 import {
   AI_GAME_FORMAT, AI_GAME_VERSION, seatZh, seatsZh,
-  type AiDecision, type AiDecisionKind, type AiGameLake, type AiGameMission, type AiGameProposal, type AiGameSeat, type AiGameTrace, type Camp,
+  type AiDecision, type AiGameLake, type AiGameMission, type AiGameProposal, type AiGameSeat, type AiGameTrace, type Camp,
 } from '../src/services/aiGameTrace';
 import { roleOf, setOf, type PlatformRecord, type SLake } from './signageAdapter';
 
