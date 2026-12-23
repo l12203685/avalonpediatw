@@ -1552,6 +1552,7 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
       // Votes (no vote on the forced fifth proposal: `voters` is empty there).
       // 這一次提議（隊長那一份）讀進去多少；下面每一票各記一份。最後照這一筆紀錄的 copyW、提議／投票的次方換算。
       // copyW 是這一筆紀錄的常數：每一份在 copyW 縮之前的量 × copyW。
+      // 自己減自己不是多餘：平常是 0，總和是 −∞ 時是 NaN（不記），跟下面投票那段一樣。
       if (p.act) addRec(p.act, wi, lp - lps[wi], lpp - lpps[wi], lvs[wi] - lvs[wi], p.copyW);
       lps[wi] = lp;
       lpps[wi] = lpp;
