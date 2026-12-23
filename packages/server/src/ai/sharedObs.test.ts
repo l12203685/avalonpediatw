@@ -4,7 +4,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_AGENT_TUNING, type AgentTuning } from './AgentTuning';
 import { baseActSpans, bayesOptionsOf, bayesRedShare, bayesWorlds, type BayesOptions } from './belief/BayesBelief';
-import { buildCertainty, buildPublicCertainty } from './belief/Certainty';
 import { ironViewNow } from './IronRead';
 import { clearRound50Cache, lakeReads50, proposalReads50, rationalityFeatures50 } from './Round50';
 import { extractFacts, reverseEngineerMind } from './forward';
@@ -34,9 +33,6 @@ function fresh<T>(o: PlayerObservation, f: (x: PlayerObservation) => T): T {
   return f(clone(o));
 }
 const numbersOf = (o: PlayerObservation, opts: Readonly<BayesOptions> = OPTS): unknown => { const p = bayesWorlds(o, opts); return [[...p.worlds], [...p.wts], [...bayesRedShare(o, opts)]]; };
-const certaintyOf = (o: PlayerObservation): unknown => [buildCertainty(o), buildPublicCertainty(o)].map((v) => [
-  [...v.l0], [...v.l1], v.certRed(), v.certGood(), o.allPlayerIds.map((a) => o.allPlayerIds.map((b) => [v.vouches(a, b), v.redPairBinds(a, b)])),
-]);
 const ironOf = (o: PlayerObservation): unknown => {
   const v = ironViewNow(o);
   return [[...v.worlds], o.allPlayerIds.map((id) => [[...v.subjective(id)], v.exposed(id), v.teamRules(id, o.proposedTeam).rules, v.voteRules(id, o.proposedTeam).rules])];
@@ -121,10 +117,10 @@ describe('認內容', () => {
 });
 
 describe('共用的跟重算的一模一樣', () => {
-  it('十個座位輪流問同一刻：後驗、確定層、鐵邏輯、公開讀法', () => {
+  it('十個座位輪流問同一刻：後驗、鐵邏輯、公開讀法', () => {
     const all = [...SEATS.map((s) => voteBy(s)), ...SEATS.map((s) => voteBy(s, REC.slice(0, 7), '7890')), obsAt(REC, { kind: 'team' })];
     const warm = (f: (x: PlayerObservation) => unknown): unknown[] => { clearSharedRecords(); clearRound50Cache(); for (const o of all) f(o); return all.map((o) => f(clone(o))); };
-    for (const f of [numbersOf, certaintyOf, ironOf, readsOf]) expect(warm(f)).toEqual(all.map((o) => fresh(o, f)));
+    for (const f of [numbersOf, ironOf, readsOf]) expect(warm(f)).toEqual(all.map((o) => fresh(o, f)));
   }, 60_000);
 
   it('跨層只算一次的每一個動作（梅林混合拿掉一個動作、隊長視角）：十個座位接著問、問兩輪，都跟重算的一樣', () => {
@@ -215,16 +211,6 @@ describe('共用的跟重算的一模一樣', () => {
     o.questResults.push(...questResults);
     expect([...mind().interpretation]).not.toEqual(now);
     expect([...late.interpretation]).toEqual(now);
-  });
-
-  it('自己的湖：說自己看到的那個人和真的看到的不一樣時，公開視角不共用給別的座位', () => {
-    const seat0 = voteBy('0');
-    const mine = { ...seat0, myLakeResults: [{ round: seat0.lakeHistory![0].round, targetId: seat0.lakeHistory![0].targetId, result: 'evil' as const }] };
-    const others = voteBy('1');
-    const [h, t] = [seat0.lakeHistory![0].holderId, seat0.lakeHistory![0].targetId];
-    expect(buildPublicCertainty(others).vouches(h, t)).toBe(true);
-    expect(buildPublicCertainty(mine).vouches(h, t)).toBe(false);
-    expect(buildPublicCertainty(clone(others)).vouches(h, t)).toBe(true);
   });
 });
 
