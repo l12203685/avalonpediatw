@@ -585,7 +585,7 @@ class Reader {
     const rule = direct !== undefined && (direct === 'R-CHAIN' || rules[0] === 'R-CHAIN') ? direct : rules[0];
     if (view.exposed(seat)) return { kind: 'exposed', cascade, rule };
     if (rules.every((x) => IRON_GATE_ONLY.has(x)) || protectSoft(view, seat, team, fails, rules)) return { kind: 'gate', cascade, rule };
-    // 隊內白是預設票，不等於同意這一隊（wiki-148）：隊上一定有紅、但說不出是誰（V-CERT）時，真人命中率只有六成左右，照修正四算偏紅。
+    // 隊內白是預設票，不等於同意這一隊（wiki-148）：隊上一定有紅、但說不出是誰（V-CERT）時，真人命中率約五成（比修正四的 60～70% 還低），算偏紅。
     // 指得出是誰（V-RED，例：自己坐過的兩張失敗）、在隊外贊成照舊是鐵的。自己要不要投白不看這裡，照舊由閘門管。
     const defaultInner = direct === 'V-CERT' && (team ?? []).includes(seat);
     return { kind: this.lean && (cascade || rule === 'R-CHAIN' || defaultInner) ? 'lean' : 'read', cascade, rule };
