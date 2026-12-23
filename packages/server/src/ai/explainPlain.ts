@@ -336,7 +336,7 @@ export function plainMerlinFacts(obs: PlayerObservation, id: string): string[] {
   if (rejected > 0) out.push(`反對過 ${rejected} 次有紅方隊友的隊`);
   if (approved > 0) out.push(`贊成過 ${approved} 次有紅方隊友的隊`);
   const failed = obs.questHistory.filter((q) => missionFailed(q) && q.team.includes(id)).length;
-  if (failed > 0) out.push(`出過 ${failed} 次失敗的任務（比較不像梅林）`);
+  if (failed > 0) out.push(`出過 ${failed} 次失敗的任務`);
   return out;
 }
 

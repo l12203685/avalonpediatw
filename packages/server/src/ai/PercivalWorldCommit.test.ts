@@ -303,6 +303,10 @@ describe('#610：選世界的理由、C4／C7 白話的寫法', () => {
     const txt = percivalFlowPlain(obs, { ...p, team: ids('3578'), explainedFor: mk(ids('1256'), 0.3), avoidedFor: null, robustFor: null }).plain;
     expect(txt).toContain('3、7、8家一起過了第1局的378');
     expect(txt.split('一起過了第1局的378').length - 1).toBe(1);
+    // 跟派西自己（5家）一起過的：兩個人都寫，不寫「3家一起過了」。
+    const mine: PlayerObservation = { ...scenario('764953', ['126 0+', '249', '135 2468+', 'ooo']), currentLeader: 'P5' };
+    const q = withSeededRandom('pick', () => percivalFlowPick(tuningOf(undefined, R6), mine, { params: { commit: 1 } }))!;
+    expect(percivalFlowPlain(mine, { ...q, team: ids('3578'), explainedFor: mk(ids('1256'), 0.3), avoidedFor: null, robustFor: null }).plain).toContain('3、5家一起過了第1局的135');
     expect(txt).toContain('所以改派3、5、7、8家');
   });
 

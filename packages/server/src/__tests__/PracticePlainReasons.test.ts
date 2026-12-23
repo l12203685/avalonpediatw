@@ -354,6 +354,9 @@ describe('白話的小工具', () => {
     const facts = plainMerlinFacts(red, 's3');
     expect(facts.length).toBeGreaterThan(0);
     expect(t).toContain(`目前最像的是 3、4、7家（都${facts.join('、')}）`);
+    // 出過失敗的任務比較不像：開頭那句說過了，後面不再放一層括號。
+    const failed = { ...red, questHistory: [{ round: 1, team: ['s2', 's3', 's6'], result: 'fail', failCount: 1 }] } as PlayerObservation;
+    expect(plainReadMerlin(failed, [{ id: 's3', score: 0.9 }, { id: 's8', score: 0.1 }])).toContain('目前最像的是 3家（反對過 1 次有紅方隊友的隊、出過 1 次失敗的任務）');
   });
 
   it('派西的拇指：還沒分出來才照兩個世界說；自己湖過一根、或讀法已經確定一根，就照一般座位排（Gemini 審查 #601）', () => {
@@ -364,6 +367,16 @@ describe('白話的小工具', () => {
     const known = plainReadRed(obs({ myRole: 'percival', knownWizards: ['s2', 's7'] } as Partial<PlayerObservation>), [{ id: 's7', score: 1 }, ...ranked.slice(2), { id: 's2', score: 0 }]);
     expect(known).not.toContain('兩根拇指');
     expect(known).toContain('它稍微懷疑 7家');
+    // 拇指湖了它、說它是壞人：說那件事，不說「是它看到的拇指之一」；另一根是靠這一根分出來的。
+    const lied = obs({
+      myRole: 'percival', knownWizards: ['s5', 's7'], currentRound: 3, questResults: ['fail', 'success'],
+      questHistory: [...obs({}).questHistory, { round: 2, team: ['s1', 's3', 's4', 's9'], result: 'success', failCount: 0 }],
+      lakeHistory: [{ round: 2, holderId: 's5', targetId: 's1', declaredClaim: 'evil' }],
+    } as Partial<PlayerObservation>);
+    const told = explainTeamVote(lied, false, agentFor('s1')).plain!.read;
+    expect(told).toMatch(/5家[^；。]*湖了它、宣告它是壞人；它知道自己是好人，所以他說謊【邏輯】/);
+    expect(told).toContain('另一根拇指 5家 一定是莫甘娜，剩下這根就是梅林【邏輯】');
+    expect(told).not.toContain('拇指之一');
     const laked = plainReadRed(obs({ myRole: 'percival', knownWizards: ['s2', 's7'], myLakeResults: [{ round: 2, targetId: 's7', result: 'evil' }] } as Partial<PlayerObservation>), ranked);
     expect(laked).not.toContain('兩根拇指');
   });
@@ -706,11 +719,11 @@ describe('白話理由第二批（#596、#600）', () => {
   });
 
   it('共識層把贊成改成反對的票：說是哪幾位像紅方、或漏了哪位好人，不說「理由不適用」', () => {
-    const red = '隊上比較像紅方的是 9家（假設他是好人，他派的隊或投的票就說不通），所以反對';
+    const red = '隊上比較像紅方的是 9家（假設是好人，派的隊或投的票就說不通），所以反對';
     const cases = [
-      ['loyal', {}, 'ironRed', 's9', ['s3', 's1', 's4', 's9'], `照公開紀錄，${red}`],
-      ['merlin', { myRole: 'merlin', knownEvils: ['s2', 's5', 's6'] }, 'ironRed', 's9', ['s3', 's1', 's4', 's9'], `只看公開紀錄，${red}`],
-      ['loyal', {}, 'ironBlue', 's4', ['s3', 's1', 's7', 's9'], '照公開紀錄，4家 幾乎一定是好人卻沒有派，隊上的 7、9家 可以換掉，所以反對'],
+      ['loyal', {}, 'ironRed', 's9', ['s3', 's1', 's4', 's9'], `最後再照公開紀錄檢查一次：${red}`],
+      ['merlin', { myRole: 'merlin', knownEvils: ['s2', 's5', 's6'] }, 'ironRed', 's9', ['s3', 's1', 's4', 's9'], `最後再只看公開紀錄檢查一次：${red}`],
+      ['loyal', {}, 'ironBlue', 's4', ['s3', 's1', 's7', 's9'], '最後再照公開紀錄檢查一次：4家 幾乎一定是好人卻沒有派，隊上的 7、9家 可以換掉，所以反對'],
     ] as const;
     for (const [role, over, state, id, team, said] of cases) {
       setIronProviderRB(() => [{ id, state, reason: '測試' }]);
@@ -723,6 +736,9 @@ describe('白話理由第二批（#596、#600）', () => {
         expect(ex.plain!.choice).toContain(said);
         expect(ex.plain!.choice).not.toMatch(/所以不列|照正常票|少了這件事/);
         expect(ex.rule).toContain('共識層投票');
+        // 模仿真人的騎士最後投了贊成、又沒留下當時的決定：認得出是換掉的，不拿共識層之前的贊成理由來說。
+        const swapped = explainTeamVote(o, true, Object.assign(agentFor('s1'), { residualPolicy: {} })).plain!.choice;
+        expect(swapped).toMatch(/^這手是模仿那位真人玩家的習慣【經驗】：它投贊成.*；引擎本來會投反對/);
       } finally {
         setIronProviderRB(undefined);
       }
@@ -738,14 +754,14 @@ describe('白話理由第二批（#596、#600）', () => {
     expect(why({ red: ['L:s4', 'Q:1'] })).toBe('出過第 1 局有失敗牌的任務、被 4家 湖、宣告是壞人');
     expect(why({ fact: 'red', red: ['Q:1'] })).toBe('照任務和湖推得出一定是紅方');
     expect(why({ moduleBin: true }, '鐵邏輯模組：公開推得')).toBe('照任務和湖推得出一定是紅方');
-    expect(why({ moduleBin: true }, '鐵邏輯模組：直接讀 V-CERT 第2局')).toBe('假設他是好人，他派的隊或投的票就說不通');
+    expect(why({ moduleBin: true }, '鐵邏輯模組：直接讀 V-CERT 第2局')).toBe('假設是好人，派的隊或投的票就說不通');
     expect(why({ moduleBin: true }, '鐵邏輯模組：R-CHAIN R-CHAIN 第2局')).toBe('派了湖人的那位、卻沒帶他宣告是好人的人');
     expect(why({ source: 'thumbFake', red: ['S:s9'] })).toContain('莫甘娜');
     // 任務和湖都沒有時才說派隊和票。
-    expect(why({ red: ['S:s9', 'T:s4'] })).toBe('他派的隊或宣告跟紀錄對不上');
+    expect(why({ red: ['S:s9', 'T:s4'] })).toBe('自己派的隊或宣告跟紀錄對不上');
     expect(why({ red: ['A:s9'] })).toBe('派隊和票像是多知道了什麼，還沒有驗證');
-    expect(why({ red: ['T:s4', 'V:s4', 'V:s7'] })).toBe('被 4、7家 帶過或挺過，而 4、7家 自己派的隊或宣告跟紀錄對不上');
-    expect(why({ red: ['T:s4', 'V:s7'] }, '', { s4: 'thumbFake' })).toBe('被 4家 帶過或挺過，而 4家 幾乎確定是莫甘娜、被 7家 帶過或挺過，而 7家 自己派的隊或宣告跟紀錄對不上');
+    expect(why({ red: ['T:s4', 'V:s4', 'V:s7'] })).toBe('被 4、7家 帶過、外白挺過，而 4、7家 自己派的隊或宣告跟紀錄對不上');
+    expect(why({ red: ['T:s4', 'V:s7'] }, '', { s4: 'thumbFake' })).toBe('被 4家 帶過，而 4家 幾乎確定是莫甘娜；被 7家 外白挺過，而 7家 自己派的隊或宣告跟紀錄對不上');
     expect(why({})).toBe('');
   });
 
@@ -912,8 +928,12 @@ describe('白話理由第二批（#596、#600）', () => {
       return ex.plain!.choice;
     };
     const blue = ['s1', 's3', 's4', 's7'];
-    expect(say({}, blue)).toBe('它湖 4家（不是它認得的隊友）：沒有隊友可以洗白，就湖一個之後說他好、說他壞都說得通的人：4家 是它自己派隊時最少漏掉、公開紀錄上嫌疑最重的。');
+    expect(say({}, blue)).toBe('它湖 4家（不是它認得的隊友）：沒有隊友可以湖，就湖一個之後說他好、說他壞都說得通的人：4家 是它自己派隊時最少漏掉、公開紀錄上嫌疑最重的。');
     expect(say({ voteHistory: [], questHistory: [] }, blue)).toContain('就湖一個之後說他好、說他壞都說得通的人：其他人看不出差別，照座位順序');
+    // 最後一湖、隊友身上沒有嫌疑：不用洗白。
+    expect(say({ currentRound: 4, voteHistory: [], questHistory: [] }, ['s2', 's4'])).toContain('（不是它認得的隊友）：隊友現在不需要洗白，就湖一個');
+    // 不在這條規則的人選裡：不說成是它挑的。
+    expect(explainLakeTarget(obs({ ...red, voteHistory }), 's4', ['s1', 's3', 's7'], open).plain!.choice).not.toContain('都說得通的人');
     expect(say({ myRole: 'oberon', knownEvils: [] }, blue)).toBe('它湖 4家：它不認得隊友，就湖一個之後說他好、說他壞都說得通的人：4家 是它自己派隊時最少漏掉、公開紀錄上嫌疑最重的。');
     expect(say({}, ['s1', 's2', 's4'])).toBe('它湖 2家（它的紅方隊友）：湖隊友可以宣告他是好人、幫他洗白，下一湖也留在紅方手上。');
     expect(say({ currentRound: 4 }, ['s1', 's2', 's4'])).toBe('它湖 2家（它的紅方隊友）：湖隊友可以宣告他是好人、幫他洗白。');
@@ -937,6 +957,9 @@ describe('白話理由第二批（#596、#600）', () => {
     // 那一隊三張失敗：好人持湖不可能看到裡面有好人。
     const allRed = [{ round: 1, team: ['s1', 's2', 's6'], result: 'fail', failCount: 3 }] as PlayerObservation['questHistory'];
     expect(say({ questHistory: allRed }, 's6', 'evil', 'evil')).toContain('：好人持湖不可能看到他是好人，那樣說等於承認自己是紅方。');
+    // 它自己已經推得出是紅方：哪一種說法好人都不可能說，不是「只能這樣說」。
+    const outed = [{ round: 1, team: ['s2', 's5', 's6'], result: 'fail', failCount: 3 }] as PlayerObservation['questHistory'];
+    expect(say({ questHistory: outed }, 's6', 'evil', 'good')).toContain('（說謊）：替隊友洗白。');
   });
 
   it('紅方湖人、刺殺：不寫第幾高、幾人同分、比例', () => {

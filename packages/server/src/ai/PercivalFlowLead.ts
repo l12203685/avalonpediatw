@@ -1217,8 +1217,9 @@ function explainText(obs: PlayerObservation, from: PercivalScored | null, to: re
   for (const s of percivalPublicSupport(obs, to).filter((x) => inn.includes(x.seat) || x.with.some((id) => inn.includes(id)))) {
     if (!s.passed) { acts.push(`${seatText(obs, s.seat)}${s.led ? '派過' : '外白過'}${s.round}-${s.attempt}的${teamDigits(obs, s.team)}`); continue; }
     const mission = `一起過了第${s.round}局的${teamDigits(obs, s.team)}`;
-    const had = passedBy.get(mission);
-    if (had) { if (!had.includes(s.seat)) had.push(s.seat); } else { passedBy.set(mission, [s.seat]); acts.push(mission); }
+    // 一起過的人裡也有派西自己（`s.seat` 只列別人）：從 `s.with` 補上，才不會寫成「3家一起過了…」。
+    if (!passedBy.has(mission)) acts.push(mission);
+    passedBy.set(mission, [...new Set([...(passedBy.get(mission) ?? []), s.seat, ...s.with])]);
   }
   const uniq = [...new Set(acts)].map((a) => (passedBy.has(a) ? `${seatsText(obs, passedBy.get(a)!)}${a}` : a));
   if (uniq.length === 0) return `${seatsText(obs, out)}和${seatsText(obs, inn)}只看隱藏資訊差不多；公開紀錄比較支持${seatsText(obs, to)}，所以改派${seatsText(obs, to)}`;

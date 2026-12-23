@@ -465,7 +465,7 @@ export function consensusRedWhy(obs: PlayerObservation, m: Pick<MachineState, 's
   const read = s.moduleBin ? [...m.history].reverse().find((h) => h.seat === id)?.trigger ?? '' : null;
   if (s.fact === 'red' || read?.includes('公開推得')) return '照任務和湖推得出一定是紅方';
   if (s.source === 'thumbFake') return '另一根拇指幾乎確定是梅林，剩下這根就是莫甘娜';
-  if (read !== null) return read.includes('R-CHAIN') ? '派了湖人的那位、卻沒帶他宣告是好人的人' : '假設他是好人，他派的隊或投的票就說不通';
+  if (read !== null) return read.includes('R-CHAIN') ? '派了湖人的那位、卻沒帶他宣告是好人的人' : '假設是好人，派的隊或投的票就說不通';
   const of = (kind: string): string[] => s.red.filter((k) => k.startsWith(kind)).map((k) => k.slice(kind.length));
   const quests = of('Q:');
   const lakes = of('L:');
@@ -474,16 +474,18 @@ export function consensusRedWhy(obs: PlayerObservation, m: Pick<MachineState, 's
     lakes.length > 0 ? `被 ${plainSeats(obs, lakes)} 湖、宣告是壞人` : '',
   ].filter((x) => x.length > 0);
   if (said.length > 0) return said.join('、');
-  if (of('S:').length > 0) return '他派的隊或宣告跟紀錄對不上';
+  if (of('S:').length > 0) return '自己派的隊或宣告跟紀錄對不上';
   if (of('A:').length > 0) return '派隊和票像是多知道了什麼，還沒有驗證';
   // 帶過他、外白過他的隊的人：不是「那個人像紅方」，是那個人自己的派隊、宣告跟紀錄對不上（`wrong`），或就是莫甘娜那根拇指。
-  const by = [...new Set([...of('T:'), ...of('V:')])];
+  const led = of('T:');
+  const backed = of('V:');
+  const by = [...new Set([...led, ...backed])];
   const fake = by.filter((x) => m.seats.get(x)?.source === 'thumbFake');
-  const off = by.filter((x) => !fake.includes(x));
-  return [
-    fake.length > 0 ? `被 ${plainSeats(obs, fake)} 帶過或挺過，而 ${plainSeats(obs, fake)} 幾乎確定是莫甘娜` : '',
-    off.length > 0 ? `被 ${plainSeats(obs, off)} 帶過或挺過，而 ${plainSeats(obs, off)} 自己派的隊或宣告跟紀錄對不上` : '',
-  ].filter((x) => x.length > 0).join('、');
+  const via = (who: readonly string[], what: string): string => {
+    const how = [who.some((x) => led.includes(x)) ? '帶過' : '', who.some((x) => backed.includes(x)) ? '外白挺過' : ''].filter((x) => x.length > 0);
+    return who.length > 0 ? `被 ${plainSeats(obs, who)} ${how.join('、')}，而 ${plainSeats(obs, who)} ${what}` : '';
+  };
+  return [via(fake, '幾乎確定是莫甘娜'), via(by.filter((x) => !fake.includes(x)), '自己派的隊或宣告跟紀錄對不上')].filter((x) => x.length > 0).join('；');
 }
 
 /** 共識層把贊成改成反對的理由（規則在 `consensus/ConsensusTeam.ts`：隊上有鐵紅、偏紅的人，或鐵藍沒放、隊上卻有可以換掉的人）。梅林用的是只看公開紀錄的五格。 */
@@ -497,15 +499,16 @@ function consensusVoteTxt(obs: PlayerObservation, tuning: Readonly<AgentTuning>)
   const open = team.filter((id) => id !== obs.currentLeader && id !== obs.myPlayerId && bin(id) !== 'ironBlue');
   const unsure = open.filter((id) => (m.seats.get(id)?.pRed ?? 0.5) >= 0.02);
   const swap = unsure.length > 0 ? unsure : open;
-  const by = obs.myRole === 'merlin' ? '只看公開紀錄' : `照${readBasis(obs)}`;
+  // 它想完要贊成之後才做的檢查，跟「它怎麼看」不是同一份讀法。
+  const by = `最後再${obs.myRole === 'merlin' ? '只看公開紀錄' : `照${readBasis(obs)}`}檢查一次`;
   // 理由相同的合在一起說。
   const why = new Map<string, string[]>();
   for (const id of reds) { const w = consensusRedWhy(obs, m, id); why.set(w, [...(why.get(w) ?? []), id]); }
   return {
     rule: '共識層投票（consensusLayerRB）：隊上有鐵紅或偏紅的人，或鐵藍沒派、隊上卻有可以換掉的人 → 反對',
     plain: reds.length > 0
-      ? `${by}，隊上比較像紅方的是 ${[...why].map(([w, ids]) => `${plainSeats(obs, ids)}${w ? `（${w}）` : ''}`).join('、')}，所以反對`
-      : `${by}，${plainSeats(obs, left)} 幾乎一定是好人卻沒有派，隊上的 ${plainSeats(obs, swap)} 可以換掉，所以反對`,
+      ? `${by}：隊上比較像紅方的是 ${[...why].map(([w, ids]) => `${plainSeats(obs, ids)}${w ? `（${w}）` : ''}`).join('、')}，所以反對`
+      : `${by}：${plainSeats(obs, left)} 幾乎一定是好人卻沒有派，隊上的 ${plainSeats(obs, swap)} 可以換掉，所以反對`,
   };
 }
 
@@ -623,9 +626,9 @@ function replayPath(
     }
     const fa0 = made ?? new ForwardAgent(obs.myPlayerId, shadow);
     const { action: traced, reasoningTrace: trace } = made?.last ?? fa0.decide(obs);
-    // 共識層（`ForwardAgent.act` 的最後一步）在軌跡之後還會把贊成改成反對：照改過的票說。最後還是投了贊成時，只有區間判斷又換回來才算。
-    const consensusNo = traced.type === 'team_vote' && traced.vote && consensusRejects(shadow.tuning, obs, traced)
-      && (!sameAction(traced, real) || loyalIntervalVote(shadow.tuning, obs, REJECT, { record: false }) !== REJECT);
+    // 共識層（`ForwardAgent.act` 的最後一步）在軌跡之後還會把贊成改成反對：照改過的票說（區間判斷又換回贊成的，下面照區間判斷說；
+    // 沒有換回來、最後卻投了贊成 = 引擎以外的層換的，對不上）。
+    const consensusNo = traced.type === 'team_vote' && traced.vote && consensusRejects(shadow.tuning, obs, traced);
     const action: AgentAction = consensusNo ? REJECT : traced;
     const desc = consensusNo ? LATER_VOTE : trace.chosen.description;
     const summary = typeof trace.summary === 'string' ? trace.summary : '';
@@ -1002,7 +1005,7 @@ function blamedFor(obs: PlayerObservation, ev: BayesEvidence, q: QuestRecord, id
  * 這件事說得出「為什麼懷疑（`up`）／放心 `ids` 這幾家」嗎（`seatDriver`／`teamDriver` 的 `tells`）。拿掉任何一件事後驗都會動一點，
  * 可是「在被否決的隊上投正常票」「別人湖了別人」講不出道理，拿來當理由只會讓人看不懂（#596）：不引用，換下一件說得出來的。
  * - 任務：有失敗牌的，隊上的人可疑、隊外的人比較乾淨（那幾張失敗已經算在別人頭上時，隊上的人也放心）；乾淨成功的反過來。
- * - 湖：被宣告的人照宣告讀；持湖的人看他說的跟它的看法合不合；沒牽涉到的，看是不是跟被宣告的人一起出過失敗的任務。
+ * - 湖：被宣告的人照宣告讀；持湖的人看他說的跟它的看法合不合；沒牽涉到的，看是不是跟被宣告的人一起出過有失敗牌的任務。
  * - 派隊、票：資訊流讀得出意思的（不認誰、抄誰、外灑……），或那一隊出了任務、結果對得上的；票另外收異常票（外白、內黑）。
  */
 function tells(obs: PlayerObservation, ev: BayesEvidence, e: EvidenceEvent, ids: readonly string[], up: boolean): boolean {
@@ -1048,7 +1051,7 @@ function lakeRead(obs: PlayerObservation, index: number): { holderId: string; ta
   return said === 'good' || said === 'evil' ? { holderId: l.holderId, targetId: l.targetId, bad: said === 'evil', own: !!mine } : null;
 }
 
-/** `ids` 裡跟 `target` 一起出過失敗任務的人。 */
+/** `ids` 裡跟 `target` 一起出過有失敗牌的任務的人。 */
 function failedWith(obs: PlayerObservation, target: string, ids: readonly string[]): string[] {
   const shared = obs.questHistory.filter((q) => failCards(q) > 0 && q.team.includes(target));
   return ids.filter((id) => id !== target && shared.some((q) => q.team.includes(id)));
@@ -1082,20 +1085,27 @@ function whyZh(obs: PlayerObservation, ev: BayesEvidence, e: EvidenceEvent, ids:
   const target = plainSeat(obs, l.targetId);
   if (!l.own && ids.includes(l.holderId)) return `${fact}，${up ? '可是它' : '它也'}${l.bad === up ? '比較相信' : '懷疑'} ${target}`;
   const mates = failedWith(obs, l.targetId, ids);
-  if (about !== undefined) return `跟 ${target} 一起出過失敗的任務，而 ${target} ${eventZh(obs, e, l.targetId)}`;
-  return `${fact}（${mates.length > 0 ? `${target} 跟 ${plainSeats(obs, mates)} 一起出過失敗的任務` : `${target} 不在這隊上`}）`;
+  if (about !== undefined) return `跟 ${target} 一起出過有失敗牌的任務，而 ${target} ${eventZh(obs, e, l.targetId)}`;
+  return `${fact}（${mates.length > 0 ? `${target} 跟 ${plainSeats(obs, mates)} 一起出過有失敗牌的任務` : `${target} 不在這隊上`}）`;
 }
 
 /** 一家的理由：推動它在後驗裡那個判斷、而且說得出道理的那件事（`tells`），沒有就 null（呼叫端寫「先保留」）。 */
 function seatWhyOf(obs: PlayerObservation, ev: BayesEvidence): SeatWhy {
   return (id, up) => {
     if (obs.myRole === 'merlin' && obs.knownEvils.includes(id)) return '是它親眼看到的紅方';
-    // 派西的拇指：兩根裡有一根是莫甘娜，嫌疑來自角色資訊，不是哪一件紀錄。
-    if (up && (obs.knownWizards ?? []).includes(id)) return '是它看到的拇指之一（兩根拇指裡有一位是莫甘娜）';
+    const s = ev.share(id);
+    const thumbs = obs.knownWizards ?? [];
+    // 派西的拇指還沒分出來：兩根裡有一根是莫甘娜，嫌疑來自角色資訊，不是哪一件紀錄。
+    if (up && thumbs.includes(id) && s < 0.999) return '是它看到的拇指之一（兩根拇指裡有一位是莫甘娜）';
     const d = ev.seatDriver(id, up, (e) => tells(obs, ev, e, [id], up));
     if (d) return whyZh(obs, ev, d.ev, [id], up, id);
+    // 分出來了、又不是哪一件事直接指著他：靠的是另一根拇指。
+    const twin = thumbs.includes(id) && (up ? s >= 0.999 : s <= 0.001) ? thumbs.find((x) => x !== id) : undefined;
+    if (twin !== undefined) {
+      const sure = ev.provenSeat(id) !== null;
+      return `另一根拇指 ${plainSeat(obs, twin)} ${sure ? '一定' : '幾乎確定'}是${up ? '梅林' : '莫甘娜'}，剩下這根就是${up ? '莫甘娜' : '梅林'}【${sure ? '邏輯' : '經驗'}】`;
+    }
     // 後驗幾乎確定、又說不出是哪一件事：公開邏輯推得出來才標【邏輯】，否則說是它讀的紀錄（【經驗】）。
-    const s = ev.share(id);
     if (up && s >= 0.999) return ev.provenSeat(id) === 'red' ? `照${readBasis(obs)}推得出他一定是紅方【邏輯】` : '照它讀的紀錄幾乎一定是紅方【經驗】';
     if (!up && s <= 0.001) return ev.provenSeat(id) === 'good' ? `照${readBasis(obs)}推得出他一定是好人【邏輯】` : '照它讀的紀錄幾乎一定是好人【經驗】';
     return null;
@@ -1530,8 +1540,8 @@ function lakeReplay<T>(run: () => T): T {
 }
 
 /**
- * 紅方（含奧伯倫）湖人真正走的那一步（`pickLakeTargetForTeam` 的紅方分支，#596）：裝成忠臣來湖 → 湖隊友洗白 → 沒有隊友可以洗白，
- * 就湖一個之後說他好、說他壞都說得通的人（自己派隊時最少漏掉，再看誰的嫌疑最重）。對不起來（別的規則挑的）= null。
+ * 紅方（含奧伯倫）湖人真正走的那一步（`pickLakeTargetForTeam` 的紅方分支，#596；還湖在呼叫之前就說了）：裝成忠臣來湖 → 湖隊友洗白 →
+ * 沒有隊友可以湖、或不需要洗白，就湖一個之後說他好、說他壞都說得通的人（自己派隊時最少漏掉，再看誰的嫌疑最重）。對不起來（別的規則挑的）= null。
  */
 function redLakeWhy(obs: PlayerObservation, targetId: string, candidates: readonly string[], tuning: AgentTuning): string | null {
   return lakeReplay(() => {
@@ -1539,13 +1549,15 @@ function redLakeWhy(obs: PlayerObservation, targetId: string, candidates: readon
     if (obs.knownEvils.includes(targetId)) return `湖隊友可以宣告他是好人、幫他洗白${nextLakeExists(obs) ? '，下一湖也留在紅方手上' : ''}`;
     if (!tuning.evilLakeHumanStrategy) return null;
     const others = observerLakeTargets(obs, ironLakeTargets(obs, candidates)).filter((id) => !obs.knownEvils.includes(id));
+    if (!others.includes(targetId)) return null;
     const led = obs.voteHistory.filter((v) => v.leader === obs.myPlayerId);
     const leftOff = (id: string): number => led.filter((v) => !v.team.includes(id)).length;
     const pressure = (id: string): number => estimateSuspicionFromHistory(id, obs, beliefOptionsFrom(tuning));
     const near = others.filter((id) => leftOff(id) === leftOff(targetId));
     if (others.some((id) => leftOff(id) < leftOff(targetId)) || near.some((id) => pressure(id) > pressure(targetId))) return null;
     const why = [near.length < others.length ? '它自己派隊時最少漏掉' : '', near.some((id) => pressure(id) < pressure(targetId)) ? '公開紀錄上嫌疑最重' : ''].filter(Boolean);
-    return `${isOberon(obs) ? '它不認得隊友' : '沒有隊友可以洗白'}，就湖一個之後說他好、說他壞都說得通的人：${why.length > 0 ? `${plainSeat(obs, targetId)} 是${why.join('、')}的` : '其他人看不出差別，照座位順序'}`;
+    const free = isOberon(obs) ? '它不認得隊友' : candidates.some((id) => obs.knownEvils.includes(id)) ? '隊友現在不需要洗白' : '沒有隊友可以湖';
+    return `${free}，就湖一個之後說他好、說他壞都說得通的人：${why.length > 0 ? `${plainSeat(obs, targetId)} 是${why.join('、')}的` : '其他人看不出差別，照座位順序'}`;
   });
 }
 
@@ -1649,8 +1661,8 @@ export function explainLakeTarget(
  */
 function redClaimWhy(obs: PlayerObservation, targetId: string, actual: 'good' | 'evil' | undefined, claim: 'good' | 'evil', tuning: AgentTuning): string {
   const other = claim === 'good' ? 'evil' : 'good';
-  const onlyOne = lakeReplay(() => (tuning.redPossibleClaimsOnly && !claimPossibleForGoodHolder(obs, obs.myPlayerId, targetId, other))
-    || ironFixDeclare(obs, targetId, other) === claim);
+  const possible = (c: 'good' | 'evil'): boolean => claimPossibleForGoodHolder(obs, obs.myPlayerId, targetId, c);
+  const onlyOne = lakeReplay(() => (tuning.redPossibleClaimsOnly && !possible(other) && possible(claim)) || ironFixDeclare(obs, targetId, other) === claim);
   if (onlyOne) return `好人持湖不可能看到他是${other === 'good' ? '好人' : '壞人'}，那樣說等於承認自己是紅方`;
   if (actual === 'evil') return claim === 'good' ? (obs.knownEvils.includes(targetId) ? '替隊友洗白' : '替自己人遮掩') : '';
   if (actual !== 'good') return '';

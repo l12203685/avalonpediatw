@@ -166,8 +166,8 @@ export function flowReadFor(
 
 /**
  * 「3家 如果是紅方，1家 比較像好人（也是紅方）」：前面補上 3家 做了什麼（同一個動作的「不認 1家」「坐過 1家 的隊、卻白反對…」
- * 「帶 4家 單獨空下的 1家」），不然看不出兩個人的關係。會用到這一項時它一定懷疑 3家（`explainsSeat`）。一隊帶了好幾個空下的人時，
- * 清單只寫其中一位：對不上這一位就照原本的說。
+ * 「帶 4家 單獨空下的 1家」），不然看不出兩個人的關係。會用到這一項時它一定懷疑 3家（`explainsSeat`）。同一個人在一個動作裡最多不認一位；
+ * 一隊帶了好幾個空下的人時，清單只寫其中一位：對不上這一位就照原本的說。
  */
 function because(obs: PlayerObservation, items: readonly LoyalFlowItem[], x: LoyalFlowItem, r: FlowRead): FlowRead {
   const from = x.term === 'recipVictim' ? items.find((y) => y.act === x.act && y.a === x.a && (y.term === 'recip' || y.term === 'whiteRecip'))
