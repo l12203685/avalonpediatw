@@ -21,7 +21,7 @@ import { isForcedVoteRecord } from './belief/BeliefOptions';
 import { failCards, missionFailed } from './missionFacts';
 import { r4MatchPointCell, r4MatchPointNow } from './R4MatchPoint';
 import { leaderAhead, tailLeaderOf } from './GoodVoteAlt';
-import { failsNeeded } from './BlueRound38';
+import { failsNeeded, leadsLaterThisRound } from './BlueRound38';
 
 /** 一步決策的白話理由（三段都是完整的句子）。 */
 export interface PlainReason {
@@ -446,19 +446,22 @@ function tailFirstTxt(why: string, obs: PlayerObservation): string {
       ? '只有它自己看得出這隊可疑，坐在同一個位置的忠臣看不出來；紅方還沒兩勝，這時內黑等於告訴別人它分得出拇指，所以照正常票贊成'
       : '只有它自己看得出該讓這隊先過，坐在同一個位置的忠臣看不出來；紅方還沒兩勝，這時外白等於告訴別人它分得出拇指，所以照正常票反對（外黑）';
     case 'normalOn': return `${on}；後面的隊長一路到${tail}，看不出會派出明顯更可靠的隊，所以照正常票贊成`;
-    case 'idleOn': return `${on}；場外還沒有會來的白球，它反對也改變不了結果，內黑只是多給別人線索，所以照正常票贊成`;
+    case 'idleOn': return `${on}；場外還沒有會來的白球，它反對也改變不了結果，後面派的隊又沒有可靠很多，內黑只是多給別人線索，所以照正常票贊成`;
     case 'calmOn': return `${on}；後面也許派得出更可靠的隊，但紅方還沒兩勝、差得也不多，這時候內黑只是多給別人線索，所以照正常票贊成`;
     case 'keepOwn': return `${on}；這一局後面會輪到它自己當隊長，它派得出比這隊更可靠的隊：否決只是多一次提議，所以內黑，留給自己派`;
     case 'keepTail': return `${on}；${tail}可以信任，他派的隊會比這隊可靠：否決只是多一次提議，所以內黑，把任務留給尾家（保尾）`;
     case 'suspect': return `這隊${two ? '可能有兩個紅方同車' : '有它懷疑的人'}，讓後面的隊長重派會比較可靠，所以內黑`;
-    case 'clear': return `${two ? '第 4 局要兩張失敗，一個紅方讓不了任務失敗；這隊看不出有兩個紅方同車' : '這隊看不出有紅方'}，後面的隊長也派不出更可靠的隊，所以外白贊成`;
+    case 'clear': return `${two ? '第 4 局要兩張失敗，一個紅方讓不了任務失敗；這隊看不出有兩個紅方同車' : '這隊看不出有紅方'}，後面的隊長也派不出明顯更可靠的隊，所以外白贊成`;
     case 'wash': return `${tail}可疑，而這隊夠好：讓它現在就出任務，不把這一局留給尾家，所以外白贊成（洗尾）`;
-    case 'better': return `這隊夠好，後面的隊長一路到${tail}都派不出這麼可靠的隊，所以外白贊成`;
+    case 'better': return leadsLaterThisRound(obs)
+      ? '這隊夠好；後面雖然還會輪到它自己，但要先等前面的隊長，自己派的也不一定過得了，等下去不會比較可靠，所以外白贊成'
+      : `這隊夠好，後面的隊長一路到${tail}都派不出這麼可靠的隊，所以外白贊成`;
     case 'lastChance': return (obs.failCount ?? 0) === 3
       ? `紅方已經兩勝，否決就輪到${tail}強制局，而他很可疑；這隊比他派的隊可靠，是這一局最後的機會，所以外白贊成`
       : `紅方已經兩勝，後面的隊長一路到${tail}都可疑，等下去也等不到更可靠的隊；眼前這隊是這一局最好的機會，所以外白贊成`;
     case 'ownTurn': return '這隊可以放行，但這一局後面還輪得到它自己派隊：外白等於放棄自己的派票，所以照正常票反對（外黑）';
     case 'thumbTail': return `${tail}是它還分不出來的拇指，不急著洗尾，所以照正常票反對（外黑）`;
+    case 'ownTail': return '它不在隊上；這一局的尾家是它自己，不必搶在前面放行，所以照正常票反對（外黑），留給自己派';
     case 'keepOut': return `${tail}可以信任，他派的隊會比這隊可靠，所以外黑，把任務留給尾家（保尾）`;
     case 'notGood': return `${tail}雖然可疑，但這隊也${two ? '可能有兩個紅方同車' : '看不出全是好人'}，洗尾沒有把握，所以照正常票反對（外黑）`;
     default: return `它不在隊上；${tail}沒有可疑到要搶在前面放行，所以照正常票反對（外黑）`;

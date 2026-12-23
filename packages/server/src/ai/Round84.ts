@@ -111,10 +111,10 @@ export function forecastTeam84(obs: PlayerObservation, leader: string, k: number
   // 視角裡投票紀錄以外的東西都進鍵；投票紀錄逐筆比物件。
   const key = JSON.stringify([k, opts, { ...view, voteHistory: undefined }]);
   const hit = byKey.get(key);
-  if (hit && hit.votes.length === obs.voteHistory.length && hit.votes.every((v, i) => v === obs.voteHistory[i])) return hit.team;
+  if (hit && hit.votes.length === obs.voteHistory.length && hit.votes.every((v, i) => v === obs.voteHistory[i])) return [...hit.team];
   const team = forecastNow84(view, k, opts);
-  byKey.set(key, { votes: obs.voteHistory, team });
-  return team;
+  byKey.set(key, { votes: [...obs.voteHistory], team });
+  return [...team];
 }
 
 function forecastNow84(view: PlayerObservation, k: number, opts: Readonly<BayesOptions>): string[] {

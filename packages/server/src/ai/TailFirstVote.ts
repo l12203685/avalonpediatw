@@ -12,9 +12,10 @@
  *
  * 其他原則：
  *   - 第 4 局（7 人以上）要兩張失敗：問的是「有沒有兩個紅同車」，不是「有沒有紅」；看不出會失敗的隊就放行（〈聽牌與決勝局〉wiki-207）。
- *   - 先算票（〈內黑〉wiki-148「內黑改變不了結果就只剩傳遞訊息，同時也只剩代價」）：這票改變不了結果時不內黑。
- *   - 自己這一局後面還會當隊長 → 不開外白洗尾（wiki-206「自己有派票回合時開外白＝很像在逃避給組合」）。
- *   - 派西：尾家是還分不出來的拇指 → 不急著洗（wiki-206）。
+ *   - 先算票（〈內黑〉wiki-148「內黑改變不了結果就只剩傳遞訊息，同時也只剩代價」）：這票改變不了結果時，要差得更明顯才內黑。
+ *   - 下一個就是自己當尾家、或紅方兩勝時後面還輪得到自己 → 不開外白，留給自己派（wiki-206「自己有派票回合時開外白＝很像在逃避給組合」）；
+ *     其他時候照比較（wiki-38：第 1～3 次提議裡，本局還有沒有派票回合外白比例相近，差別集中在尾家）。
+ *   - 派西：尾家是還分不出來的拇指 → 不急著洗（wiki-206）；紅方兩勝時沒有下一局可以再看，照比較投。
  *
  * 三個角色同一個函式，能力只加在上面：紅方還沒兩勝時，派西、梅林的異常票要坐在同一個位置、只看公開紀錄的忠臣也會投才投（站長 11/04「忠臣做得到
  * 梅林跟派西維爾才能做」）；紅方兩勝時任務比隱藏重要，照自己看到的投。派西用自己的後驗（含拇指）；梅林的票在 ForwardAgent 的 `merlinNormalVote`。
@@ -35,6 +36,8 @@ import { evilCountFor, popcount } from './worlds';
 export const TAIL_FIRST = {
   /** 放行和等下去要差這麼多才投異常票：差不多的時候照正常票，不多給線索。 */
   edge: 0.15,
+  /** 內黑改變不了結果時只剩傳遞訊息，要差得更多（wiki-148）。 */
+  edgeIdle: 0.2,
   /** 在隊上、紅方兩勝時輸這一局就結束：差一點就算。 */
   edgeKey: 0.05,
   /** 看不出這隊會失敗。 */
@@ -140,23 +143,27 @@ export function tailFirstRead(tuning: Readonly<AgentTuning>, obs: PlayerObservat
     later.push({ id, red, safe: safe(maskOf(forecastTeam84(obs, id, k, opts)), post.bitOf(id)) + asRed });
   }
   if (later.length === 0) return null;
+  // 【邏輯】紅方兩勝、後面的隊長確定都是紅：前面的紅方湊不到兩個紅也沒關係，尾家強制局一定放得進去，等下去就是輸。
+  const lost = key && later.every((l) => l.red > 1 - 1e-9);
   // 前面的提議要場外開白才過（wiki-206：3／4／5 人隊要 3／2／1 顆外白），每多一顆機會減半；尾家強制局一定出任務。
   const majority = Math.floor(ids.length / 2) + 1;
   const pass = 0.5 ** Math.max(1, majority - k);
   let left = 1;
   let wait = 0;
-  later.forEach((l, i) => {
-    const p = i === later.length - 1 ? left : left * pass;
-    wait += p * l.safe;
-    left -= p;
-  });
+  if (!lost) {
+    later.forEach((l, i) => {
+      const p = i === later.length - 1 ? left : left * pass;
+      wait += p * l.safe;
+      left -= p;
+    });
+  }
   // 先算票：隊上全白，加上場外一定會來的白（已經確定的紅；紅方兩勝時衝刺的紅；第 4 次提議洗尾的人；整隊照派成功隊），少我一顆還差不差得到。
   const cert = certaintyFor(obs);
   const sure = ids.some((id) => id !== me && !team.includes(id) && cert.isCertRed(id));
   const extra = (sure ? 1 : 0) + (key ? 1 : 0) + (fc === 3 ? 1 : 0) + (fc === 0 && fullReuseOfLastSuccess(obs, team) ? 1 : 0);
   return {
     need, go, wait, value: go - wait, later, key,
-    only: key && go - wait > 1e-9 && later.every((l) => l.red > 1 - 1e-9),
+    only: lost && go > 1e-9,
     best: team.includes(me) ? Math.max(go, mine) : Math.max(go, bestOf(others, k, 0, safe)),
     decides: k + extra >= majority - 1,
     base: (obs.evilCount ?? evilCountFor(ids.length)) / Math.max(1, ids.length - 1),
@@ -166,7 +173,7 @@ export function tailFirstRead(tuning: Readonly<AgentTuning>, obs: PlayerObservat
 /** 哪一條原則決定的（推理紀錄、白話和測試用）。 */
 export type TailFirstWhy =
   | 'provFail' | 'asLoyal' | 'normalOn' | 'idleOn' | 'calmOn' | 'keepOwn' | 'keepTail' | 'suspect'
-  | 'vouch' | 'clear' | 'wash' | 'better' | 'lastChance' | 'ownTurn' | 'thumbTail' | 'keepOut' | 'notGood' | 'normalOut';
+  | 'vouch' | 'clear' | 'wash' | 'better' | 'lastChance' | 'ownTurn' | 'thumbTail' | 'ownTail' | 'keepOut' | 'notGood' | 'normalOut';
 
 export interface TailFirstVerdict {
   vote: boolean;
@@ -188,7 +195,7 @@ export function tailFirstVote(tuning: Readonly<AgentTuning>, obs: PlayerObservat
     const c = goodVouchTeamConstraint(obs);
     if (c && (c.banned.some((id) => team.includes(id)) || c.required.some((id) => !team.includes(id)))) return { vote: false, why: 'vouch', read };
   }
-  const own = on ? onTeam(obs, read) : offTeam(obs, read);
+  const own = tailFirstDecide(obs, read);
   // 派西的內黑等於說「我分得出拇指」，非必要不要（wiki-148 4.5）：只有他看得出來時，紅方還沒兩勝就照正常票。
   if (obs.myRole === 'percival' && !read.key && own.vote !== on && tailFirstVote(tuning, loyalViewOf(obs))?.vote === on) return { vote: on, why: 'asLoyal', read };
   return { ...own, read };
@@ -201,10 +208,16 @@ export function tailFirstVote(tuning: Readonly<AgentTuning>, obs: PlayerObservat
 export function tailFirstMerlinKeeps(tuning: Readonly<AgentTuning>, obs: PlayerObservation, publicView: PlayerObservation): boolean {
   const v = tailFirstVote(tuning, publicView);
   if (v === null || v.vote || v.why === 'provFail') return false;
-  return (tailFirstRead(tuning, obs)?.value ?? -1) >= 0;
+  const r = tailFirstRead(tuning, obs);
+  return r !== null && r.go > 1e-9 && r.value >= 0;
 }
 
 type Verdict = Pick<TailFirstVerdict, 'vote' | 'why'>;
+
+/** 兩邊都讀好之後怎麼投（只有規則，不再看紀錄）。 */
+export function tailFirstDecide(obs: PlayerObservation, r: TailFirstRead): Verdict {
+  return (obs.proposedTeam ?? []).includes(obs.myPlayerId) ? onTeam(obs, r) : offTeam(obs, r);
+}
 
 /** 尾家可信，而且他派的隊會比這隊可靠。 */
 const tailTrusted = (r: TailFirstRead, tail: LaterLeader): boolean => tail.red <= TAIL_FIRST.trust * r.base && tail.safe > r.go;
@@ -214,7 +227,7 @@ function onTeam(obs: PlayerObservation, r: TailFirstRead): Verdict {
   const gain = r.wait - r.go - 1e-9;
   if (gain < TAIL_FIRST.edgeKey || r.go >= TAIL_FIRST.clear) return { vote: true, why: 'normalOn' };
   if (!r.key && gain < TAIL_FIRST.edge) return { vote: true, why: 'calmOn' };
-  if (!r.decides) return { vote: true, why: 'idleOn' };
+  if (!r.decides && gain < TAIL_FIRST.edgeIdle) return { vote: true, why: 'idleOn' };
   if (r.later.some((l) => l.id === obs.myPlayerId && l.safe > r.go)) return { vote: false, why: 'keepOwn' };
   return { vote: false, why: tailTrusted(r, r.later[r.later.length - 1]) ? 'keepTail' : 'suspect' };
 }
@@ -226,14 +239,18 @@ function offTeam(obs: PlayerObservation, r: TailFirstRead): Verdict {
   if (r.only) return { vote: true, why: 'lastChance' };
   // 不會失敗的隊讓它過：自己後面有派票回合也派不出更好的。
   if (r.go >= TAIL_FIRST.clear && r.value >= 0) return { vote: true, why: 'clear' };
-  const good = r.go >= TAIL_FIRST.good && r.value >= TAIL_FIRST.edge;
+  // 尾家可信、派得出更可靠的隊：先保尾，不因為中間的隊長可疑就搶著放行（wiki-206「決策順序」1：先看尾家）。
+  const keep = tail.id !== obs.myPlayerId && tailTrusted(r, tail);
+  const good = !keep && r.go >= TAIL_FIRST.good && r.value >= TAIL_FIRST.edge;
   // 紅方兩勝、後面的隊長都可疑：只剩尾家時比過他就夠，前面還有別的隊長時這隊要接近最乾淨。
-  const last = r.key && r.value > 1e-9 && r.later.every(doubt) && (r.later.length === 1 || r.go >= TAIL_FIRST.near * r.best);
+  const last = r.key && r.value >= TAIL_FIRST.edgeKey && r.later.every(doubt) && (r.later.length === 1 || r.go >= TAIL_FIRST.near * r.best);
   if (good || last) {
-    if (r.later.some((l) => l.id === obs.myPlayerId)) return { vote: false, why: 'ownTurn' };
-    if (obs.myRole === 'percival' && (obs.knownWizards ?? []).includes(tail.id) && tail.red > 0.2 && tail.red < 0.8) return { vote: false, why: 'thumbTail' };
+    // 自己是下一個、也就是尾家；或紅方兩勝、後面還輪得到自己：留給自己派。其他時候看比較就好（自己派得出的隊已經算在「等下去」裡）。
+    if (r.later.some((l) => l.id === obs.myPlayerId) && (r.key || r.later.length === 1)) return { vote: false, why: 'ownTurn' };
+    if (!r.key && obs.myRole === 'percival' && (obs.knownWizards ?? []).includes(tail.id) && tail.red > 0.2 && tail.red < 0.8) return { vote: false, why: 'thumbTail' };
     return { vote: true, why: !good ? 'lastChance' : doubt(tail) ? 'wash' : 'better' };
   }
-  if (tailTrusted(r, tail)) return { vote: false, why: 'keepOut' };
+  if (tail.id === obs.myPlayerId) return { vote: false, why: 'ownTail' };
+  if (keep) return { vote: false, why: 'keepOut' };
   return { vote: false, why: doubt(tail) ? 'notGood' : 'normalOut' };
 }

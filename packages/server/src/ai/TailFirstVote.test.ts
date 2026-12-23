@@ -5,7 +5,9 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_AGENT_TUNING, parseTuningFlag, type AgentTuning } from './AgentTuning';
 import { explainTeamVote } from './explain';
 import { HeuristicAgent } from './HeuristicAgent';
-import { TAIL_FIRST, tailFirstApplies, tailFirstRead, tailFirstVote, type TailFirstWhy } from './TailFirstVote';
+import { bayesOptionsOf } from './belief/BayesBelief';
+import { forecastTeam84 } from './Round84';
+import { TAIL_FIRST, tailFirstApplies, tailFirstDecide, tailFirstRead, tailFirstVote, type TailFirstRead, type TailFirstWhy } from './TailFirstVote';
 import type { PlayerObservation } from './types';
 
 /** 一次提議：局、第幾次、隊伍（座位號，10 號位寫 0）、場外開白、場內開黑、任務失敗張數（沒寫＝沒出任務）。最後一筆是現在要投的。 */
@@ -64,8 +66,6 @@ const KEEP = (team: string): Row[] => [...R2, [2, 5, '0891', '', '', 1], [3, 1, 
 const R4: Row[] = [...R2, [2, 5, '1234', '', '', 0], [3, 1, '1234', '50', '', 0], [4, 1, '23489'], [4, 2, '31245']];
 /** 0:2，第 2 局 0451 兩張失敗：0 家湖 1 家是好人 → 4、5 家一定是紅，而第 3 局第 3 次提議（隊長 3 家）之後只剩他們兩個派。 */
 const NO_ONE_LEFT = (team: string): Row[] => [...R2, [2, 5, '0451', '', '', 2], [3, 1, '1239'], [3, 2, '2319'], [3, 3, team]];
-/** 1:1，第 3 局第 2 次提議。 */
-const EVEN: Row[] = [...R2, [2, 5, '1234', '', '', 0], [3, 1, '1239']];
 /** S1 決賽：紅方 3、8、0、5，派西 9、梅林 2。1:1，第 3 局第 4 次提議 2469（全好），尾家 5 家是紅。 */
 const FINAL: Row[] = [[1, 1, '169'], [1, 2, '267'], [1, 3, '378'], [1, 4, '246'], [1, 5, '156', '', '', 0], [2, 1, '1256'], [2, 2, '1567'], [2, 3, '1568'],
   [2, 4, '2690', '3', '6'], [2, 5, '0156', '', '', 2], [3, 1, '1479'], [3, 2, '2469'], [3, 3, '2369'], [3, 4, '2469']];
@@ -78,6 +78,9 @@ const REUSE: Row[] = [[1, 1, '158', '234', '', 1], [2, 1, '1238', '45', '', 0], 
 /** 第 2、3 局 2367 都成功，0 家湖 6 家、6 家湖 3 家都宣告好人；4-1 是 7 家派 12367。 */
 const PASSED_TWICE: Row[] = [[1, 1, '158', '234', '', 2], [2, 1, '2367', '145', '', 0], [3, 1, '3490'], [3, 2, '4590'], [3, 3, '5490'], [3, 4, '2367', '145', '', 0], [4, 1, '12367']];
 
+/** 1:2，第 1 局 145、第 2 局 6789 都兩張失敗，0 家湖 1 家是好人 → 4、5 家一定是紅；4-3 是 3 家派，後面只剩 4 家和尾家 5 家。 */
+const ONLY_REDS_LEFT: Row[] = [[1, 5, '451', '', '', 2], [2, 1, '6123'], [2, 2, '6789', '', '', 2], [3, 1, '8123'], [3, 2, '9123'], [3, 3, '1230', '', '', 0], [4, 1, '12367'], [4, 2, '21389'], [4, 3, '31267']];
+
 interface Spot { name: string; rows: readonly Row[]; seat: Seat; vote: boolean; why: TailFirstWhy }
 const SPOTS: Spot[] = [
   { name: '保尾：尾家湖過是好人，這隊可疑 → 內黑留給尾家', rows: KEEP('4890'), seat: { me: '0', lakes: [[2, '0', '5', 'good']] }, vote: false, why: 'keepTail' },
@@ -87,8 +90,8 @@ const SPOTS: Spot[] = [
   { name: '第 4 局問兩個紅：看不出兩個紅同車 → 外白放行', rows: [...R4, [4, 3, '41236'], [4, 4, '61234']], seat: { me: '0' }, vote: true, why: 'clear' },
   { name: '第 4 局：三個都可疑的人同車 → 外黑', rows: [...R4, [4, 3, '41236'], [4, 4, '56712']], seat: { me: '0' }, vote: false, why: 'notGood' },
   { name: '第 4 局：隊上湊不到兩個紅 → 有一個可疑的人也不內黑', rows: PASSED_TWICE, seat: { me: '2', lakes: [[2, '0', '6', 'good'], [3, '6', '3', 'good']] }, vote: true, why: 'normalOn' },
-  { name: '整隊照派成功隊，但自己是這一局的尾家 → 不開外白，留給自己派', rows: REUSE, seat: { me: '7', lakes: [[2, '0', '3', 'good']] }, vote: false, why: 'ownTurn' },
-  { name: '先算票：紅方還沒兩勝，場外沒有會來的白球 → 不內黑', rows: [...EVEN, [3, 2, '2368']], seat: { me: '3', lakes: [[2, '0', '5', 'good']] }, vote: true, why: 'idleOn' },
+  { name: '整隊照派成功隊，尾家可疑 → 洗尾，自己這一局後面還會派隊也一樣', rows: REUSE, seat: { me: '6', lakes: [[2, '0', '3', 'good']] }, vote: true, why: 'wash' },
+  { name: '第 4 局：後面只剩確定是紅的兩家 → 一個紅湊不到兩張失敗也等不到更好的，外白', rows: ONLY_REDS_LEFT, seat: { me: '0', lakes: [[2, '0', '1', 'good']] }, vote: true, why: 'lastChance' },
   { name: '紅方還沒兩勝，只有派西看得出這隊可疑（拇指 2、4 都在隊上） → 照正常票，不表態', rows: [...R4, [4, 3, '41267']], seat: { me: '1', role: 'percival', thumbs: '24' }, vote: true, why: 'asLoyal' },
   { name: 'S1 決賽 3-4：忠臣 6 家在隊上贊成', rows: FINAL, seat: { me: '6', lakes: [[2, '0', '9', 'good']] }, vote: true, why: 'normalOn' },
   { name: 'S1 決賽 3-4：派西 9 家在隊上贊成', rows: FINAL, seat: { me: '9', role: 'percival', thumbs: '28', lakes: [[2, '0', '9', 'good']] }, vote: true, why: 'calmOn' },
@@ -130,11 +133,48 @@ describe('投票先看尾家：百科的四種情況', () => {
 });
 
 describe('投票先看尾家：自己的派票、梅林、範圍', () => {
-  it('自己這一局後面還會派隊 → 不開外白洗尾；沒有派票的同伴可以', () => {
-    const lakes = [[2, '0', '3', 'good']] as const;
-    expect(vote(game(REUSE, { me: '7', lakes }))).toBe(false); // 7 家是這一局的尾家
-    expect(vote(game(REUSE, { me: '6', lakes }))).toBe(false); // 6 家是第 4 個派
-    expect(vote(game(REUSE, { me: '9', lakes }))).toBe(true);
+  /** 讀好的兩邊：放行、等下去、後面的隊長（座位：紅的機會／他派的隊不會失敗）。 */
+  const read = (go: number, wait: number, later: readonly (readonly [string, number, number])[], over: Partial<TailFirstRead> = {}): TailFirstRead =>
+    ({ need: 1, go, wait, value: go - wait, later: later.map(([id, red, safe]) => ({ id, red, safe })), best: go, key: false, only: false, decides: true, base: 4 / 9, ...over });
+  const why = (seat: Partial<PlayerObservation>, r: TailFirstRead): TailFirstWhy => tailFirstDecide({ myPlayerId: 's1', myRole: 'loyal', proposedTeam: ['s6', 's7', 's8', 's9'], ...seat } as PlayerObservation, r).why;
+  const ON = { proposedTeam: ['s1', 's7', 's8', 's9'] };
+
+  it('下一個就是自己當尾家、或紅方兩勝時後面還輪得到自己 → 不開外白；其他時候照比較', () => {
+    const last = read(0.7, 0.4, [['s1', 0, 0.4]]);
+    const mid = read(0.7, 0.4, [['s2', 0.5, 0.3], ['s1', 0, 0.8], ['s3', 0.5, 0.3]]);
+    expect([why({}, last), why({}, { ...mid, key: true }), why({}, mid)]).toEqual(['ownTurn', 'ownTurn', 'wash']);
+  });
+
+  it('尾家可信、派得出更可靠的隊 → 保尾，不因為中間的隊長可疑就外白；尾家可疑才洗', () => {
+    const at = (red: number, safe: number): TailFirstRead => read(0.56, 0.31, [['s2', 1, 0], ['s3', 0.4, 0.5], ['s4', 0.4, 0.5], ['s5', red, safe]]);
+    expect([why({}, at(0, 0.95)), why({}, at(0.6, 0.2))]).toEqual(['keepOut', 'wash']);
+  });
+
+  it('派西：尾家是還分不出來的拇指時不急著洗；紅方兩勝就照比較投', () => {
+    const r = read(0.85, 0.35, [['s5', 0.65, 0.35]]);
+    const seat = { myRole: 'percival', knownWizards: ['s5', 's8'] } as const;
+    expect([why(seat, r), why(seat, { ...r, key: true })]).toEqual(['thumbTail', 'wash']);
+  });
+
+  it('先算票：這票改變不了結果時，要差得更明顯才內黑', () => {
+    const at = (gain: number, decides: boolean): TailFirstRead => read(0.2, 0.2 + gain, [['s2', 0.5, 0.2], ['s3', 0.4, 0.4]], { decides });
+    expect([at(0.17, true), at(0.17, false), at(0.25, false)].map((r) => why(ON, r))).toEqual(['suspect', 'idleOn', 'suspect']);
+  });
+
+  it('後面只剩確定是紅的隊長：等下去算輸', () => {
+    const r = tailFirstRead(DEFAULT_AGENT_TUNING, game(ONLY_REDS_LEFT, { me: '0', lakes: [[2, '0', '1', 'good']] }))!;
+    expect(r.later.map((l) => l.red)).toEqual([1, 1]);
+    expect([r.wait, r.only]).toEqual([0, true]);
+  });
+
+  it('別的隊長會派的隊有快取：改到拿回去的隊、同一個陣列換了紀錄，都不影響下一次', () => {
+    const o = game(KEEP('4890'), { me: '0' });
+    const ask = (x: PlayerObservation): string[] => forecastTeam84(x, 's5', 4, bayesOptionsOf(DEFAULT_AGENT_TUNING));
+    const want = [...ask(o)];
+    ask(o).reverse();
+    expect(ask(o)).toEqual(want);
+    (o.voteHistory as unknown[]).splice(0, o.voteHistory.length - 1);
+    expect(ask(o)).toEqual(ask(structuredClone(o)));
   });
 
   it('梅林跟同一個位置的忠臣投一樣；隊上有他看得到的紅就不開外白', () => {
