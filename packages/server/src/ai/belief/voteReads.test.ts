@@ -7,7 +7,7 @@ import type { PlayerObservation } from '../types';
 import { bayesOptionsOf, bayesWorlds, evidenceReadsOf } from './BayesBelief';
 import type { LoyalFlowItem } from './loyalFlowView';
 import { LOYAL_FLOW_VIEW_ONCE } from './loyalFlowView';
-import { groupFacts, normalVote, sameCore, sourceWeights, voteReadLogs, voteReads, type VoteRead } from './voteReads';
+import { groupFacts, normalVote, sameCore, sourceWeights, voteReadLogs, voteReads, voteWeight, type VoteRead } from './voteReads';
 
 /** 一份證據只算一次（`evidenceOnce`；百科 221、222、148、38、50、177；`docs/ai/LOYAL_VIEW.md` §19）。局面都是座位代號。 */
 const P = (c: string): string => `P${c === '0' ? 10 : Number(c)}`;
@@ -100,8 +100,12 @@ describe('鐵咬', () => {
     expect(red(o, '1', 2)).toBeLessThan(red(o, '1', 0));
   });
   it('坐過失敗任務的隊長先放掉的人，比沒坐過的人放掉的重；第 1–2 局的內黑沒有新的讀法', () => {
-    const inside = reads(obsOf('529046', ['158 234+', 'oox', '1679'], '3'));
-    expect(inside.length).toBeGreaterThanOrEqual(0);
+    // 第 2 局開紅的 1590：坐過的 1 家先派、留 5 放掉 9、0；沒坐過的 2 家派一樣的取捨。
+    const rides = RIDES.slice(0, 12);
+    const inside = reads(obsOf('078695', [...rides, '0234', '1523'], '2'));
+    expect(inside.filter((r) => r.kind === 'insideDrop').map((r) => [r.actor, r.ids])).toEqual([[P('1'), seats('90')]]);
+    const outside = reads(obsOf('078695', [...rides, '0234', '1523', '2534'], '3'));
+    expect(outside.filter((r) => r.kind === 'insideDrop').map((r) => r.actor)).toEqual([P('1')]);
     expect(reads(obsOf('890653', ['148 4-'], '2'))).toEqual([]);
   });
 });
@@ -113,6 +117,18 @@ describe('黑白球', () => {
     const fresh = reads(obsOf('764983', ['126', '249 7+', '137'], '4')).find((r) => r.actor === P('7'))!;
     const habit = reads(obsOf('764983', ['126 7+', '249 7+', '137'], '4')).find((r) => r.actor === P('7') && r.tag === '1-2');
     expect(habit?.k ?? 0).toBeLessThan(fresh.k);
+  });
+  it('外白：已經被任務或湖點名的人不算（不讓他派是照著結果走）', () => {
+    // 第 3 局 2 家外白 3 家派的隊，後面還輪得到 4、5 家：4 家坐過失敗的 0467，只說 5 家（9 家看）。
+    const o = { ...obsOf('467182', ['128', '239', '340', '451', '512', 'ooo', '6789', '7890', '8901', '9012', '0467', 'ooox', '0>8 x', '1230 5+', '2310', '3190 2+'], '4'), myPlayerId: P('9') } as PlayerObservation;
+    const later = reads(o).filter((r) => r.kind === 'whiteLater' && r.actor === P('2'));
+    expect(later.map((r) => r.ids)).toEqual([[P('5')]]);
+  });
+  it('正常票 0 份只在機器人桌第 3 局起、被否決的隊；第 1–2 局、出過任務的隊、不是 10 人局都照舊', () => {
+    const v = (round: number, approved: boolean): PlayerObservation['voteHistory'][number] =>
+      ({ round, attempt: 1, leader: P('1'), team: seats('123'), approved, votes: { [P('1')]: true, [P('2')]: true, [P('4')]: false } } as PlayerObservation['voteHistory'][number]);
+    expect([v(3, false), v(2, false), v(3, true)].map((x) => voteWeight([x], 0, P('2'), 1, 8))).toEqual([0, 1, 1]);
+    expect(voteWeight([v(3, false)], 0, P('2'), 0.5, 1)).toBe(0.5);
   });
   const push = (a: string, act: string, term: LoyalFlowItem['term'] = 'pushedFail'): LoyalFlowItem => ({ term, a: P(a), mode: 'red', w: 1, why: `${act.split(':')[0]} ${P(a)} x`, act, round: 1 });
   it('兩個人外白推出一支失敗的隊 = 一件事：推的人裡至少一個紅，只算一次（W38）', () => {

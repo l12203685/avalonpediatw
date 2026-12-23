@@ -13,7 +13,7 @@ type VoteRecord = PlayerObservation['voteHistory'][number];
 export const EVIDENCE = { copies: 1, bites: 2, pushes: 4, habits: 8, contra: 16, lone: 32 } as const;
 
 /** 照派打折的常數（真人牌譜分兩半驗證；`docs/ai/LOYAL_VIEW.md` §19）。 */
-export const SOURCE_RULE = { defaultMove: 0.25, defaultAll: true };
+export const SOURCE_RULE = { defaultMove: 0.25 } as const;
 
 const same = (a: readonly string[], b: readonly string[]): number => a.filter((id) => b.includes(id)).length;
 
@@ -23,7 +23,7 @@ export function sameCore(a: readonly string[], b: readonly string[]): boolean {
 }
 
 /**
- * 每一次提議（和它的票）算幾份證據：同一個核心第 k 次 = 1／√k；隊長有自己的來源（坐過失敗的任務、持過湖、自己別的隊開過全藍）時，
+ * 每一次提議（和它的票）算幾份證據：同一個核心第 k 次 = 1／√k；隊長有自己的來源（坐過失敗的任務、持過湖）時，
  * 他第一次派這個核心算滿一份。照派剛開過全藍的那一支隊是大家都會做的動作，再乘 `defaultMove`。
  */
 export function sourceWeights(records: readonly VoteRecord[], obs: Obs): Float64Array {
@@ -46,7 +46,7 @@ export function sourceWeights(records: readonly VoteRecord[], obs: Obs): Float64
     const own = !mine && (before.some((q) => failCards(q) > 0 && q.team.includes(v.leader))
       || lakes.some((l) => l.round < v.round && l.holderId === v.leader));
     if (own) return 1;
-    return (copy ? SOURCE_RULE.defaultMove : 1) / Math.sqrt(copy && !SOURCE_RULE.defaultAll ? 1 : k);
+    return (copy ? SOURCE_RULE.defaultMove : 1) / Math.sqrt(k);
   });
 }
 
@@ -69,6 +69,7 @@ export function ownWeight(records: readonly VoteRecord[], ix: number, id: string
 /**
  * 底下的票表裡一張票算幾份。位元 1：正常票跟著那一次提議的份數；位元 8：第 3 局起正常票 0 份、反常票照 `ownWeight`。
  * 第 1–2 局不歸零：那時正常票的差別本來就很小，歸零會讓 Edward 的 Spot 2 次序和 579 變掉（`docs/ai/LOYAL_VIEW.md` §19）。
+ * 出過任務的隊也不動：那些票和任務結果一起讀，歸零後坐過兩張失敗的人會比沒上過任務的人乾淨。
  */
 export function voteWeight(records: readonly VoteRecord[], ix: number, id: string, source: number, bits: number): number {
   const v = records[ix];
