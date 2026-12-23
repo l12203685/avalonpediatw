@@ -281,18 +281,23 @@ export class ThreadsApi {
     throw new ThreadsApiError('容器一直沒有處理好（超過等待時間）', 0, true);
   }
 
-  /** 建容器 → 等 → 發佈；回貼文 id。建容器可以重試（沒發佈的容器不會出現）；發佈見 publishContainer。 */
-  private async createAndPublish(params: Record<string, string | undefined>, find?: () => Promise<string | null>): Promise<string> {
+  /**
+   * 建容器 → 等 → 發佈；回貼文 id。建容器可以重試（沒發佈的容器不會出現）；發佈見 publishContainer。
+   * beforePublish：容器都處理好、真的發佈之前呼叫一次；丟錯就不發。
+   */
+  private async createAndPublish(params: Record<string, string | undefined>, find?: () => Promise<string | null>, beforePublish?: () => Promise<void>): Promise<string> {
     const c = await this.call<{ id: string }>('POST', this.v(`/${this.opts.userId}/threads`), params);
     await this.waitContainer(c.id);
+    await beforePublish?.();
     return this.publishContainer(c.id, find);
   }
 
   /**
    * 新貼文：沒有圖＝純文字；一張＝圖文；兩張以上＝輪播（每張先建 is_carousel_item 容器，
    * 再建 CAROUSEL 容器帶文字與引用）。quotePostId＝引用昨天的貼文。find：回應不明時找已經發出去的那一篇。
+   * beforePublish：圖都收了、真的發佈之前呼叫一次；在這之前失敗（圖沒過、權杖失效）就是確定沒發。
    */
-  async publishPost(input: { text: string; imageUrl?: string; imageUrls?: readonly string[]; quotePostId?: string; find?: () => Promise<string | null> }): Promise<string> {
+  async publishPost(input: { text: string; imageUrl?: string; imageUrls?: readonly string[]; quotePostId?: string; find?: () => Promise<string | null>; beforePublish?: () => Promise<void> }): Promise<string> {
     const urls = (input.imageUrls?.length ? input.imageUrls : input.imageUrl ? [input.imageUrl] : []).slice(0, THREADS_CAROUSEL_MAX);
     if (urls.length <= 1) {
       return this.createAndPublish(
@@ -303,6 +308,7 @@ export class ThreadsApi {
           quote_post_id: input.quotePostId,
         },
         input.find,
+        input.beforePublish,
       );
     }
     const children: string[] = [];
@@ -311,7 +317,7 @@ export class ThreadsApi {
       await this.waitContainer(c.id);
       children.push(c.id);
     }
-    return this.createAndPublish({ media_type: 'CAROUSEL', children: children.join(','), text: input.text, quote_post_id: input.quotePostId }, input.find);
+    return this.createAndPublish({ media_type: 'CAROUSEL', children: children.join(','), text: input.text, quote_post_id: input.quotePostId }, input.find, input.beforePublish);
   }
 
   /** 回覆（第一則留言）。find：回應不明時找已經發出去的那一則。 */

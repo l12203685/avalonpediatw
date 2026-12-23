@@ -100,9 +100,9 @@
 
 | 時間 | 流程 | 寫什麼 |
 |---|---|---|
-| 03:17 | `import-discord-records.yml` | Discord 牌譜貼文匯入試算表的 Discord匯入 分頁 |
-| 03:47 | `refresh-analysis-cache.yml` | `generate_cache.py` → `discord_records_export.py` → `game_db.py`；有變動才 commit 到 main |
-| 每小時 :07 | `threads-publish.yml` | 讀 main 的 `threads_live.json`、`threads_picks.json`、`threads_template.json`、留言檔；試跑或正式發，狀態寫 `threads-state` |
+| 03:17（伺服器觸發） | `import-discord-records.yml` | Discord 牌譜貼文匯入試算表的 Discord匯入 分頁 |
+| 匯入成功後（約 03:45 完成） | `refresh-analysis-cache.yml` | `generate_cache.py` → `discord_records_export.py` → `game_db.py`；有變動才 commit 到 main，並觸發伺服器重新部署 |
+| 整併成功後；每小時 :07 備援 | `threads-publish.yml` | 讀 main 的 `threads_live.json`、`threads_picks.json`、`threads_template.json`、留言檔；試跑或正式發，狀態寫 `threads-state` |
 | 每天（Claude 同步） | **console:apply → console:export** | 先把主控台 db 的編輯寫回 repo（PR），合併後從 main 匯出、重新發佈主控台 |
 
 **每天早上同步時順便看模擬瓦的玩家回饋**（2026-11-26）：主控台讀不到 Discord，所以只看公開的 `/api/bots/status`（只有數字）：
