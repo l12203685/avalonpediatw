@@ -18,9 +18,11 @@
 #     (waits for live, compares /api/version to sha[:12]) → /api/bots/status.
 # The weekly schedule only builds and boots: it never pushes or deploys (that would
 # restart production for no reason and cut games in progress).
-# The build can be cancelled by a newer build of the same ref (never by the schedule or
-# another branch); the deploy job queues in the `render-ops` group with Render ops and is
-# never cancelled half way.
+# The nightly refresh-analysis-cache.yml starts a run on main after it pushes new data: its
+# commit is pushed with GITHUB_TOKEN, which never starts a push run.
+# The build can be cancelled by a newer push to the same ref (never by a manual run, the
+# schedule or another branch); the deploy job queues in the `render-ops` group with Render ops
+# and is never cancelled half way.
 name: Build server image
 
 on:
@@ -57,10 +59,11 @@ jobs:
       packages: write
     # Per event/ref: a newer push to main cancels an older main build (its image would be
     # superseded anyway), but the weekly schedule or a manual run on another branch never
-    # cancels an in-flight main build (that would silently skip its push/deploy).
+    # cancels an in-flight main build (that would silently skip its push/deploy). A manual run on
+    # main (the nightly refresh) queues behind it: the merge that started it waits for that build.
     concurrency:
       group: build-server-image-${{ github.event_name == 'schedule' && 'schedule' || github.ref }}
-      cancel-in-progress: true
+      cancel-in-progress: ${{ github.event_name == 'push' }}
     outputs:
       pushed: ${{ steps.push.outputs.pushed }}
     steps:

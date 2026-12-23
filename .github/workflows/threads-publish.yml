@@ -3,10 +3,11 @@
 # - 預設只試跑：repo 變數 THREADS_PUBLISH 是 '1' 才真的發文；試跑把要發的內容放在這次執行的摘要與附件。
 # - 什麼時候發（站長 2026-12-14：「發文可以在每天整併完嗎 或是一大早的時候」）：
 #   1. 每晚的整併（refresh-analysis-cache.yml「Refresh analysis cache」：重建題庫 sim_bank.json 與牌譜清單 records_cache.json）
-#      在 main 上成功跑完就接著跑（workflow_run），台北 03:00 以後才發（更早的是前一晚拖到半夜的整併，等一大早的備援）；
-#      這次執行的 commit 是 main 最新的，含整併剛推上去的資料。整併沒成功、不是 main 的不發。
+#      在 main 上成功跑完就接著跑（workflow_run），台北 03:00 以後跑完的才發（更早的是前一晚拖到半夜的整併，等一大早的備援）；
+#      這次執行的 commit 是 main 最新的，含整併剛推上去的資料。整併沒成功、今天做過而跳過、不是 main 的不發。伺服器 03:17 觸發
+#      匯入，整併接著跑，所以平常約 03:45 發。
 #   2. 一大早的備援：Render 上的伺服器每天 THREADS_POST_HOUR:07（預設 07:07）用 mode=auto 觸發一次
-#      （packages/server/src/services/threadsDispatch.ts），整併拖太晚或沒成功時照樣發（用 main 上前一次整併的資料）。
+#      （packages/server/src/services/dailyDispatch.ts），整併拖太晚或沒成功時照樣發（用 main 上前一次整併的資料）。
 #   3. 每小時的排程（GitHub 的排程常晚好幾小時、甚至不跑）留著當最後的備援：到了 THREADS_POST_HOUR（預設 7）點以後才做事。
 #   同一天發過就不再發（threads-state 的狀態檔），三種觸發都受正式發起始日的閘門管。
 # - 只檢查權杖：手動選 mode=verify-tokens，只讀（debug_token、/me、IG 發文額度），不發文、不續期、不印權杖。
@@ -17,13 +18,13 @@
 # - Instagram 同步（選用）：有 secret INSTAGRAM_ACCESS_TOKEN 才會準備；repo 變數 INSTAGRAM_PUBLISH 是 '1' 才真的發。
 #   IG 只收 JPEG、長寬比 4:5～1.91:1，所以圖先轉成 1080×1350 的 JPEG（images/<日期>.jpg）。
 name: Threads 每日發文
-# 執行名稱帶 mode 與 date：伺服器觸發前用它查今天是不是已經觸發過 mode=auto（services/threadsDispatch.ts）。
+# 執行名稱帶 mode 與 date：伺服器觸發前用它查今天是不是已經觸發過 mode=auto（services/dailyDispatch.ts）。
 run-name: "Threads 每日發文 mode=${{ inputs.mode || github.event_name }} date=${{ inputs.date || 'today' }}"
 
 on:
   schedule:
     - cron: '7 * * * *'
-  # 整併跑完就發（名稱要跟 refresh-analysis-cache.yml 的 name 一樣）；整併的結論與分支由 publish 的 if 和閘門再看一次。
+  # 整併跑完就發（名稱要跟 refresh-analysis-cache.yml 的 name 一樣）；整併的結論與分支由 gate 的 if 和閘門再看一次。
   # branches 是精確比對（表達式裡的 == 不分大小寫）：別的分支跑完不會觸發、也就不會進排隊。
   workflow_run:
     workflows: ['Refresh analysis cache']
@@ -48,31 +49,32 @@ on:
 permissions:
   contents: write
 
-# 同一時間只跑一個（2026-11-18 伺服器在 12:07 觸發了兩次、12:16 重新部署後又一次）：後到的排隊，不取消進行中的，
-# 排到時才取出 threads-state，看得到前一個記下的「已經發過」而跳過（「取出 threads-state 分支」那一步）。
-# 刻意用固定的一組、不按日期分：表達式裡算不出台北的日期，用 inputs.date 分組的話，排程（date 空白）
-# 和手動填了今天日期的觸發會落在不同組、可以同時跑，同一天就可能發兩次。
-# GitHub 每組只留一個排隊中的：再來一個會把排隊中的取消（進行中的不受影響），對同一天重複的觸發剛好。
-# 不會發文的執行（整併沒成功或不是 main 的 workflow_run、只檢查權杖）各自一組（threads-publish-aside-<執行 id>）：
-# 整併每天都會觸發一次，沒成功的那次要是也進 threads-publish 這組，就會把排隊中、真的要發的那一次取消掉。
-concurrency:
-  group: ${{ ((github.event_name == 'workflow_run' && (github.event.workflow_run.conclusion != 'success' || github.event.workflow_run.head_branch != 'main')) || inputs.mode == 'verify-tokens') && format('threads-publish-aside-{0}', github.run_id) || 'threads-publish' }}
-  cancel-in-progress: false
+env:
+  REPO: ${{ github.repository }}
+  STATE_DIR: /tmp/threads-state
+  OUT_DIR: /tmp/threads-out
 
 jobs:
-  publish:
+  # 先看這次要不要做事，不排隊（#580）：還沒到點的每小時排程、半夜跑完的整併、今天已經發過的，到這裡就結束，
+  # 不會進 threads-publish 那組把排隊中、真的要發的那一次擠掉（GitHub 每組只留一個排隊中的）。
+  gate:
     if: inputs.mode != 'verify-tokens' && (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main'))
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    env:
-      REPO: ${{ github.repository }}
-      STATE_DIR: /tmp/threads-state
-      OUT_DIR: /tmp/threads-out
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read   # 看觸發的那次整併有沒有做事
+    outputs:
+      run: ${{ steps.gate.outputs.run == '1' && steps.refresh.outputs.idle != 'true' && steps.state.outputs.skip != '1' && '1' || '0' }}
+      date: ${{ steps.gate.outputs.date }}
+      mode: ${{ steps.gate.outputs.mode }}
+      ig: ${{ steps.gate.outputs.ig }}
     steps:
       # 執行當下讀 main 上最新的 threads_live.json（還沒 checkout，所以用 API 讀單一檔）。不用這次執行的 commit：
       # 排隊或重跑的執行 commit 是舊的，會漏掉後來同步進 main 的 paused=true。發文的程式照舊用這次執行的 commit。
       # 讀不到就不留檔：閘門看不到合法的檔＝自動的執行只試跑（有設 repo 變數也一樣）。
-      - name: 讀正式發的設定（packages/server/threads_live.json）
+      - &read_live
+        name: 讀正式發的設定（packages/server/threads_live.json）
         env:
           GH_TOKEN: ${{ github.token }}
           LIVE_FILE: ${{ runner.temp }}/threads_live.json
@@ -85,7 +87,8 @@ jobs:
           fi
           jq -c '{liveFrom, paused}' "$LIVE_FILE" || echo "::warning::threads_live.json 不是合法的 JSON，自動的執行只試跑"
 
-      - name: 決定日期與模式
+      - &decide
+        name: 決定日期與模式
         id: gate
         env:
           EVENT: ${{ github.event_name }}
@@ -99,6 +102,11 @@ jobs:
           LIVE_FILE: ${{ runner.temp }}/threads_live.json
           WR_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
           WR_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          WR_UPDATED_AT: ${{ github.event.workflow_run.updated_at }}
+          # publish 排到之後再看一次時，帶上 gate 那次的結果（gate 自己跑的時候是空的）。
+          FIRST_DATE: ${{ needs.gate.outputs.date }}
+          FIRST_MODE: ${{ needs.gate.outputs.mode }}
+          FIRST_IG: ${{ needs.gate.outputs.ig }}
         run: |
           set -euo pipefail
           DATE="${IN_DATE:-$(TZ=Asia/Taipei date +%F)}"
@@ -118,7 +126,7 @@ jobs:
           # 讀不到、壞掉、paused 沒有或不是布林值都只試跑，有設 repo 變數也一樣（變數只蓋過起始日）。
           # 沒有起始日（或不是真的日期，例如 2026-02-30）、今天／要發的日期早於那天，也只試跑。
           # 自動＝排程、整併跑完的 workflow_run（沒有 inputs，所以 IN_MODE 空白＝auto），
-          # 或 mode=auto 的手動觸發（伺服器每天觸發用的就是這個，services/threadsDispatch.ts）。
+          # 或 mode=auto 的手動觸發（伺服器每天觸發用的就是這個，services/dailyDispatch.ts）。
           # 手動選 dry-run、record-manual 本來就不會正式發，照常可以用。
           # 真的日期才算（2026-02-30、2025-02-29 不算）：用 jq 算每個月有幾天，不靠 GNU date，macOS 上跑測試也一樣。
           # 含空白或換行（例如 "2026-01-01\n"）一律不算；jq 的 $ 會吃掉結尾的換行，所以用 \A…\z。
@@ -151,6 +159,11 @@ jobs:
             if [ "$MODE" = live ]; then MODE=dry-run; fi
             if [ "$IG" = live ]; then IG=dry-run; fi
           fi
+          # gate 那次說只試跑的，排到時（起始日剛好同步進來、暫停剛好解除）也維持試跑：它沒排 threads-publish 那組。
+          if [ -n "${FIRST_MODE:-}" ]; then
+            if [ "$FIRST_MODE" != live ] && [ "$MODE" = live ]; then MODE=dry-run; fi
+            if [ "${FIRST_IG:-}" != live ] && [ "$IG" = live ]; then IG=dry-run; fi
+          fi
           RUN=1
           HOUR=$((10#$(TZ=Asia/Taipei date +%H)))
           if [ "$EVENT" = schedule ]; then
@@ -159,12 +172,19 @@ jobs:
             if [ "$HOUR" -lt "$WANT" ]; then RUN=0; fi
             if [ "$MODE" != live ] && [ "$IG" != live ] && [ "$HOUR" -ne "$WANT" ]; then RUN=0; fi
           fi
-          # 整併跑完（workflow_run）：要在 main 上成功才發（publish 的 if 已經擋過，這裡再擋一次）；
+          # 整併跑完（workflow_run）：要在 main 上成功才發（gate 的 if 已經擋過，這裡再擋一次）；
           # 台北 00:00–02:59 跑完的是前一晚拖到半夜的整併，不在半夜發，交給一大早的備援（資料一樣是這次整併的）。
+          # 看的是整併跑完的時間（WR_UPDATED_AT），不是輪到這裡的時間：02:59 跑完、03:00 才輪到的不算，昨天跑完的也不算。
           if [ "$EVENT" = workflow_run ]; then
             if [ "${WR_CONCLUSION:-}" != success ] || [ "${WR_BRANCH:-}" != main ]; then RUN=0; fi
             if [ "$HOUR" -lt 3 ]; then RUN=0; fi
+            if [ -n "${WR_UPDATED_AT:-}" ]; then
+              ENDED=$(jq -rn --arg t "$WR_UPDATED_AT" '$t | fromdate + 28800 | strftime("%Y-%m-%d %H")' 2>/dev/null) || ENDED=""
+              if [ "${ENDED% *}" != "$TODAY" ] || [[ "$ENDED" < "$TODAY 03" ]]; then RUN=0; fi
+            fi
           fi
+          # 排隊排過了半夜：不拿這次去發新的一天（新的一天等自己的整併或 07:07 的備援）。
+          if [ -n "${FIRST_DATE:-}" ] && [ "$DATE" != "$FIRST_DATE" ]; then RUN=0; fi
           # 只檢查權杖由另一個 job（verify-tokens）做，這裡什麼都不跑。
           if [ "${IN_MODE:-}" = verify-tokens ]; then RUN=0; IG=off; fi
           echo "date=$DATE" >> "$GITHUB_OUTPUT"
@@ -174,14 +194,71 @@ jobs:
           echo "live_from=$EFFECTIVE_LIVE_FROM" >> "$GITHUB_OUTPUT"
           echo "日期 $DATE，模式 $MODE，IG $IG，執行 $RUN，起始日 ${EFFECTIVE_LIVE_FROM:-（沒設）}，暫停 $PAUSED"
 
-      - name: 取出 threads-state 分支
+      # 整併看到今天做過了就整個跳過，那次的結論一樣是成功：沒有重建資料的不發，等真的做的那次或一大早的備援。查不到就當有做。
+      - name: 觸發的那次整併有沒有做事
+        if: github.event_name == 'workflow_run' && steps.gate.outputs.run == '1'
+        id: refresh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REFRESH_RUN: ${{ github.event.workflow_run.id }}
+        run: |
+          IDLE=$(gh api "repos/${REPO}/actions/runs/${REFRESH_RUN}/jobs" | jq 'any(.jobs[].steps[]; .name == "Regenerate analysis_cache.json (and games_cache.json) from the Sheet" and .conclusion == "skipped")') || IDLE=""
+          echo "idle=$IDLE" >> "$GITHUB_OUTPUT"
+          if [ "$IDLE" = true ]; then echo "那次整併今天已經做過、整個跳過了：不發"; fi
+
+      # 只讀今天的狀態檔（不取出整個分支）；讀不到就當還沒發，publish 排到時會再看一次。
+      - name: 讀今天的狀態檔（threads-state）
         if: steps.gate.outputs.run == '1'
-        id: state
         env:
           GH_TOKEN: ${{ github.token }}
           DATE: ${{ steps.gate.outputs.date }}
+        run: |
+          F="$STATE_DIR/state/$DATE.json"
+          mkdir -p "$STATE_DIR/state"
+          gh api -H 'Accept: application/vnd.github.raw+json' "repos/${REPO}/contents/state/${DATE}.json?ref=threads-state" > "$F" 2>/dev/null || rm -f "$F"
+
+      - &posted
+        name: 今天發過了就跳過
+        if: steps.gate.outputs.run == '1'
+        id: state
+        env:
+          DATE: ${{ steps.gate.outputs.date }}
           MODE: ${{ steps.gate.outputs.mode }}
           IG: ${{ steps.gate.outputs.ig }}
+        run: |
+          set -euo pipefail
+          # 要正式發的（Threads、IG）都已經發過才跳過。
+          SKIP=0; TDONE=1; IDONE=1
+          F="$STATE_DIR/state/$DATE.json"
+          # Threads：發過才算完成；但這條管線發的 A 第一則留言沒成功（commentId 記成 null）時照跑，post 段只補發留言。
+          if [ "$MODE" = live ]; then TDONE=0; [ -f "$F" ] && jq -e '.postId != null and ((.source == "auto" and has("commentId") and .commentId == null) | not)' "$F" >/dev/null && TDONE=1; fi
+          if [ "$IG" = live ]; then IDONE=0; [ -f "$F" ] && jq -e '.ig.mediaId != null' "$F" >/dev/null && IDONE=1; fi
+          if { [ "$MODE" = live ] || [ "$IG" = live ]; } && [ "$TDONE" = 1 ] && [ "$IDONE" = 1 ]; then SKIP=1; echo "$DATE 已經發過，跳過"; fi
+          echo "skip=$SKIP" >> "$GITHUB_OUTPUT"
+
+  # 同一時間只跑一個（2026-11-18 伺服器在 12:07 觸發了兩次、12:16 重新部署後又一次）：後到的排隊，不取消進行中的，
+  # 排到時才取出 threads-state，看得到前一個記下的「已經發過」而跳過。
+  # 刻意用固定的一組、不按日期分：表達式裡算不出台北的日期，用 inputs.date 分組的話，排程（date 空白）
+  # 和手動填了今天日期的觸發會落在不同組、可以同時跑，同一天就可能發兩次。
+  # GitHub 每組只留一個排隊中的：再來一個會把排隊中的取消（進行中的不受影響），對同一天重複的觸發剛好。
+  # 只試跑的（不發文、也不寫 threads-state）各自一組，不佔排隊的位子。
+  publish:
+    needs: gate
+    if: needs.gate.outputs.run == '1'
+    concurrency:
+      group: ${{ needs.gate.outputs.mode == 'dry-run' && needs.gate.outputs.ig != 'live' && format('threads-publish-aside-{0}', github.run_id) || 'threads-publish' }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      # 排到了再看一次（同樣的步驟）：排隊期間可能暫停了、過了半夜，或前一個已經發了。只會更嚴，不會從試跑變成正式發（FIRST_*）。
+      - *read_live
+      - *decide
+
+      - name: 取出 threads-state 分支
+        if: steps.gate.outputs.run == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           URL="https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git"
@@ -195,14 +272,8 @@ jobs:
           fi
           git -C "$STATE_DIR" config user.name 'github-actions[bot]'
           git -C "$STATE_DIR" config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          # 要正式發的（Threads、IG）都已經發過才跳過。
-          SKIP=0; TDONE=1; IDONE=1
-          F="$STATE_DIR/state/$DATE.json"
-          # Threads：發過才算完成；但這條管線發的 A 第一則留言沒成功（commentId 記成 null）時照跑，post 段只補發留言。
-          if [ "$MODE" = live ]; then TDONE=0; [ -f "$F" ] && jq -e '.postId != null and ((.source == "auto" and has("commentId") and .commentId == null) | not)' "$F" >/dev/null && TDONE=1; fi
-          if [ "$IG" = live ]; then IDONE=0; [ -f "$F" ] && jq -e '.ig.mediaId != null' "$F" >/dev/null && IDONE=1; fi
-          if { [ "$MODE" = live ] || [ "$IG" = live ]; } && [ "$TDONE" = 1 ] && [ "$IDONE" = 1 ]; then SKIP=1; echo "$DATE 已經發過，跳過"; fi
-          echo "skip=$SKIP" >> "$GITHUB_OUTPUT"
+
+      - *posted
 
       - uses: actions/checkout@v4
         if: steps.gate.outputs.run == '1' && steps.state.outputs.skip != '1'
@@ -376,7 +447,7 @@ jobs:
           THREADS_ACCESS_TOKEN: ${{ env.THREADS_ACCESS_TOKEN || secrets.THREADS_ACCESS_TOKEN }}
           THREADS_USER_ID: ${{ secrets.THREADS_USER_ID }}
           IMAGE_URLS: ${{ steps.image.outputs.urls }}
-        # --checkpoint-push：發出 A、發出留言後馬上把狀態檔推上 threads-state（不等最後一步）。
+        # --checkpoint-push：發 A 之前、發出 A、發出留言後都馬上把狀態檔推上 threads-state（不等最後一步）；發之前推不上去就不發。
         # 權杖查不到權限、失效或少權限時這一步直接失敗、不發文（fail closed）。
         run: npx tsx scripts/threadsPublish.ts post --state-dir "$STATE_DIR" --out "$OUT_DIR" --checkpoint-push
 

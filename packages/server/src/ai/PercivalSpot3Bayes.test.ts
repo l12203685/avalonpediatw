@@ -212,6 +212,23 @@ describe('Percival: consistency reads per thumb world (bit 16; with or without b
     expect(back.filter((x) => x.term === 'morganaReturn').length).toBe(1);
   });
 
+  it('#607: all three「回去」reads (redOppose too) need the skipped team B between A and X in the same round', () => {
+    // 派西 5 家。A 派到另一根拇指、7 外白同意 A，拇指 X 帶回 A 本人。回傳 [merlinReturn, morganaReturn, redOppose] 各讀幾次。
+    const reads = (rec: string[], thumbs: [string, string], ask: string): number[] => {
+      const its = percivalConsistencyItems(perc('768954', rec, 'P5', thumbs, ask), 2, { redOppose: true });
+      return (['merlinReturn', 'morganaReturn', 'redOppose'] as const).map((t) => its.filter((x) => x.term === t).length);
+    };
+    // B 在 A 之前（#607 的例子）：3 緊接著延伸 2。
+    expect(reads(['149', '268 7+', '235'], ['P3', 'P6'], '4')).toEqual([0, 0, 0]);
+    // B 在 X 之後：3 派 130 的時候還沒有 4 的 489（中間 2 的 120 帶了 1、0，不算跳過）。
+    expect(reads(['168 7+', '120', '130', '489'], ['P3', 'P6'], '5')).toEqual([0, 0, 0]);
+    // B 在 A、X 之間：各讀一次。隔兩隊：merlinReturn 每一隊各讀一次，另外兩條讀的是 A，還是一次。
+    expect(reads(['168 7+', '249', '135'], ['P3', 'P6'], '4')).toEqual([1, 1, 1]);
+    expect(reads(['168 7+', '239', '390', '145'], ['P4', 'P6'], '5')).toEqual([2, 1, 1]);
+    // A 在上一局：4 在第 2 局帶 1，不是回去帶第 1 局的 1。
+    expect(reads(['168 7+', '249 13567+', 'ooo', '2349', '1450'], ['P4', 'P6'], '5')).toEqual([0, 0, 0]);
+  });
+
   it('atLeast with an alternative (orGroup) and blue: either reading adds once; a blue seat that is red cancels', () => {
     const bit = (id: string): number => 1 << (Number(id.slice(1)) - 1);
     const x: LoyalFlowItem = { term: 'merlinReturn', a: 'P2', mode: 'atLeast', group: ['P2', 'P4', 'P9'], atLeast: 2, orGroup: ['P7'], orAtLeast: 1, w: 1, why: '' };
