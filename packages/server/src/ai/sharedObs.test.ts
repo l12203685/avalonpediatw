@@ -7,9 +7,10 @@ import { baseActSpans, bayesOptionsOf, bayesRedShare, bayesWorlds, type BayesOpt
 import { buildCertainty, buildPublicCertainty } from './belief/Certainty';
 import { ironViewNow } from './IronRead';
 import { clearRound50Cache, lakeReads50, proposalReads50, rationalityFeatures50 } from './Round50';
+import { extractFacts, reverseEngineerMind } from './forward';
 import { buildScenario, observationOf, type ScenarioAsk, type ScenarioFixture } from './scenarios/scenarioSuite';
 import { HeuristicAgent } from './HeuristicAgent';
-import { clearSharedRecords, dropWithGame, MAX_RECORDS, obsContentOf, publicFactsOf, publicRecordOf, sharedRecordCount } from './sharedObs';
+import { clearSharedRecords, dropWithGame, MAX_CONTENTS, MAX_RECORDS, obsContentOf, publicFactsOf, publicRecordOf, sharedRecordCount } from './sharedObs';
 import type { PlayerObservation, QuestRecord, VoteRecord } from './types';
 
 // 0 刺客、7 莫甘娜、8 莫德雷德、6 奧伯倫、4 派西、3 梅林
@@ -95,6 +96,14 @@ describe('認內容', () => {
     expect(sharedRecordCount()).toBe(MAX_RECORDS);
     clearSharedRecords();
     expect(sharedRecordCount()).toBe(0);
+  });
+
+  it('同一個開局一直開新局又不打完：一個時刻最多留 MAX_CONTENTS 份，擠掉的再問還是對的', () => {
+    const a = voteBy('1');
+    const before = numbersOf(a);
+    for (let i = 0; i < MAX_CONTENTS + 20; i++) obsContentOf({ ...a, gameId: `game-${i}` });
+    expect(publicRecordOf(a).contents.size).toBe(MAX_CONTENTS);
+    expect(numbersOf(clone(a))).toEqual(before);
   });
 
   it('一局打完全部放掉，別的模組登記的表也是', () => {
@@ -195,6 +204,18 @@ describe('共用的跟重算的一模一樣', () => {
     }
     for (const [o, got] of asked) expect(got).toEqual(fresh(o, numbersOf));
   }, 60_000);
+
+  it('推想別人（用到才算的那一份）：陣列長了以後才讀，讀到的還是當時的', () => {
+    const o = clone(voteBy('1', REC.slice(0, 3), '467'));
+    const mind = (): ReturnType<typeof reverseEngineerMind> => reverseEngineerMind(o, extractFacts(o), o.allPlayerIds[2]);
+    const [late, now] = [mind(), [...mind().interpretation]];
+    const { voteHistory, questHistory, questResults } = voteBy('1');
+    o.voteHistory.push(...voteHistory.slice(o.voteHistory.length));
+    o.questHistory.push(...questHistory);
+    o.questResults.push(...questResults);
+    expect([...mind().interpretation]).not.toEqual(now);
+    expect([...late.interpretation]).toEqual(now);
+  });
 
   it('自己的湖：說自己看到的那個人和真的看到的不一樣時，公開視角不共用給別的座位', () => {
     const seat0 = voteBy('0');

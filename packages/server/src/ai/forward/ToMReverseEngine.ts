@@ -375,7 +375,13 @@ export function reverseEngineerMind(
   opts: Readonly<BeliefOptions> = defaultBeliefOptions(),
 ): MindState {
   // The target's interpretation = the suspicion map of the pyramid from the target's POV (public-only seat). Computed on the first read:
-  // no decision reads it, and nine projected pyramids per decision were a large part of the engine's time.
+  // no decision reads it, and nine projected pyramids per decision were a large part of the engine's time. The records are copied now
+  // (the server passes the room's growing arrays) and let go once read.
+  const seat = projectObsFromSeat(obs, targetId);
+  let seen: PlayerObservation | null = {
+    ...seat, voteHistory: [...seat.voteHistory], questHistory: [...seat.questHistory], questResults: [...seat.questResults],
+    lakeHistory: seat.lakeHistory && [...seat.lakeHistory], proposedTeam: [...seat.proposedTeam],
+  };
   let interpretation: ReadonlyMap<string, number> | undefined;
 
   // Plain-text reasoning summary.
@@ -389,7 +395,7 @@ export function reverseEngineerMind(
 
   return {
     get interpretation() {
-      interpretation ??= new Map(computePyramidScores(sharedProjection(projectObsFromSeat(obs, targetId)), opts).scores);
+      if (!interpretation) { interpretation = new Map(computePyramidScores(sharedProjection(seen!), opts).scores); seen = null; }
       return interpretation;
     },
     predictedLogic,

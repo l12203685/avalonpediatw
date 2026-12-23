@@ -10,7 +10,8 @@
  * 比的是整份內容，不是雜湊：差一點就是不同的物件，不同的局、座位、階段不會混在一起。
  * 掛上去的東西只能看那一層有的欄位，掛上去之後只能讀。
  *
- * 記憶體：全部的局合起來只留最近 `MAX_RECORDS` 個時刻，擠掉時掛在上面的東西一起放掉。放掉只是下次重算，不影響任何決定。
+ * 記憶體：全部的局合起來只留最近 `MAX_RECORDS` 個時刻，一個時刻最多 `MAX_CONTENTS` 份（同樣的人一直開新局又不打完，都是同一個開局），
+ * 擠掉時掛在上面的東西一起放掉。放掉只是下次重算，不影響任何決定。
  */
 import type { PlayerObservation, QuestRecord, VoteRecord } from './types';
 
@@ -44,16 +45,17 @@ const VIEWER_KEYS = Object.keys(VIEWER_FIELDS) as (keyof typeof VIEWER_FIELDS)[]
 const TABLE_KEYS: ReadonlySet<string> = new Set<keyof PlayerObservation>(['currentLeader', 'proposedTeam', 'failCount']);
 
 export const MAX_RECORDS = 64;
+export const MAX_CONTENTS = 512;
 const records = new Map<string, PublicRecord>();
 const facts = new Map<string, PublicFacts>();
 
 /** 有就排到最後（最近用過），沒有就做一個；滿了丟最久沒用的。 */
-function intern<T>(table: Map<string, T>, key: string, make: () => T): T {
+function intern<T>(table: Map<string, T>, key: string, max: number, make: () => T): T {
   let x = table.get(key);
   if (x !== undefined) table.delete(key);
   else {
     x = make();
-    if (table.size >= MAX_RECORDS) table.delete(table.keys().next().value!);
+    if (table.size >= max) table.delete(table.keys().next().value!);
   }
   table.set(key, x);
   return x;
@@ -81,7 +83,7 @@ export function publicFactsOf(o: FactsPart): PublicFacts {
   const items = [o.questHistory, o.lakeHistory, o.allPlayerIds];
   const s = seenFacts.get(o.questHistory);
   if (s && seenBefore(s, o, items)) return s.facts;
-  const found = intern(facts, JSON.stringify([o.playerCount, o.evilCount, ...items]), () => new PublicFacts());
+  const found = intern(facts, JSON.stringify([o.playerCount, o.evilCount, ...items]), MAX_RECORDS, () => new PublicFacts());
   seenFacts.set(o.questHistory, { ...seenOf(o, items), facts: found });
   return found;
 }
@@ -90,7 +92,7 @@ export function publicRecordOf(o: RecordPart): PublicRecord {
   const items = [o.voteHistory, o.questHistory, o.lakeHistory, o.questResults, o.allPlayerIds];
   const s = seenRecords.get(o.voteHistory);
   if (s && seenBefore(s, o, items)) return s.record;
-  const record = intern(records, JSON.stringify([o.playerCount, o.evilCount, ...items]), () => new PublicRecord({
+  const record = intern(records, JSON.stringify([o.playerCount, o.evilCount, ...items]), MAX_RECORDS, () => new PublicRecord({
     playerCount: o.playerCount, evilCount: o.evilCount, allPlayerIds: [...o.allPlayerIds], voteHistory: [...o.voteHistory], questHistory: [...o.questHistory],
     lakeHistory: o.lakeHistory && [...o.lakeHistory], questResults: o.questResults && [...o.questResults],
   }));
@@ -101,15 +103,11 @@ export function publicRecordOf(o: RecordPart): PublicRecord {
 export function obsContentOf(obs: PlayerObservation, table = true): ObsContent {
   const record = publicRecordOf(obs);
   const values = VIEWER_KEYS.map((k): unknown => (table || !TABLE_KEYS.has(k) ? obs[k] : undefined));
-  const key = JSON.stringify([table, ...values]);
-  let c = record.contents.get(key);
-  if (!c) {
+  return intern(record.contents, JSON.stringify([table, ...values]), MAX_CONTENTS, () => {
     const own: Record<string, unknown> = { ...record.own };
     VIEWER_KEYS.forEach((k, i) => { const v = values[i]; own[k] = Array.isArray(v) ? [...v] : v; });
-    c = new ObsContent(own as unknown as PlayerObservation);
-    record.contents.set(key, c);
-  }
-  return c;
+    return new ObsContent(own as unknown as PlayerObservation);
+  });
 }
 
 /** 現在留著幾個時刻（測試、量記憶體用）。 */
