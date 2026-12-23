@@ -11,6 +11,7 @@
  *
  * 不走：沒有可以分的群組（沒有錨點、或每一種切法都有一邊份量太輕）、強制局、紅方兩勝或好人兩勝的局（wiki-207，和派西一樣）、第 1 局；投票第 1、2 局也不走（沒有異常票）。
  */
+import { respondPool } from './RespondLead';
 import { AVALON_CONFIG } from '@avalon/shared';
 import type { AgentTuning } from './AgentTuning';
 import type { AgentAction, PlayerObservation } from './types';
@@ -141,7 +142,8 @@ export function loyalIntervalPick(tuning: Readonly<Partial<AgentTuning>>, obs: P
   const view = intervalView(post, obs, { teams, need });
   if (!view.primary) return null;
   const order = (t: readonly string[]): string => t.map((id) => obs.allPlayerIds.indexOf(id)).sort((a, b) => a - b).map((n) => String.fromCharCode(65 + n)).join('');
-  const cands: IntervalCandidate[] = teams.map((team) => ({ team, byPath: view.cleanIn(team) }));
+  // 第 1、2 局：只在回應上家說得通的隊裡挑（`respondLead`，RespondLead.ts）——區間判斷法不把照派找回來。
+  const cands: IntervalCandidate[] = respondPool(tuning, obs, teams, (t) => t).map((team) => ({ team, byPath: view.cleanIn(team) }));
   // 同分時照座位序（確定，不用亂數）。
   const result = intervalPick(view, cands, (a, b) => order(a.team) < order(b.team), { safe: view.safe });
   if (!result) return null;

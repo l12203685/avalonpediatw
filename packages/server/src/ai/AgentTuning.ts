@@ -2130,6 +2130,13 @@ export interface AgentTuning extends ConsensusTuningRB {
    */
   loyalInterval: number;
   /**
+   * 第 1、2 局先判斷上家是誰，再決定延伸、尊重、修正還是反對（`RespondLead.ts`，#678；wiki-24、wiki-26、wiki-90、wiki-205）：10 人局忠臣、派西當隊長的
+   * 第 1–4 次提議，每一步用同一個候選集合（不照派、不只換隊長、照上家的身分留人、不帶已經被三個隊長帶過的人）。位元：1 = 機器人桌；2 = 真人桌、練習房；
+   * 4 = 區間判斷法、派西的候選也篩；8 = 成功的隊加人先加支持過它的人；16 = 1-1 把座位切成差不多大的區間；32 = 第 4 次提議對 5、0 表態、
+   * 隊員自己反對的隊當成隊長像紅方。0 = 關。預設 63。
+   */
+  respondLead: number;
+  /**
    * 第 36 回合：`beliefLeadRecursive` 適用的挑隊，遞迴後驗和第 0 層後驗的世界權重混合（λ·遞迴 ＋ (1 − λ)·第 0 層）；0 = 關（只用遞迴後驗）。\n挑出來的隊留在現行的附近，只往遞迴讀法傾斜（第 35 回合 `LR1s2`：強者點的全藍上升、但逐點一致掉）。
    * **第 36 回合預設 0.5**，和 `beliefLeadRecursive=1`、`beliefRecursiveLeadScope=2` 一起（只在第 1 局失敗之後的第 2 局；三組 6000 組合併 +0.98 [+0.70, +1.27]，
    * 強者點的量尺 −0.010 [−0.071, +0.046]、逐點一致 12.51 → 12.54%）。
@@ -2683,6 +2690,7 @@ export const AGENT_TUNING_KEYS: readonly AgentTuningKey[] = [
   'merlinLoyalBase',
   'merlinLoyalBaseR',
   'loyalInterval',
+  'respondLead',
   'beliefLeadBlend',
   'goodBayesR4Mix',
   'beliefRecursiveLeadScope',
@@ -3160,6 +3168,7 @@ export const LEGACY_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   merlinLoyalBase: 0,
   merlinLoyalBaseR: 0,
   loyalInterval: 0,
+  respondLead: 0,
   beliefLeadBlend: 0,
   goodBayesR4Mix: false,
   beliefRecursiveLeadScope: 0,
@@ -3801,6 +3810,7 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   merlinLoyalBaseR: 0.7,
   // 2026-12-17 站長「忠臣的區間判斷法 打開 並且同時修正」：忠臣派隊、投票照區間判斷法（LOYAL_VIEW.md §15、§16）；不看量測決定，量測照實記錄。
   loyalInterval: 3,
+  respondLead: 63, // 2026-12-23 #678（LOYAL_VIEW.md §18）
   percivalFlowLate: 1, // 派西兩個世界挑隊延伸到第 3 局（wiki-176 思考 SOP；0:2 照 wiki-207 一只看開不開藍）；第 4、5 局（位元 2、4）先關，見 #590 PR 的量測
   beliefLeadBlend: 0.5,
   goodBayesR4Mix: false,
@@ -4277,6 +4287,7 @@ export const AGENT_TUNING_ENV: Readonly<Record<AgentTuningKey, string>> = Object
   merlinLoyalBase: 'AVALON_TUNING_MERLIN_LOYAL_BASE',
   merlinLoyalBaseR: 'AVALON_TUNING_MERLIN_LOYAL_BASE_R',
   loyalInterval: 'AVALON_TUNING_LOYAL_INTERVAL',
+  respondLead: 'AVALON_TUNING_RESPOND_LEAD',
   beliefLeadBlend: 'AVALON_TUNING_BELIEF_LEAD_BLEND',
   goodBayesR4Mix: 'AVALON_TUNING_GOOD_BAYES_R4_MIX',
   beliefRecursiveLeadScope: 'AVALON_TUNING_BELIEF_RECURSIVE_LEAD_SCOPE',
@@ -5124,6 +5135,11 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     const value = raw === undefined ? 1 : /^[0-3]$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
     if (!Number.isInteger(value) || value < 0 || value > 3) throw new Error(`loyalInterval needs 0–3 (bits: 1 = team pick, 2 = vote), got "${raw}"`);
     return { loyalInterval: value };
+  }
+  if (name === 'respondLead') {
+    const value = raw === undefined ? 63 : Number(raw);
+    if (!Number.isInteger(value) || value < 0 || value > 63) throw new Error(`respondLead needs 0–63 (bits: 1 = bot tables, 2 = human / practice tables, 4 = interval and Percival pools, 8 = core supporters first, 16 = 1-1 regions, 32 = 5/0 stance and own-team rejects), got "${raw}"`);
+    return { respondLead: value };
   }
   if (name === 'percivalR1Seats') {
     const value = raw === undefined ? 1 : Number.parseInt(raw, 10);

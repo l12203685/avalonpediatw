@@ -51,6 +51,7 @@
  *   flag in the reasoning trace.
  */
 
+import { respondAllowed, respondApplies, respondLeadTeam } from '../RespondLead';
 import { provenRedBar, provenRedStats } from '../ProvenRed';
 import { merlinDoomedRedCover } from '../MerlinCover';
 import { mordredHideR1Card, redCleanApproveVote, redHideEarlyCard, redHideR1Card, redHideReuseCard } from '../RedRound2';
@@ -964,8 +965,8 @@ export class ForwardAgent implements AvalonAgent {
           // 兩個開關在裡面碰不到，所以在這裡用真的這一次再看一次（同樣的關卡；關著時回傳同一個動作）。
           const allowed = (team: readonly string[]): boolean => this.repairGateOk39(obs, team)
             && !lakeBar.some((id) => team.includes(id)) && (!plan39 || percivalThumbPlanAllows(plan39, obs, team)) && r1p1ComboOk(obs, team);
-          let act = infoTeam92(this.baseline.tuning, obs, alt.action, allowed);
-          if (act === alt.action) act = exactCopyTeam93(this.baseline.tuning, obs, alt.action, allowed);
+          let act = infoTeam92(this.baseline.tuning, obs, alt.action, respondAllowed(this.baseline.tuning, obs, alt.action.teamIds.length, allowed));
+          if (act === alt.action && !respondApplies(this.baseline.tuning, obs)) act = exactCopyTeam93(this.baseline.tuning, obs, alt.action, allowed);
           let summary = act === alt.action ? `${alt.reasoningTrace.summary} → picked as if it goes (round 56)` : `${alt.reasoningTrace.summary} → picked as if it goes (round 56) → re-read on the real proposal (rounds 92/93)`;
           // Round 94 `r12Mix94` / `r12Respect94` (default off): the as-if-forced pick reads failCount 4, so the R1 1-2 / 1-3 choice is applied here with the real record.
           const mx = r12MixTeam94(this.baseline.tuning, obs, act, allowed);
@@ -997,14 +998,32 @@ export class ForwardAgent implements AvalonAgent {
           // Round 98 `engineCopyGuard98` (default off): not exactly an earlier proposal of this round unless the alternatives are clearly riskier.
           const cg = engineCopyGuardTeam98(this.baseline.tuning, obs, act, allowed);
           if (cg !== act) { act = cg; summary = `${summary} → not a repeat of an earlier team this round (round 98)`; }
-          return this.post56(obs, { ...alt, action: act, reasoningTrace: { ...alt.reasoningTrace, summary } });
+          return this.respondLast(obs, this.post56(obs, { ...alt, action: act, reasoningTrace: { ...alt.reasoningTrace, summary } }), allowed);
         }
       }
-      return this.post56(obs, this.decideFlow(obs, plan39, lakeBar, proven));
+      return this.respondLast(obs, this.post56(obs, this.decideFlow(obs, plan39, lakeBar, proven)), (team) => this.repairGateOk39(obs, team)
+        && !lakeBar.some((id) => team.includes(id)) && (!plan39 || percivalThumbPlanAllows(plan39, obs, team)) && r1p1ComboOk(obs, team));
     } finally {
       this.thumbPlan39 = prevPlan;
       this.lakeBar39 = prevBar;
     }
+  }
+
+  /**
+   * `respondLead`（RespondLead.ts，#678）：第 1、2 局的最後一步。前面每一步一改隊就直接回傳，後面的檢查看不到它，所以在這裡用真的這一次提議
+   * （不是照第 5 次派的那一份）再篩一次。換了隊之後共識層在同一個集合裡再看一次。
+   */
+  private respondLast(obs: PlayerObservation, d: ForwardDecision, allowed: (team: readonly string[]) => boolean): ForwardDecision {
+    const r = respondLeadTeam(this.baseline.tuning, obs, d.action, allowed);
+    if (r.why === null) return d;
+    let action = r.action;
+    const set = r.set;
+    if (set && action.type === 'team_select') {
+      const ok = (team: readonly string[]): boolean => allowed(team) && set.ok(team) && set.pref(team) >= set.maxPref;
+      const cs = consensusTeamRB(this.baseline.tuning, obs, action, ok);
+      if (cs.type === 'team_select' && ok(cs.teamIds)) action = cs;
+    }
+    return { ...d, action, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → answers the leaders before him: ${r.why} (respondLead)` } };
   }
 
   /** `merlinLoyalBase` 3a: this Merlin team is the doomed-proposal thumb the foundation sent from the loyal set (the seen-red re-picks leave it). */
@@ -1138,8 +1157,8 @@ export class ForwardAgent implements AvalonAgent {
       // points leans to polarizing / smoothing teams (off: unchanged). The same gates as above.
       if (d.action.type === 'team_select') {
         // 站長裁定 2026-12-02 開成預設時補上：第 1 局第 1 次提議的固定座位組合禁令（Edward 2026-04-24／05-06「無腦組合」）也要守。
-        const it = infoTeam92(this.baseline.tuning, obs, d.action, (team) => this.repairGateOk39(obs, team)
-          && !lakeBar.some((id) => team.includes(id)) && (!plan39 || percivalThumbPlanAllows(plan39, obs, team)) && r1p1ComboOk(obs, team));
+        const it = infoTeam92(this.baseline.tuning, obs, d.action, respondAllowed(this.baseline.tuning, obs, d.action.teamIds.length, (team) => this.repairGateOk39(obs, team)
+          && !lakeBar.some((id) => team.includes(id)) && (!plan39 || percivalThumbPlanAllows(plan39, obs, team)) && r1p1ComboOk(obs, team)));
         if (it !== d.action) return { ...d, action: it, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → a team chosen for what its result will tell (round 92)` } };
       }
       // Round 92 `tablePlan92` (Round92.ts; site owner 12/01「現在的AI騎士都沒有大局觀 很像各玩各的」): the leader simulates the next leaders'
@@ -1160,7 +1179,7 @@ export class ForwardAgent implements AvalonAgent {
         // 2026-12-16 `merlinLoyalBase` 3a: a doomed-proposal thumb Merlin sent from the loyal set (11/20) is the loyal view's team — the re-picks
         // below ban the reds he sees and would strip it, so they skip it (the loyal pipeline that drew the team already ran them).
         const keepThumb = this.merlinBaseThumbKept(obs, d.action);
-        const xc = keepThumb ? d.action : exactCopyTeam93(this.baseline.tuning, obs, d.action, allowed93);
+        const xc = keepThumb || respondApplies(this.baseline.tuning, obs) ? d.action : exactCopyTeam93(this.baseline.tuning, obs, d.action, allowed93);
         if (xc !== d.action) return { ...d, action: xc, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → not a pure copy of the last team; respect first (round 93)` } };
         const rs = redSpreadTeam93(this.baseline.tuning, obs, d.action, allowed93);
         if (rs !== d.action) return { ...d, action: rs, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → a red leader spreads from the round's earlier teams (round 93)` } };

@@ -41,6 +41,7 @@
  *   - 紅藍紅的第 4 局（`wcRbrR4WC` 開）：不整隊照派第 2 局的隊（同篇【經驗】；忠臣隊長的 `r4KeepGuard` 同一條）。
  * 其他時候回傳原本的動作。最後一步仍是 `enforceIronRules`。
  */
+import { respondPool } from './RespondLead';
 import { AVALON_CONFIG } from '@avalon/shared';
 import type { AgentTuning } from './AgentTuning';
 import type { AgentAction, PlayerObservation } from './types';
@@ -837,7 +838,8 @@ export function percivalFlowPick(
   const pubView = (flowBits & PERCIVAL_FLOW_GATE) !== 0 && !onlyWin ? publicLoyalView(tuning, obs, need) : null;
   const blockOf: (team: readonly string[]) => PercivalPublicBlock | null = pubView ? loyalViewGate(pubView, obs, need, finiteAll.map((s) => s.team)) : () => null;
   const okPub = pubView ? finiteAll.filter((s) => blockOf(s.team) === null) : finiteAll;
-  const finite = okPub.length > 0 ? okPub : finiteAll;
+  // 第 1、2 局：只在回應上家說得通的隊裡挑（`respondLead`，RespondLead.ts）。
+  const finite = respondPool(tuning, obs, okPub.length > 0 ? okPub : finiteAll, (s) => s.team);
   const better = percivalFlowBetter(obs);
   const best: Partial<Record<PercivalTeamKind, PercivalScored>> = {};
   const bestRaw: Partial<Record<PercivalTeamKind, PercivalScored>> = {};
