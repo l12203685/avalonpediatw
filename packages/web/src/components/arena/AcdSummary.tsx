@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { ARENA_NS } from '../../i18n/arena';
 import snapshot from '../../data/acdSummary.json';
+import HelpLink from '../HelpLink';
 
 interface AcdSummaryProps {
   toDisplay: (text: string) => string;
@@ -9,7 +10,7 @@ interface AcdSummaryProps {
 const pct = (v: number): string => v.toFixed(1) + '%';
 const pp = (v: number): string => (v > 0 ? '+' : '') + v.toFixed(1);
 
-/** 靜態唯讀的公開研究快照；不發送 API 請求。 */
+/** 靜態唯讀的公開研究快照；不發送 API 請求。只放三個結果，樣本數和 95% 區間在滑鼠提示，說明在 help-arena-snapshot。 */
 export function AcdSummary({ toDisplay, lang }: AcdSummaryProps): JSX.Element {
   const { t } = useTranslation(ARENA_NS);
   const label = (s: string): string => (lang === 'en' ? s : toDisplay(s));
@@ -24,9 +25,6 @@ export function AcdSummary({ toDisplay, lang }: AcdSummaryProps): JSX.Element {
           <span className="ml-2 text-[11px] font-normal text-zinc-400">{t('acdSnapshotDate', { date: snapshot.asOf })}</span>
         </summary>
         <div className="space-y-4 border-t border-zinc-800 pt-3">
-          <p className="text-xs leading-relaxed text-zinc-300">
-            {t('acdIntro', { games: bot.games.toLocaleString(), human: human.games.toLocaleString() })}
-          </p>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2" data-testid="arena-acd-outcomes">
             {([
               { id: 'bot', data: bot, title: t('acdBot') },
@@ -46,15 +44,13 @@ export function AcdSummary({ toDisplay, lang }: AcdSummaryProps): JSX.Element {
           </div>
           <div className="space-y-1">
             <h3 className="text-xs font-semibold text-zinc-100">{t('acdSeatTitle')}</h3>
-            <p className="text-[11px] leading-relaxed text-zinc-400">{t('acdSeatHint')}</p>
             <div className="overflow-x-auto rounded-lg border border-zinc-700/80">
-              <table className="w-full min-w-[330px] table-fixed text-left text-[11px] tabular-nums" data-testid="arena-acd-merlin">
+              <table className="w-full table-fixed text-left text-[11px] tabular-nums" data-testid="arena-acd-merlin">
                 <thead className="bg-zinc-800 text-zinc-100">
                   <tr>
-                    <th scope="col" className="w-1/4 px-2 py-2">{t('acdSeat')}</th>
-                    <th scope="col" className="w-1/4 px-2 py-2 text-right">{t('acdBotRedWins')}</th>
-                    <th scope="col" className="w-1/4 px-2 py-2 text-right">{t('acdHumanRedWins')}</th>
-                    <th scope="col" className="w-1/4 px-2 py-2 text-right">{t('acdHumanN')}</th>
+                    <th scope="col" className="px-2 py-2">{t('acdSeat')}</th>
+                    <th scope="col" className="px-2 py-2 text-right">{t('acdBotRedWins')}</th>
+                    <th scope="col" className="px-2 py-2 text-right">{t('acdHumanRedWins')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -62,8 +58,7 @@ export function AcdSummary({ toDisplay, lang }: AcdSummaryProps): JSX.Element {
                     <tr key={row.seat} className="border-t border-zinc-800 text-zinc-200">
                       <th scope="row" className="px-2 py-1.5 font-medium">{lang === 'en' ? row.seat.replace('家', '') : label(row.seat)}</th>
                       <td className="px-2 py-1.5 text-right">{pct(row.botRedWinPct)}</td>
-                      <td className="px-2 py-1.5 text-right" title={row.humanLowPct + '% – ' + row.humanHighPct + '%'}>{pct(row.humanRedWinPct)}</td>
-                      <td className="px-2 py-1.5 text-right text-zinc-400">{row.humanGames}</td>
+                      <td className="px-2 py-1.5 text-right" title={`${row.humanGames} ${t('acdGames')}・95% ${row.humanLowPct}% – ${row.humanHighPct}%`}>{pct(row.humanRedWinPct)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -72,22 +67,20 @@ export function AcdSummary({ toDisplay, lang }: AcdSummaryProps): JSX.Element {
           </div>
           <div className="space-y-2">
             <h3 className="text-xs font-semibold text-zinc-100">{t('acdOpeningsTitle')}</h3>
-            <p className="text-[11px] leading-relaxed text-zinc-400">{t('acdOpeningsHint')}</p>
             <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2" data-testid="arena-acd-openings">
               {snapshot.fixedOpenings.map((line) => (
-                <li key={line.id} className="min-w-0 rounded-lg border border-zinc-800 bg-black/20 p-2.5 text-[11px]">
+                <li key={line.id} className="min-w-0 rounded-lg border border-zinc-800 bg-black/20 p-2.5 text-[11px]" title={`${line.games.toLocaleString()} ${t('acdGames')}・95% ${pp(line.ciLowPp)} – ${pp(line.ciHighPp)}`}>
                   <div className="flex flex-wrap items-baseline justify-between gap-x-2">
                     <span className="font-semibold text-amber-100">{line.id}</span>
                     <span className="tabular-nums text-zinc-200">{pp(line.blueWinDiffPp)} {t('acdPp')}</span>
                   </div>
                   {lang !== 'en' && <p className="mt-1 break-words text-zinc-300">{label(line.labelZh)}</p>}
-                  <p className="mt-1 text-zinc-400">{t('acdInterval')}: [{pp(line.ciLowPp)}, {pp(line.ciHighPp)}] · n={line.games.toLocaleString()}</p>
                 </li>
               ))}
             </ul>
           </div>
-          <p className="text-[11px] leading-relaxed text-zinc-400">{t('acdCaution')}</p>
-          <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px]">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
+            <HelpLink anchor="help-arena-snapshot" />
             <a className="text-sky-300 underline-offset-2 hover:underline" href={base + snapshot.sources.overview + '#L7-L9'} target="_blank" rel="noopener noreferrer">{t('acdSourceOverview')}</a>
             <a className="text-sky-300 underline-offset-2 hover:underline" href={base + snapshot.sources.merlin + '#L43-L52'} target="_blank" rel="noopener noreferrer">{t('acdSourceSeats')}</a>
             <a className="text-sky-300 underline-offset-2 hover:underline" href={base + snapshot.sources.openingsReport + '#L105-L117'} target="_blank" rel="noopener noreferrer">{t('acdSourceOpenings')}</a>

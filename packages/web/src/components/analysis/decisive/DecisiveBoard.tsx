@@ -3,7 +3,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Loader, AlertCircle } from 'lucide-react';
 import {
-  DECISIVE_ABNORMAL, DECISIVE_GROUP_MIN, DECISIVE_GROUPS, DECISIVE_MIN_N, DECISIVE_RANK_SCOPES, DECISIVE_ROLES, DECISIVE_SHRINK_K,
+  DECISIVE_ABNORMAL, DECISIVE_GROUP_MIN, DECISIVE_GROUPS, DECISIVE_MIN_N, DECISIVE_RANK_SCOPES, DECISIVE_ROLES,
   DECISIVE_SORT_KEYS,
   decisiveRate, decisiveSlice, sortDecisiveRows, sumDecisive,
   type DecisiveCell, type DecisiveGrid, type DecisiveGroup, type DecisivePlayerRow, type DecisiveRankScope,
@@ -277,11 +277,7 @@ function RoleBreakdown({ report }: { report: DecisiveReport }): JSX.Element {
     <section className="space-y-1.5" data-testid="decisive-roles">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <h4 className="text-xs font-bold text-zinc-300">{t(`${K}.roles.title`)}</h4>
-        <InfoTip title={t(`${K}.roles.title`)}>
-          <p>{t(`${K}.roles.help.rate`)}</p>
-          <p>{t(`${K}.roles.help.share`)}</p>
-          <p>{t(`${K}.roles.help.chance`)}</p>
-        </InfoTip>
+        <InfoTip title={t(`${K}.roles.title`)} help="help-decisive">{t(`${K}.roles.tip`)}</InfoTip>
         <SectionTabs items={viewItems} value={view} onChange={setView} size="sm" ariaLabel={t(`${K}.roles.viewLabel`)} />
       </div>
       <p className="text-[11px] text-zinc-500">{t(`${K}.roles.viewNote.${view}`)}</p>
@@ -365,14 +361,14 @@ export default function DecisiveBoard(): JSX.Element {
     [report, minN],
   );
 
-  // 三種固定投法在同一批關鍵位置上的正確率（即時算，跟著篩選與範圍）：都低於全體平均才能說分數不獎勵單邊投票。
+  // 三種固定投法在同一批關鍵位置上的正確率（即時算，跟著篩選與範圍）：有一種不低於全體平均時才提醒，名次可能獎勵單邊投票。
   const baselineNote = useMemo(() => {
     if (!report) return null;
     const { approve, reject, usual } = report.all.baselines;
     const p0 = report.all.p0;
     if (approve === null || reject === null || usual === null || p0 === null) return null;
-    const below = approve < p0 && reject < p0 && usual < p0;
-    return t(`${K}.help.${below ? 'baselineBelow' : 'baselineNotBelow'}`, {
+    if (approve < p0 && reject < p0 && usual < p0) return null;
+    return t(`${K}.oneSided`, {
       approve: pct(approve), reject: pct(reject), usual: pct(usual), p0: pct(p0),
     });
   }, [report, t]);
@@ -380,15 +376,9 @@ export default function DecisiveBoard(): JSX.Element {
   const header = (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
       <h3 className="text-sm font-bold text-white">{t(`${K}.title`)}</h3>
-      <InfoTip title={t(`${K}.title`)} testId="decisive-info">
-        <p>{t(`${K}.help.what`)}</p>
-        <p>{t(`${K}.help.cells`)}</p>
-        <p>{t(`${K}.help.abnormal`)}</p>
-        <p>{t(`${K}.help.scope`)}</p>
-        <p>{t(`${K}.help.rank`, { k: report?.k ?? DECISIVE_SHRINK_K })}</p>
+      <InfoTip title={t(`${K}.title`)} help="help-decisive" testId="decisive-info">
+        <p>{t(`${K}.tip`)}</p>
         {baselineNote && <p data-testid="decisive-baselines">{baselineNote}</p>}
-        <p>{t(`${K}.help.honest`)}</p>
-        <p>{t(`${K}.help.data`)}</p>
         <p className="text-zinc-400">{t('analytics.r6.boards.clickHint')}</p>
       </InfoTip>
       <SectionTabs items={scopeItems} value={scope} onChange={setScope} size="sm" ariaLabel={t(`${K}.scopeLabel`)} />
@@ -439,8 +429,6 @@ export default function DecisiveBoard(): JSX.Element {
   }
 
   const tot = sumDecisive(report.all.grid);
-  const namedN = report.players.reduce((s, p) => s + p.n, 0);
-  const listedN = rows.reduce((s, p) => s + p.n, 0);
   const sortCtl = (key: DecisiveSortKey): { active: boolean; onSort: (k: DecisiveSortKey) => void } => ({ active: sortKey === key, onSort: setSortKey });
   const tone = (key: DecisiveSortKey): 'amber' | undefined => (sortKey === key ? 'amber' : undefined);
 
@@ -462,7 +450,7 @@ export default function DecisiveBoard(): JSX.Element {
       emphasis: sortKey === 'score',
       tone: tone('score') ?? 'amber',
       format: (_v, r) => (
-        <span className="inline-flex flex-col items-end leading-tight" title={t(`${K}.scoreTitle`, { right: r.right, n: r.n, raw: pct(r.raw, 1), score: pct(r.score, 1), p0: pct(report.all.p0, 1), k: report.k })}>
+        <span className="inline-flex flex-col items-end leading-tight" title={t(`${K}.scoreTitle`, { right: r.right, n: r.n, raw: pct(r.raw, 1), score: pct(r.score, 1), p0: pct(report.all.p0, 1) })}>
           <span>{pct(r.score, 1)}</span>
         </span>
       ),
@@ -529,20 +517,15 @@ export default function DecisiveBoard(): JSX.Element {
   const summary = (
     <p className="text-xs text-zinc-400" data-testid="decisive-summary">
       {t(`${K}.summary`, {
-        proposals: report.all.proposals,
         votes: tot.right + tot.wrong + tot.neutral,
         neutral: tot.neutral,
         p0: pct(report.all.p0, 1),
-        unnamed: report.all.unnamed,
       })}
     </p>
   );
   const minNote = (
     <span className="text-[11px] text-zinc-500" data-testid="decisive-min-note">
-      {t(`${K}.minNote`, {
-        min: minN, def: filtered ? DECISIVE_MIN_FILTERED : DECISIVE_MIN_N,
-        count: rows.length, coverage: share(listedN, namedN), k: report.k,
-      })}
+      {t(`${K}.minNote`, { min: minN, count: rows.length })}
     </span>
   );
   const table = (): JSX.Element => (

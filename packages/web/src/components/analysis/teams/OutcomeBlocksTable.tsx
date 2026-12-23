@@ -142,6 +142,7 @@ export default function OutcomeBlocksTable<R extends OutcomeGroupRow>({
       rowKey={row => row.key}
       rowTitle={row => row.title}
       maxHeight={maxHeight}
+      footnoteHelp="help-outcomes"
       footnote={
         <>
           <p>{t('analytics.r6.teams.blocks.note')}</p>

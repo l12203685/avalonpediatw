@@ -49,7 +49,7 @@ import { openStudy } from './studyLink';
  *     LAKE_CLAIM_MIN_SAMPLE = 30)，不是理論勝率的 theoryMinCellGames (那是玩家單一角色的場數門檻)。
  *
  * Error handling:
- *   - 503 (cache 未生成) → 顯「特徵研究 cache 尚未生成」+ retry button
+ *   - 503 (cache 未生成) → 顯示「研究還沒有資料」+ retry button
  *   - 資料形狀不對、渲染失敗 → ErrorBoundary 顯示提示，不讓整頁壞掉
  */
 
@@ -297,7 +297,7 @@ export function FeatureStudyCard({ loopId, defaultOpen = true }: {
   if (!feature) {
     return (
       <p className="text-xs text-zinc-500 px-1 py-2">
-        {t('analytics.featureStudies.notFound', { loopId })}
+        {t('analytics.featureStudies.notFound')}
       </p>
     );
   }
@@ -353,12 +353,7 @@ function FeatureCard({
         aria-expanded={open}
       >
         <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 mb-0.5">
-            <span className="text-[10px] font-mono px-1.5 py-0.5 bg-blue-900/40 border border-blue-800/50 text-blue-300 rounded">
-              {feature.loopId}
-            </span>
-            <h3 className="text-base font-bold text-white truncate">{title}</h3>
-          </div>
+          <h3 className="mb-0.5 text-base font-bold text-white truncate">{title}</h3>
           <p className="text-xs text-zinc-400 line-clamp-2">{oneLineHook}</p>
         </div>
         {open

@@ -47,12 +47,12 @@ export function findingSentence(f: DiscoveryFinding): string {
   return `${dim}時，${f.metric.label} ${formatValue(f.a.value, k)}；${other}時 ${formatValue(f.b.value, k)}`;
 }
 
-/** 補充說明：跟 S 高度相關、控制 S 後的差；事件單位：同一個角色裡比的差。 */
+/** 補充說明：跟 S 高度相關、只拿 S 差不多的桌子互比的差；事件單位：同一個角色裡比的差。 */
 export function findingNotes(f: DiscoveryFinding): string[] {
   const notes: string[] = [];
-  if (typeof f.corrWithS === 'number' && Math.abs(f.corrWithS) >= 0.6) notes.push(`這個維度跟桌上 S 高度相關（r = ${f.corrWithS.toFixed(2)}）`);
-  if (typeof f.withinS === 'number') notes.push(`在 S 三分層裡各自比，平均差 ${formatDiff(f.withinS, f.metric.kind)}`);
-  if (typeof f.withinRole === 'number') notes.push(`在同一個角色裡比，平均差 ${formatDiff(f.withinRole, f.metric.kind)}`);
+  if (typeof f.corrWithS === 'number' && Math.abs(f.corrWithS) >= 0.6) notes.push(`這一項跟整桌的強度（S）很有關（相關係數 ${f.corrWithS.toFixed(2)}）`);
+  if (typeof f.withinS === 'number') notes.push(`只拿 S 差不多的桌子互比：前者平均${formatDiffPlain(f.withinS, f.metric.kind)}`);
+  if (typeof f.withinRole === 'number') notes.push(`只拿同一個角色互比：前者平均${formatDiffPlain(f.withinRole, f.metric.kind)}`);
   return notes;
 }
 
