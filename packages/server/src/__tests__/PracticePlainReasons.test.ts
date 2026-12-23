@@ -298,7 +298,7 @@ describe('白話的小工具', () => {
     const ranked = [{ id: 's2', score: 0.5 }, { id: 's7', score: 0.5 }, { id: 's4', score: 0.4 }, { id: 's5', score: 0.1 }];
     const two = plainReadRed(obs({ myRole: 'percival', knownWizards: ['s2', 's7'] } as Partial<PlayerObservation>), ranked);
     expect(two).toContain('2、7家 是它看到的兩根拇指');
-    expect(two).toContain('它最懷疑 4家');
+    expect(two).toContain('它稍微懷疑 4家'); // 拇指以外的照一般座位排（這份紀錄沒有哪一件事指向 4家）
     const known = plainReadRed(obs({ myRole: 'percival', knownWizards: ['s2', 's7'] } as Partial<PlayerObservation>), [{ id: 's7', score: 1 }, ...ranked.slice(2), { id: 's2', score: 0 }]);
     expect(known).not.toContain('兩根拇指');
     expect(known).toContain('它最懷疑 7家');
@@ -587,6 +587,7 @@ describe('白話理由第二批（#596、#600）', () => {
       { myRole: 'assassin', myTeam: 'evil', knownEvils: ['s5', 's7'] }, { myRole: 'oberon', myTeam: 'evil', knownEvils: [] },
     ];
     const teams = new Set<string>();
+    let drawnTexts = 0;
     for (const red of reds) {
       const o = lead(red);
       for (const seed of ['a', 'b', 'c', 'd', 'e', 'f']) {
@@ -607,9 +608,13 @@ describe('白話理由第二批（#596、#600）', () => {
         const ex = withSeededRandom(`explain|${seed}`, () => explainTeamProposal(o, a.teamIds, agentFor('s2')));
         expectPlain(ex);
         expect(ex.plain!.choice).not.toContain('所以不列');
-        // （奧伯倫看不到隊友，重算剛好也派這一隊、又不是抽來的那一種時，照一般的說法。）
+        // 說抽到哪一種時，照實際派的那一隊說（抽到的剛好就是引擎本來那一隊時，照一般的說法）。
         const kept = a.teamIds.filter((id) => first.includes(id));
-        if (red.myRole === 'assassin') expect(ex.plain!.choice).toContain(kept.length > 0 ? `它這次留下 ${plainSeats(o, kept)}` : '它這次整隊換掉');
+        for (const t of [live.plain!.choice, ex.plain!.choice]) {
+          if (!t.includes('第 1 局第 2 次提議')) continue;
+          drawnTexts++;
+          expect(t).toContain(kept.length > 0 ? `它這次留下 ${plainSeats(o, kept)}` : '它這次整隊換掉');
+        }
         // 有模仿層的 AI騎士 換了隊：說是模仿；引擎當時抽到哪一隊留著就說得出來，沒留著的重算只是另一次抽籤，不說。
         const other = IDS.filter((id) => id === 's2' || !a.teamIds.includes(id)).slice(0, 3);
         const knight = Object.assign(agentFor('s2'), { residualPolicy: {} });
@@ -623,6 +628,7 @@ describe('白話理由第二批（#596、#600）', () => {
       }
     }
     expect(teams.size).toBeGreaterThan(2);
+    expect(drawnTexts).toBeGreaterThan(0);
   });
 
   it('理由只認這一手的決定：同一位 AI 又做了別的決定之後，照複本說的還是這一手', () => {

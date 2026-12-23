@@ -327,7 +327,7 @@ export function plainMerlinFacts(obs: PlayerObservation, id: string): string[] {
  * 像梅林的依據就是公式裡的三件事：反對有紅方隊友的隊（加分）、贊成那種隊（減分）、出過失敗的任務（減分）。
  */
 export function plainReadMerlin(obs: PlayerObservation, ranked: readonly PlainRanked[], scope = ''): string {
-  const head = `它在找梅林（最後要刺中他）：反對有紅方隊友的隊越多次越像，贊成那種隊、出過失敗的任務就比較不像。${scope}`;
+  const head = `它在找梅林（最後要刺中他）：反對有紅方隊友的隊越多次越像梅林，贊成那種隊、出過失敗的任務就比較不像。${scope}`;
   if (ranked.length === 0) return `${head}`;
   if (allTied(ranked)) return `${head}目前還看不出誰像。`;
   const top = topGroup(ranked);
