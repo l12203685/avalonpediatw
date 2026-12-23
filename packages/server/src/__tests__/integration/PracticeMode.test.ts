@@ -364,14 +364,18 @@ describe('practice mode — full games over sockets', () => {
       vi.spyOn(GameHistoryRepository.prototype, 'saveGameRecord').mockResolvedValue(undefined as never),
       vi.spyOn(GameHistoryRepositoryV2.prototype, 'saveV2').mockResolvedValue(undefined as never),
       vi.spyOn(ComputedStatsRepositoryV2.prototype, 'recomputeForGame').mockResolvedValue(undefined as never),
+      vi.spyOn(console, 'error'),
     );
   });
 
   afterEach(async () => {
+    // 百科AI 出錯時伺服器改用備案動作，局照樣打得完：只能從紀錄看出來
+    const botErrors = vi.mocked(console.error).mock.calls.filter(([m]) => String(m).startsWith('[bot'));
     for (const h of humans.splice(0)) h.stop();
     for (const s of sockets.splice(0)) if (s.connected) s.disconnect();
     for (const s of spies.splice(0)) s.mockRestore();
     await new Promise<void>((resolve) => io.close(() => httpServer.close(() => resolve())));
+    expect(botErrors).toEqual([]);
   });
 
   const CASES: Array<{ seat: number | null; role: string | null; evilCard: 'success' | 'fail' }> = [
