@@ -387,6 +387,6 @@ export function merlinLoyalBasePlain(obs: PlayerObservation, p: MerlinBasePick):
     case 'ability':
     default:
       // 一定給理由（#616 第 4 點：沒有公開支持、隊又鐵咬時原本只剩「派XXXX」）。只寫公開紀錄的角度，不寫它換掉誰、為什麼。
-      return `${team}${supPart}；坐在這個位置、只看公開紀錄的忠臣說得通的隊這次都不照派，改派的人選是公開紀錄最乾淨的${p.teamBites ? '' : '，這隊沒有鐵咬任何人'}`;
+      return `${team}${supPart}；坐在這個位置、只看公開紀錄的忠臣說得通的隊這次都不照派，改派的人選照公開紀錄挑${p.teamBites ? '' : '，這隊沒有鐵咬任何人'}`;
   }
 }

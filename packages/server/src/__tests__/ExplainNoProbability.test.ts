@@ -107,6 +107,32 @@ function problems(where: string, ex: DecisionExplanation): string[] {
   return out;
 }
 
+/**
+ * 說的理由跟實際的動作相反（站長 2026-12-10：「它投反對…所以它贊成」）：最後一個「所以贊成／反對」跟投的票不同、說它在（不在）隊上但其實不是、
+ * 異常票卻說「在隊上就贊成、不在隊上就反對」；任務牌同理。
+ */
+function contradictions(where: string, ex: DecisionExplanation): string[] {
+  const c = ex.plain?.choice ?? '';
+  const out: string[] = [];
+  const say = (text: string): void => { out.push(`${where} 理由跟動作相反（${text}）：「${c.slice(0, 160)}」`); };
+  const vote = /它投(贊成|反對)（(內|外)[白黑]，(正常|異常)票）/.exec(c);
+  if (vote) {
+    const rest = c.slice(vote.index + vote[0].length);
+    const said = [...rest.matchAll(/所以(?:它)?(?:也)?(贊成|反對|外白|內白|內黑|外黑)|(贊成|反對)比較有利/g)].pop();
+    const word = said ? said[1] ?? said[2] : null;
+    if (word && (/[贊白]/.test(word) ? '贊成' : '反對') !== vote[1]) say(word);
+    if (vote[3] === '異常' && rest.includes('在隊上就贊成、不在隊上就反對')) say('正常票');
+    if (vote[2] === '外' && /它在隊上/.test(rest)) say('在隊上');
+    if (vote[2] === '內' && /它不在隊上/.test(rest)) say('不在隊上');
+  }
+  const card = /它出(失敗|成功)/.exec(c);
+  if (card) {
+    const said = [...c.slice(card.index + card[0].length).matchAll(/(?:所以|這次它)(?:自己)?出(失敗|成功)/g)].pop();
+    if (said && said[1] !== card[1]) say(said[0]);
+  }
+  return out;
+}
+
 /** 說不出理由的（「……不適用，所以不列」：對不上當時的決定）。百科AI 的每一手都留著當時的軌跡，不應該有。 */
 const noReason = (ex: DecisionExplanation): boolean => (ex.plain?.choice ?? '').includes('所以不列');
 
@@ -121,6 +147,16 @@ describe('白話理由：整段不講機率（#596）', () => {
   it('字眼表：抓得到幾成、分數、名次，不誤抓「一成功」', () => {
     for (const bad of ['七成', '不到一成', '機率', '有機會', '估計', '分數最高', '排第 2', '第 2 高', '第二名', '30%', '權重 0.4', '照評分挑']) expect(bad).toMatch(PLAIN_BANNED);
     for (const ok of ['第 1 局任務一成功就照派', '兩種讀法都不成立', '贊成', '換成', '第 2 局', '第 3 次提議', '最像梅林的是 3家']) expect(ok).not.toMatch(PLAIN_BANNED);
+  });
+
+  it('理由跟動作相反的抓得到', () => {
+    const at = (choice: string): string[] => contradictions('x', { reason: '', suspects: [], plain: { know: '', read: '', choice } });
+    expect(at('它投反對（內黑，異常票）。沒有特別的理由就投正常票：在隊上就贊成、不在隊上就反對。')).toHaveLength(1);
+    expect(at('它投贊成（外白，異常票）。這隊一定會失敗，所以反對。')).toHaveLength(1);
+    expect(at('它投贊成（外白，異常票）。它在隊上，所以贊成。')).toHaveLength(1);
+    expect(at('它出成功。紅方已經拿兩局，所以出失敗。')).toHaveLength(1);
+    expect(at('它投反對（內黑，異常票）。只看公開紀錄的忠臣會贊成；但第 2 局它在隊上，這隊有紅方，所以內黑。')).toEqual([]);
+    expect(at('它出成功。隊上有兩位互相認得的紅方，照約定只由一位出（這次它出成功）。')).toEqual([]);
   });
 
   it(`自對局抽樣（種子 ${SEED}，第 ${START}–${START + GAMES - 1} 局）：每一則抽到的理由三段都沒有機率、分數、內部代號`, async () => {
@@ -146,7 +182,7 @@ describe('白話理由：整段不講機率（#596）', () => {
     } finally {
       log.mockRestore();
     }
-    const bad = samples.flatMap((s) => problems(`${s.kind} ${s.role} 第${s.round}局`, s.ex));
+    const bad = samples.flatMap((s) => [...problems(`${s.kind} ${s.role} 第${s.round}局`, s.ex), ...contradictions(`${s.kind} ${s.role} 第${s.round}局`, s.ex)]);
     const raw = samples.flatMap((s) => untranslated(s.ex));
     const blank = samples.filter((s) => noReason(s.ex)).map((s) => `${s.kind} ${s.role} 第${s.round}局`);
     const byKind = (k: Kind): number => samples.filter((s) => s.kind === k).length;
@@ -192,7 +228,7 @@ describe('白話理由：整段不講機率（#596）', () => {
         }
       });
       n++;
-      bad.push(...problems(fx.id, ex));
+      bad.push(...problems(fx.id, ex), ...contradictions(fx.id, ex));
       if (noReason(ex)) blank.push(fx.id);
     }
     process.stdout.write(`情境題庫 ${n} 題；說不出理由 ${blank.length} 題${blank.length > 0 ? `：${blank.join('、')}` : ''}\n`);

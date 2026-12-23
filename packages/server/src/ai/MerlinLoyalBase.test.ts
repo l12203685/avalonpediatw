@@ -431,10 +431,10 @@ describe('#616：每一種挑法的白話都有理由（照派 3+1、能力、�
   it('能力（ability）：沒有公開支持、隊又鐵咬時也有理由；不寫它換掉誰、為什麼', () => {
     const obs = scenario(SEES_260, SPOT3);
     const bare = merlinLoyalBasePlain(obs, pick({ mode: 'ability', team: ids('5134'), teamBites: true, inL: false }));
-    expect(bare).toContain('坐在這個位置、只看公開紀錄的忠臣說得通的隊這次都不照派，改派的人選是公開紀錄最乾淨的');
+    expect(bare).toContain('坐在這個位置、只看公開紀錄的忠臣說得通的隊這次都不照派，改派的人選照公開紀錄挑');
     expect(bare).not.toContain('沒有鐵咬');
     noLeak(bare);
-    expect(merlinLoyalBasePlain(obs, pick({ mode: 'ability', team: ids('5134'), inL: false }))).toContain('改派的人選是公開紀錄最乾淨的，這隊沒有鐵咬任何人');
+    expect(merlinLoyalBasePlain(obs, pick({ mode: 'ability', team: ids('5134'), inL: false }))).toContain('改派的人選照公開紀錄挑，這隊沒有鐵咬任何人');
   });
 
   it('紅方兩勝（critical）：只看這隊能不能過', () => {

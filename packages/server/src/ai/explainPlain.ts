@@ -248,14 +248,15 @@ function whyTail(obs: PlayerObservation, ids: readonly string[], up: boolean, wh
   const bare = byReason.get(null) ?? [];
   byReason.delete(null);
   const none = (who: string): string => `沒有哪一件紀錄特別${up ? `指向${who}` : `替${who}擔保`}`;
-  if (byReason.size === 0) return `，不過${none(ids.length > 1 ? '他們' : '他')}`;
+  const all = (who: readonly string[]): string => none(` ${plainSeats(obs, who)}${up ? '' : ' '}`);
+  if (byReason.size === 0) return `，不過${named ? all(ids) : none(ids.length > 1 ? '他們' : '他')}`;
   const said = (w: string, who: readonly string[]): string => (who.length > 1 ? w.replace(/(?<!其)他(?!們)/g, '他們') : w);
   if (!named && byReason.size === 1 && bare.length === 0) {
     const [[w, who]] = [...byReason] as [string, string[]][];
-    return `：${who.length > 1 ? '都' : ''}${said(w, who).replace(/^的/, '')}`;
+    return `：${who.length > 1 && /^(?:在|不在|是)/.test(w) ? '都' : ''}${said(w, who).replace(/^的/, '')}`;
   }
   const rows = ([...byReason] as [string, string[]][]).map(([w, who]) => `${plainSeats(obs, who)}${w.startsWith('的') ? '' : ' '}${said(w, who)}`);
-  if (bare.length > 0) rows.push(none(` ${plainSeats(obs, bare)}${up ? '' : ' '}`));
+  if (bare.length > 0) rows.push(all(bare));
   return `：${rows.join('；')}`;
 }
 
@@ -359,12 +360,12 @@ const PURPOSE_PLAIN: Readonly<Record<string, string>> = {
 /** 「讓好人拿下任務，其次是藏住梅林」：只講先後，不講幾成（#596）；沒有權重時空字串。 */
 export function plainPurposes(purposes: Readonly<Record<string, number>> | undefined): string {
   if (!purposes) return '';
-  return Object.entries(purposes)
+  const top = Object.entries(purposes)
     .filter(([, w]) => w > 0.001)
     .sort((a, b) => b[1] - a[1])
-    .slice(0, 2)
-    .map(([k]) => PURPOSE_PLAIN[k] ?? k)
-    .join('，其次是');
+    .slice(0, 2);
+  // 一樣重的不分先後。
+  return top.map(([k]) => PURPOSE_PLAIN[k] ?? k).join(top.length > 1 && same(top[0][1], top[1][1]) ? '和' : '，其次是');
 }
 
 type RuleFn = (m: RegExpMatchArray, obs: PlayerObservation, action: AgentAction, tuning: Readonly<AgentTuning>) => string;
@@ -438,6 +439,9 @@ const PROV_RED_MP = `${MATCH_POINT_HEAD}；照公開紀錄可以推出這隊一�
 
 const GATE_BLOCK = '（本來會贊成，但這隊被邏輯檢查擋下：公開邏輯看得出它一定會失敗，或有人選明顯比較好的替代隊）';
 
+/** 第 5 次提議（尾家強制局）。 */
+const FORCED_APPROVE = '這是尾家強制局，反對也改變不了，直接贊成';
+
 /** 投票準則本來會贊成、被投票關卡換成反對：只說實際的反對，不說「所以贊成」（站長 2026-12-10：投的票和說的理由要一致）。 */
 const GATE_BLOCKED_VOTE = '照它的投票準則本來會贊成，但這隊被邏輯檢查擋下（公開邏輯看得出它一定會失敗，或有人選明顯比較好的替代隊），所以反對';
 
@@ -447,11 +451,12 @@ const GATE_BLOCKED_VOTE = '照它的投票準則本來會贊成，但這隊被�
  */
 const RULES: ReadonlyArray<[RegExp, string | RuleFn]> = [
   // ── 投票：硬規則與早期規則 ──
-  [/^baseline R1-R2 force normal/, '第 1、2 局資訊還太少，AI 一律投正常票：在隊上就贊成、不在隊上就反對。所以這一票只反映它在不在隊上，不代表它對這隊的看法'],
+  [/^baseline R1-R2 force normal/, (_m, obs): string => ((obs.failCount ?? 0) >= 4 ? FORCED_APPROVE
+    : '第 1、2 局資訊還太少，沒有特別的理由就投正常票：在隊上就贊成、不在隊上就反對。所以這一票只反映它在不在隊上，不代表它對這隊的看法')],
   [/^leader approves its own team \(not on it\)/, '這是它自己派的隊（它外灑、沒派自己），隊長照樣贊成自己的隊'],
   [/^leader approves its own team/, '這是它自己當隊長派的隊，隊長一定贊成自己的隊（不會自派自黑）'],
   [/^approves its own earlier team of the round/, '這支隊跟它這一局自己派過的隊一模一樣，所以贊成'],
-  [/^forced fifth proposal approve/, '這是尾家強制局，反對也改變不了，直接贊成'],
+  [/^forced fifth proposal approve/, FORCED_APPROVE],
   [/^good players play success/, '好人只能出成功，沒有別的選擇'],
   [/^good Bayesian vote criteria \((\w+)(; blocked by a vote gate)?\)/, (m, obs, action, tuning): string => (m[2] ? GATE_BLOCKED_VOTE : m[1] === 'mpTail' ? MP_TAIL(obs) : m[1] === 'mpTailRed' ? MP_TAIL_RED(obs) : m[1] === 'mp' ? matchPointVoteTxt(obs, action.type === 'team_vote' && action.vote, offTeam(obs)) : ownRead(obs, m[1] === 'provRed' && mpVote(obs, tuning) ? PROV_RED_MP : BAYES_REASON[m[1]] ?? '照它對這隊乾不乾淨的判斷投票'))],
   [/^good key-round vote/, (_m, obs, _a, tuning): string => (mpVote(obs, tuning) ? matchPointVoteTxt(obs, false) : '紅方已經聽牌，這局一定要開藍；這隊有它懷疑的人，所以反對（在不在隊上都一樣）')],
@@ -579,7 +584,7 @@ const TEAM_STEPS: ReadonlyArray<[RegExp, string | StepFn]> = [
   [/^red re-proposes the successful team/, '紅方隊長也重派上一個成功的任務隊，看起來像好人'],
   [/^merlin: loyal-view foundation/, '先列出坐在這個位置、只看公開紀錄的忠臣說得通的隊，再從裡面挑'],
   // 用能力避開的那一手（`MERLIN_LV_ABILITY_TRACE`）不是「忠臣也派得出來的隊」，要排在下面那條前面（#613）。
-  [/^merlin: his own sight keeps/, '只看公開紀錄的忠臣說得通的隊這次都不照派，改派公開紀錄最乾淨、又不鐵咬任何人的隊'],
+  [/^merlin: his own sight keeps/, '只看公開紀錄的忠臣說得通的隊這次都不照派，改派的人選照公開紀錄挑'],
   [/^merlin: a team the loyal of his seat could justify/, '派一支坐在這個位置、只看公開紀錄的忠臣也派得出來的隊，挑公開紀錄最乾淨的那一支'],
   [/^merlin loyal-style team/, '派一支只看公開紀錄的忠臣也會派的隊，不讓刺客從派隊認出梅林'],
   [/^merlin/, '照只看公開紀錄的忠臣的樣子調整人選，不讓刺客從派隊認出梅林'],
@@ -665,9 +670,10 @@ export function plainTeamSteps(summary: string, obs?: PlayerObservation): { step
  * 第 1 局第 2 次提議照真人比例抽派法時（`r12Mix94`，預設只有紅方）的理由：照實際派的那一隊說這次是哪一種（`firstTeam` = 第 1 次提議的隊）。
  */
 export function plainSecondProposal(obs: PlayerObservation, firstTeam: readonly string[], team: readonly string[]): string {
-  const kept = team.filter((id) => id !== obs.myPlayerId && firstTeam.includes(id));
+  const others = team.filter((id) => id !== obs.myPlayerId);
+  const kept = others.filter((id) => firstTeam.includes(id));
   const clean = obs.myTeam === 'evil' || obs.myRole === 'merlin' ? '公開紀錄看起來最乾淨的人' : '它眼中最乾淨的人';
-  return `第 1 局第 2 次提議，真人有時留前一隊的人、有時整隊換掉；它這次${kept.length > 0 ? `留下 ${plainSeats(obs, kept)}，其餘挑` : '整隊換掉，挑'}${clean}`;
+  return `第 1 局第 2 次提議，真人有時留前一隊的人、有時整隊換掉；它這次${kept.length === 0 ? `整隊換掉，挑${clean}` : `留下 ${plainSeats(obs, kept)}${kept.length < others.length ? `，其餘挑${clean}` : ''}`}`;
 }
 
 /** 評分之後第一步就整隊換掉的（評分挑的那一隊不算數了）：白話直接說這是什麼隊，不再說「逐一比過」。 */

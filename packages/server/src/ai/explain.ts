@@ -21,7 +21,7 @@
  * Text is Traditional Chinese (Taiwan); seat 10 reads「0家」.
  */
 import type { AgentAction, AvalonAgent, PlayerObservation } from './types';
-import { SERIOUS_HUMAN_ERROR_TEXT, seriousHumanError } from './ObserverRules';
+import { SERIOUS_HUMAN_ERROR_TEXT, observerVoteBreach, seriousHumanError } from './ObserverRules';
 import { HeuristicAgent } from './HeuristicAgent';
 import { computePyramidScores } from './baseline';
 import { defaultBeliefOptions } from './belief/BeliefOptions';
@@ -258,11 +258,11 @@ function rankTxt(ranked: readonly Ranked[], id: string, word: string): string {
   return `候選中第 ${rank} ${word}${ties > 0 ? `，與 ${ties} 人同分` : ''}`;
 }
 
-/** 白話用的名次（不寫第幾名、幾人同分，#596）：最前面的 = `most`、最後面的 = `least`（有人並列加「之一」）、其他 = `mid`。 */
+/** 白話用的名次（不寫第幾名、幾人同分，#596）：最前面的 = `most`、最後面的 = `least`（有人並列加「人之一」）、其他 = `mid`。 */
 function standTxt(ranked: readonly Ranked[], id: string, most: string, least: string, mid: string): string {
   const me = ranked.find((r) => r.id === id);
   if (!me) return mid;
-  const tied = ranked.some((r) => r.id !== id && same(r.score, me.score)) ? '之一' : '';
+  const tied = ranked.some((r) => r.id !== id && same(r.score, me.score)) ? '人之一' : '';
   if (!ranked.some((r) => r.score > me.score && !same(r.score, me.score))) return `${most}${tied}`;
   if (!ranked.some((r) => r.score < me.score && !same(r.score, me.score))) return `${least}${tied}`;
   return mid;
@@ -358,8 +358,9 @@ function decisionOf(obs: PlayerObservation, agent: AvalonAgent | undefined): Mad
   if (!(agent instanceof HeuristicAgent) || (agent.tuning.entropyCore97 ?? 0) > 0) return null;
   const kept = decisions.get(obs);
   if (kept) return kept.agent === agent ? kept : null;
+  // 同一手的複本才認；換成別的角色去想的那種觀察（梅林用忠臣視角）也連得到原本那一手，不算。
   const last = agent.lastForward;
-  return last?.forward.last && [last.obs, ...ownViewParents(last.obs)].includes(obs) ? { agent, forward: last.forward, action: last.action } : null;
+  return last?.forward.last && last.obs.myRole === obs.myRole && [last.obs, ...ownViewParents(last.obs)].includes(obs) ? { agent, forward: last.forward, action: last.action } : null;
 }
 
 interface ReplayResult {
@@ -368,6 +369,8 @@ interface ReplayResult {
   mismatch: boolean;
   /** 沒有留下當時的決定、重算又用到亂數：重算的動作只是另一次抽籤，不能說成引擎本來的決定。 */
   drawn?: boolean;
+  /** 對不上的原因（`plainMismatch` 的 `why`）。 */
+  why?: 'imitated' | 'drawn' | 'replaced';
   /** The same path in plain words (explainPlain.ts); undefined when it has none. */
   plain?: string;
   /** The replayed (engine) action; undefined when the replay has two draws (red R1 teammate). */
@@ -402,6 +405,23 @@ function ironExplain(obs: PlayerObservation, action: AgentAction): string {
   }
   if (action.type === 'team_vote') return '鐵邏輯（第三方讀主觀視角）：贊成會違反「自己若是好人」的視角（隊上有鐵紅、一定有紅或外白太多）→ 反對';
   return '鐵邏輯（第三方讀主觀視角）';
+}
+
+/**
+ * 前向推理最後一關（鐵邏輯、表壞認定規則）換過動作時的理由；沒有換過 = null。描述（`chosen.description`）還是原本那條規則的，
+ * 不能拿來解釋換過的動作——第 1、2 局的正常票也會過這兩關（原本會說「在隊上就贊成」，可是它投了反對）。
+ */
+function gateReason(obs: PlayerObservation, action: AgentAction, summary: unknown): { rule: string; plain: string } | null {
+  if (typeof summary !== 'string') return null;
+  if (summary.endsWith(IRON_TRACE)) return { rule: ironExplain(obs, action), plain: ironPlain(obs, action) };
+  if (action.type !== 'team_vote' || !/→ 表壞認定規則[^→]*$/.test(summary)) return null;
+  const why = observerVoteBreach(obs, obs.myPlayerId, obs.proposedTeam ?? []);
+  const plain = why === 'OBS-P3'
+    ? '隊上有湖過它、說它是壞人的人：它要是好人，那個人一定是紅方；這局一張失敗就夠，贊成等於承認自己是紅方，所以反對'
+    : why === 'OBS-L1'
+      ? '隊上有它湖過、宣告是壞人的人；這局一張失敗就夠，贊成等於承認自己是紅方，所以反對'
+      : '照公開紀錄，這隊一定會失敗，誰贊成都會被當成紅方，所以反對';
+  return { rule: `表壞認定規則（${why ?? 'OBS-V'}）：贊成這隊，公開紀錄就會把自己認成紅方 → 反對`, plain };
 }
 
 /** 鐵邏輯閘門換掉動作時的白話。 */
@@ -457,16 +477,21 @@ export function replayRule(
   const final = made ? ironFinal(obs, made.action) : null;
   const changed = final !== null && !sameAction(final, real);
   const engine = changed ? final : seen.engine;
+  const drawn = made === null && (draws > 0 || res.drawn === true);
+  const knight = hasResidualLayer(agent);
   const out: ReplayResult = {
     ...res,
     mismatch: res.mismatch || changed,
-    drawn: made === null && (draws > 0 || res.drawn === true),
+    drawn,
+    // 留著當時的決定時，引擎最後的決定真的被換掉才是模仿；引擎自己後面的規則換的不是。沒留著又有抽籤：分不出是抽到別的還是模仿，只說有抽籤。
+    why: drawn ? 'drawn' : knight && (made === null || changed) ? 'imitated' : 'replaced',
     ...(engine ? { engine, path: seen.path, summary: seen.summary } : {}),
   };
-  // 第 1 局第 2 次提議的派法是照真人比例抽的（`r12Mix94`）：照實際那一隊說抽到哪一種（重算的多半抽到別種，所以對不上也照說）。
-  // 模仿層換掉的（對不上）照舊說是模仿；抽完之後別的規則又換過人選的（最後一步不是抽派法），照那條規則說。
-  const first = real.type === 'team_select' ? r12MixFirst94(agent.tuning, obs) : null;
-  if (first && real.type === 'team_select' && (out.mismatch ? out.drawn && !hasResidualLayer(agent) : out.summary === undefined || R12_MIX_STEP.test(teamStepLabels(out.summary).pop() ?? ''))) {
+  // 第 1 局第 2 次提議的派法是照真人比例抽的（`r12Mix94`，抽出來的隊一定有自己）：照實際那一隊說抽到哪一種（重算的多半抽到別種，所以對不上也照說）。
+  // 模仿層換掉的（對不上）照舊說是模仿；抽完之後別的規則又換過人選的（最後一步不是抽派法、或送出的不是抽到的那一隊），照那條規則說。
+  const first = real.type === 'team_select' && real.teamIds.includes(obs.myPlayerId) ? r12MixFirst94(agent.tuning, obs) : null;
+  const mixed = out.mismatch ? drawn && !knight : !engine || (sameAction(engine, real) && R12_MIX_STEP.test(teamStepLabels(out.summary ?? '').pop() ?? ''));
+  if (first && real.type === 'team_select' && mixed) {
     return {
       ...out,
       mismatch: false,
@@ -586,6 +611,8 @@ function replayPath(
         return { rule: `${base}；鐵邏輯檢查再換：${ironExplain(obs, final)}`, mismatch: !sameAction(final, real), plain: ironPlain(obs, final) };
       }
     }
+    const gate = gateReason(obs, action, trace.summary);
+    if (gate) return { ...gate, mismatch: !sameAction(action, real) };
     // 2026-12-16 `merlinLoyalBase`（MerlinLoyalBase.ts）：梅林以忠臣視角為地基挑的隊——理由照覆盤的寫法，只寫公開紀錄的邏輯（不寫機率、不寫他看得到誰）。
     // 之後的關卡（鐵邏輯、表壞認定規則）換過隊時，最後派的就不是地基挑的那一隊：不拿地基的理由解釋（#616 第 6 點；那時 trace 的結尾也不是地基）。
     if (obs.gamePhase === 'team_select' && action.type === 'team_select' && obs.myRole === 'merlin' && fa0.merlinLoyalBaseLast
@@ -612,7 +639,7 @@ function replayPath(
       && sameAction(action, { type: 'team_select', teamIds: [...fa0.merlinLoyalViewLast.team] })) {
       const lv = fa0.merlinLoyalViewLast;
       return {
-        rule: `梅林忠臣視角（merlinLoyalView，2026-12-16）：${lv.mode === 'ability' ? '只看公開資訊派得出來的隊都不行，用自己的資訊避開、挑公開最乾淨又不鐵咬的隊' : '在只看公開資訊的忠臣也派得出來的隊裡挑公開最乾淨的'}`,
+        rule: `梅林忠臣視角（merlinLoyalView，2026-12-16）：${lv.mode === 'ability' ? `只看公開資訊派得出來的隊都不行，用自己的資訊避開、在剩下的隊裡挑公開最乾淨的${lv.teamBites ? '（只剩鐵咬的隊）' : ''}` : '在只看公開資訊的忠臣也派得出來的隊裡挑公開最乾淨的'}`,
         mismatch: !sameAction(action, real),
         plain: merlinLoyalViewPlain(obs, lv),
       };
@@ -640,7 +667,8 @@ function replayPath(
       return { rule: `邏輯閘門（R3 起、非強制局）：${why} → 反對`, mismatch: !sameAction(action, real), plain: plainRuleText(desc, obs, real, shadow.tuning) ?? undefined };
     }
     if (desc === 'baseline R1-R2 force normal') {
-      return { rule: 'R1–R2 只投正常票（在隊上贊成、不在隊上反對）', mismatch: false, plain: plainRuleText(desc, obs, real, shadow.tuning) ?? undefined };
+      const forced = (obs.failCount ?? 0) >= 4;
+      return { rule: forced ? '強制局一律贊成' : 'R1–R2 只投正常票（在隊上贊成、不在隊上反對）', mismatch: !sameAction(action, real), plain: plainRuleText(desc, obs, real, shadow.tuning) ?? undefined };
     }
     if (desc === 'percival both thumbs reject') {
       return {
@@ -650,12 +678,12 @@ function replayPath(
       };
     }
     if (desc === 'baseline morgana on-team approve hard rule') {
-      return { rule: '莫甘娜在隊上一律贊成（紅方規則）', mismatch: false, plain: '莫甘娜在隊上一律贊成' };
+      return { rule: '莫甘娜在隊上一律贊成（紅方規則）', mismatch: !sameAction(action, real), plain: '莫甘娜在隊上一律贊成' };
     }
     if (desc.endsWith('on-team approve hard rule')) {
       // Only with AgentTuning.percivalLoyalVote off (legacy tuning): the
       // production Percival votes as a loyal since logic-first batch 1E.
-      return { rule: '舊版規則（「派西維爾照忠臣投票」關閉時）：派西維爾在隊上一律贊成', mismatch: false, plain: '派西維爾在隊上一律贊成（舊版規則）' };
+      return { rule: '舊版規則（「派西維爾照忠臣投票」關閉時）：派西維爾在隊上一律贊成', mismatch: !sameAction(action, real), plain: '派西維爾在隊上一律贊成（舊版規則）' };
     }
     if (desc === 'blue vouch follow-up reject') {
       return {
@@ -709,10 +737,6 @@ function replayPath(
     }
     if (desc.startsWith('baseline assassinate')) {
       return { rule: '基準刺殺評分（梅林特徵與刺殺模型）', mismatch: false, plain: '照整局的派隊、投票紀錄，挑最像梅林的人' };
-    }
-    // 鐵邏輯閘門（IronGate.ts，站長 2026-12-05）換掉了原本的動作：說是哪一條。
-    if (typeof trace.summary === 'string' && trace.summary.endsWith(IRON_TRACE)) {
-      return { rule: ironExplain(obs, action), mismatch: !sameAction(action, real), plain: ironPlain(obs, action) };
     }
     const purposes = topPurposes(trace.purposes as unknown as Record<string, number>);
     // A good leader's team gates (batch 1D): replay with both gates off; when
@@ -785,13 +809,11 @@ function choiceTxt(
   engineParts: readonly Part[],
   facts: readonly Part[],
   replay: ReplayResult | undefined,
-  agent?: AvalonAgent,
 ): string {
   if (replay?.mismatch) {
     const actual = head || `它${plainActionTxt(obs, real)}`;
     // 引擎的決定是確定的就說出來；抽籤的，重算那一次只是另一次抽籤，不說抽到什麼（說了也不固定）。
-    const why = hasResidualLayer(agent) ? 'imitated' : replay.drawn ? 'drawn' : 'replaced';
-    return `${joinParts([plainMismatch(why, actual, replay.engine && !replay.drawn ? plainActionTxt(obs, replay.engine) : null), ...facts])}。`;
+    return `${joinParts([plainMismatch(replay.why ?? 'replaced', actual, replay.engine && !replay.drawn ? plainActionTxt(obs, replay.engine) : null), ...facts])}。`;
   }
   return `${joinParts([head, ...engineParts, ...facts])}。`;
 }
@@ -971,16 +993,16 @@ export function voteEvidence(
       // 但找得到推動這一票的那件事就照樣引用（贊成＝拿掉它就比較不放心；反對＝拿掉它就比較放心），不整段丟掉。
       if (!d) return [];
       return approve
-        ? [`照它讀的紀錄，這隊湊不到${n}個紅，主要因為${eventZh(obs, d.ev)}${flowTail(obs, evv, d.ev, others, false)}（少了這件事，它會比較不放心這隊）【經驗】`]
-        : [`讓它不放心這隊的主要是：${eventZh(obs, d.ev)}${flowTail(obs, evv, d.ev, others, true)}（少了這件事，它會比較放心這隊）【經驗】`];
+        ? [`照它讀的紀錄，這隊湊不到${n}個紅，主要因為${eventZh(obs, d.ev)}${flowTail(obs, evv, d.ev, others, false)}；少了這件事，它會比較不放心這隊【經驗】`]
+        : [`讓它不放心這隊的主要是：${eventZh(obs, d.ev)}${flowTail(obs, evv, d.ev, others, true)}；少了這件事，它會比較放心這隊【經驗】`];
     }
     const who = k >= 2
       ? `要這隊出${n}張失敗，得有${n}個紅，最可能是 ${plainSeats(obs, top)} 都是紅`
       : `要這隊有紅，最可能是 ${plainSeat(obs, top[0])} 是紅`;
     if (!d) return [`${who}；不過沒有哪一件紀錄特別${approve ? '替這隊擔保' : '指向這隊'}，先保留`];
     return approve
-      ? [`${who}，可是${eventZh(obs, d.ev)}${flowTail(obs, evv, d.ev, top, false)}（少了這件事，它會比較不放心這隊）【經驗】`]
-      : [`${who}；讓它不放心這隊的主要是：${eventZh(obs, d.ev)}${flowTail(obs, evv, d.ev, top, true)}（少了這件事，它會比較放心這隊）【經驗】`];
+      ? [`${who}，可是${eventZh(obs, d.ev)}${flowTail(obs, evv, d.ev, top, false)}；少了這件事，它會比較不放心這隊【經驗】`]
+      : [`${who}；讓它不放心這隊的主要是：${eventZh(obs, d.ev)}${flowTail(obs, evv, d.ev, top, true)}；少了這件事，它會比較放心這隊【經驗】`];
   }
   const proven = path.match(PROVEN_VOTE);
   if (proven) {
@@ -1007,11 +1029,11 @@ function plainOf(obs: PlayerObservation, kind: PlainKind, choice: string, read?:
   return { know: plainKnow(obs, kind), read: read ?? readTxt(obs), choice };
 }
 
-function withReplay(base: DecisionExplanation, replay: ReplayResult | undefined, agent?: AvalonAgent): DecisionExplanation {
+function withReplay(base: DecisionExplanation, replay: ReplayResult | undefined): DecisionExplanation {
   if (!replay) return base;
   // Practice game 2026-11-29: the bots were AI騎士 with a residual layer; every decision the layer changed read as a bare
   // 「重算結果與實際不同」 — say which layer changed it.
-  const why = hasResidualLayer(agent)
+  const why = replay.why === 'imitated'
     ? '（這是引擎的決定；實際的決定被這位 AI騎士 的殘差層（模仿那位玩家的習慣）換掉了）'
     : '（重算結果與實際不同，僅供參考）';
   const rule = replay.mismatch ? `${replay.rule}${why}` : replay.rule;
@@ -1079,8 +1101,8 @@ export function explainTeamProposal(obs: PlayerObservation, teamIds: readonly st
     // 第 1 局不疊人（`loyalR1Spread`）換掉的隊：人選是照前面的提議挑的，不拿後驗的嫌疑比較來解釋（#544）。
     const spread = ranked && replay && !replay.mismatch && r1SpreadReplaced(replay.summary) ? r1SpreadTxt(obs, teamIds, tuningOf(agent)) : null;
     const compare = spread ?? (ranked ? plainTeamCompare(obs, teamIds, ev ? ev.ranked() : ranked, ev ? seatWhyOf(obs, ev) : undefined) : null);
-    const choice = choiceTxt(obs, real, `它派 ${plainSeats(obs, teamIds)}（${self}）`, [replay?.plain, compare], facts, replay, agent);
-    return { ...withReplay(base, replay, agent), plain: plainOf(obs, 'team_propose', choice, readTxt(obs, ev)) };
+    const choice = choiceTxt(obs, real, `它派 ${plainSeats(obs, teamIds)}（${self}）`, [replay?.plain, compare], facts, replay);
+    return { ...withReplay(base, replay), plain: plainOf(obs, 'team_propose', choice, readTxt(obs, ev)) };
   });
 }
 
@@ -1151,8 +1173,8 @@ export function explainTeamVote(obs: PlayerObservation, approve: boolean, agent?
     // 證據只附推動這一票的那條路徑讀的東西（voteEvidence）；引擎的決定被換掉時不附（choiceTxt）。
     const ev = evidenceFor(obs, agent);
     const evidence = replay && !replay.mismatch ? voteEvidence(obs, team, approve, replay.path, ev, tuningOf(agent)) : [];
-    const choice = choiceTxt(obs, real, `它投${approve ? '贊成' : '反對'}（${voteKindTxt(onTeam, approve)}）`, [replay?.plain, ...evidence], facts, replay, agent);
-    return { ...withReplay(base, replay, agent), plain: plainOf(obs, 'team_vote', choice, readTxt(obs, ev)) };
+    const choice = choiceTxt(obs, real, `它投${approve ? '贊成' : '反對'}（${voteKindTxt(onTeam, approve)}）`, [replay?.plain, ...evidence], facts, replay);
+    return { ...withReplay(base, replay), plain: plainOf(obs, 'team_vote', choice, readTxt(obs, ev)) };
   });
 }
 
@@ -1187,8 +1209,8 @@ export function explainQuestCard(obs: PlayerObservation, card: 'success' | 'fail
     const facts = obs.myRole === 'oberon'
       ? `這局要 ${required} 張失敗才會失敗；奧伯倫看不到隊友，不知道隊上還有沒有其他紅方`
       : `這局要 ${required} 張失敗才會失敗；隊上它認得的紅方（含自己）有 ${visible.length} 位：${plainSeats(obs, visible)}`;
-    const choice = choiceTxt(obs, { type: 'quest_vote', vote: card }, `它${card === 'fail' ? '出失敗' : '出成功'}`, [replay?.plain], [facts], replay, agent);
-    return { ...withReplay(base, replay, agent), plain: plainOf(obs, 'quest_card', choice) };
+    const choice = choiceTxt(obs, { type: 'quest_vote', vote: card }, `它${card === 'fail' ? '出失敗' : '出成功'}`, [replay?.plain], [facts], replay);
+    return { ...withReplay(base, replay), plain: plainOf(obs, 'quest_card', choice) };
   });
 }
 
@@ -1534,7 +1556,7 @@ export function explainAssassination(
     ...suspectsOf(obs, label, ranked),
   };
   const replay = replayRule(obs, agent, { type: 'assassinate', targetId });
-  const replayed = withReplay(base, replay, agent);
+  const replayed = withReplay(base, replay);
   // 白話：刺殺真正用的分數（`assassinationReadout`：分層之後挑分數最高的）；沒有時用上面的排名。
   let readout: ReturnType<HeuristicAgent['assassinationReadout']> = null;
   try {
@@ -1546,12 +1568,12 @@ export function explainAssassination(
   const scoreFn = readout
     ? (id: string): number => readout?.scores.get(id) ?? -Infinity
     : (id: string): number => Math.log(Math.max(1e-9, scoreOf(ranked, id, 0)));
-  const facts = merlinPickFacts(obs, targetId, candidates, readout, tuning.assassinWorldLine75 ?? 0, (id) => seatOfId(obs, id), false);
+  const facts = merlinPickFacts(obs, targetId, candidates, readout, (id) => seatOfId(obs, id), false);
   const ap = assassinPlain(obs, targetId, readout ? readout.candidates : candidates, tierPlain, front, scoreFn, readout || model.length > 0 ? '整局的派隊、投票紀錄' : '公開紀錄', facts);
   const plain: PlainReason = {
     know: plainKnow(obs, 'assassinate'),
     read: ap.read,
-    choice: choiceTxt(obs, { type: 'assassinate', targetId }, '', [ap.choice], [], replay, agent),
+    choice: choiceTxt(obs, { type: 'assassinate', targetId }, '', [ap.choice], [], replay),
   };
   const out = rule ? { ...replayed, rule: replayed.rule ? `${rule}（${replayed.rule}）` : rule } : replayed;
   return { ...out, plain };

@@ -18,7 +18,7 @@ import {
   replayRule,
   type DecisionExplanation,
 } from '../ai/explain';
-import { plainRuleText, plainSeat, plainSeats, plainTeamSteps, leanTxt, plainFallback, plainKnow, plainPurposes, plainReadRed, plainScored, plainTeamCompare } from '../ai/explainPlain';
+import { plainRuleText, plainSeat, plainSeats, plainTeamSteps, leanTxt, plainFallback, plainKnow, plainPurposes, plainReadRed, plainScored, plainSecondProposal, plainTeamCompare } from '../ai/explainPlain';
 import { analyzeGoodLake } from '../ai/GoodLakeInfo';
 import { goodLakeAvoidSet } from '../ai/LakePolicy';
 import { lakeTwoFailFilter } from '../ai/LakeTwoFail';
@@ -220,6 +220,7 @@ describe('白話的小工具', () => {
     expect([0, 0.2, 0.45, 0.7, 1].map(leanTxt)).toEqual(['鐵好', '偏好', '中立', '偏壞', '鐵壞']);
     expect(plainPurposes({ threeBlueWins: 0.5, hideMerlin: 0.3, findGoodTeam: 0.02 })).toBe('讓好人拿下任務，其次是藏住梅林');
     expect(plainPurposes({ threeBlueWins: 1 })).toBe('讓好人拿下任務');
+    expect(plainPurposes({ threeBlueWins: 0.5, hideMerlin: 0.5 })).toBe('讓好人拿下任務和藏住梅林'); // 一樣重的不分先後
     expect(plainPurposes(undefined)).toBe('');
   });
 
@@ -292,6 +293,9 @@ describe('白話的小工具', () => {
     // 兩家一樣可疑，一家在隊上：隊上那家的理由前面說過了。
     const tied = [{ id: 's9', score: 0.8 }, { id: 's4', score: 0.8 }, { id: 's7', score: 0.1 }];
     expect(plainTeamCompare(o, ['s1', 's4', 's7'], tied, why)).toBe('隊上它最沒把握的是 4家');
+    // 四家一樣可疑、「它怎麼看」只講前三家：剩下那一家要說是誰，不能只說「他」。
+    const four = [...['s9', 's3', 's4', 's7'].map((id) => ({ id, score: 0.8 })), { id: 's5', score: 0.1 }];
+    expect(plainTeamCompare(o, ['s1', 's4', 's7'], four, () => null)).toContain('隊上它最沒把握的是 4、7家，不過沒有哪一件紀錄特別指向 7家');
   });
 
   it('派西的拇指：還沒分出來才照兩個世界說；自己湖過一根、或讀法已經確定一根，就照一般座位排（Gemini 審查 #601）', () => {
@@ -629,6 +633,53 @@ describe('白話理由第二批（#596、#600）', () => {
     }
     expect(teams.size).toBeGreaterThan(2);
     expect(drawnTexts).toBeGreaterThan(0);
+  });
+
+  it('第 1 局第 2 次提議：留下的人就是全隊時不說「其餘挑…」；抽派法抽不出來的隊（外灑）不說是照比例抽的', () => {
+    const red = obs({ myPlayerId: 's2', myRole: 'assassin', myTeam: 'evil', knownEvils: ['s5', 's7'], currentLeader: 's2', currentRound: 1, failCount: 1, questResults: [], questHistory: [], gamePhase: 'team_select', proposedTeam: [],
+      voteHistory: [{ round: 1, attempt: 1, leader: 's1', team: ['s1', 's3', 's4'], approved: false, votes: Object.fromEntries(IDS.map((id) => [id, ['s1', 's3', 's4'].includes(id)])) }] });
+    expect(plainSecondProposal(red, ['s1', 's3', 's4'], ['s2', 's1'])).toMatch(/它這次留下 1家$/);
+    expect(plainSecondProposal(red, ['s1', 's3', 's4'], ['s2', 's1', 's8'])).toMatch(/它這次留下 1家，其餘挑公開紀錄看起來最乾淨的人$/);
+    const off = withSeededRandom('off', () => explainTeamProposal(red, ['s8', 's9', 's10'], agentFor('s2'))).plain!.choice;
+    expect(off).not.toContain('真人有時留前一隊的人');
+    expect(off).toMatch(/^這步有抽籤的成分/);
+  });
+
+  it('引擎自己後面的規則換掉的，不說成模仿（有模仿層的 AI騎士也一樣）；沒有完整紅方名單時不說世界線', () => {
+    const o = obs({});
+    const knight = Object.assign(agentFor('s1'), { residualPolicy: {} });
+    const a = knight.act(o);
+    expect(a).toEqual({ type: 'team_vote', vote: false });
+    // 前向推理本來投贊成、後面的規則換成反對：送出的就是引擎最後的決定。
+    const kept = knight.lastForward!.forward;
+    kept.last = { ...kept.last!, action: { type: 'team_vote', vote: true } };
+    const snap = explainSnapshot(o, knight)!;
+    expect(replayRule(snap, knight, a)).toMatchObject({ mismatch: true, why: 'replaced', engine: { type: 'team_vote', vote: true } });
+    const c = explainTeamVote(snap, false, knight).plain!.choice;
+    expect(c).not.toContain('這手是模仿');
+    expect(c).toContain('被另一條規則換掉（原本要投贊成）');
+    const kill = obs({ myPlayerId: 's2', myRole: 'assassin', myTeam: 'evil', knownEvils: ['s5', 's6'], gamePhase: 'assassination', questResults: ['fail', 'success', 'success', 'success'] });
+    expect(explainAssassination(kill, 's4').plain!.choice).not.toContain('一起推');
+  });
+
+  it('第 1、2 局的票：公開必敗的隊、強制局照那一條說，不說成「在隊上就贊成、不在隊上就反對」', () => {
+    const normal = '在隊上就贊成、不在隊上就反對';
+    // 第 1 局整隊失敗、第 2 局照派再加它：公開紀錄就知道一定會失敗，在隊上也反對。
+    const doomed = obs({ proposedTeam: ['s1', 's2', 's5', 's6'], currentLeader: 's2' });
+    const agent = agentFor('s1');
+    expect(agent.act(doomed)).toEqual({ type: 'team_vote', vote: false });
+    const reject = explainTeamVote(explainSnapshot(doomed, agent)!, false, agent);
+    expect(reject.plain!.choice).toContain('這隊一定會失敗');
+    expect(reject.plain!.choice).not.toContain(normal);
+    expect(reject.rule).toContain('表壞認定規則');
+    // 尾家強制局：不在隊上也贊成。
+    const forced = obs({ failCount: 4 });
+    const other = agentFor('s1');
+    expect(other.act(forced)).toEqual({ type: 'team_vote', vote: true });
+    const approve = explainTeamVote(explainSnapshot(forced, other)!, true, other).plain!.choice;
+    expect(approve).toContain('尾家強制局');
+    expect(approve).not.toContain(normal);
+    expect(explainTeamVote(explainSnapshot(obs({}), agentFor('s1'))!, false, agentFor('s1')).plain!.choice).toContain(normal);
   });
 
   it('理由只認這一手的決定：同一位 AI 又做了別的決定之後，照複本說的還是這一手', () => {

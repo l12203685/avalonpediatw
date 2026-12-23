@@ -131,10 +131,11 @@ export function flowReadsFor(
   return out;
 }
 
-/** 接在那件事後面的句子（「——外灑、不帶它…」）；`subject`（「4家」）自己的動作不重複主詞。沒有讀法 = ''。 */
+/** 接在那件事後面的句子（「——外灑、不帶它…」）；`subject`（「4家」）自己的動作不重複主詞（前面已經講到別人就要寫）。沒有讀法 = ''。 */
 export function flowTailZh(reads: readonly FlowRead[], subject?: string): string {
   if (reads.length === 0) return '';
   // 「的白對 0家 有敵意」這種接著主詞寫的，主詞不能省。
-  const one = (r: FlowRead): string => (r.text.startsWith('的') ? `${r.actor}${r.text}` : r.actor === subject ? r.text : `${r.actor} ${r.text}`);
-  return `——${reads.map((r) => r.whole ?? one(r)).join('，')}`;
+  const other = reads.findIndex((r) => r.whole !== undefined || r.actor !== subject);
+  const one = (r: FlowRead, i: number): string => (r.text.startsWith('的') ? `${r.actor}${r.text}` : other < 0 || i < other ? r.text : `${r.actor} ${r.text}`);
+  return `——${reads.map((r, i) => r.whole ?? one(r, i)).join('，')}`;
 }

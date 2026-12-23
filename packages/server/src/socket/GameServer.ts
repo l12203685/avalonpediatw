@@ -5306,6 +5306,8 @@ export class GameServer implements LiveSnapshotHost {
         ids.map(seatOf).sort((a, b) => a - b).map((n) => (n === 10 ? '0' : String(n))).join('、') + '家';
       const proposalsSoFar = obs.voteHistory.filter((v) => v.round === obs.currentRound).length;
       const kind: PracticeDecisionKind = input.kind;
+      // 湖的理由照那位 AI 自己的設定說；理由是之後才算的，那時房間可能已經收掉，先拿著。
+      const lakeTuning = tuningOf(this.botAgents.get(botId));
       let attempt = proposalsSoFar;
       let action = '';
       let detail: PracticeTraceEntry['detail'] = {};
@@ -5331,14 +5333,14 @@ export class GameServer implements LiveSnapshotHost {
         case 'lake_target':
           action = `湖 ${seatLabelZh(seatOf(input.targetId))}`;
           detail = { target: seatOf(input.targetId) };
-          explain = (): DecisionExplanation => explainLakeTarget(src, input.targetId, [...input.eligible], tuningOf(this.botAgents.get(botId)));
+          explain = (): DecisionExplanation => explainLakeTarget(src, input.targetId, [...input.eligible], lakeTuning);
           break;
         case 'lake_declare':
           action = input.claim === null
             ? `不公開 ${seatLabelZh(seatOf(input.targetId))} 的湖中結果`
             : `宣告 ${seatLabelZh(seatOf(input.targetId))} 是${input.claim === 'good' ? '好人' : '壞人'}`;
           detail = { target: seatOf(input.targetId), claim: input.claim, actual: input.actual };
-          explain = (): DecisionExplanation => explainLakeClaim(src, input.targetId, input.actual, input.claim, tuningOf(this.botAgents.get(botId)));
+          explain = (): DecisionExplanation => explainLakeClaim(src, input.targetId, input.actual, input.claim, lakeTuning);
           break;
         case 'assassinate':
           action = `刺殺 ${seatLabelZh(seatOf(input.targetId))}`;

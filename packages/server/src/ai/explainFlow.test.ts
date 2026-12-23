@@ -76,6 +76,9 @@ describe('flowTailZh：接在那件事後面的句子', () => {
     expect(flowTailZh([{ actor: '4家', text: '外灑、不帶它' }], '4家')).toBe('——外灑、不帶它');
     expect(flowTailZh([{ actor: '4家', text: '外灑、不帶它' }])).toBe('——4家 外灑、不帶它');
     expect(flowTailZh([{ actor: '4家', text: '外灑、不帶它' }, { actor: '9家', text: '突然跟著外白' }], '4家')).toBe('——外灑、不帶它，9家 突然跟著外白');
+    // 前面講到別人之後，回到主詞自己的動作要再報一次（不然看起來是別人做的）。
+    expect(flowTailZh([{ actor: '3家', text: '不認 4家' }, { actor: '4家', text: '外白，等於同意 3家 的隊' }], '4家')).toBe('——3家 不認 4家，4家 外白，等於同意 3家 的隊');
+    expect(flowTailZh([{ actor: '4家', text: '外灑' }, { actor: '4家', text: '不帶它' }], '4家')).toBe('——外灑，不帶它');
     expect(flowTailZh([{ actor: '3家', text: 'x', whole: '3家是梅林的世界裡，……' }], '3家')).toBe('——3家是梅林的世界裡，……');
     // 接著主詞寫的（「的白對…」）主詞不省。
     expect(flowTailZh([{ actor: '3家', text: '的白對 0家 有敵意' }], '3家')).toBe('——3家的白對 0家 有敵意');

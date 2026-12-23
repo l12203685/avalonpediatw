@@ -482,7 +482,7 @@ export interface PercivalFlowPick {
    */
   committed: 0 | 1 | null;
   /**
-   * 為什麼選這個世界（說明用）：weight = 份量比較重；even = 一樣重、這個世界裡最好的隊比較乾淨；tie = 一樣重、兩邊最好的隊也一樣乾淨；
+   * 為什麼選這個世界（說明用）：weight = 份量比較重；even = 一樣重、這個世界裡最好的隊比較穩；tie = 一樣重、兩邊最好的隊也一樣穩；
    * empty = 比較重的世界裡沒有一隊派得出去；forced = 測試指定。沒有先選世界 = null。
    */
   commitReason?: 'weight' | 'even' | 'tie' | 'empty' | 'forced' | null;
@@ -1289,9 +1289,9 @@ function percivalCommitPlain(obs: PlayerObservation, p: PercivalFlowPick): { rul
     : reason === 'empty'
     ? `${seatText(obs, O)}是梅林的世界比較可信，但那個世界裡沒有一隊是只看公開資訊的忠臣派得出來的`
     : reason === 'tie'
-    ? `兩個世界一樣可信，兩邊最好的隊也一樣乾淨，先照其中一個`
+    // 「穩」：比的不只是乾淨，還算進派梅林的代價、被派過的人和湖（#610）。
+    ? `兩個世界一樣可信，兩邊最好的隊也一樣穩，先照其中一個`
     : reason === 'even'
-    // 「比較穩」：比的不只是乾淨，還算進派梅林的代價、被派過的人和湖（#610）。
     ? `兩個世界一樣可信，${seatText(obs, K)}是梅林的世界裡最好的隊比較穩`
     : ledBy(K) && !ledBy(O)
       ? `${seatText(obs, K)}當過隊長、派法和公開資訊對得上，${seatText(obs, O)}還沒當過隊長`

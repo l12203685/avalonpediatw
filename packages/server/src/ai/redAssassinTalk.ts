@@ -125,7 +125,7 @@ export function redAssassinView(agent: AvalonAgent | undefined, obs: PlayerObser
     if (a && a.type === 'assassinate' && candidates.includes(a.targetId)) pick = a.targetId;
   } catch { /* 算不出來就用分數第一 */ }
   const second = readout ? order.find((id) => id !== pick) ?? null : null;
-  const facts = merlinPickFacts(obs, pick, candidates, readout, heuristic?.tuning.assassinWorldLine75 ?? 0, seatOf);
+  const facts = merlinPickFacts(obs, pick, candidates, readout, seatOf);
   return { pick, second, reasons: facts.length > 0 ? facts : [`看派隊和投票的整體紀錄，${seatLabel(seatOf(pick))} 最像梅林`] };
 }
 
@@ -143,7 +143,6 @@ export function merlinPickFacts(
   pick: string,
   candidates: readonly string[],
   readout: ReturnType<HeuristicAgent['assassinationReadout']>,
-  worldLine: number,
   seatOf: (id: string) => number,
   tier = true,
 ): string[] {
@@ -176,7 +175,9 @@ export function merlinPickFacts(
     const lakes = (obs.lakeHistory ?? []).filter((l) => l.holderId === pick);
     if (lakes.length > 0 && lakes.every((l) => seen([l.targetId]) === 0)) out.push({ w: 30 + terms.lake, text: `${P} 拿湖時沒有湖梅林看得到的紅` });
   }
-  if (worldLine > 0) out.push({ w: 20, text: `照誰像派西維爾、誰像梅林一起推，${P} 最可能是梅林` });
+  // 世界線真的算過（十人局、紅方已經開牌）、而且排第一的就是他，才這樣說。
+  const line = (id: string): number => readout?.terms.get(id)?.worldLine ?? Number.NEGATIVE_INFINITY;
+  if (terms?.worldLine !== undefined && candidates.every((id) => line(id) <= line(pick))) out.push({ w: 20, text: `照誰像派西維爾、誰像梅林一起推，${P} 最可能是梅林` });
   out.sort((a, b) => b.w - a.w);
   return out.slice(0, 3).map((r) => r.text);
 }

@@ -286,7 +286,7 @@ describe('#610：選世界的理由、C4／C7 白話的寫法', () => {
     const { obs, p } = committed();
     const txt = (reason: 'empty' | 'tie' | 'even' | 'weight', o: PlayerObservation = obs): string => percivalFlowPlain(o, { ...p, commitReason: reason }).plain;
     expect(txt('empty')).toContain('3家是梅林的世界比較可信，但那個世界裡沒有一隊是只看公開資訊的忠臣派得出來的，所以照6家是梅林的世界挑');
-    expect(txt('tie')).toContain('兩個世界一樣可信，兩邊最好的隊也一樣乾淨，先照其中一個，所以照6家是梅林的世界挑');
+    expect(txt('tie')).toContain('兩個世界一樣可信，兩邊最好的隊也一樣穩，先照其中一個，所以照6家是梅林的世界挑');
     // even：比的不只是乾淨，還算進派梅林的代價、被派過的人和湖 → 「比較穩」。
     expect(txt('even')).toContain('兩個世界一樣可信，6家是梅林的世界裡最好的隊比較穩，所以照6家是梅林的世界挑');
     expect(txt('even')).not.toContain('最好的隊比較乾淨');
