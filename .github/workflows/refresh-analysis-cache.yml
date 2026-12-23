@@ -110,7 +110,7 @@ jobs:
               def day: fromdate - 68400 | . - . % 86400;
               .workflow_runs as $runs
               | ($runs[] | select(.id == $me) | .created_at | day) as $today
-              | any($runs[]; .conclusion == "success" and (.created_at | day) == $today)')" || already=""
+              | any($runs[]; .conclusion == "success" and .head_branch == "main" and (.created_at | day) == $today)')" || already=""
           fi
           if [ "${already}" = "true" ]; then
             echo "::notice title=Analysis cache refresh skipped::Already refreshed today (since 03:00 Taipei) and nothing was imported since."

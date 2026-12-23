@@ -362,7 +362,7 @@ A 發了、第一則留言沒成功時（狀態檔 `commentId` 是 `null`），�
 
 站長 2026-12-14：「發文可以在每天整併完嗎 或是一大早的時候」。題目讀的題庫 `sim_bank.json` 和牌譜清單 `records_cache.json` 是每晚的整併（`refresh-analysis-cache.yml`「Refresh analysis cache」）重建的：伺服器每天台北 03:17 觸發 Discord 牌譜匯入，匯入成功後整併接著跑，約 03:45 跑完（2026-12-23 起；GitHub 自己的排程留著當備援，當天做過就跳過）。所以：
 
-1. **整併跑完就發**：整併在 `main` 上成功跑完時，`threads-publish.yml` 用 `workflow_run` 自己接著跑（自動的執行，跟伺服器觸發一樣照 `THREADS_PUBLISH`、起始日與暫停）。這次執行的 commit 是 `main` 最新的，含整併剛推上去的資料。整併沒成功、被取消或不是 `main` 的執行不發；台北 00:00–02:59 跑完的（前一晚的整併拖到半夜；看整併跑完的時間，不是輪到發文的時間）也不發，交給下面的備援。
+1. **整併跑完就發**：整併在 `main` 上成功跑完時，`threads-publish.yml` 用 `workflow_run` 自己接著跑（自動的執行，跟伺服器觸發一樣照 `THREADS_PUBLISH`、起始日與暫停）。這次執行的 commit 是 `main` 最新的，含整併剛推上去的資料。整併沒成功、被取消、今天已經做過而跳過，或不是 `main` 的執行不發；台北 00:00–02:59 跑完的（前一晚的整併拖到半夜；看整併跑完的時間，不是輪到發文的時間）也不發，交給下面的備援。
 2. **一大早的備援**：台北時間每天 **07:07**（`THREADS_POST_HOUR` 點 07 分）到 23:00 之間，伺服器用 GitHub 的 workflow_dispatch 觸發一次 `threads-publish.yml`（ref `main`，`mode=auto`、`date` 空白＝今天）。整併拖太晚或沒成功時就是這一次發，用 `main` 上前一次整併的資料；整併那次已經發了，這次看到狀態檔就跳過。觸發失敗下一分鐘再試；成功後當天不再觸發。程式在 `packages/server/src/services/dailyDispatch.ts`（跟 03:17 的匯入同一支）。
 3. **GitHub 每小時的排程**留著當最後的備援（台北 `THREADS_POST_HOUR` 點以後才做事）。GitHub 自己的排程對這個 repo 很不準：每日排程常晚 7–8 小時才跑，這個工作流程每小時的排程從生效到 11/17 一次都沒跑過，所以才要伺服器觸發。
 

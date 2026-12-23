@@ -103,7 +103,7 @@ jobs:
             def day: fromdate - 68400 | . - . % 86400;
             .workflow_runs as $runs
             | ($runs[] | select(.id == $me) | .created_at | day) as $today
-            | any($runs[]; .conclusion == "success" and (.created_at | day) == $today
+            | any($runs[]; .conclusion == "success" and .head_branch == "main" and (.created_at | day) == $today
                 and (.event == "schedule" or (.display_title // "" | endswith("mode=auto"))))')" || already=""
           if [ "${already}" = "true" ]; then
             echo "::notice title=Discord import skipped::An automatic import already succeeded today (since 03:00 Taipei)."

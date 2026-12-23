@@ -4,8 +4,8 @@
 # - 什麼時候發（站長 2026-12-14：「發文可以在每天整併完嗎 或是一大早的時候」）：
 #   1. 每晚的整併（refresh-analysis-cache.yml「Refresh analysis cache」：重建題庫 sim_bank.json 與牌譜清單 records_cache.json）
 #      在 main 上成功跑完就接著跑（workflow_run），台北 03:00 以後跑完的才發（更早的是前一晚拖到半夜的整併，等一大早的備援）；
-#      這次執行的 commit 是 main 最新的，含整併剛推上去的資料。整併沒成功、不是 main 的不發。伺服器 03:17 觸發匯入，整併接著跑，
-#      所以平常約 03:45 發。
+#      這次執行的 commit 是 main 最新的，含整併剛推上去的資料。整併沒成功、今天做過而跳過、不是 main 的不發。伺服器 03:17 觸發
+#      匯入，整併接著跑，所以平常約 03:45 發。
 #   2. 一大早的備援：Render 上的伺服器每天 THREADS_POST_HOUR:07（預設 07:07）用 mode=auto 觸發一次
 #      （packages/server/src/services/dailyDispatch.ts），整併拖太晚或沒成功時照樣發（用 main 上前一次整併的資料）。
 #   3. 每小時的排程（GitHub 的排程常晚好幾小時、甚至不跑）留著當最後的備援：到了 THREADS_POST_HOUR（預設 7）點以後才做事。
@@ -63,8 +63,9 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
+      actions: read   # 看觸發的那次整併有沒有做事
     outputs:
-      run: ${{ steps.gate.outputs.run == '1' && steps.state.outputs.skip != '1' && '1' || '0' }}
+      run: ${{ steps.gate.outputs.run == '1' && steps.refresh.outputs.idle != 'true' && steps.state.outputs.skip != '1' && '1' || '0' }}
       date: ${{ steps.gate.outputs.date }}
       mode: ${{ steps.gate.outputs.mode }}
       ig: ${{ steps.gate.outputs.ig }}
@@ -192,6 +193,18 @@ jobs:
           echo "run=$RUN" >> "$GITHUB_OUTPUT"
           echo "live_from=$EFFECTIVE_LIVE_FROM" >> "$GITHUB_OUTPUT"
           echo "日期 $DATE，模式 $MODE，IG $IG，執行 $RUN，起始日 ${EFFECTIVE_LIVE_FROM:-（沒設）}，暫停 $PAUSED"
+
+      # 整併看到今天做過了就整個跳過，那次的結論一樣是成功：沒有重建資料的不發，等真的做的那次或一大早的備援。查不到就當有做。
+      - name: 觸發的那次整併有沒有做事
+        if: github.event_name == 'workflow_run' && steps.gate.outputs.run == '1'
+        id: refresh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REFRESH_RUN: ${{ github.event.workflow_run.id }}
+        run: |
+          IDLE=$(gh api "repos/${REPO}/actions/runs/${REFRESH_RUN}/jobs" | jq 'any(.jobs[].steps[]; .name == "Regenerate analysis_cache.json (and games_cache.json) from the Sheet" and .conclusion == "skipped")') || IDLE=""
+          echo "idle=$IDLE" >> "$GITHUB_OUTPUT"
+          if [ "$IDLE" = true ]; then echo "那次整併今天已經做過、整個跳過了：不發"; fi
 
       # 只讀今天的狀態檔（不取出整個分支）；讀不到就當還沒發，publish 排到時會再看一次。
       - name: 讀今天的狀態檔（threads-state）

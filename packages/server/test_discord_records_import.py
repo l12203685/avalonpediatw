@@ -2772,8 +2772,8 @@ class OncePerDayTest(WorkflowStepTest):
 
     @staticmethod
     def a_run(created: str, conclusion: str | None = "success", event: str = "workflow_dispatch",
-              title: str | None = "Import Discord records mode=auto", run_id: int = 1) -> dict:
-        return {"id": run_id, "created_at": created, "conclusion": conclusion, "event": event, "display_title": title}
+              title: str | None = "Import Discord records mode=auto", run_id: int = 1, branch: str = "main") -> dict:
+        return {"id": run_id, "created_at": created, "conclusion": conclusion, "event": event, "display_title": title, "head_branch": branch}
 
     def already(self, step: str, workflow: Path, mine: str, runs: list[dict], *, jobs: dict | None = None,
                 gh: str = "cat runs.json") -> str:
@@ -2806,6 +2806,7 @@ class OncePerDayTest(WorkflowStepTest):
                 ("done at 03:17", self.LATE, [run(self.ON_TIME)], "true"),
                 ("failed at 03:17: this run is the retry", self.LATE, [run(self.ON_TIME, "failure")], "false"),
                 ("cancelled at 03:17", self.LATE, [run(self.ON_TIME, "cancelled")], "false"),
+                ("a test on another branch", self.LATE, [run(self.ON_TIME, branch="claude/x")], "false"),
                 ("the one at 02:59 was yesterday's", self.LATE, [run("2026-12-22T18:59:59Z")], "false"),
                 ("the day starts at 03:00:00", self.LATE, [run("2026-12-22T19:00:00Z")], "true"),
                 ("yesterday's schedule waking up at 01:10", "2026-12-23T17:10:00Z", [run(self.ON_TIME)], "true"),

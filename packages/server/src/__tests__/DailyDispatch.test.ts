@@ -9,7 +9,7 @@ import {
 const logger = { info: vi.fn(), warn: vi.fn() };
 const tw = (day: number, h: number, m: number, s = 0) => Date.UTC(2026, 10, day, h - 8, m, s); // 台灣 11/day h:m
 
-type Run = { display_title: string; conclusion: string | null; created_at: string; event?: string };
+type Run = { display_title: string; conclusion: string | null; created_at: string; event?: string; head_branch?: string };
 const autoTitle = 'Threads 每日發文 mode=auto date=today';
 
 /**
@@ -24,8 +24,9 @@ function fakeGitHub(opts: { title?: string; runs?: Run[]; dispatch?: () => { ok:
     calls.push({ method: init.method, url, body: init.body });
     if (init.method === 'GET') {
       const l = opts.list?.() ?? { ok: true, status: 200 };
-      const since = new URL(url).searchParams.get('created')?.replace(/^>=/, '') ?? '';
-      const visible = runs.filter((r) => Date.parse(r.created_at) >= Date.parse(since));
+      const q = new URL(url).searchParams;
+      const since = q.get('created')?.replace(/^>=/, '') ?? '';
+      const visible = runs.filter((r) => Date.parse(r.created_at) >= Date.parse(since) && (r.head_branch ?? 'main') === (q.get('branch') ?? r.head_branch ?? 'main'));
       return { ...l, json: async () => ({ total_count: visible.length, workflow_runs: visible }) };
     }
     const d = opts.dispatch?.() ?? { ok: true, status: 204 };
@@ -238,11 +239,12 @@ describe('每晚 03:17 觸發匯入牌譜（#577：GitHub 的排程常晚到早�
     expect(await new DailyDispatcher(IMPORT_JOB, env, failed.fetchFn, logger).tick(tw(18, 4, 5))).toBe(false);
   });
 
-  it('手動的匯入（寫入或 dry run）、被取消的都不算今天的；IMPORT_DISPATCH=off 不打 API', async () => {
+  it('手動的匯入（寫入或 dry run）、被取消的、別的分支的都不算今天的；IMPORT_DISPATCH=off 不打 API', async () => {
     const gh = fakeGitHub({ title: importTitle, runs: [
       run('2026-11-17T19:05:00Z', { display_title: 'Import Discord records mode=write' }),
       run('2026-11-17T19:06:00Z', { display_title: 'Import Discord records mode=dry-run' }),
       run('2026-11-17T19:07:00Z', { conclusion: 'cancelled' }),
+      run('2026-11-17T19:08:00Z', { head_branch: 'claude/x' }),
     ] });
     expect(await new DailyDispatcher(IMPORT_JOB, env, gh.fetchFn, logger).tick(tw(18, 3, 17))).toBe(true);
     const f = vi.fn();

@@ -1105,6 +1105,8 @@ describe('instagram', () => {
 describe('workflow', () => {
   let hasBash = true;
   try { execFileSync('bash', ['-c', 'true'], { stdio: 'ignore' }); } catch { hasBash = false; }
+  let hasJq = true;
+  try { execFileSync('jq', ['--version'], { stdio: 'ignore' }); } catch { hasJq = false; }
   const yml = (): string => fs.readFileSync(path.join(serverRoot, '..', '..', '.github', 'workflows', 'threads-publish.yml'), 'utf8');
   /** 一個 job 的內容（到下一個 job 為止）。 */
   const jobText = (id: string): string => new RegExp(`\\n {2}${id}:\\n([\\s\\S]*?)(?=\\n {2}[\\w-]+:\\n|$)`).exec(yml())?.[1] ?? '';
@@ -1112,8 +1114,8 @@ describe('workflow', () => {
   const evalExpr = (expr: string, ctx: Record<string, unknown>): unknown =>
     vm.runInNewContext(expr, { ...ctx, format: (t: string, ...a: unknown[]) => t.replace(/\{(\d)\}/g, (_: string, i: string) => String(a[Number(i)])) });
   const gateIf = (): string => /^ {4}if: (.*)\n/.exec(jobText('gate'))?.[1] ?? '';
-  const gateRunOutput = (run: string, skip: string): unknown =>
-    evalExpr(/\n {6}run: \$\{\{ (.*) \}\}\n/.exec(jobText('gate'))?.[1] ?? '', { steps: { gate: { outputs: { run } }, state: { outputs: { skip } } } });
+  const gateRunOutput = (run: string, skip: string, idle = ''): unknown =>
+    evalExpr(/\n {6}run: \$\{\{ (.*) \}\}\n/.exec(jobText('gate'))?.[1] ?? '', { steps: { gate: { outputs: { run } }, refresh: { outputs: { idle } }, state: { outputs: { skip } } } });
   /** gate 的結果是這個 mode／ig 時，publish 排哪一組。 */
   const groupOf = (mode: string, ig: string): unknown =>
     evalExpr(/\n {6}group: \$\{\{ (.*) \}\}\n/.exec(jobText('publish'))?.[1] ?? '', { needs: { gate: { outputs: { mode, ig } } }, github: { run_id: 42 } });
@@ -1232,6 +1234,8 @@ describe('workflow', () => {
       for (const ig of ['dry-run', 'off']) expect(groupOf('dry-run', ig)).toBe('threads-publish-aside-42');
       // 閘門說不做、或今天已經發過：publish 整個不跑
       expect([gateRunOutput('1', '0'), gateRunOutput('1', '1'), gateRunOutput('0', '')]).toEqual(['1', '0', '0']);
+      // 觸發的整併今天已經做過、整個跳過：也不跑；查不到（空的）照跑
+      expect([gateRunOutput('1', '0', 'true'), gateRunOutput('1', '0', 'false')]).toEqual(['0', '1']);
     });
 
     it('publish repeats the same checks after its turn in the queue, before it posts or writes anything', () => {
@@ -1264,6 +1268,24 @@ describe('workflow', () => {
       expect(read(`printf '{"message":"Not Found"}'; return 1`)).toBeNull();
     }, 60_000);
 
+    it.skipIf(!hasBash || !hasJq)('a consolidation that skipped itself (today already done) also ends as a success, but does not post', () => {
+      const step = steps().find((x) => x.id === 'refresh');
+      expect(step?.if).toBe("github.event_name == 'workflow_run' && steps.gate.outputs.run == '1'");
+      const script = (step?.body.split(/\n {8}run: \|\n/)[1] ?? '').replace(/^ {10}/gm, '');
+      const name = /\.name == "([^"]+)"/.exec(script)?.[1] ?? '';
+      const refresh = fs.readFileSync(path.join(serverRoot, '..', '..', '.github', 'workflows', 'refresh-analysis-cache.yml'), 'utf8').replace(/\r\n/g, '\n');
+      expect(refresh.split(`- name: ${name}\n`)[1]).toMatch(/^ {8}id: regen\n {8}if: steps\.creds\.outputs\.secret != ''\n/); // 跳過時不跑的那一步
+      const idle = (gh: string): string => {
+        const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'threads-idle-')), 'out');
+        execFileSync('bash', ['-ec', `gh() { ${gh}; }\n${script}`], { env: { PATH: process.env.PATH ?? '', GITHUB_OUTPUT: out, REPO: 'o/r', REFRESH_RUN: '7' }, stdio: 'pipe' });
+        return fs.readFileSync(out, 'utf8').trim();
+      };
+      const jobs = (conclusion: string): string => `echo '${JSON.stringify({ jobs: [{ steps: [{ name: 'Checkout main', conclusion: 'success' }, { name, conclusion }] }] })}'`;
+      expect(idle(jobs('success'))).toBe('idle=false');
+      expect(idle(jobs('skipped'))).toBe('idle=true');
+      for (const gh of ['return 1', `echo '{"message":"Not Found"}'; return 1`]) expect(idle(gh)).toBe('idle='); // 查不到：當有做
+    }, 60_000);
+
     it('posts right after the nightly consolidation (Refresh analysis cache) finishes successfully on main (站長 2026-12-14)', () => {
       const refresh = fs.readFileSync(path.join(serverRoot, '..', '..', '.github', 'workflows', 'refresh-analysis-cache.yml'), 'utf8');
       const name = /^name: (.*)$/m.exec(refresh)?.[1];
@@ -1284,8 +1306,6 @@ describe('workflow', () => {
       const to = lines.findIndex((l) => l.startsWith('echo "skip=$SKIP"'));
       return lines.slice(from, to + 1).join('\n');
     };
-    let hasJq = true;
-    try { execFileSync('jq', ['--version'], { stdio: 'ignore' }); } catch { hasJq = false; }
     const skip = (env: { MODE: string; IG: string }, state?: unknown): string => {
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'threads-skip-'));
       try {
@@ -1368,8 +1388,6 @@ describe('workflow', () => {
       return run.split('\n').map((l) => l.replace(/^ {10}/, '')).join('\n');
     };
     const today = new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10);
-    let hasJq = true;
-    try { execFileSync('jq', ['--version'], { stdio: 'ignore' }); } catch { hasJq = false; }
     // file：threads_live.json 的內容（物件會轉成 JSON，字串照寫）；沒給＝沒有檔。
     // hour：假裝台北現在幾點（用一個包住 date 的小腳本，只改 `date +%H`）；沒給就用真的時間。
     const runGate = (env: Record<string, string>, file?: unknown, hour?: number): Record<string, string> => {

@@ -97,10 +97,10 @@ export function taipeiHourIso(day: string, hour: number): string {
 
 export type RunCheck = { ok: true; found: boolean } | { ok: false; error: string };
 
-/** 今天（台北 dayStartHour 點以後）GitHub 上有沒有這種執行（被取消的不算）。不丟例外。 */
+/** 今天（台北 dayStartHour 點以後）main 上有沒有這種執行（被取消的不算）。不丟例外。 */
 export async function findRunToday(job: DailyJob, fetchFn: DailyFetchLike, token: string, repo: string, day: string): Promise<RunCheck> {
   const since = taipeiHourIso(day, job.dayStartHour);
-  const q = new URLSearchParams({ ...(job.event ? { event: job.event } : {}), created: `>=${since}`, per_page: '100' });
+  const q = new URLSearchParams({ branch: 'main', ...(job.event ? { event: job.event } : {}), created: `>=${since}`, per_page: '100' });
   try {
     const res = await fetchFn(`https://api.github.com/repos/${repo}/actions/workflows/${job.workflow}/runs?${q}`, {
       method: 'GET',
