@@ -57,7 +57,7 @@ describe('percivalR1Seats: switch', () => {
   });
 });
 
-describe('Spot 1（派西 1 家、姆指 4、8、1-1 隊長）', () => {
+describe('Spot 1（派西 1 家、拇指 4、8、1-1 隊長）', () => {
   const picked = teams(['P4', 'P8'], 300);
 
   it('「100% 不會派 4 和 8」', () => {
@@ -104,7 +104,7 @@ describe('外灑 by thumb position（Edward：「外灑可能性 B 最高，A �
     for (const o of [[3, 7], [1, 9], [3, 4], [6, 7]] as [number, number][]) expect(percivalR1SpillProb(o)).toBe(PERCIVAL_R1_SPILL_BASE);
   });
 
-  it('B（姆指 2、3）> A（姆指 4、8）> C（姆指 9、0）on the production path', () => {
+  it('B（拇指 2、3）> A（拇指 4、8）> C（拇指 9、0）on the production path', () => {
     const b = rate(['P2', 'P3'], 400);
     const a = rate(['P4', 'P8'], 400);
     const c = rate(['P9', 'P10'], 400);

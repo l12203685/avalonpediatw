@@ -4,7 +4,7 @@
  * 忠臣／派西自己派隊時，後驗會加上 Round 38 `ownView` 的偏移：種子是這一局第一次派隊，第一次派隊之前（沒有紀錄）是隨機抽的。
  * 拿掉第一次派隊、或出手當下把觀察複製一份（structuredClone 帶不走 WeakMap），都不能換一組偏移：
  * - 同一個觀察算兩次，每一件事的變化一模一樣；
- * - 複製一份（接上原本的偏移，跟 GameServer 的 snapshotObservation 一樣）算出來也一模一樣；
+ * - 複製一份（接上原本的偏移，跟 GameServer 用的 explainSnapshot 一樣）算出來也一模一樣；
  * - AI 自己決策讀的那一組偏移（原本的觀察）不受影響；
  * - 走真正的 `agent.act`（AI 會另外做一份帶座位陣營的觀察，在那份上抽）：拍照接到的就是 AI 派隊時讀的那一組；
  * - 重算理由（replayRule 對複本再做一份帶座位陣營的觀察）沿用複本借到的那一組：第一次派隊重算出同一隊，不誤報「模仿層改寫」；
@@ -19,7 +19,8 @@ import { HeuristicAgent } from '../ai/HeuristicAgent';
 import { ForwardAgent } from '../ai/forward/ForwardAgent';
 import { withSeededRandom } from '../ai/benchmark/agreement';
 import { DEFAULT_AGENT_TUNING } from '../ai/AgentTuning';
-import { explainTeamProposal, replayRule } from '../ai/explain';
+import { explainSnapshot, explainTeamProposal, replayRule } from '../ai/explain';
+import { describeDecision } from '../practice/myKnightSelfPlay';
 import type { PlayerObservation } from '../ai/types';
 
 const IDS = ['s1', 's2', 's3', 's4', 's5', 's6', 's7', 's8', 's9', 's10'];
@@ -116,9 +117,8 @@ describe('拿掉一件事重算：每次都一樣', () => {
         // AI 派隊時真的在那份上抽過：換隨機數再問，拿到的是同一組（快取），不是重抽
         const used = withSeededRandom('probe1', () => ownViewOffsets(view, ov))!;
         expect(withSeededRandom('probe2', () => ownViewOffsets(view, ov))).toBe(used);
-        // 練習局拍照（GameServer.snapshotObservation 的做法）
-        const snap = structuredClone(o);
-        shareOwnViewOffsets(o, snap);
+        // 練習局拍照（GameServer 用的 explainSnapshot）
+        const snap = explainSnapshot(o)!;
         expect([...withSeededRandom('x', () => ownViewOffsets(snap, ov))!]).toEqual([...used]);
         expect([...withSeededRandom('y', () => ownViewOffsets(snap, ov))!]).toEqual([...used]);
         const opts = bayesOptionsOf(TUNING);
@@ -136,14 +136,15 @@ describe('拿掉一件事重算：每次都一樣', () => {
       const act = withSeededRandom(`r1|${seed}`, () => agent.act(o));
       expect(act.type).toBe('team_select');
       const team = act.type === 'team_select' ? act.teamIds : [];
-      // 練習局拍照（GameServer.snapshotObservation），之後的重算用的是另外的隨機數。
-      const snap = structuredClone(o);
-      shareOwnViewOffsets(o, snap);
+      // 練習局拍照（explainSnapshot），之後的重算用的是另外的隨機數。
+      const snap = explainSnapshot(o)!;
       const replay = withSeededRandom(`replay|${seed}`, () => replayRule(snap, agent, { type: 'team_select', teamIds: [...team] }, { forwardActive: true }));
       expect(replay?.mismatch, seed).toBe(false);
+      // 「我的騎士」自我對打出手後當場產生理由：走同一個拍照，不會重新抽、說成「抽籤的成分」。
+      const own = withSeededRandom(`self|${seed}`, () => describeDecision(o, { kind: 'team_propose', teamIds: [...team] }, agent, 'loyal', 'good'));
+      expect(own.plain!.choice, seed).not.toContain('抽籤的成分');
       // 帶模仿層的 AI騎士：模仿層沒改決定，白話不能說「這手是模仿」。
-      const snap2 = structuredClone(o);
-      shareOwnViewOffsets(o, snap2);
+      const snap2 = explainSnapshot(o)!;
       const knight = Object.assign(agent, { residualPolicy: {} });
       const ex = withSeededRandom(`explain|${seed}`, () => explainTeamProposal(snap2, [...team], knight));
       expect(ex.plain!.choice, seed).not.toContain('這手是模仿');

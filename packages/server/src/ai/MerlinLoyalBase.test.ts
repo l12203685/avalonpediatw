@@ -24,7 +24,7 @@ import { overridesForTable, tuningForOpponent } from './humanProfile';
 import { withSeededRandom } from './benchmark/agreement';
 import { loyalViewGate, publicLoyalView, PERCIVAL_FLOW_CELL_MIN } from './PercivalFlowLead';
 import {
-  MERLIN_BASE_TRACE, merlinBaseDoomed, merlinBaseRobustClaim, merlinLoyalBaseApplies, merlinLoyalBasePick, merlinLoyalBasePlain, merlinSeatLoyalObs, type MerlinBasePick,
+  MERLIN_BASE_TEAM, MERLIN_BASE_TRACE, merlinBaseDoomed, merlinBaseRobustClaim, merlinLoyalBaseApplies, merlinLoyalBasePick, merlinLoyalBasePlain, merlinSeatLoyalObs, type MerlinBasePick,
 } from './MerlinLoyalBase';
 import { replayRule } from './explain';
 import { buildScenario, observationOf } from './scenarios/scenarioSuite';
@@ -468,4 +468,58 @@ describe('(e) Percival Spot 2 = 579 and Spot 3 = 1235 with the foundation on', (
       expect(teamsOf({ ...scenario('764953', SPOT3), currentLeader: 'P5' }, ov, 2)).toEqual(['1235']);
     });
   }
+});
+
+describe('#616：每一種挑法的白話都有理由（照派 3+1、能力、紅方兩勝）', () => {
+  const pick = (over: Partial<MerlinBasePick>): MerlinBasePick => ({
+    team: ids('5126'), from: ids('5126'), mode: 'clean', doomed: false, mostRobust: false, hasCells: false, teamBites: false, inL: true, isLoyalPick: false, ...over,
+  });
+
+  it('照派（flow）：隊裡有一整支成功的任務隊 → 說照派哪一局的哪一隊、再補誰（3+1 不寫成「順著前面的提議派」）', () => {
+    // 第 1 局 378 成功；第 2 局要 4 人：照派 378 再補隊長自己。
+    const obs = scenario(SEES_239, ['126 0+', '249', '135 8+', '378 149+', 'ooo']);
+    const reuse = merlinLoyalBasePlain(obs, pick({ mode: 'flow', flowKind: 'reuse', team: ids('3578') }));
+    expect(reuse).toBe('派3578；照派第1局成功的378、再補5家，忠臣在這個位置也會這樣派');
+    noLeak(reuse);
+    // 整隊相同（人數一樣的局）不寫「再補」。
+    expect(merlinLoyalBasePlain(obs, pick({ mode: 'flow', flowKind: 'reuse', team: ids('378') }))).toContain('照派第1局成功的378，忠臣在這個位置也會這樣派');
+    // 沒有帶到一整支成功的隊：順著這一局前面的提議。
+    expect(merlinLoyalBasePlain(obs, pick({ mode: 'flow', flowKind: 'flow', team: ids('1256') }))).toContain('順著這一局前面的提議派，忠臣在這個位置也會這樣派');
+  });
+
+  it('順著全場帶的那根拇指派（flow）、剛好包住一整支成功的隊：不說成照派那一隊', () => {
+    // 第 1 局 378 成功（3 是他看得到的紅）；第 2 局前兩次提議都帶 3 → 決策走的是「順著帶同一根拇指」。
+    const base = scenario(SEES_239, ['126 0+', '249', '135 8+', '378 149+', 'ooo']);
+    const yes = Object.fromEntries(base.allPlayerIds.map((id) => [id, false]));
+    const lead = (attempt: number, leader: string, team: string): PlayerObservation['voteHistory'][number] => ({ round: 2, attempt, leader, team: ids(team), approved: false, votes: yes }) as never;
+    const obs = { ...base, currentRound: 2, failCount: 2, voteHistory: [...base.voteHistory.filter((v) => v.round === 1), lead(1, 'P1', '1236'), lead(2, 'P4', '1346')] } as PlayerObservation;
+    const tun = { ...DEFAULT_AGENT_TUNING, merlinFlowFollow: 2, merlinLoyalBase: MERLIN_BASE_TEAM };
+    const mb = merlinLoyalBasePick(tun, obs, { cur: ids('5378'), allowed: () => true, publicAllowed: () => true, barred: [] })!;
+    expect(mb.mode).toBe('flow');
+    const txt = merlinLoyalBasePlain(obs, mb);
+    expect(txt).toContain('順著這一局前面的提議派');
+    expect(txt).not.toContain('照派第');
+  });
+
+  it('一起過了同一局任務的人合成一句，不一個一個重複', () => {
+    const obs = scenario(SEES_239, ['126 0+', '249', '135 8+', '378 149+', 'ooo']);
+    expect(merlinLoyalBasePlain(obs, pick({ team: ids('3578') })))
+      .toBe('派3578：公開紀錄支持這隊：3家派過1-3的135，3、7、8家一起過了第1局的378，8家外白過1-3的135；只看公開紀錄這隊說得通，沒有鐵咬任何人');
+  });
+
+  it('能力（ability）：沒有公開支持、隊又鐵咬時也有理由；不寫它換掉誰、為什麼', () => {
+    const obs = scenario(SEES_260, SPOT3);
+    const bare = merlinLoyalBasePlain(obs, pick({ mode: 'ability', team: ids('5134'), teamBites: true, inL: false }));
+    expect(bare).toContain('坐在這個位置、只看公開紀錄的忠臣說得通的隊這次都不照派（原因不在公開紀錄裡），改派的人選照公開紀錄挑');
+    expect(bare).not.toContain('沒有鐵咬');
+    noLeak(bare);
+    expect(merlinLoyalBasePlain(obs, pick({ mode: 'ability', team: ids('5134'), inL: false }))).toContain('改派的人選照公開紀錄挑，這隊沒有鐵咬任何人');
+  });
+
+  it('紅方兩勝（critical）：只看這隊能不能過', () => {
+    const obs = scenario(SEES_239, SPOT3);
+    const txt = merlinLoyalBasePlain(obs, pick({ mode: 'critical' }));
+    expect(txt).toContain('紅方已經兩勝，這一局任務失敗就輸了，只看這隊能不能過');
+    noLeak(txt);
+  });
 });
