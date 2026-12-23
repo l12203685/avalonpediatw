@@ -5784,7 +5784,7 @@ const VALUE_KEYS: ReadonlySet<string> = new Set<AgentTuningKey>([
   'r1Ride86', 'assassinTierSoft86', 'assassinFailReuse86', 'splitMix86', 'merlinEvAssassin88', 'merlinEvScope88', 'merlinEvTemp88',
   'worldDM89', 'worldDM89Scope', 'earlyGo84', 'earlyGoOn84', 'earlyGoNear84', 'earlyGoScope84', 'innerBlackBar84',
   'redTailWhite84', 'redSixWhite84', 'redWhiteScope84', 'mlBelief90', 'mlBelief90Scope', 'mlAssassin90', 'lookahead91',
-  'lookahead91Scope', 'practiceFix1129', 'showBadRules', 'ironBite91', 'branch91', 'saveTime91', 'retroWhite91', 'winWhiten91',
+  'lookahead91Scope', 'practiceFix1129', 'showBadRules', 'ironBite91', 'branch91', 'saveTime91', 'rules488', 'retroWhite91', 'winWhiten91',
   'loyalReuse91', 'infoValue92', 'infoCont92', 'infoScope92', 'branch92', 'branch92Rule', 'recursiveRead92', 'r1HideBelief92',
   'tablePlan92', 'redPlan92', 'ironBite93', 'redSpread93', 'exactCopy93', 'exactCopyRoles93', 'redBreak94', 'redBreakScope94',
   'r12Respect94', 'r12RespectRoles94', 'r12RespectScope94', 'r12Mix94', 'r12MixSide94', 'neiHeiRead95', 'neiHeiRounds95',
@@ -5818,7 +5818,6 @@ export function describeAgentTuning(t: AgentTuning): string {
     if (isConsensusKeyRB(key)) { parts.push(...describeConsensusRB(t, key)); continue; }
     if (isWikiCovKeyWC(key)) { parts.push(...describeWikiCovWC(t, key)); continue; }
     if (key === 'r3NormalVotePriorEvilOnly' && t.r3NormalVotePrior === 0) continue;
-    if (key === 'rules488') { if (t.rules488) parts.push(`rules488=${t.rules488}`); continue; }
     if (key === 'teamPassRank') { if (t.teamPassRank) parts.push(`teamPassRank=${t.teamPassRank}`); continue; }
     if (key === 'trembleConventions56b') { if (t.trembleConventions56b) parts.push(`trembleConventions56b=${t.trembleConventions56b}`); continue; }
     if (VALUE_KEYS.has(key)) { if (byName[key]) parts.push(`${key}=${byName[key]}`); continue; }
