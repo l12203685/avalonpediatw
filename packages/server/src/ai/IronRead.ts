@@ -739,15 +739,19 @@ function readRequired(h: IronHistory, opts: Readonly<IronReadOptions>): number {
 
 const optionsKey = (o: Readonly<IronReadOptions>): string => [o.knownGood, o.knownRed, o.oneRed].map((x) => (x ?? []).join(',')).join('/');
 
+/** 梅林看得到的紅（別的角色沒有；自我對打給派西的 `knownEvils` 是兩根拇指，不能當成紅）。 */
+const seenReds = (obs: PlayerObservation): string[] => (obs.myRole === 'merlin' ? [...obs.knownEvils] : []);
+
 /**
  * 讀的人的那一把尺：連坐讀、R-CHAIN 只算偏紅（站長 12/05 修正四），內建資訊最優先——好人陣營的觀察者，自己一定是好人，再加上自己的確定層
- * （任務＋湖＋自己湖到的結果＋派西的拇指，不用 A1／A2 慣例）證明的好人和紅。梅林的視野不放進來：他照忠臣看得到的讀，才不會只有他敢派
- * 某個「大家都讀成紅」的人。紅方看的是第三方的公開讀法。共識層（`ironInterface.ts`）和動作閘門（`ironViewNow`）用同一份。
+ * （任務＋湖＋自己湖到的結果＋派西的拇指、梅林的視野，不用 A1／A2 慣例）證明的好人和紅。內建資訊只決定哪些讀法算數（對不起來的作廢），不當成自己的違反；
+ * 梅林要不要藏由前面的層決定（`rules488`、忠臣視角挑隊），共識層給的也是忠臣視角的複本。紅方看的是第三方的公開讀法。
+ * 共識層（`ironInterface.ts`）和動作閘門（`ironViewNow`）用同一份。
  */
 export function viewerOptions(obs: PlayerObservation): IronReadOptions {
   if (obs.myTeam !== 'good') return { lean: true };
   const thumbs = obs.myRole === 'percival' ? [...new Set(obs.knownWizards ?? [])] : [];
-  const src = { ...obs, knownEvils: [], knownWizards: thumbs };
+  const src = { ...obs, knownEvils: seenReds(obs), knownWizards: thumbs };
   const at = { self: 'own', sight: true, ownLakeResults: true, conventions: false } as const;
   let ws = enumerateWorlds(src, { ...at, lakes: true });
   if (ws.length === 0) ws = enumerateWorlds(src, { ...at, lakes: false });
@@ -771,7 +775,7 @@ export function ironViewNow(obs: PlayerObservation): IronView {
   let views = nowViews.get(rec);
   if (!views) { views = new Map(); nowViews.set(rec, views); }
   const voting = obs.gamePhase === 'team_vote' && obs.currentLeader ? obs.proposedTeam ?? [] : [];
-  const who = obs.myTeam !== 'good' ? '' : JSON.stringify([obs.myPlayerId, obs.myRole === 'percival' ? obs.knownWizards ?? [] : [], obs.myLakeResults ?? []]);
+  const who = obs.myTeam !== 'good' ? '' : JSON.stringify([obs.myPlayerId, seenReds(obs), obs.myRole === 'percival' ? obs.knownWizards ?? [] : [], obs.myLakeResults ?? []]);
   const k = `${who}#${voting.length > 0 ? `${obs.currentLeader}|${obs.currentRound ?? 1}|${voting.join(',')}` : ''}`;
   let view = views.get(k);
   if (!view) { view = viewNow(obs); views.set(k, view); }

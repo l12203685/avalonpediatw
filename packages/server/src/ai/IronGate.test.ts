@@ -157,11 +157,15 @@ describe('同一把尺：閘門和共識層讀出一樣的鐵紅', () => {
     expect(ironVoteBreach({ ...obs, proposedTeam: ids(obs, '1259') })).toContain('V-RED');
   });
 
-  it('梅林照忠臣看得到的讀：視野不進這把尺', () => {
+  it('梅林：和看得到的紅對不起來的讀法作廢，對得起來的照舊', () => {
     const loyal = at(...SPOTS[0]);
-    const merlin = { ...loyal, myRole: 'merlin' as const, knownEvils: ids(loyal, '157') };
-    expect(viewerOptions(merlin)).toEqual(viewerOptions(loyal));
-    expect([...ironViewNow(merlin).worlds]).toEqual([...ironViewNow(loyal).worlds]);
+    const merlin = { ...loyal, myRole: 'merlin' as const, knownEvils: ids(loyal, '158') };
+    // 7 派了一定有紅的 3578，忠臣讀成鐵紅；梅林沒看到 7（可能是莫德雷德），讀法照舊成立。
+    expect(gateReds(merlin)).toEqual(gateReds(loyal));
+    // 看得到四個紅（這一桌沒有莫德雷德）：7 一定是好人，讀法作廢。
+    const sure = { ...merlin, knownEvils: ids(loyal, '1586') };
+    expect(gateReds(sure)).not.toContain(ids(loyal, '7')[0]);
+    expect(ironTeamBreach(sure, ids(loyal, '2370'))).toEqual([]);
   });
 
   it('自己湖到的紅是事實：別人的讀法湊不進四個紅就不算', () => {
