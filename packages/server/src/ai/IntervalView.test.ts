@@ -582,8 +582,7 @@ describe('容錯的例外：只在一條路上沒守住（一定或幾乎一定�
     // 1578 只在一條路上沒守住：比 5678 可靠 1.5 倍以上，但比 1258 不到 1.5 倍 → 不用例外，照方法派 5678。
     const obs = scenario('796380', ['107 52+', '281 60+', '325 0+', '439 026+', 'oox'], '5');
     expect(obs.myRole).toBe('loyal');
-    // 考的是基準選哪一隊，數字照這一題寫的時候的後驗（2026-12-24 `leaderReads` 之後方法直接挑 1567，考不到這條例外）。
-    const p = loyalIntervalPick(tuningOf({ leaderReads: 0 }), obs)!;
+    const p = loyalIntervalPick(tuningOf(), obs)!;
     const overall = (d: string): number => intervalOverallClean(p.view, ids(d));
     const safe = safeTeams(p, obs);
     expect(seats(p.result.pick.team)).toBe('5678');

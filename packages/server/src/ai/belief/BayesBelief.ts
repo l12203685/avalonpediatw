@@ -1897,6 +1897,9 @@ export function ownViewMaxRound(t: Readonly<Partial<AgentTuning>>): number {
   return r === 0 && (lfv & 3) !== 0 && (lfv & 8) === 0 ? 1 : r;
 }
 
+/** `leaderReads` 的位元；`neiHeiRepeat98` 開著的桌（練習房）原本的後驗已經讀了內黑的差別，不再讀位元 128。 */
+const leaderReadBits = (t: Readonly<Partial<AgentTuning>>): number => Math.round(t.leaderReads ?? 0) & ((t.neiHeiRepeat98 ?? 0) > 0 ? 127 : 255);
+
 const optionsByTuning = new WeakMap<Readonly<Partial<AgentTuning>>, BayesOptions>();
 
 /** 一份調參物件只做一次選項（調參做好之後不會再改；選項大家共用，只能讀）。 */
@@ -1968,7 +1971,7 @@ function makeBayesOptions(t0: Readonly<Partial<AgentTuning>>): BayesOptions {
       ? { flowRead: { termPhases: Math.max(0, Math.round(t.flowRead1210 ?? 0)), merlinPhases: (t.percivalMerlinInfo ?? 0) > 0 ? 1 : 0 } } : {}),
     // 2026-12-11 `loyalFlowView`（位元：1 挑隊、2 投票、4 派西也讀；8 = ownView 照舊每局都讀；16 = 2026-12-15 Edward Spot 3 的讀法；32 = 同一個動作只算最強的讀法（2026-12-16）；讀第 1–2 局，忠臣的第 3–5 局看 `loyalFlowLate`）。
     // 派西的區間判斷法（`percivalFlowLead` 位元 32）開著時加階段位元 64（`LOYAL_FLOW_RED_OPPOSE`：多讀 redOppose）。
-    ...(Math.round(t.loyalFlowView ?? 0) & 3 ? { loyalFlow: { phases: (Math.round(t.loyalFlowView ?? 0) & 55) | ((Math.round(t.percivalFlowLead ?? 0) & 32) !== 0 ? LOYAL_FLOW_RED_OPPOSE : 0), maxRound: 2, ...(Math.round(t.loyalFlowLate ?? 0) & 7 ? { late: Math.round(t.loyalFlowLate ?? 0) & 7 } : {}), ...(Math.round(t.leaderReads ?? 0) & 127 ? { leader: Math.round(t.leaderReads ?? 0) & 127 } : {}) } } : {}),
+    ...(Math.round(t.loyalFlowView ?? 0) & 3 ? { loyalFlow: { phases: (Math.round(t.loyalFlowView ?? 0) & 55) | ((Math.round(t.percivalFlowLead ?? 0) & 32) !== 0 ? LOYAL_FLOW_RED_OPPOSE : 0), maxRound: 2, ...(Math.round(t.loyalFlowLate ?? 0) & 7 ? { late: Math.round(t.loyalFlowLate ?? 0) & 7 } : {}), ...(leaderReadBits(t) ? { leader: leaderReadBits(t) } : {}) } } : {}),
   }, t.viewpoint53 ?? 0, t.viewpointPow53 ?? 0, t.merlinLoyalStyle === true ? merlinCoverMix77(t) : null);
 }
 

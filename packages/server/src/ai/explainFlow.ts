@@ -96,6 +96,8 @@ export function explainsSeat(x: LoyalFlowItem, id: string, up: boolean, k: numbe
     case 'contraPick': return x.b === id && l > 0;
     case 'copy': case 'hostileOther': return x.a === id || l > 0;
     // `leaderReads`：「他是好人的話，他懷疑（相信）這個人」要它比較相信那位隊長才算數。
+    case 'voteDiff': if (x.mode === 'red') return false; // 抵掉的那一份，不是理由
+    // falls through
     case 'correct': case 'correctMate': return (x.group ?? []).includes(id) && lean(x.blue?.[0] ?? '') < 0;
     case 'extendSeat': case 'putIn': case 'leftOut': case 'smallFix': return x.a === id && l < 0;
     default: return true;

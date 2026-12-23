@@ -5,9 +5,11 @@ import { overridesForTable, tuningForOpponent } from '../humanProfile';
 import { proposalReads50 } from '../Round50';
 import { buildScenario, observationOf, type ScenarioFixture } from '../scenarios/scenarioSuite';
 import type { PlayerObservation } from '../types';
-import { bayesOptionsOf, bayesWorlds, loyalFlowReadItems, type Posterior } from './BayesBelief';
-import { leaderReadAdjust, leaderReadItems, LEADER_READS_CALIBRATE, LEADER_READS_CORRECT, LEADER_READS_FORCED, LEADER_READS_RELAY, LEADER_READS_ROLES, LEADER_READS_SMALL_FIX, LEADER_READS_SURPRISE, surpriseOf } from './leaderReads';
+import { publicLoyalView } from '../PercivalFlowLead';
+import { baseActLive, baseActValues, bayesOptionsOf, bayesWorlds, loyalFlowReadItems, type Posterior } from './BayesBelief';
+import { leaderReadAdjust, leaderReadItems, LEADER_READS_CALIBRATE, LEADER_READS_CORRECT, LEADER_READS_FORCED, LEADER_READS_RELAY, LEADER_READS_ROLES, LEADER_READS_SMALL_FIX, LEADER_READS_SURPRISE, LEADER_READS_VOTE_DIFF, surpriseOf } from './leaderReads';
 import { loyalFlowItems, loyalFlowLogs, LOYAL_FLOW_VIEW_ONCE, type LoyalFlowItem } from './loyalFlowView';
+import { neiHeiDiffs98 } from './neiHeiRepeat98';
 import { relayGroups } from './relayGroups';
 
 /** 把每一次派隊當成回應來讀（`leaderReads`，#678；`docs/ai/LOYAL_VIEW.md` §19）。局面都是座位代號，0 = 10 家。 */
@@ -34,15 +36,16 @@ const V24A = '138 6+, 278, 150 3+, 490, 135, ooo, 1358 6+, 1570 3+, 1358 6+, 135
 const V24D = '147, 268, 369, 457, 256, ooo, 1678, 2678, 2389, 1679, 1890, ooox, 0>7 o, 1267, 2467, 3670, 4670'.split(', ');
 
 describe('leaderReads：開關', () => {
-  it('預設 127、舊版 0；解析 0–127', () => {
-    expect(DEFAULT_AGENT_TUNING.leaderReads).toBe(127);
+  it('預設 255、舊版 0；解析 0–255', () => {
+    expect(DEFAULT_AGENT_TUNING.leaderReads).toBe(255);
     expect(LEGACY_AGENT_TUNING.leaderReads).toBe(0);
-    expect(parseTuningFlag('leaderReads')).toEqual({ leaderReads: 127 });
+    expect(parseTuningFlag('leaderReads')).toEqual({ leaderReads: 255 });
     expect(parseTuningFlag('leaderReads=0')).toEqual({ leaderReads: 0 });
-    expect(() => parseTuningFlag('leaderReads=128')).toThrow();
+    expect(() => parseTuningFlag('leaderReads=256')).toThrow();
   });
-  it('機器人桌、真人桌、練習桌都開', () => {
-    for (const t of [DEFAULT_AGENT_TUNING, tuningForOpponent('avgHuman'), { ...DEFAULT_AGENT_TUNING, ...overridesForTable('avgHuman', { practice: true }) }]) expect(bayesOptionsOf(t).loyalFlow?.leader).toBe(127);
+  it('機器人桌、真人桌、練習桌都開；練習桌的內黑差別原本的後驗已經讀了（neiHeiRepeat98），不讀第二次', () => {
+    for (const t of [DEFAULT_AGENT_TUNING, tuningForOpponent('avgHuman')]) expect(bayesOptionsOf(t).loyalFlow?.leader).toBe(255);
+    expect(bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, ...overridesForTable('avgHuman', { practice: true }) }).loyalFlow?.leader).toBe(127);
   });
   it('0 = 沒有這一層：選項裡沒有、清單和原本的一樣；派西不讀（接點在派西那邊）', () => {
     const cfg = bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, leaderReads: 0 }).loyalFlow!;
@@ -51,6 +54,15 @@ describe('leaderReads：開關', () => {
     const on = bayesOptionsOf(DEFAULT_AGENT_TUNING).loyalFlow!;
     const pv = { ...s2, myRole: 'percival' } as PlayerObservation;
     expect(loyalFlowReadItems(pv, on)).toEqual(loyalFlowReadItems(pv, cfg));
+  });
+  it('派西挑隊看的公開忠臣視角也不讀；梅林的地基是忠臣流程，照讀', () => {
+    const s = obsOf('678903', ['123', '246'], '9');
+    const red = (myRole: 'percival' | 'merlin', leaderReads: number): number[] => {
+      const v = publicLoyalView({ ...DEFAULT_AGENT_TUNING, leaderReads }, { ...s, myRole } as PlayerObservation, 1)!;
+      return s.allPlayerIds.map((id) => v.red(id));
+    };
+    expect(red('percival', 255)).toEqual(red('percival', 0));
+    expect(red('merlin', 255)).not.toEqual(red('merlin', 0));
   });
 });
 
@@ -87,14 +99,56 @@ describe('位元 1：修正和延伸（〈接續與延伸〉〈延伸、修正�
   it('換掉的是被任務點名的人（照著結果走），或換掉的是我：不讀成修正', () => {
     // 任務 123 兩張失敗；第 2 局 3 派 1234、4 不帶 1、2、3。
     expect(of(read(obsOf('123908', ['124', '234', '345', '456', '123', 'oxx', '1246', '3578', '4890'], '0'), LEADER_READS_CORRECT).filter((x) => x.round === 2), 'correct')).toEqual([]);
-    // 我是 3：1 派 123、2 換掉 1 和我 → 我是藍的，這件事只剩 1，不把我列進去也不讀。
+    // 我是 3：1 派 123、2 換掉 1 和我 → 只剩隊長 1，沒有別的隊員可以懷疑，不讀。
     expect(of(read(obsOf('178906', ['123', '246'], '3'), LEADER_READS_CORRECT), 'correct')).toEqual([]);
     // 我派的隊被換掉：我是 1。
     expect(read(obsOf('678903', ['123', '246'], '1'), LEADER_READS_CORRECT)).toEqual([]);
   });
+  it('觀察者也被換掉：他懷疑的可能是觀察者，份量照人數打折，理由也講到觀察者', () => {
+    // 6 派 6789、7 自己派 7012：換掉 6、8、9。我是 8 → 剩 6、9（三份裡的兩份）；9（兩份裡的一份）。
+    const rec = ['123', '234', '345', '456', '135', 'ooo', '6789', '7120'];
+    const w = (me: string, term: string): number => of(read(obsOf('678904', rec, me), LEADER_READS_CORRECT), term).filter((x) => x.act?.startsWith('2-2')).reduce((a, x) => a + x.w, 0);
+    expect(w('5', 'correct')).toBeGreaterThan(0);
+    expect(w('8', 'correct')).toBeCloseTo((w('5', 'correct') * 2) / 3, 9);
+    expect(w('8', 'correctMate')).toBeCloseTo(w('5', 'correctMate') / 2, 9);
+    const obs = obsOf('678904', rec, '8');
+    const [x] = of(read(obs, LEADER_READS_CORRECT), 'correct').filter((y) => y.act?.startsWith('2-2'));
+    expect(seats(x.group)).toBe('69');
+    expect(flowItemZh(obs, x)?.text).toContain('他懷疑的也可能是 8家');
+  });
+  it('同一次換人對得上好幾位前面的隊長：合起來還是一份，不會因為隊長多就加倍', () => {
+    // 4 坐過 1、2、3 的隊，每一隊都有 7，自己派 456 換掉 7。
+    const rec = ['123', '234', '345', '456', '135', 'ooo'];
+    const many = read(obsOf('123890', ['147', '247', '347', '456'], '9'), LEADER_READS_CORRECT);
+    const one = read(obsOf('123890', ['147', '238', '389', '456'], '9'), LEADER_READS_CORRECT);
+    const sum = (xs: LoyalFlowItem[], t: string): number => of(xs, t).filter((x) => x.act?.startsWith('1-4')).reduce((a, x) => a + x.w, 0);
+    expect(of(many, 'correctMate')).toHaveLength(3);
+    for (const t of ['correct', 'correctMate']) {
+      expect(sum(one, t)).toBeGreaterThan(0);
+      expect(sum(many, t)).toBeLessThanOrEqual(1 + 1e-9);
+      expect(sum(many, t)).toBeLessThanOrEqual(sum(one, t) * 1.5);
+    }
+    // 任何局面、任何一條平分的讀法，一個動作加起來都不超過一份。
+    for (const obs of [obsOf('123890', ['147', '247', '347', '456'], '9'), obsOf('670281', D5T), obsOf('389142', V24D), obsOf('678904', [...rec, '1234', '2567'], '9')]) {
+      const tot = new Map<string, number>();
+      for (const x of read(obs, 127)) if (['correct', 'correctMate', 'extendSeat', 'putIn', 'leftOut', 'solo'].includes(x.term)) tot.set(`${x.reading}`, (tot.get(`${x.reading}`) ?? 0) + Math.abs(x.w));
+      expect(tot.size).toBeGreaterThan(0);
+      for (const [k, t] of tot) expect(t, k).toBeLessThanOrEqual(1 + 1e-9);
+    }
+  });
+  it('照派不是延伸：246 連派四次，沒有一次替 2、4、6 加分；前面兩支一模一樣的隊只算一支', () => {
+    expect(of(read(obsOf('135780', ['246', '246', '246', '246'], '9'), LEADER_READS_CORRECT), 'extendSeat')).toEqual([]);
+    const items = of(read(obsOf('135780', ['246', '246', '246', '245'], '9'), LEADER_READS_CORRECT), 'extendSeat');
+    expect(items.reduce((a, x) => a + x.w, 0)).toBeCloseTo(-1, 9);
+    expect(new Set(items.map((x) => x.a)).size).toBe(items.length);
+  });
 });
 
 describe('位元 2：只有超出他本來會派的範圍才算（〈為什麼是這隊，不是那隊〉）', () => {
+  it('被任務點名的人沒有被帶：照著結果走，不讀成他的懷疑', () => {
+    const obs = obsOf('671230', ['134', '245', '356', '457', '569', 'oox', '1256', '2378'], '8');
+    expect(of(read(obs, LEADER_READS_SURPRISE), 'leftOut').filter((x) => x.round === 2 && ['P5', 'P6', 'P9'].includes(x.a))).toEqual([]);
+  });
   it('多帶的（他信）和少帶的（他懷疑）各自加起來 1 份：不會把沒帶的人全部讀成紅', () => {
     for (const rec of [D5T, D5, V24A, V24D]) {
       const obs = obsOf('670281', rec);
@@ -169,6 +223,29 @@ describe('位元 8：照角色（〈區間派票法〉邏輯互斥、奧伯倫�
     // 兩隊有同一個人：沒有這個限制。
     expect(of(leaderReadAdjust([mk('P1', 'P3', 1), mk('P2', 'P3', 2)], LEADER_READS_ROLES, LOYAL_FLOW_VIEW_ONCE), 'twoMates')).toEqual([]);
   });
+  it('正式路徑（一個動作只算一次、和原本的後驗合起來縮）：四個都紅的世界剩的剛好是比較重的那一份，不會扣過頭', () => {
+    // 照縮完的份量扣：有兩份、只有其中一份、都沒有，三種各算一次正式的後驗。
+    let seen = 0;
+    for (const rec of [['139', '257', '329', '419'], ['185', '238', '380', '496'], ['123', '297', '380', '495'], ['130', '289', '348', '429'], ['150', '260', '381', '450']]) {
+      const obs = obsOf('670281', rec, rec[0].includes('5') ? '9' : '5');
+      const cfg = bayesOptionsOf(DEFAULT_AGENT_TUNING).loyalFlow!;
+      const opts = bayesOptionsOf(DEFAULT_AGENT_TUNING);
+      const items = loyalFlowReadItems(obs, cfg);
+      const two = items.filter((x) => x.rivals);
+      if (two.length !== 1) continue;
+      seen++;
+      const base = bayesWorlds(obs, { ...opts, loyalFlow: undefined });
+      const acts = baseActValues(obs, opts);
+      const four = two[0].group!.reduce((m, id) => m | base.bitOf(id), 0);
+      const at = (xs: LoyalFlowItem[]): number => loyalFlowLogs(xs, base.worlds, base.bitOf, LOYAL_FLOW_VIEW_ONCE, { dedupe: true, baseOf: (a) => (acts.get(a) ? baseActLive(acts.get(a)!, base.wts) : null), wts: base.wts })![base.worlds.indexOf(four)];
+      const [p, q] = two[0].rivals!;
+      const plain = items.filter((x) => !x.rivals);
+      const [none, onlyP, onlyQ] = [plain.filter((x) => !p.includes(x) && !q.includes(x)), plain.filter((x) => !q.includes(x)), plain.filter((x) => !p.includes(x))].map(at);
+      expect(at(items), rec.join(' ')).toBeCloseTo(Math.min(at(plain), Math.max(onlyP, onlyQ)), 9);
+      expect(at(items), rec.join(' ')).toBeGreaterThanOrEqual(Math.min(none, at(plain)) - 1e-9);
+    }
+    expect(seen).toBeGreaterThan(0);
+  });
   it('疊、帶對面空下的隊友要認識隊友：乘 3/4；連坐和不認的那位照舊（Spot 2 的排序）', () => {
     const base = loyalFlowItems(obsOf('324089', ['137', '249', '359', '479']), 2);
     const adj = leaderReadAdjust(base, LEADER_READS_ROLES, LOYAL_FLOW_VIEW_ONCE);
@@ -236,6 +313,33 @@ describe('位元 64：外灑和沿用核心照牌譜校準', () => {
   });
 });
 
+describe('位元 128：贊成過的隊和內黑的隊差在誰（站長 12/03「讀內黑在說什麼」）', () => {
+  const PG = ['678 1+', '267', '389', '469', '568', 'oox', '1679 1-', '1379 1-'];
+  const diff = (rec: string[], me = '8'): LoyalFlowItem[] => of(read(obsOf('952476', rec, me), LEADER_READS_VOTE_DIFF), 'voteDiff').filter((x) => x.mode === 'atLeast');
+  it('1 贊成 678、內黑 1679 → 懷疑 9；再內黑 1379 → 3、9 至少一個；都只在 1 是好人的世界', () => {
+    expect(diff(PG).map((x) => [seats(x.group), seats(x.blue)])).toEqual([['9', '1'], ['39', '1']]);
+    expect(diff(PG.map((x) => x.replace(' 1-', '')))).toEqual([]);
+    // 差的那個人就是我、或是被結果點名的人：不讀。
+    expect(diff(PG, '9').map((x) => seats(x.group))).toEqual(['3']);
+    expect(diff(['789 1+', '267', '389', '469', '568', 'oox', '1679 1-'], '0')).toEqual([]);
+  });
+  it('9 變紅，1 自己不會因為這一條再變藍一次；附近的紀錄也一樣（不是只有這一題）', () => {
+    for (const [i, t] of [[0, '678 1+'], [2, '349'], [3, '459'], [3, '460'], [1, '257']] as [number, string][]) {
+      const obs = obsOf('952476', PG.map((x, k) => (k === i ? t : x)), '8');
+      const off = reds(obs, 127);
+      const on = reds(obs, 255);
+      expect(on.get('9')! - off.get('9')!, t).toBeGreaterThan(0.02);
+      expect(on.get('1')!, t).toBeGreaterThan(off.get('1')! - 0.005);
+    }
+  });
+  it('第 3 局起的內黑多半在比「這隊還是留給後面的隊長」，不讀', () => {
+    // 3 贊成過 1379、在 1239 上內黑：差在 2。
+    const rec = ['678', '267', '389', '469', '568', 'oox', '1679', '1379', '2456', '3570', '5678', 'ooox', '0>5 x', '1239 3-'];
+    expect(neiHeiDiffs98(obsOf('952476', rec, '0').voteHistory, 'P10').map((d) => [d.record.round, seats(d.suspects)])).toEqual([[3, '2']]);
+    expect(diff(rec, '0')).toEqual([]);
+  });
+});
+
 describe('一次提議只算一次、座位改名數字跟著改名、我自己的隊不讀', () => {
   const RECS: [string, string[], string][] = [['670281', D5T, '5'], ['513486', V24A, '0'], ['389142', V24D, '5'], ['480213', ['167', '267', '367', '489'], '5']];
   it('同一次提議疊了新讀法，那個動作的份量不超過原本或新讀法最強的一條', () => {
@@ -259,8 +363,8 @@ describe('一次提議只算一次、座位改名數字跟著改名、我自己�
       const obs = obsOf(roles, rec, me);
       const ren = (id: string): string => `Z${(Number(id.slice(1)) * 7) % 11}q`;
       const other = JSON.parse(JSON.stringify(obs).replace(/"P(10|[1-9])"/g, (_, n: string) => `"${ren(`P${n}`)}"`)) as PlayerObservation;
-      const a = read(obs, 127);
-      const b = read(other, 127);
+      const a = read(obs, 255);
+      const b = read(other, 255);
       expect(b.map((x) => [x.term, x.a, x.b, x.group, x.w, x.act])).toEqual(a.map((x) => [x.term, ren(x.a), x.b === undefined ? undefined : ren(x.b), x.group?.map(ren), x.w, x.act?.replace(/:(P\d+)$/, (_, id: string) => `:${ren(id)}`)]));
     }
   });
@@ -278,7 +382,7 @@ describe('給人看的理由（#596）', () => {
   it('每一條讀法都換得成白話，沒有代號、數字份量，也不說「我」', () => {
     for (const [roles, rec, me] of [['670281', D5T, '5'], ['513486', V24A, '0'], ['389142', V24D, '5'], ['849571', ['148', '270', '230', '234'], '5'], ['134890', ['123', '234', '134', '124', '567', 'ooo'], '9']] as [string, string[], string][]) {
       const o = obsOf(roles, rec, me);
-      for (const x of read(o, 127)) {
+      for (const x of read(o, 255)) {
         const t = flowItemZh(o, x, Math.sign(x.w))?.text;
         expect(t, x.why).toBeTruthy();
         expect(t).not.toMatch(/[A-Za-z]|我|%|機率|機會|\d\.\d/);
