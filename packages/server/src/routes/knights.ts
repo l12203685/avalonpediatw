@@ -150,7 +150,11 @@ export function myKnightGameView(rec: PracticeGameRecord): { trace: Record<strin
       ...(focus ? { focus } : {}),
       ...(info.viewedAt ? { viewedAt: info.viewedAt } : {}),
       // 樹狀 if 世界線：分支的牌譜、步驟、改過的步、看完了沒。完整動作紀錄（actionLog）不送到網站。
-      branches: (info.branches ?? []).map((b) => ({ ...b, line: { ...b.line, actionLog: undefined } })),
+      // 先看哪幾列照分支自己的牌譜對（可能在 spot 之前就分歧、沒再打到 → 不帶）。
+      branches: (info.branches ?? []).map((b) => {
+        const kept = myKnightFocus(b.line, info.scenario, seatKey(info.knightSeat));
+        return { ...b, line: { ...b.line, actionLog: undefined }, ...(kept && kept.spots.length > 0 ? { focus: kept } : {}) };
+      }),
       unviewed: myKnightUnviewedLines(rec).length,
     },
   };

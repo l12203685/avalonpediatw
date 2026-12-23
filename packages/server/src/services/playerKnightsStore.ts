@@ -1185,6 +1185,10 @@ export class PlayerKnightsStore extends PrivateJsonStore<PlayerKnightsState> {
     }
     const existingOwner = this.state.knights[key]?.ownerUid ? this.state.knights[key] : undefined;
     if (existingOwner && existingOwner.ownerUid !== params.uid) {
+      // 別的帳號對這個 ID 的認領還在存（#557）：存不進去會被收回、ID 其實是空的，先請他過幾秒再送，不說「已被認領」。
+      if (this.unconfirmed(existingOwner)) {
+        return { ok: false, code: 'claim_in_flight', error: '這個玩家 ID 有另一筆認領還在送出，請過幾秒再送一次' };
+      }
       return { ok: false, code: 'already_claimed', error: `玩家 ID「${checkedId.playerId}」已被其他帳號認領` };
     }
     if (existingOwner && existingOwner.ownerUid === params.uid) {

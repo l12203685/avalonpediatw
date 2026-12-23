@@ -48,6 +48,22 @@ const quests = (rec: PracticeGameRecord): string[] => rec.questHistory.map((q) =
 const knightDid = (rec: PracticeGameRecord, kind: string, round: number, attempt?: number): boolean =>
   rec.entries.some((e) => e.kind === kind && e.round === round && (attempt === undefined || e.attempt === attempt) && e.botSeat === rec.humanSeat);
 
+/**
+ * 一局有用到備案的局（紅藍紅 第四局、不先自然打）。AI 調整後某個種子可能剛好自然打中、沒用到備案（備案本身沒壞）：
+ * 換下一個種子再找，目前第一個種子就有。
+ */
+async function fallbackGame(gameId: string): Promise<PracticeGameRecord> {
+  for (let i = 0; i < 6; i++) {
+    try {
+      const rec = await findMyKnightScenarioGame(baseArgs(i === 0 ? 'scen|fallback' : `scen|fallback|${i}`, gameId), { id: 's4rbr', role: 'loyal' }, { natural: 0, fallback: 40 });
+      if ((rec.myKnight!.scenario!.fallbackCards?.length ?? 0) > 0) return rec;
+    } catch (err) {
+      if (!(err instanceof MyKnightScenarioNotFound)) throw err;
+    }
+  }
+  throw new Error('試了 6 個種子都沒有用到備案的局');
+}
+
 /** spot 的局面成立、騎士是 spot 的隊長。 */
 function expectScenario(rec: PracticeGameRecord, s: MyKnightScenario): void {
   const me = seatKey(rec.humanSeat);
@@ -138,6 +154,8 @@ describe('一批 10 局 = 2 個角色 × 5 個 spot', () => {
         const focus = myKnightFocus(rec, info.scenario)!;
         expect(focus.scenario).toBe(s.id);
         expect(summarizeRecord(rec).myKnight?.focus).toEqual(focus);
+        // 照牌譜對（if 世界線用的算法）跟根局標的一樣：spot 那幾列真的都是騎士的。
+        expect(myKnightFocus(rec, info.scenario, seatKey(rec.humanSeat)), s.id).toEqual(focus);
         for (const spot of focus.spots) {
           if (spot.kind === 'lake') expect(rec.ladyOfTheLakeHistory.some((l) => l.round === spot.round)).toBe(true);
           else expect(leaderOf(rec, spot.round, spot.attempt), `${s.id} ${spot.round}-${spot.attempt}`).toBeDefined();
@@ -147,7 +165,7 @@ describe('一批 10 局 = 2 個角色 × 5 個 spot', () => {
   }
 
   it('備案：只有壞人自己的任務牌照 spot 選，記在紀錄上；票、隊伍都沒改', async () => {
-    const rec = await findMyKnightScenarioGame(baseArgs('scen|fallback', 'MYKNIGHT-FB'), { id: 's4rbr', role: 'loyal' }, { natural: 0, fallback: 40 });
+    const rec = await fallbackGame('MYKNIGHT-FB');
     const s = MY_KNIGHT_SCENARIOS.find((x) => x.id === 's4rbr')!;
     expect(rec.myKnight!.scenario!.fallbackCards?.length).toBeGreaterThan(0);
     expectScenario(rec, s);
@@ -163,7 +181,7 @@ describe('一批 10 局 = 2 個角色 × 5 個 spot', () => {
     const b = await play('s35rr', 'percival', 'scen|replay', 'MYKNIGHT-R2');
     expect(b.myKnight!.actionLog).toEqual(a.myKnight!.actionLog);
     expect(b.myKnight!.scenario).toEqual(a.myKnight!.scenario);
-    const fb = await findMyKnightScenarioGame(baseArgs('scen|fallback', 'MYKNIGHT-FB2'), { id: 's4rbr', role: 'loyal' }, { natural: 0, fallback: 40 });
+    const fb = await fallbackGame('MYKNIGHT-FB2');
     for (const [rec, round] of [[a, 3], [fb, 4]] as const) {
       const log = rec.myKnight!.actionLog;
       const spot = log.find((x) => x.kind === 'team_propose' && x.e !== undefined && rec.entries.find((e) => e.id === x.e)?.round === round)!;
@@ -176,6 +194,8 @@ describe('一批 10 局 = 2 個角色 × 5 個 spot', () => {
       expect(same.humanSeat).toBe(rec.humanSeat);
       expect(same.myKnight!.actionLog).toEqual(log);
       expect(same.questHistory).toEqual(rec.questHistory);
+      // 分支的「先看這裡」照分支自己的牌譜對：整局一模一樣 → 跟根局標的一樣。
+      expect(myKnightFocus(same, rec.myKnight!.scenario, seatKey(same.humanSeat))).toEqual(myKnightFocus(rec, rec.myKnight!.scenario));
     }
   }, 600_000);
 
@@ -194,6 +214,9 @@ describe('一批 10 局 = 2 個角色 × 5 個 spot', () => {
     expect(bl.slice(0, first.d - 1)).toEqual(log.slice(0, first.d - 1));
     expect(bl[first.d - 1].vote).toBe(!first.vote);
     expect(bl.filter((x) => x.seat === branch.humanSeat).every((x) => x.e !== undefined)).toBe(true);
+    // 分支的「先看這裡」：這條線自己還有沒有走到 1-5、是不是騎士派的，有才標。
+    const kept = leaderOf(branch, 1, 5) === seatKey(branch.humanSeat);
+    expect(myKnightFocus(branch, root.myKnight!.scenario, seatKey(branch.humanSeat))!.spots).toEqual(kept ? [{ kind: 'proposal', round: 1, attempt: 5 }] : []);
   }, 300_000);
 
   it('舊的局（帶局面時被改掉、沒記的騎士步）照樣重播：動作照紀錄、那一步不記，之後的步驟編號對得上', async () => {
@@ -235,6 +258,19 @@ describe('一批 10 局 = 2 個角色 × 5 個 spot', () => {
     expect(branch.entries.filter((e) => dOf(bl, e.id) < fork.d).map((e) => e.reason))
       .toEqual(parentEntries.filter((e) => dOf(full, e.id) < fork.d).map((e) => e.reason));
   }, 300_000);
+
+  // #566：房間管理員以前在 try 之前建立，還沒開打就丟錯（座位／角色帶不起來）時清理計時器會留著。
+  it('還沒開打就丟錯也不會留下計時器', async () => {
+    const timers = (): number => process.getActiveResourcesInfo().filter((x) => x === 'Timeout').length;
+    const bad = (id: string): Promise<unknown> => playMyKnightGameOnce(baseArgs('scen|setup', id), { setup: { seat: 99, role: 'loyal' } });
+    // 第一次先丟一次：整個程序共用的觀察用引擎可能這時才建立（它自己固定留一個計時器，不算）。
+    await expect(bad('MYKNIGHT-S0')).rejects.toThrow('setup failed');
+    const before = timers();
+    await expect(bad('MYKNIGHT-S1')).rejects.toThrow('setup failed');
+    await expect(bad('MYKNIGHT-S2')).rejects.toThrow('setup failed');
+    // 以前每丟一次多一個（這裡會多 2 個）。
+    expect(timers()).toBeLessThanOrEqual(before);
+  });
 
   it('找 spot 試很多局也不會留下計時器（每一局的房間管理員都收掉）', async () => {
     const timers = (): number => process.getActiveResourcesInfo().filter((x) => x === 'Timeout').length;

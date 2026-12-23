@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
-  aiGamesHash, decisionWhere, parseAiGameName, parseAiGamesHash, resultText, reviewSections,
+  AI_DECISION_KINDS, AI_DECISION_KIND_LABEL, aiGamesHash, decisionWhere, parseAiGameName, parseAiGamesHash, resultText, reviewSections,
   type AiGameTrace as WebTrace,
 } from '../../../web/src/utils/aiGames';
 import { aiGameRecordGame } from '../../../web/src/utils/recordAdapters';
@@ -87,5 +87,12 @@ describe('清單與回顧', () => {
     expect(resultText(WEB)).toBe('藍方勝（任務 藍 1：紅 0，刺客刺 5家 沒中）');
     expect(decisionWhere(WEB.decisions[3])).toBe('第 2 局任務後');
     expect(decisionWhere(WEB.decisions[1])).toBe('第 1 局第 1 次任務');
+  });
+
+  it('決策卡標頭的位置不重複種類（#560：刺殺那一步以前是「刺殺 … 刺殺」）', () => {
+    for (const kind of AI_DECISION_KINDS) {
+      expect(decisionWhere({ kind, round: 2, attempt: 1 }), kind).not.toBe(AI_DECISION_KIND_LABEL[kind]);
+    }
+    expect(decisionWhere({ kind: 'assassinate', round: 0, attempt: 0 })).toBe('');
   });
 });
