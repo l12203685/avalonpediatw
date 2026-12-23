@@ -260,4 +260,16 @@ describe('讀拇指以外的人（percivalInformedRead）', () => {
     expect(percivalLinesVote(tun, { ...obs, currentRound: 2 }, { type: 'team_vote', vote: true })).toEqual({ type: 'team_vote', vote: true });
     expect(percivalLinesVote(resolveAgentTuning({ percivalLines: 0.9 }, { ...DEFAULT_AGENT_TUNING }), obs, { type: 'team_vote', vote: true })).toEqual({ type: 'team_vote', vote: true });
   });
+
+  it('投票：自己這一局派過的隊被別人再派一次，不改成反對（`rules488` 位元 4）；沒派過的一樣反對', () => {
+    const tun = (rules488: number): AgentTuning => resolveAgentTuning({ percivalLines: 0.9, percivalInformedRead: 0.5, rules488 }, { ...DEFAULT_AGENT_TUNING });
+    const h = r1History(['P4', 'P5', 'P9'], 1);
+    const mine = ['P6', 'P2', 'P4', 'P5'];
+    const led = { round: 3, attempt: 3, leader: 'P6', team: mine, approved: false, votes: votesFor(mine) };
+    const at = (leader: string): PlayerObservation => r2(['P1', 'P9'], { voteHistory: [...h.voteHistory, ...history().slice(5), { ...led, leader }], questHistory: h.questHistory },
+      { currentRound: 3, currentLeader: 'P7', gamePhase: 'team_vote', proposedTeam: mine, failCount: 3 });
+    const approve: AgentAction = { type: 'team_vote', vote: true };
+    expect([0, 4].map((r) => percivalLinesVote(tun(r), at('P6'), approve))).toEqual([{ type: 'team_vote', vote: false }, approve]);
+    expect([0, 4].map((r) => percivalLinesVote(tun(r), at('P2'), approve))).toEqual([{ type: 'team_vote', vote: false }, { type: 'team_vote', vote: false }]);
+  });
 });

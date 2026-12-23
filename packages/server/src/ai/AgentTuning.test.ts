@@ -338,6 +338,7 @@ describe('AgentTuning — flags', () => {
       'retroWhite91=2.5',
       'returnLake',
       'rule3PostLakeOnly',
+      'rules488=47', // Issue #488：5、6 人局與 10 人局的站長規則
       'saveTime91=1', // 第 91 回合（像真人）
       'showBadRules=1',
       'tailClean52=2',

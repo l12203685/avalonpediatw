@@ -17,6 +17,8 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import { HeuristicAgent } from './HeuristicAgent';
+import { OPPONENT_TYPES, overridesForTable } from './humanProfile';
+import { DEFAULT_AGENT_TUNING, type AgentTuning } from './AgentTuning';
 import type { PlayerObservation } from './types';
 
 // ── Helpers ────────────────────────────────────────────────────
@@ -274,10 +276,11 @@ describe('5p Baseline R1-P1 banned combos', () => {
       }
     });
 
-    it('5p R1-P1 leader seat-5 Merlin (evils seats 2 & 3) never picks knownEvil', () => {
+    it('5p R1-P1 leader seat-5 Merlin (evils seats 2 & 3) never picks knownEvil (rules488 bit 32 off)', () => {
       // Pre-fix: natural `[p5, p1]` = `15` banned → swap p1 → p2 (evil)
       // → `25` not banned but includes knownEvil seat-2.
-      const agent = new HeuristicAgent('p5', 'normal');
+      // 這一格是死角（不犯禁的夥伴只有 2、3 家）：不帶看得到的紅就一定犯禁。正式預設（位元 32）見下一條。
+      const agent = new HeuristicAgent('p5', 'normal', undefined, { rules488: 15 });
       const obs = buildR1P1Obs(
         'p5',
         'merlin',
@@ -293,6 +296,23 @@ describe('5p Baseline R1-P1 banned combos', () => {
         expect(action.teamIds.length).toBe(2);
         expect(action.teamIds).not.toContain('p2');
         expect(action.teamIds).not.toContain('p3');
+      } finally {
+        rng.mockRestore();
+      }
+    });
+
+    it('5p R1-P1 leader seat-5 Merlin (evils seats 2 & 3), shipped default: the legal team the loyal of his seat sends (25 or 35), not the banned 15 / 45', () => {
+      // 上一條的同一格（死角：不犯禁的夥伴只有 2、3 家，剛好都是他看得到的紅），位元 32（預設開）的做法：
+      // 站長 2026-11-20「除非逼不得已…這時只能依據忠臣資訊去派拇指了」、2026-12-17「跟忠臣派的一樣」——派坐在他位置的忠臣會派的隊。
+      const agent = new HeuristicAgent('p5', 'normal');
+      const obs = buildR1P1Obs('p5', 'merlin', 'good', ['p2', 'p3'], []);
+      const rng = vi.spyOn(Math, 'random').mockReturnValue(0.001);
+      try {
+        const action = agent.act(obs);
+        expect(action.type).toBe('team_select');
+        if (action.type !== 'team_select') return;
+        const seats = action.teamIds.map((id) => obs.allPlayerIds.indexOf(id) + 1).sort((a, b) => a - b).join('');
+        expect(['25', '35']).toContain(seats);
       } finally {
         rng.mockRestore();
       }
@@ -391,7 +411,10 @@ describe('5p R1-P1 banned combos on the production path (Issue #488)', () => {
     return IDS.filter((id) => id !== obs.myPlayerId && !BANNED.has(seatString(obs, [obs.myPlayerId, id]))).every((id) => barred.has(id));
   }
 
-  it('every role, every seat, every arrangement: no banned combo (except the one cell with no clean legal partner)', () => {
+  // 正式的預設：禁派組合沒有例外。死角（每一支不犯禁的隊都帶到自己看得到的紅／拇指）裡，梅林照派坐在這個位置的忠臣會派的隊（`rules488` 位元 32；站長 11/20、12/17）。
+  // 位元 32 關著：梅林在死角留在禁派組合上（2026-05-06 的做法：藍方隊長不換進私人資訊擋下的人）。
+  it.each([32, 0])('every role, every seat, every arrangement: no banned combo (rules488 bit 32 = %i: 32 = shipped default, no exception; 0 = except the corner cell)', (corner32) => {
+    expect(DEFAULT_AGENT_TUNING.rules488 & 32).toBe(32);
     const seen: Record<string, number> = {};
     let corner = 0;
     for (const [n, seats] of arrangements().entries()) {
@@ -399,7 +422,7 @@ describe('5p R1-P1 banned combos on the production path (Issue #488)', () => {
       const leaders = [0, 1 + (n % 4)];
       for (const leader of leaders) {
         const obs = obsFor(seats, leader);
-        const agent = new HeuristicAgent(obs.myPlayerId, 'hard');
+        const agent = new HeuristicAgent(obs.myPlayerId, 'hard', undefined, { rules488: (DEFAULT_AGENT_TUNING.rules488 & ~32) | corner32 });
         agent.onGameStart(obs);
         const action = agent.act(obs);
         expect(action.type).toBe('team_select');
@@ -409,9 +432,16 @@ describe('5p R1-P1 banned combos on the production path (Issue #488)', () => {
         const combo = seatString(obs, action.teamIds);
         seen[obs.myRole] = (seen[obs.myRole] ?? 0) + 1;
         if (noCleanLegalPartner(obs)) {
-          // Baseline decision of 2026-05-06 (v2 backlog #1), kept: a blue leader never swaps in a seat his private knowledge bars.
           corner += 1;
-          if (obs.myRole === 'merlin') for (const id of obs.knownEvils) expect(action.teamIds).not.toContain(id);
+          if (corner32 === 0) {
+            // Baseline decision of 2026-05-06 (v2 backlog #1): a blue leader never swaps in a seat his private knowledge bars.
+            if (obs.myRole === 'merlin') for (const id of obs.knownEvils) expect(action.teamIds).not.toContain(id);
+            // 留在禁派組合上的只有梅林；派西維爾在同一格（合法的夥伴是他的兩根拇指）派合法的隊。
+            else expect(BANNED.has(combo), `${obs.myRole} at seat ${leader + 1} (${seats.join(',')}) proposed ${combo} in the corner`).toBe(false);
+          } else {
+            // 位元 32：死角裡也不犯禁——梅林派的是忠臣在這個位置會派的隊（帶到一個看得到的紅）。
+            expect(BANNED.has(combo), `${obs.myRole} at seat ${leader + 1} (${seats.join(',')}) proposed ${combo} in the corner`).toBe(false);
+          }
           continue;
         }
         expect(BANNED.has(combo), `${obs.myRole} at seat ${leader + 1} (${seats.join(',')}) proposed ${combo}`).toBe(false);
@@ -421,5 +451,22 @@ describe('5p R1-P1 banned combos on the production path (Issue #488)', () => {
     for (const r of ROLES) expect(seen[r] ?? 0).toBeGreaterThan(20);
     expect(corner).toBeGreaterThan(0);
   }, 240_000);
+
+  // 死角那一格本身（梅林 1 家、兩個紅在 3、4 家）：位元 32 開著派 13 或 14，真人桌、練習房也一樣（站長的禁派組合是「所有玩家」）；關著照舊。
+  it('the Merlin corner cell: bit 32 on sends the seat loyal\'s legal team on every table profile; off, unchanged', () => {
+    const seats: Role5[] = ['merlin', 'percival', 'assassin', 'morgana', 'loyal'];
+    const obs = obsFor(seats, 0);
+    expect(noCleanLegalPartner(obs)).toBe(true);
+    const teamOf = (tuning: Partial<AgentTuning>): string => {
+      const agent = new HeuristicAgent(obs.myPlayerId, 'hard', undefined, tuning);
+      agent.onGameStart(obs);
+      const action = agent.act(obs);
+      return action.type === 'team_select' ? seatString(obs, action.teamIds) : '';
+    };
+    for (const table of [...OPPONENT_TYPES.map((t) => overridesForTable(t)), overridesForTable('avgHuman', { practice: true })]) {
+      expect(['13', '14']).toContain(teamOf({ ...table, rules488: 32 }));
+      expect(['12', '15']).toContain(teamOf({ ...table, rules488: 0 }));
+    }
+  }, 60_000);
 });
 
