@@ -95,7 +95,8 @@ export interface IronReadOptions {
   /** 派西的兩根拇指：剛好一個是紅。 */
   oneRed?: readonly string[];
   /**
-   * 站長 12/05 裁定（轉述）：命中率 60～70% 的讀法一律算偏紅——連坐讀（`cascade`）與 R-CHAIN。開著時這兩種讀法記成 `lean`：
+   * 站長 12/05 裁定（轉述）：命中率 60～70% 的讀法一律算偏紅——連坐讀（`cascade`）與 R-CHAIN；說不出誰是紅的隊內白是照同一條規則加的（#678）。
+   * 開著時這幾種讀法記成 `lean`：
    * 不當成事實（不進 `required`、不推連坐、不參與回溯），由使用的人放偏紅。預設關（照鐵紅讀，量測對照用）；
    * 共識層與動作閘門（`ironViewNow`）都開著：同一把尺。
    */
@@ -120,19 +121,19 @@ export interface IronViolation {
   witness: string[];
   /**
    * 讀法的狀態：applied = 當成事實；exposed = 做的時候已經是鐵紅（不算新讀法）；disputed = 回溯時被拿掉；gate = 只當閘門的規則（不讀成鐵紅）；
-   * lean = 開了 `lean` 時的連坐讀與 R-CHAIN（偏紅，不當成事實）。
+   * lean = 開了 `lean` 時的連坐讀、R-CHAIN、說不出誰是紅的隊內白（偏紅，不當成事實）。
    */
   status: 'applied' | 'exposed' | 'disputed' | 'gate' | 'lean';
   /** 時間順序的序號（同一個動作的序號一樣）。 */
   at: number;
-  /** 只靠之前讀出來的鐵紅才違反（連坐）；只看公開的任務／湖不違反。 */
+  /** 只靠之前讀出來的鐵紅才違反（連坐）；只看公開的任務／湖不違反。公開就違反的不算，就算主規則的名字因為之前的讀法而不同。 */
   cascade: boolean;
 }
 
 export interface IronConflict {
-  /** 引起矛盾的讀法（`seat|rule|at`）；null = 新的任務／湖結果和既有的讀法矛盾。 */
+  /** 引起矛盾的讀法（`seat|kind|at`）；null = 新的任務／湖結果和既有的讀法矛盾。 */
   trigger: string | null;
-  /** 拿掉其中任何一條就不矛盾的讀法（`seat|rule|at`）。 */
+  /** 拿掉其中任何一條就不矛盾的讀法（`seat|kind|at`）。 */
   culprits: string[];
   /** 拿掉 A0（好人持湖者照實宣告）的哪一湖就不矛盾（0 起算）；沒有 = 空。 */
   lakeCulprits: number[];
@@ -378,21 +379,47 @@ export class IronView {
       rules.push('R-BLUE');
       this.idsOf(missingBlue).forEach((id) => witness.add(id));
     }
+    for (const { id, missing } of this.trustMisses(seat, team)) {
+      if (!rules.includes('R-TRUST')) rules.push('R-TRUST');
+      witness.add(id);
+      this.idsOf(missing).forEach((x) => witness.add(x));
+    }
+    if (endorsed !== 0 && rules.length === 0 && minReds(ws, endorsed | t) >= 1) rules.push('R-OVER');
+    return { rules, witness: [...witness] };
+  }
+
+  /** R-TRUST：隊上的 m（不是 S）是好人時一定是好人、卻沒進隊的人（隊上另外有不是那些鐵藍的人）。已經是 S 的鐵藍的算 R-BLUE。 */
+  private trustMisses(seat: string, team: readonly string[]): { id: string; missing: number }[] {
+    const ws = this.subjective(seat);
+    const self = this.bit(seat);
+    const t = this.mask(team);
+    const blue = this.full & ~masksOf(ws, this.full).or;
+    const out: { id: string; missing: number }[] = [];
     for (const id of team) {
       const mb = this.bit(id);
       if (mb === 0 || mb === self) continue;
       const wm = ws.filter((w) => (w & mb) === 0);
       if (wm.length === 0) continue; // m 對 S 是鐵紅：R-RED
       const blueM = this.full & ~masksOf(wm, this.full).or;
-      const missing = blueM & ~t & ~self & ~blue; // 已經是 S 的鐵藍的算 R-BLUE
-      if (missing !== 0 && (t & ~blueM) !== 0) {
-        if (!rules.includes('R-TRUST')) rules.push('R-TRUST');
-        witness.add(id);
-        this.idsOf(missing).forEach((x) => witness.add(x));
-      }
+      const missing = blueM & ~t & ~self & ~blue;
+      if (missing !== 0 && (t & ~blueM) !== 0) out.push({ id, missing });
     }
-    if (endorsed !== 0 && rules.length === 0 && minReds(ws, endorsed | t) >= 1) rules.push('R-OVER');
-    return { rules, witness: [...witness] };
+    return out;
+  }
+
+  /**
+   * R-TRUST 不是只靠湖中線說好的那一句：m 說好的人（沿著湖中線）沒進隊，就是 R-CHAIN 同一件事（持湖者是好人 → 他說好的人是好人），
+   * 不能換個名字算成另一條證據。
+   */
+  trustBeyondChain(seat: string, team: readonly string[]): boolean {
+    const reach = (from: number): number => {
+      for (let m = from; ;) {
+        const next = this.declaredGood.reduce((a, p) => ((a & this.bit(p.holder)) !== 0 ? a | this.bit(p.target) : a), m);
+        if (next === m) return m;
+        m = next;
+      }
+    };
+    return this.trustMisses(seat, team).some(({ id, missing }) => (missing & reach(this.bit(id))) === 0);
   }
 
   /** 在 S 的主觀視角，T 一定有至少 `need` 個紅。 */
@@ -457,7 +484,8 @@ function returnSpot(lakes: readonly LakePublicRecord[], k: number, holder: strin
 
 // ── 讀 ──────────────────────────────────────────────────────────
 
-const key = (v: Pick<IronViolation, 'seat' | 'rule' | 'at'>): string => `${v.seat}|${v.rule}|${v.at}`;
+/** 一個動作一把鑰匙（不放規則名字：前面的讀法作廢之後重讀，同一個動作的主規則會換名字，作廢要跟著動作走）。 */
+const key = (v: Pick<IronViolation, 'seat' | 'kind' | 'at'>): string => `${v.seat}|${v.kind}|${v.at}`;
 
 interface Scan {
   violations: IronViolation[];
@@ -529,27 +557,48 @@ class Reader {
   }
 
   /**
-   * 一次違反算什麼（讀歷史和讀現在的隊長同一個判斷）：exposed = 早就是鐵紅；gate = 只當閘門；lean = 偏紅（`lean` 開著時的連坐讀與 R-CHAIN）；
-   * read = 可以當事實。`view` = 含已經讀出來的鐵紅的視角；`plain` = 只看公開任務／湖時的違反。
+   * 不靠別人的讀法（`plain` = 只看公開的任務和湖）就違反的規則，取第一條；沒有 → undefined（連坐）。比的是「有沒有違反」，不是主規則的名字：
+   * 隊上先有人被讀成鐵紅之後，主規則會從 R-CERT 變成 R-RED，但那一隊本來就一定有紅，還是直接讀。
+   * R-CHAIN 排最後：同一個動作有別條規則成立時，用那一條。
+   */
+  private directRule(seat: string, plain: IronView, rules: readonly IronRule[], fails: number, team?: readonly string[]): IronRule | undefined {
+    if (protectSoft(plain, seat, team, fails, rules)) return undefined;
+    const iron = rules.filter((x) => !IRON_GATE_ONLY.has(x));
+    return iron.find((x) => x !== 'R-CHAIN' && (x !== 'R-TRUST' || !iron.includes('R-CHAIN') || plain.trustBeyondChain(seat, team ?? []))) ?? iron[0];
+  }
+
+  /**
+   * 一次違反算什麼（讀歷史和讀現在的隊長同一個判斷）：exposed = 早就是鐵紅；gate = 只當閘門；lean = 偏紅（`lean` 開著時的連坐讀、R-CHAIN、
+   * 說不出誰是紅的隊內白）；read = 可以當事實。`act.rules` = 含已經讀出來的鐵紅時的違反；`again` = 換一個視角再看一次。`rule` = 這個讀法的主規則。
    */
   private classify(
-    seat: string, rules: readonly IronRule[], view: IronView, plain: () => readonly IronRule[], required: number, fails: number, team?: readonly string[],
-  ): { kind: 'exposed' | 'gate' | 'lean' | 'read'; cascade: boolean } {
-    const cascade = required !== 0 && !plain().includes(rules[0]);
-    if (view.exposed(seat)) return { kind: 'exposed', cascade };
-    if (rules.every((x) => IRON_GATE_ONLY.has(x)) || protectSoft(view, seat, team, fails, rules)) return { kind: 'gate', cascade };
-    return { kind: this.lean && (cascade || rules[0] === 'R-CHAIN') ? 'lean' : 'read', cascade };
+    act: Readonly<Pick<IronViolation, 'seat' | 'kind' | 'round'> & { rules: readonly IronRule[]; team?: readonly string[] }>,
+    q: number, l: number, required: number, again: (v: IronView) => readonly IronRule[],
+  ): { kind: 'exposed' | 'gate' | 'lean' | 'read'; cascade: boolean; rule: IronRule } {
+    const { seat, team, rules } = act;
+    const view = this.viewAt(q, l, required);
+    const fails = AVALON_CONFIG[this.h.playerCount]?.questFailsRequired[act.round - 1] ?? 1;
+    const plain = this.viewAt(q, l, 0);
+    const direct = this.directRule(seat, plain, again(plain), fails, team);
+    const cascade = required !== 0 && direct === undefined;
+    // R-CHAIN 旁邊另有公開成立的規則 → 記那一條；公開只有 R-CHAIN 成立 → 記 R-CHAIN（偏紅）。其他照原本的主規則。
+    const rule = direct !== undefined && (direct === 'R-CHAIN' || rules[0] === 'R-CHAIN') ? direct : rules[0];
+    if (view.exposed(seat)) return { kind: 'exposed', cascade, rule };
+    if (rules.every((x) => IRON_GATE_ONLY.has(x)) || protectSoft(view, seat, team, fails, rules)) return { kind: 'gate', cascade, rule };
+    // 隊內白是預設票，不等於同意這一隊（wiki-148）：隊上一定有紅、但說不出是誰（V-CERT）時，真人命中率只有六成左右，照修正四算偏紅。
+    // 指得出是誰（V-RED，例：自己坐過的兩張失敗）、在隊外贊成照舊是鐵的。自己要不要投白不看這裡，照舊由閘門管。
+    const defaultInner = direct === 'V-CERT' && (team ?? []).includes(seat);
+    return { kind: this.lean && (cascade || rule === 'R-CHAIN' || defaultInner) ? 'lean' : 'read', cascade, rule };
   }
 
   /** 正在投票的這一隊：隊長的讀法能當事實 → 加進 `required`（和 `scan` 同一個判斷：保護局、偏紅、內建資訊都一樣）。 */
   readLeader(leader: string, team: readonly string[], round: number, required: number): number {
     const q = this.quests.length;
     const l = this.lakes.length;
-    const view = this.viewAt(q, l, required);
-    const rules = view.teamRules(leader, team).rules;
+    const again = (v: IronView): readonly IronRule[] => v.teamRules(leader, team).rules;
+    const rules = again(this.viewAt(q, l, required));
     if (rules.length === 0) return required;
-    const fails = AVALON_CONFIG[this.h.playerCount]?.questFailsRequired[round - 1] ?? 1;
-    const c = this.classify(leader, rules, view, () => this.viewAt(q, l, 0).teamRules(leader, team).rules, required, fails, team);
+    const c = this.classify({ seat: leader, kind: 'propose', round, team, rules }, q, l, required, again);
     const next = required | this.bit(leader);
     return c.kind === 'read' && this.fits(q, l, next) ? next : required;
   }
@@ -581,7 +630,6 @@ class Reader {
     const violations: IronViolation[] = [];
     let required = 0;
     const applied: IronViolation[] = [];
-    const fails = AVALON_CONFIG[this.h.playerCount]?.questFailsRequired ?? [1, 1, 1, 1, 1];
     const add = (
       v0: Omit<IronViolation, 'status' | 'cascade'>,
       q: number,
@@ -590,11 +638,11 @@ class Reader {
       team?: readonly string[],
     ): IronConflict | null => {
       const b = this.bit(v0.seat);
-      const c0 = this.classify(v0.seat, v0.rules, this.viewAt(q, l, required), () => recheck(this.viewAt(q, l, 0)), required, fails[v0.round - 1] ?? 1, team);
-      const v: Omit<IronViolation, 'status'> = { ...v0, cascade: c0.cascade };
+      const c0 = this.classify({ ...v0, team }, q, l, required, recheck);
+      const v: Omit<IronViolation, 'status'> = { ...v0, rule: c0.rule, rules: [c0.rule, ...v0.rules.filter((x) => x !== c0.rule)], cascade: c0.cascade };
       if (c0.kind === 'exposed' || c0.kind === 'gate') { violations.push({ ...v, status: c0.kind }); return null; }
       if (banned.has(key(v))) { violations.push({ ...v, status: 'disputed' }); return null; }
-      // 命中率 60～70% 的讀法（連坐讀、R-CHAIN）：偏紅，不當成事實（和確定層矛盾的照樣作廢）
+      // 連坐讀、R-CHAIN、說不出誰是紅的隊內白：偏紅，不當成事實（和確定層矛盾的照樣作廢）
       if (c0.kind === 'lean') {
         violations.push({ ...v, status: this.fits(q, l, required | b) ? 'lean' : 'disputed' });
         return null;
@@ -743,7 +791,7 @@ const optionsKey = (o: Readonly<IronReadOptions>): string => [o.knownGood, o.kno
 const seenReds = (obs: PlayerObservation): string[] => (obs.myRole === 'merlin' ? [...obs.knownEvils] : []);
 
 /**
- * 讀的人的那一把尺：連坐讀、R-CHAIN 只算偏紅（站長 12/05 修正四），內建資訊最優先——好人陣營的觀察者，自己一定是好人，再加上自己的確定層
+ * 讀的人的那一把尺：連坐讀、R-CHAIN 只算偏紅（站長 12/05 修正四），說不出誰是紅的隊內白也是，內建資訊最優先——好人陣營的觀察者，自己一定是好人，再加上自己的確定層
  * （任務＋湖＋自己湖到的結果＋派西的拇指、梅林的視野，不用 A1／A2 慣例）證明的好人和紅。內建資訊只決定哪些讀法算數（對不起來的作廢），不當成自己的違反；
  * 梅林要不要藏由前面的層決定（`rules488`、忠臣視角挑隊），共識層給的也是忠臣視角的複本。紅方看的是第三方的公開讀法。
  * 共識層（`ironInterface.ts`）和動作閘門（`ironViewNow`）用同一份。

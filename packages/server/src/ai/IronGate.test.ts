@@ -149,6 +149,47 @@ describe('同一把尺：閘門和共識層讀出一樣的鐵紅', () => {
     expect(ironTeamBreach(obs, ids(obs, '2340'))).toEqual([]);
   });
 
+  it('直接讀不會因為前面有人先被讀成鐵紅就變輕：同一個動作，前面多一次提議也一樣是鐵紅', () => {
+    const lead = '123, 234, 345, 456, 158, oxx, 2567, ';
+    // 7 派 3578，6 在隊外贊成：隊上不靠別人的讀法也一定有紅。
+    const outer = at('518693', `${lead}3578 6+, 2468`, { kind: 'vote', seat: '4', team: '2690' });
+    expect(gateReds(outer)).toEqual(expect.arrayContaining(ids(outer, '67')));
+    expect(ironVoteBreach(outer)).toEqual(['V-RED']);
+    // 9 派 2589：7 前一次派的是 3578 還是 3467 都一樣。
+    for (const seven of ['3578', '3467']) {
+      const o = at('587923', `${lead}${seven} 3-, 2468, 2589 2-`, { kind: 'team', seat: '0' });
+      expect(ironRead(o, viewerOptions(o)).violations.filter((v) => v.kind === 'propose' && v.seat === ids(o, '9')[0]), seven)
+        .toMatchObject([{ status: 'applied', cascade: false }]);
+      expect(ironTeamBreach(o, ids(o, '0239')), seven).toContain('R-RED');
+    }
+    // 第三個這樣派的隊長也一樣；換隊不會換回帶他們的隊。
+    const third = at('586723', '123, 234, 345, 456, 158, oxx, 2568 2-, 3578 3-, 2468 24-', { kind: 'team', seat: '9' });
+    expect(gateReds(third).sort()).toEqual(ids(third, '5678').sort());
+    expect(ironFixTeam(third, ids(third, '9270'))).not.toContain(ids(third, '7')[0]);
+  });
+
+  it('派西：兩根拇指做一樣的事，讀法不看誰先做——兩個都不能當成鐵紅，也不會把其中一個當成梅林', () => {
+    const o = at('568107', '123, 234, 345, 456, 158, oxx, 2568 2-, 3578 3-, 2468 24-, 2349', { kind: 'team', seat: '0' });
+    expect([...viewerOptions(o).oneRed!].sort()).toEqual(ids(o, '67').sort());
+    const r = ironRead(o, viewerOptions(o));
+    for (const id of ids(o, '67')) expect(r.seats[id].status).toBe('open');
+  });
+
+  it('在隊上贊成一定有紅、但說不出是誰的隊只算偏紅（隊內白是預設票）；指得出是誰的照舊是鐵的，自己投票也沒有放寬', () => {
+    const o = at('518764', `${T3}, 2469`, { kind: 'team', seat: '0' });
+    const r = ironRead(o, viewerOptions(o));
+    const votesOf = (x: typeof r, id: string): typeof r.violations => x.violations.filter((v) => v.seat === id && v.kind === 'vote' && v.status !== 'exposed');
+    expect(votesOf(r, ids(o, '3')[0])).toMatchObject([{ status: 'lean', cascade: false }]);
+    expect(verdictsFromIronRead(r, o.allPlayerIds).find((v) => v.id === ids(o, '3')[0])).toMatchObject({ state: 'leanRed', cls: 'inner' });
+    // 5、8 坐過 158 兩張失敗：指得出另外兩個是紅，還在隊上投白 → 鐵的。
+    for (const id of ids(o, '58')) expect(votesOf(r, id)).toMatchObject([{ rule: 'V-RED', status: 'applied' }]);
+    // 第 3 局一樣（隊上有 0、3，0 說 3 壞）。
+    const r3 = at(...SPOTS[2]);
+    for (const id of ids(r3, '16')) expect(votesOf(ironRead(r3, viewerOptions(r3)), id)[0]).toMatchObject({ round: 3, status: 'lean', cascade: false });
+    // 自己要不要投白：隊上一定有紅，照舊反對。
+    expect(ironVoteBreach(at('518764', '123, 234, 345, 456, 158, oxx, 2567', { kind: 'vote', seat: '3', team: '3578' }))).toEqual(['V-RED']);
+  });
+
   it('派西：自己的牌和拇指最優先——坐過 158、出了成功，拇指 5、6 → 6 是梅林，帶 6 的隊不擋', () => {
     const obs = at('857416', T3, { kind: 'vote', seat: '1', team: '1269' });
     expect(viewerOptions(obs).knownGood).toEqual(ids(obs, '16'));

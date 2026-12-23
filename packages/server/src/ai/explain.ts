@@ -480,7 +480,7 @@ export function consensusRedWhy(obs: PlayerObservation, m: Pick<MachineState, 's
   const read = s.moduleBin ? [...m.history].reverse().find((h) => h.seat === id)?.trigger ?? '' : null;
   if (s.fact === 'red' || read?.includes('公開推得')) return '照任務和湖推得出一定是紅方';
   if (s.source === 'thumbFake') return '另一根拇指幾乎確定是梅林，剩下這根就是莫甘娜';
-  if (read !== null) return read.includes('R-CHAIN') ? '派了湖人的那位、卻沒帶他宣告是好人的人' : '假設是好人，派的隊或投的票就說不通';
+  if (read !== null) return read.includes('R-CHAIN') ? '派了湖人的那位、卻沒帶他宣告是好人的人' : read.includes('隊內白') ? '在隊上贊成過一定有紅方的隊' : '假設是好人，派的隊或投的票就說不通';
   const of = (kind: string): string[] => s.red.filter((k) => k.startsWith(kind)).map((k) => k.slice(kind.length));
   const quests = of('Q:');
   const lakes = of('L:');

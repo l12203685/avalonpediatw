@@ -142,6 +142,21 @@ function worldsOf(h: IronHistory): number[] {
   }, { self: 'free', sight: false, ownLakeResults: false });
 }
 
+describe('IronRead：R-CHAIN 旁邊的規則', () => {
+  const read = (team: string[], q: QuestRecord[], l: LakePublicRecord[]): ReturnType<typeof ironRead>['violations'] =>
+    ironRead(hist([prop(3, 1, 'P4', team)], q, l), { lean: true }).violations;
+  it('只靠湖中線說好的那一句：R-TRUST 不能換個名字變成鐵紅', () => {
+    const v = read(['P4', 'P5', 'P6', 'P7'], [quest(1, ['P1', 'P2', 'P3'], 0), quest(2, ['P1', 'P2', 'P3', 'P8'], 1)], [lake(2, 'P5', 'P9', 'good')]);
+    expect(v).toMatchObject([{ seat: 'P4', rule: 'R-CHAIN', status: 'lean' }]);
+  });
+  it('同一隊本來就一定有紅：算直接讀，不會被 R-CHAIN 蓋掉', () => {
+    // P1～P3 兩張失敗：P1、P2 至少一紅。P1 說 P9 好，隊上沒有 P9。
+    const v = read(['P1', 'P2', 'P4', 'P5'], [quest(1, ['P1', 'P2', 'P3'], 2)], [lake(2, 'P1', 'P9', 'good')]);
+    expect(v).toMatchObject([{ seat: 'P4', rule: 'R-CERT', status: 'applied', cascade: false }]);
+    expect(v[0].rules).toContain('R-CHAIN');
+  });
+});
+
 describe('IronRead：還湖是習慣，不是邏輯', () => {
   it('被說壞、下一湖沒有還給公開確定的好人：不會只因為這樣變成鐵紅', () => {
     // 1-1、2-1 各兩張失敗 → P8、P9、P10 一定是好人。P4 湖 P1 說壞，P1 湖 P5（沒有還給 P8～P10）。
