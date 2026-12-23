@@ -64,7 +64,6 @@ describe('Wave 0 候選：innerBlackEvGate63 休眠', () => {
     };
     walk(root);
     expect(hits.sort()).toEqual([
-      'packages/server/src/ai/AgentTuning.test.ts',
       'packages/server/src/ai/AgentTuning.ts',
       'packages/server/src/ai/Round63.test.ts',
       'packages/server/src/ai/Round63.ts',
