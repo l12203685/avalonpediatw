@@ -13,7 +13,7 @@ import type { AgentTuning } from './AgentTuning';
 import { HeuristicAgent } from './HeuristicAgent';
 import { withSeededRandom } from './benchmark/agreement';
 import { bayesOptionsOf, bayesWorlds } from './belief/BayesBelief';
-import { INTERVAL_BOUND_CONF, intervalPick, intervalView, tiedGroups, type IntervalCandidate, type IntervalView } from './belief/intervalView';
+import { INTERVAL_BOUND_CONF, intervalPick, intervalSideText, intervalView, tiedGroups, type IntervalCandidate, type IntervalView } from './belief/intervalView';
 import { percivalFlowPick, percivalFlowPlain } from './PercivalFlowLead';
 import { LOYAL_FLOW_RED_OPPOSE, LOYAL_FLOW_VIEW, loyalFlowLogs, percivalConsistencyItems, type LoyalFlowItem } from './belief/loyalFlowView';
 import { setIronProviderRB } from './consensus/ironInterface';
@@ -22,7 +22,7 @@ import { overridesForTable } from './humanProfile';
 import { ironTeamBreach } from './IronGate';
 import { ironViewNow } from './IronRead';
 import {
-  intervalBoldSide, intervalOverallClean, LOYAL_INTERVAL_BOLD, LOYAL_INTERVAL_VOTE_FAR, loyalIntervalKeeps, loyalIntervalPick, loyalIntervalPlain, loyalIntervalTeam, loyalIntervalVote, loyalIntervalVotePlain, loyalIntervalVoteRead,
+  intervalBoldSide, intervalOverallClean, LOYAL_INTERVAL_BOLD, LOYAL_INTERVAL_VOTE_FAR, loyalIntervalKeeps, loyalIntervalPick, loyalIntervalPlain, loyalIntervalTeam, loyalIntervalVote, loyalIntervalVotePlain, loyalIntervalVoteRead, type LoyalIntervalVoteRead,
 } from './LoyalInterval';
 import { provenRedBar } from './ProvenRed';
 import { buildScenario, observationOf } from './scenarios/scenarioSuite';
@@ -163,8 +163,19 @@ describe('區間判斷法：忠臣視角（Spot 3 的 5 家當忠臣）', () => 
       if (r.vote !== null) expect(loyalIntervalVotePlain(obs, r)).not.toMatch(/%|機率|\d\.\d/);
     }
     // 1459 帶了兩條路都偏壞的 4、9（149 至少二壞那條路上一定失敗）→ 讀法反對。
-    const bad = loyalIntervalVoteRead(tun, { ...base, gamePhase: 'team_vote', currentLeader: 'P6', proposedTeam: ids('1459') })!;
+    const badObs: PlayerObservation = { ...base, gamePhase: 'team_vote', currentLeader: 'P6', proposedTeam: ids('1459') };
+    const bad = loyalIntervalVoteRead(tun, badObs)!;
     expect(bad.vote).toBe(false);
+    // 白話說出是哪幾家（#596），不只說「破了不變量」。
+    expect(loyalIntervalVotePlain(badObs, bad)).toMatch(/隊上的(?:1、)?4、9家不管走哪條路都比較可疑.*所以反對$/);
+    // 其他的反對：帶了確定的紅、鐵邏輯不合、在哪一條路上失敗，各說各的。
+    const why = (over: Partial<LoyalIntervalVoteRead>): string => loyalIntervalVotePlain(badObs, { ...bad, breach: false, proven: [], ...over });
+    const at = (heavy: number, light: number): Partial<LoyalIntervalVoteRead> => ({ view: { ...bad.view, clear: () => true, cleanIn: () => (bad.side === 'low' ? [heavy, light] : [light, heavy]) } });
+    expect(why({ breach: true, proven: ['P4'] })).toContain('1、4、5、9家帶了已經確定是壞人的4家');
+    expect(why({ breach: true })).toContain('1、4、5、9家照鐵邏輯是好人不會派的隊');
+    expect(why(at(0.05, 0.4))).toMatch(/1、4、5、9家在這條路上幾乎一定有壞人，所以反對$/);
+    expect(why(at(0.05, 0))).toContain('1、4、5、9家在兩條路上幾乎一定有壞人');
+    expect(why(at(0.3, 0))).toContain(`1、4、5、9家在${intervalSideText(badObs, bad.view.primary!.group, bad.side === 'low' ? 'high' : 'low')}時一定有壞人，這隊在比較重的那條路上也明顯比較髒`);
   });
 
   it('2026-12-17 起預設開（派隊＋投票 = 3）', () => {

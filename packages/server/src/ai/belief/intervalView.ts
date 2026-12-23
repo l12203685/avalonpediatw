@@ -565,6 +565,11 @@ function digits(obs: PlayerObservation, team: readonly string[]): string {
 }
 const seat1 = (obs: PlayerObservation, id: string): string => intervalSeats(obs, [id]);
 
+/** 一群人的人數限制（「2、3、4、9家至少二壞」）。 */
+export function intervalBoundText(obs: PlayerObservation, b: IntervalBound): string {
+  return `${intervalSeats(obs, b.seats)}${b.dir === 'atMost' ? '最多' : '至少'}${CN[b.n] ?? b.n}壞`;
+}
+
 /** 一條路的條件（「1、4、9家最多一壞（多好）」）。 */
 export function intervalSideText(obs: PlayerObservation, g: TiedGroup, side: 'low' | 'high'): string {
   return side === 'low' ? `${intervalSeats(obs, g.members)}最多${CN[g.k] ?? g.k}壞（多好）` : `${intervalSeats(obs, g.members)}至少${CN[g.k + 1] ?? g.k + 1}壞（多壞）`;
@@ -610,7 +615,7 @@ export function intervalPlain(
   parts.push(`${intervalSideText(obs, g, 'low')}時，${leanTxt(P.low)}；${intervalSideText(obs, g, 'high')}時，${leanTxt(P.high)}`);
   if (view.spectrum && view.spectrum.length >= 2) parts.push(`光譜：${intervalSeats(obs, g.members)}裡由好到壞是${view.spectrum.map((id) => seat1(obs, id)).join(' ＞ ')}（不管裡面幾壞都一樣）`);
   // 「最多幾壞」的組常常有好幾組重疊的（挑隊不看它們）：只寫人最多的兩組，括號裡那句只寫一次。
-  const bound = (b: IntervalBound): string => `${intervalSeats(obs, b.seats)}${b.dir === 'atMost' ? '最多' : '至少'}${CN[b.n] ?? b.n}壞`;
+  const bound = (b: IntervalBound): string => intervalBoundText(obs, b);
   const most = view.invariants.filter((b) => b.dir === 'atMost').slice(0, 2);
   const inv = most.length > 0 ? [`${most.map(bound).join('、')}（${most.length > 1 ? '每組' : ''}至少一個一定可以選）`] : [];
   inv.push(...view.invariants.filter((b) => b.dir === 'atLeast').map(bound));
