@@ -377,6 +377,8 @@ describe('production path (ForwardAgent) · R1–R2 anomaly votes only where the
     if (a.rule === CONSENSUS) return a.players === 10 && a.kind === 'inner black' && ['loyal', 'percival', 'merlin'].includes(a.role);
     return a.rule.includes(IRON_TRACE) || a.rule.includes('表壞認定規則');
   }
+  /** 位元 1、16 的測試用的固定種子：[人數, 局數, 從第幾局開始]。 */
+  const SAVE_SEEDS: [number, number, number][] = [[5, 40, 0], [6, 40, 0]];
   /** 第 3 局起（非強制）的每一張票：`rule()` = 投出這一張的規則（影子重播）。 */
   type LateVote = (v: { obs: PlayerObservation; vote: boolean; rule: () => string }) => void;
   async function scan(players: number, games: number, tuning?: Partial<AgentTuning>, first = 0, late?: LateVote): Promise<{ votes: number; anomalies: Anomaly[] }> {
@@ -459,29 +461,31 @@ describe('production path (ForwardAgent) · R1–R2 anomaly votes only where the
     expect(bad.length, `${bad.length} R1–R2 anomaly vote(s) outside the documented exceptions:\n${show}`).toBe(0);
   }, 600_000);
 
-  // `rules488` 位元 1（Issue #488 B 的規則面，第 3 局起）：梅林／派西維爾在隊外、靠只有自己看得到的資訊證明「這隊不可能失敗」而投的贊成
-  // （`saveTime91` 位元 1）。5、6 人局梅林看得到全部紅方：位元關著時這批固定種子裡有；開著時一張都沒有（同座位的忠臣證不出來的就不投）。
+  // `rules488` 位元 1、16（Issue #488 B 的規則面，第 3 局起）：梅林／派西維爾在隊外、靠只有自己看得到的資訊證明「這隊不可能失敗」而投的贊成
+  // （`saveTime91` 位元 1）。5、6 人局梅林看得到全部紅方：位元關著時這批固定種子裡有。位元 1 = 藍方聽牌時一張都沒有；位元 16 = 1:1 也沒有。
   // 紅方已經兩勝時不算（任務比隱藏重要，照舊；Realism91.test.ts 有那一格）。
-  it('5 and 6 players, rules488 bit 1: from R3 on, no off-team save-time approve by Merlin / Percival on a proof only their own sight gives (red below two wins)', async () => {
-    const SIZES: [number, number][] = [[5, 40], [6, 40]];
-    const count = async (rules488: number): Promise<number[]> => {
-      const out: number[] = [];
-      for (const [players, games] of SIZES) {
-        let n = 0;
-        await scan(players, games, { rules488 }, 0, ({ obs, vote, rule }) => {
+  it('5 and 6 players, rules488 bits 1 / 16: from R3 on, no off-team save-time approve by Merlin / Percival on a proof only their own sight gives (bit 1: blue match point, bit 16: 1:1)', async () => {
+    const count = async (rules488: number): Promise<{ blueMatchPoint: number; even: number }> => {
+      const n = { blueMatchPoint: 0, even: 0 };
+      for (const [players, games, first] of SAVE_SEEDS) {
+        await scan(players, games, { rules488 }, first, ({ obs, vote, rule }) => {
           const team = obs.proposedTeam ?? [];
           if (!vote || team.includes(obs.myPlayerId) || (obs.myRole !== 'merlin' && obs.myRole !== 'percival')) return;
-          if (obs.questResults.filter((r) => r === 'fail').length >= 2) return;
+          const redWins = obs.questResults.filter((r) => r === 'fail').length;
+          if (redWins >= 2) return;
           if (!certainlyPasses(obs, buildCertainty(obs), team) || certainlyPasses(obs, buildCertainty(loyalViewOf(obs)), team)) return;
-          if (rule().includes('save time')) n += 1;
+          if (rule().includes('save time')) n[obs.questResults.length - redWins >= 2 ? 'blueMatchPoint' : 'even'] += 1;
         });
-        out.push(n);
       }
-      return out;
+      return n;
     };
     const off = await count(0);
-    expect(off[0] + off[1], `bit off, 5 / 6 players: ${off.join(' / ')}`).toBeGreaterThan(0);
-    expect(await count(1)).toEqual([0, 0]);
+    expect(off.blueMatchPoint, `bits off: ${JSON.stringify(off)}`).toBeGreaterThan(0);
+    expect(off.even, `bits off: ${JSON.stringify(off)}`).toBeGreaterThan(0);
+    const one = await count(1);
+    expect(one.blueMatchPoint).toBe(0);
+    expect(one.even).toBeGreaterThan(0);
+    expect(await count(17)).toEqual({ blueMatchPoint: 0, even: 0 });
   }, 600_000);
 });
 

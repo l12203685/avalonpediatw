@@ -303,8 +303,8 @@ describe('5p Baseline R1-P1 banned combos', () => {
     });
 
     it('5p R1-P1 leader seat-5 Merlin (evils seats 2 & 3), rules488 bit 2: the legal team the loyal of his seat sends (25 or 35), not the banned 15 / 45', () => {
-      // 站長 2026-11-20、12-17：注定被否決的提議，梅林派的隊＝坐在他位置的忠臣會派的隊（拇指在上面也照派）。這一隊不出任務；
-      // 留在禁派組合上，整桌只有死角裡的梅林會派禁派組合，一派就把自己指出來。
+      // 站長 2026-11-20「除非逼不得已…這時只能依據忠臣資訊去派拇指了」、2026-12-17「跟忠臣派的一樣」：派坐在他位置的忠臣會派的隊。
+      // 留在禁派組合上的話，整桌只有死角裡的梅林會派禁派組合，一派就把自己指出來。
       const agent = new HeuristicAgent('p5', 'normal', undefined, { rules488: 2 });
       const obs = buildR1P1Obs('p5', 'merlin', 'good', ['p2', 'p3'], []);
       const rng = vi.spyOn(Math, 'random').mockReturnValue(0.001);
@@ -437,7 +437,7 @@ describe('5p R1-P1 banned combos on the production path (Issue #488)', () => {
             // Baseline decision of 2026-05-06 (v2 backlog #1): a blue leader never swaps in a seat his private knowledge bars.
             if (obs.myRole === 'merlin') for (const id of obs.knownEvils) expect(action.teamIds).not.toContain(id);
           } else {
-            // 位元 2：死角裡也不犯禁——梅林派的是忠臣在這個位置會派的隊（帶到一個看得到的紅；這一次提議不會出任務）。
+            // 位元 2：死角裡也不犯禁——梅林派的是忠臣在這個位置會派的隊（帶到一個看得到的紅）。
             expect(BANNED.has(combo), `${obs.myRole} at seat ${leader + 1} (${seats.join(',')}) proposed ${combo} in the corner`).toBe(false);
           }
           continue;

@@ -125,8 +125,9 @@ describe('saveTime91 — never in R1–R2 (Issue #488: Merlin\'s private certain
     expect(saveTimeVote91(T({ saveTime91: 1, rules488: 0 }), r3obs, false, () => true)).toBe(true);
   });
 
-  // `rules488` 位元 1（Issue #488 B 的規則面）：第 3 局起，梅林／派西維爾在隊外的「省時間」贊成，要坐在同一個位置的忠臣也證得出來。
-  it('rules488 bit 1: from R3 on, Merlin off the team approves only what the loyal of his seat can prove too', () => {
+  // `rules488` 位元 1（Issue #488 B 的規則面）：藍方聽牌時，梅林／派西維爾在隊外的「省時間」贊成，要坐在同一個位置的忠臣也證得出來
+  // （百科 wiki-207〈三種局勢下，梅林的優先序〉「藍方聽牌：隱藏優先」）。
+  it('rules488 bit 1: at blue match point (2:0) Merlin off the team approves only what the loyal of his seat can prove too', () => {
     const r2 = [proposal(1, 1, 'P1', ['P1', 'P2'], ['P1', 'P2', 'P3']), proposal(2, 1, 'P2', ['P1', 'P2', 'P3'], ['P1', 'P2', 'P3'])];
     const r3 = { currentRound: 3, questResults: ['success', 'success'] as ('success' | 'fail')[], voteHistory: r2,
       questHistory: [quest(1, ['P1', 'P2']), quest(2, ['P1', 'P2', 'P3'])], currentLeader: 'P3' };
@@ -145,8 +146,22 @@ describe('saveTime91 — never in R1–R2 (Issue #488: Merlin\'s private certain
     expect(saveTimeKeepsApprove91(T({ saveTime91: 1, rules488: 1 }), on)).toBe(true);
   });
 
+  it('rules488 bit 16: at 1:1 the same proof is needed only with this bit; bit 1 alone leaves the approve (wiki-38: let a team you know is clean go)', () => {
+    const obs = merlin({
+      currentRound: 3, questResults: ['fail', 'success'], currentLeader: 'P3', proposedTeam: ['P2', 'P3'],
+      voteHistory: [proposal(1, 1, 'P1', ['P1', 'P4'], ['P1', 'P4', 'P5']), proposal(2, 1, 'P2', ['P1', 'P2', 'P3'], ['P1', 'P2', 'P3'])],
+      questHistory: [{ round: 1, team: ['P1', 'P4'], result: 'fail', failCount: 1 }, quest(2, ['P1', 'P2', 'P3'])],
+    });
+    expect(certainlyPasses(obs, buildCertainty(obs), ['P2', 'P3'])).toBe(true);
+    expect(certainlyPasses(obs, buildCertainty(loyalViewOf(obs)), ['P2', 'P3'])).toBe(false);
+    for (const [rules488, approve] of [[0, true], [1, true], [15, true], [16, false], [17, false]] as const) {
+      expect(saveTimeVote91(T({ saveTime91: 1, rules488 }), obs, false, () => true), `rules488=${rules488}`).toBe(approve);
+      expect(saveTimeKeepsApprove91(T({ saveTime91: 1, rules488 }), obs), `rules488=${rules488}`).toBe(approve);
+    }
+  });
+
   // 紅方已經兩勝：再輸一局就結束，任務比隱藏重要（百科 wiki-207「紅方聽牌：任務 > 隱藏」）——梅林照舊用自己的確定層擋衝刺。
-  it('rules488 bit 1: at red match point (0:2) Merlin still approves the clean team only he can prove', () => {
+  it('rules488 bits 1 + 16: at red match point (0:2) Merlin still approves the clean team only he can prove', () => {
     const lost = (round: number, team: string[]) => ({ round, team, result: 'fail' as const, failCount: 1 });
     const obs = merlin({
       currentRound: 3, questResults: ['fail', 'fail'], currentLeader: 'P3', proposedTeam: ['P2', 'P3'],
@@ -155,8 +170,8 @@ describe('saveTime91 — never in R1–R2 (Issue #488: Merlin\'s private certain
     });
     expect(certainlyPasses(obs, buildCertainty(obs), ['P2', 'P3'])).toBe(true);
     expect(certainlyPasses(obs, buildCertainty(loyalViewOf(obs)), ['P2', 'P3'])).toBe(false);
-    expect(saveTimeVote91(T({ saveTime91: 1, rules488: 1 }), obs, false, () => true)).toBe(true);
-    expect(saveTimeKeepsApprove91(T({ saveTime91: 1, rules488: 1 }), obs)).toBe(true);
+    expect(saveTimeVote91(T({ saveTime91: 1, rules488: 17 }), obs, false, () => true)).toBe(true);
+    expect(saveTimeKeepsApprove91(T({ saveTime91: 1, rules488: 17 }), obs)).toBe(true);
   });
 
   it('rules488 bit 1: a proof the loyal of the seat also has still approves — Percival off 1234 + 6 at R4 (public A1)', () => {
@@ -169,6 +184,32 @@ describe('saveTime91 — never in R1–R2 (Issue #488: Merlin\'s private certain
     const loyal = setup([...SAVE, '12346'], { kind: 'vote', seat: '0', team: '12346' }, DEFAULT_AGENT_TUNING).obs;
     expect(loyal.myRole).toBe('loyal');
     expect(saveTimeVote91(T({ saveTime91: 1, rules488: 1 }), loyal, false, () => true)).toBe(true);
+  });
+
+  // 正式路徑（`HeuristicAgent.act()`）：1 家梅林（4、5 家是紅）在隊外，3 家派 23，只有他證得出這一隊不可能失敗。第 1 局前四隊沒過、第 5 次強制（五人局的常態）。
+  it('HeuristicAgent.act, rules488: 2:0 → bit 1 rejects; 1:1 → only bit 16 rejects; 0:2 → always approves; a team the loyal flow approves too is still approved', () => {
+    const R1 = [proposal(1, 1, 'P1', ['P1', 'P3'], ['P1', 'P3']), proposal(1, 2, 'P2', ['P2', 'P4'], ['P2', 'P4']), proposal(1, 3, 'P3', ['P2', 'P3'], ['P2', 'P3']),
+      proposal(1, 4, 'P4', ['P2', 'P4'], ['P2', 'P4']), proposal(1, 5, 'P5', ['P2', 'P5'], ['P1', 'P2', 'P3', 'P4', 'P5'])];
+    const at = (fails: [number, number], second: string[]): PlayerObservation => merlin({
+      currentRound: 3, currentLeader: 'P3', failCount: 1, questResults: fails.map((n) => (n > 0 ? 'fail' : 'success')),
+      voteHistory: [...R1, proposal(2, 1, 'P1', second, second), proposal(3, 1, 'P2', ['P2', 'P5'], ['P2', 'P5'])],
+      questHistory: [['P2', 'P5'], second].map((team, i) => ({ round: i + 1, team, result: fails[i] > 0 ? 'fail' : 'success', failCount: fails[i] })),
+    });
+    const vote = (obs: PlayerObservation, rules488: number): boolean | null => {
+      expect(certainlyPasses(obs, buildCertainty(obs), ['P2', 'P3'])).toBe(true);
+      expect(certainlyPasses(obs, buildCertainty(loyalViewOf(obs)), ['P2', 'P3'])).toBe(false);
+      const agent = new HeuristicAgent('P1', undefined, undefined, T({ rules488 }));
+      agent.onGameStart(merlin({ gamePhase: 'team_select', proposedTeam: [] }));
+      const a = withSeededRandom('488-act', () => agent.act(obs));
+      return a.type === 'team_vote' ? a.vote : null;
+    };
+    const votes = (obs: PlayerObservation): (boolean | null)[] => [0, 1, 16, 17].map((r) => vote(obs, r));
+    expect(votes(at([0, 0], ['P1', 'P2', 'P5']))).toEqual([true, false, true, false]);
+    expect(votes(at([0, 1], ['P1', 'P2', 'P5']))).toEqual([true, true, false, false]);
+    expect(votes(at([1, 1], ['P1', 'P2', 'P4']))).toEqual([true, true, true, true]);
+    // 1 家派 12、2 家派 123 都成功：同座位的忠臣流程自己就會贊成 23（公開資訊夠用），不是靠看得到的紅，照舊贊成。
+    expect(votes(merlin({ currentRound: 3, currentLeader: 'P3', questResults: ['success', 'success'], questHistory: [quest(1, ['P1', 'P2']), quest(2, ['P1', 'P2', 'P3'])],
+      voteHistory: [proposal(1, 1, 'P1', ['P1', 'P2'], ['P1', 'P2', 'P3']), proposal(2, 1, 'P2', ['P1', 'P2', 'P3'], ['P1', 'P2', 'P3'])] }))).toEqual([true, true, true, true]);
   });
 
   it('ForwardAgent: the 5-player Merlin rejects an R1 team he is not on (was: approve, "this team cannot fail")', () => {
