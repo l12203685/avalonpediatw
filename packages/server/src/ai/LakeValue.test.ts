@@ -20,6 +20,8 @@ const ON = DEFAULT_AGENT_TUNING;
 const OFF: AgentTuning = { ...ON, lakeValue: 0 };
 /** 派西也照這把尺（位元 4，預設關）。 */
 const WITH_PERCIVAL: AgentTuning = { ...ON, lakeValue: 7 };
+/** 2026-12-24 `evidenceOnce`（#678）會移一點後驗：有幾題的前提（原本的隊是哪一隊、兩個人差多少）剛好在邊上，照沒開的讀法驗機制。 */
+const EACH: AgentTuning = { ...ON, evidenceOnce: 0 };
 /** 一題要讀好幾份後驗；機器忙的時候慢，時限放寬。 */
 const SLOW = 60_000;
 
@@ -95,7 +97,8 @@ describe('湖答案會改變下一隊的人（百科的例子）', () => {
     expect(seats(values(blue).thumbs.map((s) => s.id))).toBe('1');
     expect(explainLakeTarget(blue, seatId(5), deriveValidLakeTargets(blue), WITH_PERCIVAL).plain!.choice).toContain('湖拇指 1家 也差不多有用，但湖他說好，刺殺時會被讀成梅林，先湖別人');
     // 失敗那隊是 125 加 0 家自己：1 是拇指，湖他一次分出下一隊能不能帶他。
-    const split = values(spot('263401', PERCIVAL));
+    const near = spot('263401', PERCIVAL);
+    const split = lakeValueChoice(EACH, near, deriveValidLakeTargets(near))!;
     expect(split.thumbs).toEqual([]);
     expect(split.pick.id).toBe(seatId(1));
   }, SLOW);
@@ -377,7 +380,7 @@ describe('派隊和湖一起想（wiki-206：2-5 的 0 家派完自己拿湖）'
   it('只有強制局（第 5 次提議）連湖一起想；前 4 次提議、別的局的一般提議照原本的隊', () => {
     const obs = spot('893624', TAIL25, { kind: 'team' });
     expect(obs.failCount).toBe(4);
-    const base = seatsOf('1350').map(seatId);
+    const base = seatsOf('1380').map(seatId);
     expect(lakePlanTeam(ON, obs, { type: 'team_select', teamIds: base })).not.toEqual({ type: 'team_select', teamIds: base });
     for (const failCount of [0, 1, 2, 3]) for (const currentRound of [2, 3, 4]) {
       const early = { ...obs, failCount, currentRound, lakeStart: seatId(10) };
@@ -390,7 +393,7 @@ describe('派隊和湖一起想（wiki-206：2-5 的 0 家派完自己拿湖）'
 
   it('換上的隊要守一般換隊守的事：自己湖過說好的人不能拿掉、說紅的不能放進來', () => {
     const obs = spot('893624', TAIL25, { kind: 'team' });
-    const base = seatsOf('1350').map(seatId);
+    const base = seatsOf('1380').map(seatId);
     const free = lakePlanSwap(ON, obs, base)!.to.team;
     const dropped = base.find((id) => !free.includes(id))!;
     const added = free.find((id) => !base.includes(id))!;
@@ -487,14 +490,14 @@ describe('理由照覆盤的寫法', () => {
 
   it('重算「為了湖換隊」的理由不動外面的亂數', () => {
     const obs = spot('893624', TAIL25, { kind: 'team' });
-    const agent = new HeuristicAgent(obs.myPlayerId, undefined, undefined, ON);
+    const agent = new HeuristicAgent(obs.myPlayerId, undefined, undefined, EACH);
     const real = agent.act(obs);
     const count = (tuning: AgentTuning): number => {
       const random = vi.spyOn(Math, 'random');
       try { replayRule(obs, new HeuristicAgent(obs.myPlayerId, undefined, undefined, tuning), real); return random.mock.calls.length; } finally { random.mockRestore(); }
     };
     expect(replayRule(obs, agent, real)!.rule).toContain('派隊和湖一起想');
-    expect(count(ON)).toBe(count({ ...ON, lakeValue: 1 }));
+    expect(count(EACH)).toBe(count({ ...EACH, lakeValue: 1 }));
   }, SLOW);
 
   it('說出他是好人、是壞人時下一隊各是哪一隊；不講機率', () => {
