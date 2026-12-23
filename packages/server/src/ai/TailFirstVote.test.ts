@@ -251,6 +251,13 @@ describe('投票先看尾家：自己的派票、梅林、範圍', () => {
     expect(vote(game([...R4, [4, 3, '41267']], { me: '1' }))).toBe(true);
   });
 
+  it('紅方還沒兩勝，忠臣要內黑：梅林自己看得出這隊湊不到兩個紅就照正常票贊成，看得到兩個紅就一起內黑', () => {
+    const rows: Row[] = [...R4, [4, 3, '41568']];
+    expect(vote(game(rows, { me: '1' }))).toBe(false);
+    expect(vote(game(rows, { me: '1', role: 'merlin', sees: '790' }))).toBe(true);
+    expect(vote(game(rows, { me: '1', role: 'merlin', sees: '568' }))).toBe(false);
+  });
+
   it('紅方兩勝，後面的隊長梅林都看得到是紅 → 任務比隱藏重要，隊上沒有他看得到的紅就贊成', () => {
     const rows = NO_ONE_LEFT('3126');
     expect(vote(game(rows, { me: '9' }))).toBe(false); // 同一個位置的忠臣看不出來
