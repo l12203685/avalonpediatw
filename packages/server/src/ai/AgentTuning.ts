@@ -1714,6 +1714,23 @@ export interface AgentTuning extends ConsensusTuningRB {
   branch91: number;
   /** 第 91 回合 `saveTime91`（位元）：1 = 藍方贊成自己確定層證明不可能失敗的隊（基準線 1，第 91 回合採用）；2 = 紅方隊長派公開確定不可能失敗、含自己的隊；4 = 紅方贊成公開確定不可能失敗的隊（2、4 量尺負，不採用）。 */
   saveTime91: number;
+  /**
+   * Issue #488 的規則面（位元；0 = 關，關著時對局逐一相同）。站長 2026-11-04「忠臣做得到 梅林跟派西維爾才能做」、
+   * 2026-12-17「跟忠臣派的一樣」；百科 wiki-38〈哪些人適合開外白〉、wiki-148〈自派自黑？〉與 4.5、wiki-207。
+   *   1 = 「省時間」的贊成（`saveTime91` 位元 1）：藍方聽牌時，梅林／派西維爾在隊外要坐在同一個位置、只看公開紀錄的忠臣也證得出「不可能失敗」才贊成
+   *       （wiki-207「藍方聽牌：隱藏優先」；5、6 人局梅林看得到全部紅方，第 3 局起每一支乾淨的隊他都在隊外贊成）。在隊上的贊成、紅方兩勝時照舊。
+   *       引擎因此不投的贊成，AI騎士 的殘差層、心情要同一位騎士當忠臣也會贊成才改得回來（`arena/knightAgent.layerView`）；
+   *       `merlinNormalVote` < 1 的騎士在這一格也一律照忠臣投。
+   *   2 = 第 1 局第 1 次提議的禁派組合，AI騎士 的殘差層、心情換隊也換不進來（`arena/knightAgent.ts`；引擎自己的隊已經過 `ForwardAgent.enforceR1P1Ban`）。
+   *   4 = 引擎之後的步驟（共識層、忠臣的區間判斷、派西的五條線）不把「自己派、自己也在上面的隊」改成反對（`keepOwnTeamApprove488`；自派自黑：
+   *       不想讓這些人出任務，派的時候就不派）。
+   *   8 = 共識層第 1、2 局：派西維爾在隊上的強制反對（內黑），要同一個座位、不看拇指的忠臣的格子也反對才投。
+   *   16（關）= 1:1 的第 3 局也照位元 1：量到藍方變弱，wiki-38 也把「放行確定全好的組合」列為外白的好效益。
+   *   32 = 五人局梅林的死角（`enforceR1P1Ban`：不犯禁的兩個夥伴剛好都是他看得到的紅）也不派禁派組合，照派坐在這個位置的忠臣會派的隊。
+   *        自我對打那一格藍方變弱，照開：規則沒有例外，而且只有梅林會在這一格犯禁，真人紅方一看就知道是他（機器刺客讀不出來）。
+   * **預設 47**（15 = 不含位元 32）。量測見 PR #671。
+   */
+  rules488: number;
   /** 第 91 回合 `retroWhite91` = s：藍方信念讀「出任務而且成功」的提議上隊外的票（贊成的人在紅的世界 × e^(−0.36s)、反對的 × e^(+0.23s)）。站長裁定 2026-12-02（#302 第 2 題）：預設 2.5，真人桌、機器人桌都開。 */
   retroWhite91: number;
   /** 第 91 回合 `winWhiten91` = w：藍方信念裡，自己證明有紅的成功任務，那一次任務的機率項只算 (1 − w)。 */
@@ -2543,6 +2560,7 @@ export const AGENT_TUNING_KEYS: readonly AgentTuningKey[] = [
   'ironBite91',
   'branch91',
   'saveTime91',
+  'rules488',
   'retroWhite91',
   'winWhiten91',
   'loyalReuse91',
@@ -3018,6 +3036,7 @@ export const LEGACY_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   ironBite91: 0,
   branch91: 0,
   saveTime91: 0,
+  rules488: 0,
   retroWhite91: 0,
   winWhiten91: 0,
   loyalReuse91: 0,
@@ -3654,6 +3673,7 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   ironBite91: 0,
   branch91: 0,
   saveTime91: 1,
+  rules488: 47, // Issue #488 的規則面：梅林／派西藍方聽牌時隊外的「省時間」贊成、禁派組合（騎士殘差層、五人局梅林死角）、自派自黑、派西第 1、2 局內黑
   retroWhite91: 2.5, // 站長裁定 2026-12-02（#302 第 2 題：真人桌、機器人桌都開；值照第 91 回合）
   winWhiten91: 0,
   loyalReuse91: 0,
@@ -4137,6 +4157,7 @@ export const AGENT_TUNING_ENV: Readonly<Record<AgentTuningKey, string>> = Object
   ironBite91: 'AVALON_TUNING_IRON_BITE_91',
   branch91: 'AVALON_TUNING_BRANCH_91',
   saveTime91: 'AVALON_TUNING_SAVE_TIME_91',
+  rules488: 'AVALON_TUNING_RULES_488',
   retroWhite91: 'AVALON_TUNING_RETRO_WHITE_91',
   winWhiten91: 'AVALON_TUNING_WIN_WHITEN_91',
   loyalReuse91: 'AVALON_TUNING_LOYAL_REUSE_91',
@@ -5251,6 +5272,11 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     const value = raw === undefined ? 1 : Number.parseFloat(raw);
     if (!Number.isFinite(value) || value < 0 || value > 5) throw new Error(`retroWhite91 needs a number in [0, 5], got "${raw}"`);
     return { retroWhite91: value };
+  }
+  if (name === 'rules488') {
+    const value = raw === undefined ? 47 : /^\d{1,2}$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
+    if (!Number.isInteger(value) || value > 63) throw new Error(`rules488 needs 0–63 (bits: 1 = Merlin / Percival off-team save-time approve at blue match point needs the seat loyal's proof, 16 = at 1-1 too; 2 = knights: the residual layer brings in no banned first proposal, 32 = Merlin's 5-player corner sends the seat loyal's team; 4 = no step after the engine rejects a team of one's own, 8 = consensus layer R1–R2: Percival's inner black needs the seat loyal's bins), got "${raw}"`);
+    return { rules488: value };
   }
   if (name === 'saveTime91') {
     const value = raw === undefined ? 1 : Number.parseInt(raw, 10);

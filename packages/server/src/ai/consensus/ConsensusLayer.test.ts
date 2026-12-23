@@ -12,6 +12,9 @@ import { avoids, machineStats, spectrumMachine, type SeatState } from './Spectru
 import { setIronProviderRB, verdictsFromIronRead, type IronReadLike } from './ironInterface';
 import { CONSENSUS_DEFAULTS_RB, CONSENSUS_TUNING_KEYS_RB } from './consensusTuning';
 import type { AgentAction, PlayerObservation } from '../types';
+import { HeuristicAgent } from '../HeuristicAgent';
+import { loyalIntervalVote } from '../LoyalInterval';
+import { withSeededRandom } from '../benchmark/agreement';
 
 // 0 刺客、7 莫甘娜、8 莫德雷德、6 奧伯倫、4 派西、3 梅林
 const ROLES = '078643';
@@ -175,15 +178,70 @@ describe('five-bin machine', () => {
       for (const s of m.seats.values()) if (s.id !== P('9')) expect(s.bin === 'ironRed' || s.bin === 'ironBlue').toBe(false);
       // 投票：隊上有鐵紅 → 反對（強制局除外）
       const vobs = { ...obs, gamePhase: 'team_vote', proposedTeam: team('1459'), failCount: 0 } as PlayerObservation;
-      expect(consensusActRB(T({ consensusLayerRB: 1 }), vobs, { type: 'team_vote', vote: true })).toEqual({ type: 'team_vote', vote: false });
-      expect(consensusActRB(T({ consensusLayerRB: 1 }), { ...vobs, failCount: 4 } as PlayerObservation, { type: 'team_vote', vote: true })).toEqual({ type: 'team_vote', vote: true });
-      expect(consensusActRB(T({ consensusLayerRB: 0 }), vobs, { type: 'team_vote', vote: true })).toEqual({ type: 'team_vote', vote: true });
+      // 這個局面投票的人（1 家）剛好就是這一次提議的隊長、也在隊上：`rules488` 位元 4 關著時照舊強制反對。
+      expect(vobs.currentLeader).toBe(P('1'));
+      expect(consensusActRB(T({ consensusLayerRB: 1, rules488: 0 }), vobs, { type: 'team_vote', vote: true })).toEqual({ type: 'team_vote', vote: false });
+      // 位元 4：自己派的隊的贊成不改成反對（百科 wiki-148〈自派自黑？〉；正式路徑 `act()` 的局面在下面）。
+      expect(consensusActRB(T({ consensusLayerRB: 1, rules488: 4 }), vobs, { type: 'team_vote', vote: true })).toEqual({ type: 'team_vote', vote: true });
+      // 這一局自己派過、被下一個隊長照派的隊也一樣（`leaderSelfApproveReason`）；別人派的隊照舊強制反對。
+      const other = { ...vobs, currentLeader: P('2') } as PlayerObservation;
+      const again = { ...other, failCount: 2, voteHistory: [...vobs.voteHistory, { round: vobs.currentRound ?? 1, attempt: 2, leader: P('1'), team: team('1459'), approved: false,
+        votes: Object.fromEntries(vobs.allPlayerIds.map((id) => [id, team('1459').includes(id)])) }] } as PlayerObservation;
+      expect(consensusActRB(T({ consensusLayerRB: 1, rules488: 0 }), again, { type: 'team_vote', vote: true })).toEqual({ type: 'team_vote', vote: false });
+      expect(consensusActRB(T({ consensusLayerRB: 1, rules488: 4 }), again, { type: 'team_vote', vote: true })).toEqual({ type: 'team_vote', vote: true });
+      expect(consensusActRB(T({ consensusLayerRB: 1, rules488: 4 }), other, { type: 'team_vote', vote: true })).toEqual({ type: 'team_vote', vote: false });
+      // 強制局、共識層關著：不反對。用別人派的隊，位元 4 才不會先把贊成留住。
+      expect(consensusActRB(T({ consensusLayerRB: 1 }), { ...other, failCount: 4 } as PlayerObservation, { type: 'team_vote', vote: true })).toEqual({ type: 'team_vote', vote: true });
+      expect(consensusActRB(T({ consensusLayerRB: 0 }), other, { type: 'team_vote', vote: true })).toEqual({ type: 'team_vote', vote: true });
       // 派隊：鐵紅永遠不選
       const r = consensusTeamRB(T({ consensusLayerRB: 1 }), obs, { type: 'team_select', teamIds: team('1459') }, ALLOW);
       if (r.type === 'team_select') expect(r.teamIds).not.toContain(P('9'));
     } finally {
       setIronProviderRB(undefined);
     }
+  });
+
+  /** 新的機器人在這個局面投的票，走正式路徑 `HeuristicAgent.act()`。 */
+  const actVote = (obs: PlayerObservation, rules488: number): boolean | null => {
+    const agent = new HeuristicAgent(obs.myPlayerId, undefined, undefined, { rules488 });
+    agent.onGameStart({ ...obs, gamePhase: 'team_select', currentRound: 1, failCount: 0, proposedTeam: [], voteHistory: [], questHistory: [], questResults: [] });
+    const a = withSeededRandom('488-c', () => agent.act(obs));
+    return a.type === 'team_vote' ? a.vote : null;
+  };
+
+  // `rules488` 位元 4（Issue #488 C）：第 2 局，隊長對自己剛派的隊，引擎先投贊成（`leaderSelfApprove`），共識層在後面又改成反對。兩格都取自自我對打。
+  it.each([
+    { role: 'loyal', roles: '759412', record: ['148', '258', '350', '478', '580', 'oox', '6790', '7690'], seat: '8', sent: '8790' },
+    { role: 'merlin', roles: '509487', record: ['183', '213', '389', '459', '527', 'oox', '6389'], seat: '7', sent: '7123' },
+  ])('rules488 bit 4: the $role leader (seat $seat) does not reject the $sent he has just sent', ({ role, roles, record, seat, sent }) => {
+    const obs = observationOf(buildScenario({ id: 'cl4', cls: 'x', title: 'x', source: 'x', roles, record, ask: { kind: 'vote', seat, team: sent }, expect: [] } as ScenarioFixture));
+    expect([obs.myRole, obs.currentLeader]).toEqual([role, P(seat)]);
+    expect([0, 8, 4, 15].map((rules488) => actVote(obs, rules488))).toEqual([false, false, true, true]);
+  });
+
+  // 同一個位元，共識層後面的那一步（忠臣的區間判斷，第 3 局起）：1 家第 3 局先派 1256、沒過，2 家原樣再派一次；引擎投贊成，區間判斷改成反對。
+  it('rules488 bit 4: a loyal does not reject the team he led earlier in the round when another leader sends it again (R3)', () => {
+    const obs = observationOf(buildScenario({ id: 'cl4b', cls: 'x', title: 'x', source: 'x', roles: '038742',
+      record: ['124', '245', '348', '489', '512', 'ooo', '6125', '7125', '8123', '9125', '0528', 'ooox', '0>1 o', '1256'],
+      ask: { kind: 'vote', seat: '1', team: '2156' }, expect: [] } as ScenarioFixture));
+    expect([obs.myRole, obs.currentLeader]).toEqual(['loyal', P('2')]);
+    const approve: AgentAction = { type: 'team_vote', vote: true };
+    expect(loyalIntervalVote({ ...DEFAULT_AGENT_TUNING, rules488: 0 }, obs, approve)).toEqual({ type: 'team_vote', vote: false });
+    expect(loyalIntervalVote({ ...DEFAULT_AGENT_TUNING, rules488: 4 }, obs, approve)).toBe(approve);
+    expect([0, 8, 4, 15].map((rules488) => actVote(obs, rules488))).toEqual([false, false, true, true]);
+  });
+
+  // `rules488` 位元 8（Issue #488 C）：第 2 局第 3 次提議 1358，1 家是派西維爾、自己在隊上，5、8 家是他的兩根拇指。共識層「拇指未定就避開」要他投反對；
+  // 坐在 1 家、不看拇指的忠臣的格子不反對這一隊 → 他投了就是只憑拇指的內黑。走正式路徑 `HeuristicAgent.act()`。
+  it('rules488 bit 8: in R1–R2 Percival rejects a team he is on only when the loyal of his seat would too', () => {
+    const obs = observationOf(buildScenario({ id: 'cl8', cls: 'x', title: 'x', source: 'x', roles: '287015', record: ['137', '246', '357', '348', '135', 'ooo', '1356', '1578'],
+      ask: { kind: 'vote', seat: '1', team: '1358' }, expect: [] } as ScenarioFixture));
+    expect(obs.myRole).toBe('percival');
+    expect([...(obs.knownWizards ?? [])].sort()).toEqual([P('5'), P('8')]);
+    const loyal = { ...obs, myRole: 'loyal', knownWizards: undefined } as PlayerObservation;
+    expect(teamViolates(machineOf(T({}), obs, 'percival'), team('1358'), P('8'), P('1'))).toBe(true);
+    expect(teamViolates(machineOf(T({}), loyal, 'loyal'), team('1358'), P('8'), P('1'))).toBe(false);
+    expect([0, 4, 8, 15].map((rules488) => actVote(obs, rules488))).toEqual([false, false, true, true]);
   });
 
   it('module reads: direct read → iron red; R-CHAIN and cascade → lean red (60–70% reads); public blue beats a lean read; V-OVER → a fact only', () => {
