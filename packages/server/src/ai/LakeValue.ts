@@ -291,12 +291,22 @@ export function lakePlanner(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerO
  * 的隊裡，換成結果出來之後這一湖最有用的那一隊。鐵邏輯、確定的紅照擋；派西不為了湖改變拇指的帶法。
  */
 export function lakePlanTeam(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, action: AgentAction): AgentAction {
-  if (action.type !== 'team_select' || !lakeValueOn(tuning, obs, LAKE_PLAN) || (obs.myRole !== 'loyal' && obs.myRole !== 'percival')) return action;
-  if (!lakeAfterThisRound(obs) || currentLakeHolder(obs) !== obs.myPlayerId) return action;
+  if (action.type !== 'team_select' || !lakePlanNow(tuning, obs)) return action;
+  const swap = lakePlanSwap(tuning, obs, action.teamIds);
+  return swap ? { ...action, teamIds: [...swap.to.team] } : action;
+}
+
+/** 這一手要不要連湖一起想：忠臣、派西當隊長，這一局打完湖在他手上。 */
+export function lakePlanNow(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation): boolean {
+  return lakeValueOn(tuning, obs, LAKE_PLAN) && (obs.myRole === 'loyal' || obs.myRole === 'percival') && obs.gamePhase === 'team_select'
+    && lakeAfterThisRound(obs) && currentLakeHolder(obs) === obs.myPlayerId;
+}
+
+/** 為了湖換隊：原本的隊、換成的隊各自的打算；不換 = null。 */
+export function lakePlanSwap(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, base: readonly string[]): { from: LakePlan; to: LakePlan } | null {
   const me = obs.myPlayerId;
-  const base = action.teamIds;
   const p = base.includes(me) ? lakePlanner(tuning, obs) : null;
-  if (!p) return action;
+  if (!p) return null;
   const thumbs = obs.knownWizards ?? [];
   const bar = new Set(provenRedBar(tuning, obs));
   const fixed = [me, ...base.filter((id) => thumbs.includes(id))];
@@ -310,9 +320,10 @@ export function lakePlanTeam(tuning: Readonly<Partial<AgentTuning>>, obs: Player
     .sort((x, y) => p.own(y) - p.own(x))
     .slice(0, LAKE_PLAN_TEAMS)
     .filter((t) => ironTeamBreach(obs, t, iron).length === 0);
-  if (near.length === 0) return action;
-  const best = near.map((t) => p.plan(t)).reduce((b, x) => (x.value > b.value + 1e-12 ? x : b));
-  return best.value > p.plan(base).value + LAKE_SAME ? { ...action, teamIds: [...best.team] } : action;
+  if (near.length === 0) return null;
+  const to = near.map((t) => p.plan(t)).reduce((b, x) => (x.value > b.value + 1e-12 ? x : b));
+  const from = p.plan(base);
+  return to.value > from.value + LAKE_SAME ? { from, to } : null;
 }
 
 function choose(items: readonly string[], k: number): string[][] {

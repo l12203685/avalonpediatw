@@ -31,7 +31,7 @@ import { estimateMerlinLikenessFromHistory, estimateSuspicionFromHistory, goodLa
 import { claimPossibleForGoodHolder, returnLakeOptions } from './belief/Certainty';
 import { anyGate, certaintyFor, gateOptionsFrom, teamGateBreach } from './LogicGates';
 import { analyzeGoodLake } from './GoodLakeInfo';
-import { teamIdsOf, type LakeChoice } from './LakeValue';
+import { LAKE_PICK, lakePlanNow, lakePlanSwap, teamIdsOf, type LakeChoice } from './LakeValue';
 import { lakeTwoFailFilter, type TwoFailTeam } from './LakeTwoFail';
 import { getDefaultAgentTuning, type AgentTuning } from './AgentTuning';
 import { redR1TeamPlanDraws, replayBothDraws, visibleTeammatesOn } from './RedR1Teammate';
@@ -399,6 +399,22 @@ export function replayRule(
   return res && seen.engine ? { ...res, engine: seen.engine, path: seen.path, summary: seen.summary } : res;
 }
 
+/** 派隊和湖一起想、真的換了隊時的理由；沒換、或重算出來不是這一隊 = null（照原本的理由說）。 */
+function explainLakePlan(obs: PlayerObservation, tuning: AgentTuning, real: AgentAction): ReplayResult | null {
+  if (real.type !== 'team_select' || !lakePlanNow(tuning, obs)) return null;
+  const base = new HeuristicAgent(obs.myPlayerId, undefined, undefined, { ...tuning, lakeValue: tuning.lakeValue & LAKE_PICK }).act(obs);
+  const swap = base.type === 'team_select' ? lakePlanSwap(tuning, obs, base.teamIds) : null;
+  if (!swap || !sameAction({ ...real, teamIds: [...swap.to.team] }, real)) return null;
+  const lake = (fails: number): string | null => swap.to.after.find((a) => a.fails === fails)?.target ?? null;
+  const [clean, one] = [lake(0), lake(1)];
+  const then = [clean && `沒有失敗就湖 ${plainSeat(obs, clean)}`, one && `一張失敗就湖 ${plainSeat(obs, one)}`].filter(Boolean).join('，');
+  return {
+    rule: '派隊和湖一起想（lakeValue）：差不多乾淨的隊裡，挑結果出來之後這一湖最有用的',
+    mismatch: false,
+    plain: `${plainSeats(obs, swap.from.team)} 和 ${plainSeats(obs, swap.to.team)} 差不多乾淨；這一局打完是它自己拿湖，派隊時就先想好湖誰（〈尾家〉）：派 ${plainSeats(obs, swap.to.team)}${then ? `，${then}` : ''}`,
+  };
+}
+
 function replayPath(
   obs: PlayerObservation,
   agent: HeuristicAgent,
@@ -421,6 +437,9 @@ function replayPath(
     const { action, reasoningTrace: trace } = fa0.decide(obs);
     const desc = trace.chosen.description;
     seen(action, desc, typeof trace.summary === 'string' ? trace.summary : '');
+    // `lakeValue` 位元 2（LakeValue.ts）：派完自己拿湖的隊長為了湖換了隊（HeuristicAgent.act0 最外面那一步）。
+    const planned = explainLakePlan(obs, shadow.tuning, real);
+    if (planned) return planned;
     // 2026-12-10 `percivalR1Seats`（PercivalR1Lead.ts）：派西 1-1 當隊長的隊在所有層之後換過（HeuristicAgent.act0），前向推理的軌跡看不到。
     // 外灑與否、挑哪一隊是混合策略（Math.random），重播抽不到同一隊；所以照實際的隊說明，並核對它守住硬規則（不派姆指、不夾姆指、1-1 禁組、人數）。
     if (obs.gamePhase === 'team_select' && action.type === 'team_select' && real.type === 'team_select' && percivalR1LeadApplies(shadow.tuning, obs)) {
