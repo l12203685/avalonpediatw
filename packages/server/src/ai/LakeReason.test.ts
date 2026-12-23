@@ -15,8 +15,8 @@ import type { PlayerObservation } from './types';
 const SLOW = 120_000;
 interface Lake { obs: PlayerObservation; valid: string[]; who: string; kept: PlayerObservation }
 
-/** 打 `games` 局，留下每一次好人（忠臣、梅林）的湖。 */
-async function lakes(players: number, games: number): Promise<Lake[]> {
+/** 從第 `from` 局起打 `games` 局，留下每一次好人（忠臣、梅林）的湖。 */
+async function lakes(players: number, from: number, games: number): Promise<Lake[]> {
   const out: Lake[] = [];
   class Watched extends HeuristicAgent {
     override pickLakeTarget(obs: PlayerObservation, validTargets?: readonly string[]): string {
@@ -25,7 +25,7 @@ async function lakes(players: number, games: number): Promise<Lake[]> {
       return who;
     }
   }
-  for (let g = 0; g < games; g++) {
+  for (let g = from; g < from + games; g++) {
     await withSeededRandom(`lake-reason|${players}|${g}`, () => new SelfPlayEngine().runGame(Array.from({ length: players }, (_, i) => new Watched(`P${i + 1}`, undefined, undefined, ON)), false));
   }
   return out;
@@ -54,9 +54,10 @@ const check = ({ obs, valid, who, kept }: Lake): void => {
 };
 
 describe('好人湖人的理由照挑人的那一次說', () => {
-  it.each([[7, 40], [8, 30], [10, 8]])('%i 人局：理由的第一名就是引擎湖的人', async (players, games) => {
-    const all = await lakes(players, games);
-    expect(all.length).toBeGreaterThan(5);
+  // 理由自己另外篩名單的舊寫法，在這幾段都至少有一湖講錯（十人局少見：第 21 局）。
+  it.each([[7, 0, 40], [8, 0, 30], [10, 18, 8]])('%i 人局：理由的第一名就是引擎湖的人', async (players, from, games) => {
+    const all = await lakes(players, from, games);
+    expect(all.length).toBeGreaterThan(3);
     all.forEach(check);
   }, SLOW);
 
