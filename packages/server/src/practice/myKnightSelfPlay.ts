@@ -298,11 +298,21 @@ export interface MyKnightPlayOptions {
  * 沒給 `scenario` 的局就是同一個種子、座位、角色下所有人照自己 AI 打出來的那一局（測試拿來對照找到的局有沒有被改過）。
  */
 export async function playMyKnightGameOnce(args: MyKnightSelfGameArgs, opts: MyKnightPlayOptions): Promise<{ rec: PracticeGameRecord; chosen: number[] } | null> {
+  // 房間管理員一建立就有一個清理計時器（`deleteRoom` 只刪房間，計時器會一直留著）：這一局不管怎麼結束都收掉——
+  // 打完、找 spot 不要，或是還沒開打就丟錯（開局、座位／角色檢查）。
+  const roomManager = new RoomManager();
+  try {
+    return await playOnce(roomManager, args, opts);
+  } finally {
+    roomManager.destroy();
+  }
+}
+
+async function playOnce(roomManager: RoomManager, args: MyKnightSelfGameArgs, opts: MyKnightPlayOptions): Promise<{ rec: PracticeGameRecord; chosen: number[] } | null> {
   const now = args.now ?? Date.now;
   const pause = args.pause ?? (async (): Promise<void> => undefined);
   const startedAt = now();
   const ids = Array.from({ length: PLAYERS }, (_, i) => `P${i + 1}`);
-  const roomManager = new RoomManager();
   const room: Room = roomManager.createRoom(args.gameId, 'myknight', ids[0], { multiplier: null }, true);
   room.players[ids[0]].isBot = true;
   for (const id of ids.slice(1)) {
@@ -641,8 +651,6 @@ export async function playMyKnightGameOnce(args: MyKnightSelfGameArgs, opts: MyK
     return { rec, chosen };
   } finally {
     engine.cleanup();
-    // 連房間管理員的清理計時器一起停掉（`deleteRoom` 只刪房間，計時器會一直留著）。
-    roomManager.destroy();
     // 這一局的推理快取（一局一份，#435）用不到了：馬上放掉，不留到被別的局擠掉（找 spot 一批會打好幾十局）。
     releaseSpectrumGame(gameIdOf(room));
   }
