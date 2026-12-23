@@ -1668,6 +1668,8 @@ class GameLogMerge:
     extra_duplicates: int = 0  # dropped: fingerprint or 流水號 already seen (牌譜 wins)
     # (更新時間 as YYYY-MM-DD or "", fingerprint, kept) of every readable Discord匯入 game, in order.
     extra_log: list[tuple[str, str, bool]] = field(default_factory=list)
+    # 兩個分頁都有的局：牌譜 的局號 -> 它在 Discord匯入 的局號（split_game_id）。記進 牌譜 以前，統計裡用的是後面那個。
+    import_ids: dict[str, str] = field(default_factory=dict)
     # 只供同一工作流程的暫存匯出；表頭在首列，資料列與 games 一一對應。
     raw_rows: list[list[str]] = field(default_factory=list, repr=False)
     # 百科AI 局（is_bot_game；分類改成 BOT_CATEGORY）：不在 games、raw_rows 裡，只進每局資料集。
@@ -1722,7 +1724,7 @@ def merge_game_logs(main_rows: list[list[str]], extra_rows: list[list[str]] | No
             day = parse_game_date(row[col]) if col < len(row) else ""
             if day and gid < len(row):
                 updated[(row[gid] or "").strip()] = day
-    seen_fp = {record_fingerprint(g.config, g.text_record) for g in games}
+    seen_fp = {record_fingerprint(g.config, g.text_record): g for g in games}
     seen_id = {g.id for g in games}
     extra_kept: list[list[str]] = []
     for g, row in zip(parse_game_log(extra_rows, GAME_SOURCE_DISCORD, kept_rows=extra_kept), extra_kept):
@@ -1732,8 +1734,10 @@ def merge_game_logs(main_rows: list[list[str]], extra_rows: list[list[str]] | No
         merged.extra_log.append((updated.get(g.id, ""), fp, kept))
         if not kept:
             merged.extra_duplicates += 1
+            if fp in seen_fp:
+                merged.import_ids[split_game_id(seen_fp[fp])] = split_game_id(g)
             continue
-        seen_fp.add(fp)
+        seen_fp[fp] = g
         seen_id.add(g.id)
         games.append(g)
         merged.raw_rows.append(align(extra_rows, row))
@@ -7153,6 +7157,9 @@ def run(
     renames = split_renames(previous_games, dataset, aliases) if previous and not allow_shrink else {}
     # 守門的額度（rule_moves）：跟寫出現有快取的那份資料集比。快取有 gamesKey、資料集卻不見或對不上 -> 沒得比，全都不給。
     previous_seats = dataset_seats_by_game(previous_games) if previous_key else None
+    if previous_seats:
+        # 這次才記進 牌譜 的 Discord匯入 局換了局號，還是同一局：跟它原本那個局號的座位比。
+        previous_seats = {new: previous_seats[old] for new, old in merged.import_ids.items() if old in previous_seats} | previous_seats
     split_moves = rule_moves(recorded, games, aliases, previous_seats)
     if previous_key and not previous_seats and (aliases.seat_fixes or aliases.splits):
         name_lines.append("- 現有的每局資料集不見或跟快取對不上：座位更正與拆分這次不給減少的額度（守門比平常嚴）")

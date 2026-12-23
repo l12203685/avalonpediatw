@@ -1772,6 +1772,24 @@ class EndToEndTest(unittest.TestCase):
         self.retype(4, "8", "Zed Moss")
         self.assert_loss_refused()
 
+    def test_a_fix_written_the_night_its_game_moves_into_the_log(self) -> None:
+        """Discord匯入 的局後來也記進 牌譜：局號從 D<hash> 換成 S<流水號>，還是同一局。同一天才寫的更正一樣給一次額度，之後不再給；
+        沒有更正、只是搬過來時把名字打錯，照樣擋下。"""
+        names = SEAT_NAMES[:6] + ["辛"] + SEAT_NAMES[7:]  # 辛 on 7 and 8
+        self.tabs["牌譜"] = split_log()
+        self.tabs[gc.DISCORD_IMPORT_TAB] = [LOG_HEADERS, log_row("1571000000000000001", "135790", "三紅", names, date="2026-07-01")]
+        self.assertEqual(self.run_main()[0], 0)
+        self.tabs["牌譜"].append(log_row("41", "135790", "三紅", names, date="2026-07-01"))
+        self.assertEqual(self.run_main("--compare")[0], 0)  # 只是搬過來：沒有人少局
+        self.retype(41, "7", "庚")
+        self.assert_loss_refused()
+        self.retype(41, "7", "辛")
+        self.owner_rules(seatFixes=[{"game": "S41", "seats": {"7": "庚"}}])
+        rc, log = self.run_main()
+        self.assertEqual(rc, 0, log)
+        self.retype(4, "8", "Zed Moss")
+        self.assert_loss_refused()
+
     def test_raw_export_uses_current_merged_rows_even_when_cache_unchanged(self) -> None:
         self.assertEqual(self.run_main()[0], 0)
         first = self.out.read_bytes()
