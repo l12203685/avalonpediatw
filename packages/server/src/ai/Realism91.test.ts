@@ -11,9 +11,10 @@ import { buildReplayObservation, seatId } from './benchmark/replayObservation';
 import { withSeededRandom } from './benchmark/agreement';
 import { bayesOptionsOf, bayesRedShare } from './belief/BayesBelief';
 import {
-  certainlyPasses, hash01, loyalReuseSkip91, nearTieTeam91, saveTimeRedLead91, saveTimeVote91,
+  certainlyPasses, hash01, loyalReuseSkip91, nearTieTeam91, saveTimeKeepsApprove91, saveTimeRedLead91, saveTimeVote91, saveTimeWithheld91,
 } from './Realism91';
 import { buildCertainty, buildPublicCertainty } from './belief/Certainty';
+import { loyalViewOf } from './RedR1Teammate';
 import { ResidualPolicy, type ResidualWeights } from '../arena/residual';
 import type { PlayerObservation } from './types';
 import { residualBlueVote } from '../arena/knightAgent';
@@ -121,7 +122,136 @@ describe('saveTime91 — never in R1–R2 (Issue #488: Merlin\'s private certain
     const r3obs = merlin({ currentRound: 3, questResults: ['success', 'success'], voteHistory: r2,
       questHistory: [quest(1, ['P1', 'P2']), quest(2, ['P1', 'P2', 'P3'])], currentLeader: 'P3', proposedTeam: ['P2', 'P3'] });
     expect(certainlyPasses(r3obs, buildCertainty(r3obs), ['P2', 'P3'])).toBe(true);
-    expect(saveTimeVote91(T({ saveTime91: 1 }), r3obs, false, () => true)).toBe(true);
+    expect(saveTimeVote91(T({ saveTime91: 1, rules488: 0 }), r3obs, false, () => true)).toBe(true);
+  });
+
+  // `rules488` 位元 1（Issue #488 B 的規則面）：藍方聽牌時，梅林／派西維爾在隊外的「省時間」贊成，要坐在同一個位置的忠臣也證得出來
+  // （百科 wiki-207〈三種局勢下，梅林的優先序〉「藍方聽牌：隱藏優先」）。
+  it('rules488 bit 1: at blue match point (2:0) Merlin off the team approves only what the loyal of his seat can prove too', () => {
+    const r2 = [proposal(1, 1, 'P1', ['P1', 'P2'], ['P1', 'P2', 'P3']), proposal(2, 1, 'P2', ['P1', 'P2', 'P3'], ['P1', 'P2', 'P3'])];
+    const r3 = { currentRound: 3, questResults: ['success', 'success'] as ('success' | 'fail')[], voteHistory: r2,
+      questHistory: [quest(1, ['P1', 'P2']), quest(2, ['P1', 'P2', 'P3'])], currentLeader: 'P3' };
+    const off = merlin({ ...r3, proposedTeam: ['P2', 'P3'] });
+    // 他自己的確定層證得出來（兩個紅都看得到）；同座位的忠臣證不出來（兩次成功不能證明誰是好人）。
+    expect(certainlyPasses(off, buildCertainty(off), ['P2', 'P3'])).toBe(true);
+    expect(certainlyPasses(off, buildCertainty(loyalViewOf(off)), ['P2', 'P3'])).toBe(false);
+    expect(saveTimeVote91(T({ saveTime91: 1, rules488: 1 }), off, false, () => true)).toBe(false);
+    expect(saveTimeVote91(T({ saveTime91: 1, rules488: 0 }), off, false, () => true)).toBe(true);
+    // 在隊上的贊成是正常票：照舊。
+    const on = merlin({ ...r3, proposedTeam: ['P1', 'P2'] });
+    expect(saveTimeVote91(T({ saveTime91: 1, rules488: 1 }), on, false, () => true)).toBe(true);
+    // 殘差層那一邊（`saveTimeKeepsApprove91`）用同一個證明。
+    expect(saveTimeKeepsApprove91(T({ saveTime91: 1, rules488: 1 }), off)).toBe(false);
+    expect(saveTimeKeepsApprove91(T({ saveTime91: 1, rules488: 0 }), off)).toBe(true);
+    expect(saveTimeKeepsApprove91(T({ saveTime91: 1, rules488: 1 }), on)).toBe(true);
+    // 反過來：引擎因為位元 1 不投的贊成，殘差層不能改回來（`saveTimeWithheld91`）；位元關著、在隊上、`saveTime91` 關著時不管。
+    expect(saveTimeWithheld91(T({ saveTime91: 1, rules488: 1 }), off)).toBe(true);
+    expect(saveTimeWithheld91(T({ saveTime91: 1, rules488: 0 }), off)).toBe(false);
+    expect(saveTimeWithheld91(T({ saveTime91: 0, rules488: 1 }), off)).toBe(false);
+    expect(saveTimeWithheld91(T({ saveTime91: 1, rules488: 1 }), on)).toBe(false);
+  });
+
+  it('rules488 bit 16: at 1:1 the same proof is needed only with this bit; bit 1 alone leaves the approve (wiki-38: let a team you know is clean go)', () => {
+    const obs = merlin({
+      currentRound: 3, questResults: ['fail', 'success'], currentLeader: 'P3', proposedTeam: ['P2', 'P3'],
+      voteHistory: [proposal(1, 1, 'P1', ['P1', 'P4'], ['P1', 'P4', 'P5']), proposal(2, 1, 'P2', ['P1', 'P2', 'P3'], ['P1', 'P2', 'P3'])],
+      questHistory: [{ round: 1, team: ['P1', 'P4'], result: 'fail', failCount: 1 }, quest(2, ['P1', 'P2', 'P3'])],
+    });
+    expect(certainlyPasses(obs, buildCertainty(obs), ['P2', 'P3'])).toBe(true);
+    expect(certainlyPasses(obs, buildCertainty(loyalViewOf(obs)), ['P2', 'P3'])).toBe(false);
+    for (const [rules488, approve] of [[0, true], [1, true], [15, true], [16, false], [17, false]] as const) {
+      expect(saveTimeVote91(T({ saveTime91: 1, rules488 }), obs, false, () => true), `rules488=${rules488}`).toBe(approve);
+      expect(saveTimeKeepsApprove91(T({ saveTime91: 1, rules488 }), obs), `rules488=${rules488}`).toBe(approve);
+      expect(saveTimeWithheld91(T({ saveTime91: 1, rules488 }), obs), `rules488=${rules488}`).toBe(!approve);
+    }
+  });
+
+  // 紅方已經兩勝：再輸一局就結束，任務比隱藏重要（百科 wiki-207「紅方聽牌：任務 > 隱藏」）——梅林照舊用自己的確定層擋衝刺。
+  it('rules488 bits 1 + 16: at red match point (0:2) Merlin still approves the clean team only he can prove', () => {
+    const lost = (round: number, team: string[]) => ({ round, team, result: 'fail' as const, failCount: 1 });
+    const obs = merlin({
+      currentRound: 3, questResults: ['fail', 'fail'], currentLeader: 'P3', proposedTeam: ['P2', 'P3'],
+      voteHistory: [proposal(1, 1, 'P1', ['P1', 'P4'], ['P1', 'P4', 'P5']), proposal(2, 1, 'P2', ['P1', 'P2', 'P5'], ['P1', 'P2', 'P5'])],
+      questHistory: [lost(1, ['P1', 'P4']), lost(2, ['P1', 'P2', 'P5'])],
+    });
+    expect(certainlyPasses(obs, buildCertainty(obs), ['P2', 'P3'])).toBe(true);
+    expect(certainlyPasses(obs, buildCertainty(loyalViewOf(obs)), ['P2', 'P3'])).toBe(false);
+    expect(saveTimeVote91(T({ saveTime91: 1, rules488: 17 }), obs, false, () => true)).toBe(true);
+    expect(saveTimeKeepsApprove91(T({ saveTime91: 1, rules488: 17 }), obs)).toBe(true);
+    expect(saveTimeWithheld91(T({ saveTime91: 1, rules488: 17 }), obs)).toBe(false);
+  });
+
+  it('rules488 bit 1: a proof the loyal of the seat also has still approves — Percival off 1234 + 6 at R4 (public A1)', () => {
+    const { obs } = setup([...SAVE, '12346'], { kind: 'vote', seat: '5', team: '12346' }, DEFAULT_AGENT_TUNING);
+    expect(obs.myRole).toBe('percival');
+    expect((obs.proposedTeam ?? []).includes(obs.myPlayerId)).toBe(false);
+    expect(certainlyPasses(obs, buildCertainty(loyalViewOf(obs)), obs.proposedTeam ?? [])).toBe(true);
+    expect(saveTimeVote91(T({ saveTime91: 1, rules488: 1 }), obs, false, () => true)).toBe(true);
+    // 忠臣不受這個位元影響。
+    const loyal = setup([...SAVE, '12346'], { kind: 'vote', seat: '0', team: '12346' }, DEFAULT_AGENT_TUNING).obs;
+    expect(loyal.myRole).toBe('loyal');
+    expect(saveTimeVote91(T({ saveTime91: 1, rules488: 1 }), loyal, false, () => true)).toBe(true);
+  });
+
+  // 拇指也是私人資訊。10 人局 2:1、第 4 局：2345 出過三張失敗，0 家派西維爾持湖湖到 5 家（他的一根拇指）是藍的，另一根 6 家就是莫甘娜，
+  // 四個紅全找到了（2、3、4、6），15789 全好。同一座位的忠臣也湖到 5 家是藍的，但外面那一個紅是誰他不知道，證不出來。
+  it('rules488 bit 1: a proof that needs Percival\'s thumbs does not count off the team; on the team it does', () => {
+    const at = (team: string): PlayerObservation => observationOf(buildScenario({ id: 'r488p', cls: 'x', title: 'x', source: 'x', roles: '263405',
+      record: ['178 2+ 3+ 9+', 'ooo', '2345 1+ 6+', 'oxxx', '0>5 o', '1789 2+ 3+', 'oooo', '5>7 o'], ask: { kind: 'vote', seat: '0', team }, expect: [] } as ScenarioFixture));
+    for (const [team, approves] of [['15789', false], ['15780', true]] as const) {
+      const obs = at(team);
+      expect(obs.myRole).toBe('percival');
+      expect(certainlyPasses(obs, buildCertainty(obs), obs.proposedTeam ?? [])).toBe(true);
+      expect(certainlyPasses(obs, buildCertainty(loyalViewOf(obs)), obs.proposedTeam ?? [])).toBe(false);
+      expect(saveTimeVote91(T({ saveTime91: 1, rules488: 0 }), obs, false, () => true)).toBe(true);
+      expect(saveTimeVote91(T({ saveTime91: 1, rules488: 1 }), obs, false, () => true)).toBe(approves);
+      expect(saveTimeKeepsApprove91(T({ saveTime91: 1, rules488: 1 }), obs)).toBe(approves);
+      expect(saveTimeWithheld91(T({ saveTime91: 1, rules488: 1 }), obs)).toBe(!approves);
+    }
+  });
+
+  // 正式路徑（`HeuristicAgent.act()`）：1 家梅林（4、5 家是紅）在隊外，3 家派 23，只有他證得出這一隊不可能失敗。第 1 局前四隊沒過、第 5 次強制（五人局的常態）。
+  it('HeuristicAgent.act, rules488: 2:0 → bit 1 rejects; 1:1 → only bit 16 rejects; 0:2 → always approves; a team the loyal flow approves too is still approved', () => {
+    const R1 = [proposal(1, 1, 'P1', ['P1', 'P3'], ['P1', 'P3']), proposal(1, 2, 'P2', ['P2', 'P4'], ['P2', 'P4']), proposal(1, 3, 'P3', ['P2', 'P3'], ['P2', 'P3']),
+      proposal(1, 4, 'P4', ['P2', 'P4'], ['P2', 'P4']), proposal(1, 5, 'P5', ['P2', 'P5'], ['P1', 'P2', 'P3', 'P4', 'P5'])];
+    const at = (fails: [number, number], second: string[], third: string[]): PlayerObservation => merlin({
+      currentRound: 3, currentLeader: 'P3', failCount: 1, questResults: fails.map((n) => (n > 0 ? 'fail' : 'success')),
+      voteHistory: [...R1, proposal(2, 1, 'P1', second, second), proposal(3, 1, 'P2', third, third)],
+      questHistory: [['P2', 'P5'], second].map((team, i) => ({ round: i + 1, team, result: fails[i] > 0 ? 'fail' : 'success', failCount: fails[i] })),
+    });
+    const vote = (obs: PlayerObservation, rules488: number): boolean | null => {
+      expect(certainlyPasses(obs, buildCertainty(obs), ['P2', 'P3'])).toBe(true);
+      expect(certainlyPasses(obs, buildCertainty(loyalViewOf(obs)), ['P2', 'P3'])).toBe(false);
+      const agent = new HeuristicAgent('P1', undefined, undefined, T({ rules488 }));
+      agent.onGameStart(merlin({ gamePhase: 'team_select', proposedTeam: [] }));
+      const a = withSeededRandom('488-act', () => agent.act(obs));
+      return a.type === 'team_vote' ? a.vote : null;
+    };
+    const votes = (obs: PlayerObservation): (boolean | null)[] => [0, 1, 16, 17].map((r) => vote(obs, r));
+    expect(votes(at([0, 0], ['P1', 'P2', 'P5'], ['P2', 'P5']))).toEqual([true, false, true, false]);
+    expect(votes(at([0, 1], ['P1', 'P2', 'P5'], ['P2', 'P5']))).toEqual([true, true, false, false]);
+    expect(votes(at([1, 1], ['P1', 'P2', 'P4'], ['P1', 'P2']))).toEqual([true, true, true, true]);
+    // 1 家派 12、2 家派 123 都成功：同座位的忠臣流程自己就會贊成 23（公開資訊夠用），不是靠看得到的紅，照舊贊成。
+    expect(votes(merlin({ currentRound: 3, currentLeader: 'P3', questResults: ['success', 'success'], questHistory: [quest(1, ['P1', 'P2']), quest(2, ['P1', 'P2', 'P3'])],
+      voteHistory: [proposal(1, 1, 'P1', ['P1', 'P2'], ['P1', 'P2', 'P3']), proposal(2, 1, 'P2', ['P1', 'P2', 'P3'], ['P1', 'P2', 'P3'])] }))).toEqual([true, true, true, true]);
+  });
+
+  // 同一條規則不分人數：10 人局第 4 局要兩張失敗，梅林看得到三個紅，隊上沒有他看得到的紅就「不可能失敗」。2:1（藍方聽牌），9 家梅林在隊外，6 家派 36780。
+  it('HeuristicAgent.act, 10 players, 2:1 before the two-fail R4: bit 1 rejects, off approves', () => {
+    const obs = observationOf(buildScenario({ id: 'r488', cls: 'x', title: 'x', source: 'x', roles: '145209',
+      record: ['178', '237', '380', '247', '567', 'xoo', '1678 6-', '3780', '3780', '3789', '3780', 'oooo', '0>7 o', '1378', '2780', '3780 6+ 9+', 'oooo', '7>3 o', '13478 7- 3- 8-', '13570 0- 7- 3-'],
+      ask: { kind: 'vote', seat: '9', team: '36780' }, expect: [] } as ScenarioFixture));
+    const team = obs.proposedTeam ?? [];
+    expect(obs.myRole).toBe('merlin');
+    expect(certainlyPasses(obs, buildCertainty(obs), team)).toBe(true);
+    expect(certainlyPasses(obs, buildCertainty(loyalViewOf(obs)), team)).toBe(false);
+    const vote = (rules488: number): boolean | null => {
+      const agent = new HeuristicAgent(obs.myPlayerId, undefined, undefined, T({ rules488 }));
+      agent.onGameStart({ ...obs, gamePhase: 'team_select', currentRound: 1, failCount: 0, proposedTeam: [], voteHistory: [], questHistory: [], questResults: [] });
+      const a = withSeededRandom('488-act', () => agent.act(obs));
+      return a.type === 'team_vote' ? a.vote : null;
+    };
+    expect([0, 1, 14, 15].map(vote)).toEqual([true, false, true, false]);
   });
 
   it('ForwardAgent: the 5-player Merlin rejects an R1 team he is not on (was: approve, "this team cannot fail")', () => {
