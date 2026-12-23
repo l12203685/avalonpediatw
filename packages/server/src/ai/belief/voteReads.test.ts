@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AGENT_TUNING_KEYS, DEFAULT_AGENT_TUNING, LEGACY_AGENT_TUNING, parseTuningFlag, type AgentTuning } from '../AgentTuning';
 import { flowReadFor } from '../explainFlow';
-import { tuningForOpponent } from '../humanProfile';
+import { overridesForTable, tuningForOpponent } from '../humanProfile';
 import { answerScenario, buildScenario, observationOf, type ScenarioAsk, type ScenarioFixture } from '../scenarios/scenarioSuite';
 import type { PlayerObservation } from '../types';
 import { bayesOptionsOf, bayesWorlds, evidenceReadsOf } from './BayesBelief';
@@ -18,6 +18,7 @@ const obsOf = (roles: string, record: readonly string[], seat: string): PlayerOb
   ({ ...observationOf(spot(roles, record, { kind: 'team', seat })), seatTeam: 'good' } as PlayerObservation);
 const BOT = DEFAULT_AGENT_TUNING;
 const HUMAN = tuningForOpponent('avgHuman', DEFAULT_AGENT_TUNING);
+const PRACTICE: AgentTuning = { ...DEFAULT_AGENT_TUNING, ...overridesForTable('avgHuman', { practice: true }) };
 const world = (obs: PlayerObservation, evidenceOnce: number, t: AgentTuning = BOT): ReturnType<typeof bayesWorlds> => bayesWorlds(obs, bayesOptionsOf({ ...t, evidenceOnce }));
 const red = (obs: PlayerObservation, seat: string, once: number, t: AgentTuning = BOT): number => {
   const p = world(obs, once, t);
@@ -28,7 +29,7 @@ const clean = (obs: PlayerObservation, team: string, once: number, t: AgentTunin
   const m = seats(team).reduce((a, id) => a | p.bitOf(id), 0);
   return p.worlds.reduce((a, w, i) => a + ((w & m) === 0 ? p.wts[i] : 0), 0);
 };
-const reads = (obs: PlayerObservation, bits = 63): VoteRead[] => evidenceReadsOf(obs, bayesOptionsOf({ ...BOT, evidenceOnce: bits }));
+const reads = (obs: PlayerObservation, bits = 55): VoteRead[] => evidenceReadsOf(obs, bayesOptionsOf({ ...BOT, evidenceOnce: bits }));
 const pick = (roles: string, record: readonly string[], seat: string, t: AgentTuning = BOT): string[] =>
   [...((answerScenario(spot(roles, record, { kind: 'team', seat }), t) as { team?: number[] }).team ?? [])].map((n) => String(n % 10)).sort();
 
@@ -37,10 +38,10 @@ const T8 = [...RIDES, '1593', '1592', '1593'];
 const D6 = [...RIDES.slice(0, 12), '0234', '1540'];
 
 describe('evidenceOnce：開關', () => {
-  it('預設 63、舊版 0；四個舊的照派開關不在了', () => {
-    expect(DEFAULT_AGENT_TUNING.evidenceOnce).toBe(63);
+  it('預設 55（位元 8 關著）、舊版 0；四個舊的照派開關不在了', () => {
+    expect(DEFAULT_AGENT_TUNING.evidenceOnce).toBe(55);
     expect(LEGACY_AGENT_TUNING.evidenceOnce).toBe(0);
-    expect(parseTuningFlag('evidenceOnce')).toEqual({ evidenceOnce: 63 });
+    expect(parseTuningFlag('evidenceOnce')).toEqual({ evidenceOnce: 55 });
     expect(parseTuningFlag('evidenceOnce=5')).toEqual({ evidenceOnce: 5 });
     for (const bad of ['64', '-1', 'x', '']) expect(() => parseTuningFlag(`evidenceOnce=${bad}`)).toThrow();
     for (const k of ['copyDiscount55', 'copyRepeat55b', 'copyFreq55b', 'loyalCopyCap63']) expect(AGENT_TUNING_KEYS as readonly string[]).not.toContain(k);
@@ -88,7 +89,9 @@ describe('鐵咬', () => {
       expect(red(o, '9', 2, t)).toBeGreaterThan(red(o, '9', 0, t) + 0.05);
       expect(red(o, '1', 2, t)).toBeCloseTo(red(o, '1', 0, t), 6);
     }
-    expect(pick('078695', D6, '2')).not.toContain('9');
+    // 練習房不帶 9 了；機器人桌、真人桌 9 偏紅了一點，還是在最乾淨的隊上（docs/ai/LOYAL_VIEW.md §19）。
+    expect(pick('078695', D6, '2', PRACTICE)).not.toContain('9');
+    expect(pick('078695', D6, '2', { ...PRACTICE, evidenceOnce: 0 })).toContain('9');
     // 下一輪同一個人又咬同一隊一次：不多讀。
     const again = { ...o, voteHistory: [...o.voteHistory, { ...o.voteHistory[o.voteHistory.length - 1], attempt: 3 }] } as PlayerObservation;
     expect(reads(again).filter((r) => r.kind === 'bite')).toHaveLength(1);
@@ -124,7 +127,7 @@ describe('黑白球', () => {
     const later = reads(o).filter((r) => r.kind === 'whiteLater' && r.actor === P('2'));
     expect(later.map((r) => r.ids)).toEqual([[P('5')]]);
   });
-  it('正常票 0 份只在機器人桌第 3 局起、被否決的隊；第 1–2 局、出過任務的隊、不是 10 人局都照舊', () => {
+  it('位元 8（預設關）：正常票 0 份只在第 3 局起、被否決的隊；第 1–2 局、出過任務的隊照舊', () => {
     const v = (round: number, approved: boolean): PlayerObservation['voteHistory'][number] =>
       ({ round, attempt: 1, leader: P('1'), team: seats('123'), approved, votes: { [P('1')]: true, [P('2')]: true, [P('4')]: false } } as PlayerObservation['voteHistory'][number]);
     expect([v(3, false), v(2, false), v(3, true)].map((x) => voteWeight([x], 0, P('2'), 1, 8))).toEqual([0, 1, 1]);

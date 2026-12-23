@@ -33,7 +33,7 @@ const DEFAULT: AgentTuning = { ...DEFAULT_AGENT_TUNING };
  * 所以只在這幾個測試把 `loyalFlowView` 釘成 0，讓局面的前提照舊成立；規則本身沒有改。
  */
 const FLOW0: AgentTuning = { ...DEFAULT_AGENT_TUNING, loyalFlowView: 0, evidenceOnce: 0 };
-/** 2026-12-24 一份證據只算一次（`evidenceOnce`，#678）同樣會移動後驗：S1 的 0 家變成 0.61，剛好在退回中立的 0.6 上面；換格規則本身照這個設定驗。 */
+/** 2026-12-24 一份證據只算一次（`evidenceOnce`，#678）同樣會移動後驗：S1 的 0 家照樣退回中立，但最乾淨的隊換了人；派隊的逐字比對照這個設定驗。 */
 const EACH: AgentTuning = { ...DEFAULT_AGENT_TUNING, evidenceOnce: 0 };
 const SEEDS = ['s1', 's2', 's3', 's4'];
 /**
@@ -126,7 +126,7 @@ describe('遊戲 B 第 4 局：0 家只靠任務 2 撐住的偏紅，第 3 局 o
       expect(five.bin).toBe('neutral');
     }
     // 練習房設定下 4 家派 5 本來就不是來源；預設設定下是，被一致的湖（只有藍）作廢
-    expect(machineOf(EACH, obs, 'loyal').seats.get('P5')!.voided ?? []).toContain('T:P4');
+    expect(machineOf(DEFAULT, obs, 'loyal').seats.get('P5')!.voided ?? []).toContain('T:P4');
   });
 });
 
@@ -163,7 +163,7 @@ describe('不該受影響的局面', () => {
     const rec = [...S_PRE, 'ooox'];
     const obs = obsOf('682019', rec, { kind: 'team', seat: '4' });
     expect(obs.myRole).toBe('loyal');
-    expect(binOf(EACH, obs, 'P10')).toBe('neutral');
+    expect(binOf(DEFAULT, obs, 'P10')).toBe('neutral');
     for (const t of teams('682019', rec, '4', MP0(EACH))) expect(t).toBe('03457');
   });
   it('S2（3568 全成功）：0 的後驗更高，留在偏紅，4 家照樣派 34568', () => {

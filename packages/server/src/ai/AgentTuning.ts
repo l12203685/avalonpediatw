@@ -2125,7 +2125,7 @@ export interface AgentTuning extends ConsensusTuningRB {
    *     隊長自己坐過失敗任務或持過湖，他第一次派這個核心算滿一份。取代 `copyDiscount55`、`copyRepeat55b`、`copyFreq55b`、`loyalCopyCap63`；
    * 2 = 任務失敗之後每個人第一次派隊：一張失敗的鐵咬 → 被咬的人偏紅（咬人的人自己不變）；兩張失敗只帶其中一個 → 信那一個；坐過那一隊的人先放掉誰；
    * 4 = 外白：說的是還沒派隊的人（第 1–2 局只說尾家），被結果點名的人不算；兩個以上的人外白推出一支失敗的隊 = 一個團體事實；
-   * 8 = 只有機器人桌（真人桌、練習房另有 `blueVoteTemper57`）：第 3 局起被否決的隊，正常票 0 份、反常票照這個人自己平常怎麼投打折；
+   * 8（預設關）= 只有機器人桌：第 3 局起被否決的隊，正常票 0 份、反常票照這個人自己平常怎麼投打折。自我對打 4,004 局藍方勝 −2.97 ± 1.18 個百分點；
    * 16 = 同一個人前後矛盾只算最重的一次；
    * 32 = 唯一一張反對票對著大家都帶的人；已經確定的紅外白 → 隊上可能有隊友。
    * 0 = 關。
@@ -3774,7 +3774,7 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   loyalInterval: 3,
   // 2026-12-23 忠臣讀第 3 局以後的派票與投票（#589；LOYAL_VIEW.md §18）：7 = 第 3–5 局的提議與外白 ＋ 強制局的隊長 ＋ 洗尾／保尾。照百科的讀法預設開，量測照實記錄。
   loyalFlowLate: 7,
-  evidenceOnce: 63,
+  evidenceOnce: 55,
   percivalFlowLate: 1, // 派西兩個世界挑隊延伸到第 3 局（wiki-176 思考 SOP；0:2 照 wiki-207 一只看開不開藍）；第 4、5 局（位元 2、4）先關，見 #590 PR 的量測
   beliefLeadBlend: 0.5,
   goodBayesR4Mix: false,
@@ -5045,7 +5045,7 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     return { loyalInterval: value };
   }
   if (name === 'evidenceOnce') {
-    const value = raw === undefined ? 63 : /^\d+$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
+    const value = raw === undefined ? 55 : /^\d+$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
     if (!Number.isInteger(value) || value < 0 || value > 63) throw new Error(`evidenceOnce needs 0–63 (bits: 1 = copies, 2 = bites, 4 = outside whites as a group, 8 = votes against the seat's own habit, 16 = self-contradiction, 32 = lone objection and exposed red), got "${raw}"`);
     return { evidenceOnce: value };
   }

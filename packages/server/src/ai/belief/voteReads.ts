@@ -67,7 +67,7 @@ export function ownWeight(records: readonly VoteRecord[], ix: number, id: string
 }
 
 /**
- * 底下的票表裡一張票算幾份。位元 1：正常票跟著那一次提議的份數；位元 8：第 3 局起正常票 0 份、反常票照 `ownWeight`。
+ * 底下的票表裡一張票算幾份。位元 1：正常票跟著那一次提議的份數；位元 8（預設關，自我對打明顯變差）：第 3 局起正常票 0 份、反常票照 `ownWeight`。
  * 第 1–2 局不歸零：那時正常票的差別本來就很小，歸零會讓 Edward 的 Spot 2 次序和 579 變掉（`docs/ai/LOYAL_VIEW.md` §19）。
  * 出過任務的隊也不動：那些票和任務結果一起讀，歸零後坐過兩張失敗的人會比沒上過任務的人乾淨。
  */
