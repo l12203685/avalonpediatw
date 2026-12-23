@@ -1700,7 +1700,7 @@ export async function getPlayerPlaystyle(name: string): Promise<{
     thresholds: c.playstyle?.thresholds ?? { r3MinVotes: 10, assassinMinAttempts: 3, captainMinProposals: 5 },
     labels: c.playstyle?.labels ?? {
       r3RejectRedLabel: '紅方第 3 局後反對率', r3RejectBlueLabel: '忠臣第 3 局後反對率',
-      assassinTargetLabel: '刺客目標座位偏好', captainStickinessLabel: '隊長同隊重提比',
+      assassinTargetLabel: '刺客目標座位偏好', captainStickinessLabel: '同隊重提比',
     },
   };
 }

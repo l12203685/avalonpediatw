@@ -32,16 +32,16 @@ export default function DiscoveryList(): JSX.Element {
     setQ(next);
     setShown(pageSize);
   };
-  if (state.status === 'loading') return <p className="flex items-center gap-2 py-8 text-sm text-zinc-400"><Loader size={16} className="animate-spin" />掃描全部維度 × 指標中（約幾秒）…</p>;
+  if (state.status === 'loading') return <p className="flex items-center gap-2 py-8 text-sm text-zinc-400"><Loader size={16} className="animate-spin" />掃描中（約幾秒）…</p>;
   if (state.status === 'error') return <p className="py-8 text-sm text-zinc-400">自動發現暫時算不出來，請稍後重新整理。</p>;
   const list = queryFindings(state.result.findings, q);
   return (
     <div className="space-y-2" data-testid="discovery-list">
       <Takeaway>
         <p className="text-sm font-semibold text-white sm:text-[15px]" data-testid="discovery-lead">
-          電腦把每一種分法（座位、角色、年份、實力…）跟每一個數字都比過一遍，下面是差得比較多、而且不太像運氣的 {list.length} 項。
+          電腦把每種分法跟每個數字都比過，這 {list.length} 項差得比較多、不太像運氣。
         </p>
-        <p className="text-zinc-400">每張卡：上面那組跟「其他情況」比；長條越長數字越大。這些是相關，不是因果。</p>
+        <p className="text-zinc-400">每張卡是一組跟「其他情況」比，長條越長數字越大；是相關，不是因果。</p>
       </Takeaway>
       <div className="flex flex-wrap items-center gap-1.5 text-xs text-zinc-300">
         <span className="relative">
@@ -63,15 +63,14 @@ export default function DiscoveryList(): JSX.Element {
           {(Object.keys(UNIT_LABELS) as DiscoveryUnit[]).map((u) => <option key={u} value={u}>以{UNIT_LABELS[u]}為單位</option>)}
         </select>
         <select className={selectClass} value={q.sort} onChange={(e) => update({ ...q, sort: e.target.value as DiscoveryQuery['sort'] })} aria-label="排序">
-          <option value="effect">依效果量</option>
-          <option value="diff">依差距</option>
-          <option value="q">依 q 值</option>
+          <option value="effect">差得最明顯的在前</option>
+          <option value="diff">差距最大的在前</option>
+          <option value="q">最不像運氣的在前</option>
         </select>
-        <label className="inline-flex items-center gap-1 text-zinc-400" title="局勢（任務順序、比分、加上湖中宣告）、第幾輪、第幾次提議、隊長座位這類遊戲結構造成的差異">
+        <label className="inline-flex items-center gap-1 text-zinc-400" title="局勢、第幾輪、第幾次提議、隊長座位：規則本來就會造成的差距">
           <input type="checkbox" checked={q.structural} onChange={(e) => update({ ...q, structural: e.target.checked })} data-testid="discovery-structural" />包含局勢（任務順序）與輪次差異
         </label>
-        <DiscoveryHelp tests={state.result.tests} />
-        <span className="ml-auto text-[11px] text-zinc-500">{list.length} 項（{state.result.tests} 個檢定，q ≤ 0.05）</span>
+        <DiscoveryHelp />
       </div>
       {list.length === 0
         ? <p className="py-6 text-center text-sm text-zinc-500">沒有符合的發現</p>
@@ -81,7 +80,6 @@ export default function DiscoveryList(): JSX.Element {
           顯示更多（還有 {list.length - shown} 項）
         </button>
       )}
-      <p className="text-[11px] text-zinc-500">這些是相關，不是因果。跟著上方的篩選重算；樣本少的篩選會少很多發現。</p>
     </div>
   );
 }

@@ -2,14 +2,15 @@ import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { Info } from 'lucide-react';
+import type { StatTopicId } from '../../../i18n/help';
 import { openStatsHelp } from '../../../utils/statsHelp';
 import { POPOVER_CLASS, usePopover } from './usePopover';
 
 /**
  * InfoTip — 表格／區塊標題旁的小「ⓘ」(Edward 2026-10-30：段落式說明太長，改成滑鼠移過去／點一下再顯示)。
  *
- *  - 桌面滑過、手機點一下打開小視窗，內容是原本寫在表格旁邊／下面的整段說明 (照舊的 i18n 字串)。
- *  - 小視窗末尾「完整說明」→ 說明頁的「統計名詞與算法」(openStatsHelp)。
+ *  - 桌面滑過、手機點一下打開小視窗，內容只放一兩句；算法、門檻、例外寫在說明區 (i18n/help.ts，2026-12-23 #553)。
+ *  - 小視窗末尾「完整說明」→ 說明頁裡 help 那一條 (會展開)；沒給 help 就到「統計名詞與算法」開頭。
  *  - 開關、位置與 Term 共用 usePopover。
  */
 export interface InfoTipProps {
@@ -21,6 +22,8 @@ export interface InfoTipProps {
   label?: string;
   /** 末尾放「完整說明」連結 (預設 true)。 */
   more?: boolean;
+  /** 「完整說明」跳到說明區的哪一條。 */
+  help?: StatTopicId;
   className?: string;
   /** ⓘ 旁邊的小字 (例：「說明」)；預設只有圖示。 */
   text?: ReactNode;
@@ -30,7 +33,7 @@ export interface InfoTipProps {
 
 const POPOVER_WIDTH = 360;
 
-export default function InfoTip({ children, title, label, more = true, className = '', text, testId }: InfoTipProps): JSX.Element | null {
+export default function InfoTip({ children, title, label, more = true, help, className = '', text, testId }: InfoTipProps): JSX.Element | null {
   const { t } = useTranslation('common');
   const { pos, close, triggerProps, panelProps } = usePopover<HTMLButtonElement>(POPOVER_WIDTH);
   if (children === null || children === undefined || children === false || children === '') return null;
@@ -58,7 +61,7 @@ export default function InfoTip({ children, title, label, more = true, className
                 type="button"
                 className="text-amber-300 underline-offset-2 hover:underline"
                 data-testid="info-tip-more"
-                onClick={() => { close(); openStatsHelp(); }}
+                onClick={() => { close(); openStatsHelp(help); }}
               >
                 {t('analytics.ui.info.more')}
               </button>

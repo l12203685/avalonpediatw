@@ -14,6 +14,7 @@ import {
   Sparkles,
   XCircle,
 } from 'lucide-react';
+import { ApiError } from '../services/apiRequest';
 import { getStoredToken } from '../services/socket';
 import { useGameStore } from '../store/gameStore';
 import {
@@ -21,7 +22,6 @@ import {
   fetchNextReplayQuiz,
   fetchReplayQuizStats,
   REPLAY_QUIZ_ACTIONS,
-  ReplayQuizApiError,
   ROLE_LABELS,
   seatLabel,
   submitReplayQuizAnswer,
@@ -127,7 +127,7 @@ export default function ReplayQuizPage(): JSX.Element {
         setStats(nextRes.stats);
         setRecent(statsRes.recent);
       } catch (err) {
-        if (err instanceof ReplayQuizApiError) {
+        if (err instanceof ApiError) {
           if (err.status === 401) {
             setAuthRequired(true);
           } else if (err.status === 403) {

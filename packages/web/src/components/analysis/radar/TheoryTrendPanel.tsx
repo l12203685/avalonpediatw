@@ -5,6 +5,7 @@ import { AlertCircle, Loader } from 'lucide-react';
 import { CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { fmtTheoryPct, type PlayerTheoryTrendData } from '../../../services/api';
 import { useMediaQuery } from '../overview/useMediaQuery';
+import HelpLink from '../../HelpLink';
 import { dayNumber, gamePoints, niceTicks, rollingMean, trendWindow, type TrendView } from './trendSeries';
 
 /**
@@ -155,8 +156,6 @@ export default function TheoryTrendPanel({ trend, view }: { trend: TheoryTrendSt
   }
 
   const cur = data.current;
-  const windows = data.config.roleWindowGames;
-  const special = Object.entries(windows).find(([role]) => role !== '忠臣')?.[1] ?? 10;
   return (
     <div className={trend.status === 'loading' ? 'opacity-50 transition-opacity' : 'transition-opacity'} data-testid="theory-trend-panel">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 mb-2 text-xs text-zinc-400">
@@ -174,9 +173,7 @@ export default function TheoryTrendPanel({ trend, view }: { trend: TheoryTrendSt
         <TrendChart data={data} view={view} />
       </div>
       <p className="mt-1.5 text-[11px] text-zinc-500">
-        {t('analytics.theoryTrend.chartNote', {
-          role: special, loyal: windows['忠臣'] ?? 40, position: data.config.positionGames, overall: data.config.overallMinGames,
-        })}
+        {t('analytics.theoryTrend.chartNote')} <HelpLink anchor="help-trends" />
       </p>
     </div>
   );

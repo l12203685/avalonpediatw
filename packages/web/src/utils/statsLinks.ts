@@ -61,7 +61,7 @@ export const PUBLIC_STATS_STATES: ReadonlySet<GameState> = new Set<GameState>([
   'streams',
   // 牌譜紀錄（Discord 論壇 #牌譜紀錄與覆盤 的牌譜；Edward 2026-10-30）
   'records',
-  // ID 認領（玩家說「這幾個 ID 是我」，送到 DC 論壇等管理者核准；Edward 2026-11-03：不要登入頁）
+  // ID 認領（玩家說「這幾個 ID 是我」，送到 DC 論壇等站長核准；Edward 2026-11-03：不要登入頁）
   'idClaim',
   // 與機器人練習的設定頁（站長 2026-11-03：「我希望自己跟 9 個機器人玩」）。頁面先顯示，訪客身分／伺服器喚醒在頁內等。
   'practice',

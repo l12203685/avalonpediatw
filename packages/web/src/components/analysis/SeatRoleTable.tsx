@@ -94,6 +94,7 @@ export default function SeatRoleTable(): JSX.Element {
         rows={rows}
         rowKey={row => row.key}
         highlightRow={row => row.total}
+        footnoteHelp="help-outcomes"
         footnote={
           <>
             <span className="block">{t(`analytics.ui.blocks.${block}Hint`)}</span>

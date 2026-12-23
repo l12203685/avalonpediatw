@@ -207,6 +207,7 @@ export default function MissionAnalysis(): JSX.Element {
                 rows={passRows}
                 rowKey={r => String(r.round)}
                 footnote={t('analytics.r7.missions.passNote')}
+                footnoteHelp="help-fourth-mission"
               />
             )}
           </Advanced>
@@ -255,6 +256,7 @@ export default function MissionAnalysis(): JSX.Element {
                 rows={groups}
                 groupLabel={t(`${k}.group`)}
                 footnote={t('analytics.r7.missions.outcomeNote')}
+                footnoteHelp="help-fourth-mission"
               />
             )}
           </Advanced>
