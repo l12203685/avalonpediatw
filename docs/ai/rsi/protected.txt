@@ -1,5 +1,5 @@
 # 自我改進（RSI）改進的一方不能改的路徑（評估器、門檻、基準資料、遊戲規則）。
-# .github/workflows/rsi-guard.yml 讀 main 上的這份：從 rsi/*、claude/rsi-*、auto/knight-rsi* 分支開的 PR 只要碰到其中一個就不過。
+# .github/workflows/rsi-guard.yml 讀 main 上的這份：從 rsi/*、claude/rsi-*、claude/knight-rsi*、auto/knight-rsi* 分支開的 PR 只要碰到其中一個就不過（改名、刪除、只差大小寫都算）。
 # 一行一個；* 可以跨資料夾。要改這份清單或下面的檔案：站長或人工開的 PR。
 packages/server/scripts/knights/rsi/evaluate.ts
 packages/server/scripts/knights/rsi/arenaEval.ts
@@ -27,3 +27,12 @@ packages/shared/src/types/game.ts
 packages/server/scripts/styleKnights.ts
 packages/server/scripts/knights/fidelityExtract.ts
 packages/server/scripts/arena/shard.ts
+# 以下只擋自我改進的 PR，一般 PR 照平常的審查就能改：其他評估程式、評分用到的規則、流程、給 AI 的規則。
+packages/server/scripts/knights/rsi/*
+packages/server/src/ai/belief/Certainty.ts
+packages/shared/src/index.ts
+.github/*
+.claude/*
+*CLAUDE.md
+*GEMINI.md
+*AGENTS.md
