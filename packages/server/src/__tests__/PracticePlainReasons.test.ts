@@ -686,8 +686,10 @@ describe('白話理由第二批（#596、#600）', () => {
     expect(p.read).toContain('它不知道誰是隊友');
   });
 
-  it('紅方湖人：像不像梅林用到它認得的隊友，不說「照公開紀錄」', () => {
-    const c = decisions()['lake (morgana)'].ex.plain!.choice;
+  it('紅方湖人走舊規則時：像不像梅林用到它認得的隊友，不說「照公開紀錄」', () => {
+    const o = obs({ myPlayerId: 's5', myRole: 'morgana', myTeam: 'evil', knownEvils: ['s2', 's6'] });
+    const old = { ...DEFAULT_AGENT_TUNING, redLakeDisguise50: 0, redPlan92: 0, evilLakeHumanStrategy: false };
+    const c = explainLakeTarget(o, 's4', ['s1', 's3', 's4', 's7'], old).plain!.choice;
     expect(c).toContain('不是它認得的隊友');
     expect(c).toMatch(/像梅林/);
     expect(c).not.toContain('公開紀錄');
