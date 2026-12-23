@@ -14,19 +14,9 @@
   },
   "nav": {
     "back": "返回",
-    "home": "首頁",
-    "leaderboard": "排行榜",
-    "friends": "追蹤列表",
-    "profile": "個人資訊",
-    "wiki": "百科 & 攻略",
-    "aiStats": "AI 自對弈統計",
     "analysis": "數據分析",
-    "analytics": "數據分析",
-    "profileSettings": "資料設定",
-    "settings": "系統設定",
     "binding": "登入綁定",
-    "personalStats": "個人戰績",
-    "admin": "管理"
+    "personalStats": "個人戰績"
   },
   "wiki": {
     "all": "全部",
@@ -348,8 +338,6 @@
       "datesNote": "{{parsed}} 局有日期、{{unparsed}} 局無日期",
       "principle": "誰上榜看近期（近 {{days}} 天內有出賽），數字一律看各人自己的最近 N 場，不用短期的日期區間，所以不會因為幾場運氣好就上榜。",
       "exception": "例外：看全部場次",
-      "attempts": "{{hits}}/{{attempts}} 次",
-      "points": "{{value}} 個百分點",
       "tip": {
         "career": "生涯 {{count}} 場",
         "span": "{{from}} ～ {{to}}",
@@ -425,9 +413,7 @@
         "position": "位置",
         "roles": "角色與默契",
         "strength": "陣容強度",
-        "stateTree": "局勢樹",
-        "players": "玩家雷達",
-        "findings": "發現與策略"
+        "players": "玩家雷達"
       },
       "findings": {
         "discovery": "自動發現"
@@ -1215,7 +1201,6 @@
         "playerPlaceholder": "輸入名字",
         "role": "角色",
         "side": "陣營",
-        "seat": "座號",
         "anyRole": "任何角色",
         "anySide": "任何陣營",
         "result": "勝負",
@@ -1565,7 +1550,6 @@
       "role": "角色理論",
       "position": "位置理論",
       "overall": "整體理論",
-      "full": "視窗已滿",
       "partial": "視窗未滿（虛線）",
       "current": "目前",
       "gamesSoFar": "生涯 {{count}} 場",
@@ -1742,9 +1726,7 @@
       "table": {
         "high": "高端",
         "normal": "普通",
-        "casual": "歡樂",
-        "unrated": "未評分",
-        "all": "全體"
+        "casual": "歡樂"
       },
       "playerRange": {
         "strong": "PR ≥ {{hi}}",
@@ -1755,8 +1737,7 @@
       "tableRange": {
         "high": "S ≥ {{hi}}",
         "normal": "S {{lo}}–{{hi}}",
-        "casual": "S < {{lo}}",
-        "unrated": "沒有 S"
+        "casual": "S < {{lo}}"
       },
       "cellTitle": "{{k}} / {{n}} {{unit}}（{{pct}}）· {{players}} 人 · {{games}} 局",
       "lowSample": "不到 {{min}} {{unit}}，只能參考",
@@ -2154,7 +2135,6 @@
         "tapHint": "點一位玩家看他的個人分析。",
         "thin": "場數還不夠，先當參考",
         "pair": "{{label}} {{value}}",
-        "recentGames": "最近 {{n}} 場",
         "careerGames": "生涯 {{n}} 場",
         "games": "{{n}} 場",
         "threeBlue": "其中 {{n}} 局打到刺殺",

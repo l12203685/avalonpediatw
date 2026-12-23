@@ -70,7 +70,7 @@ test('程式裡寫到的 key 都有文字（沒有的話，畫面會直接印出
 test('每個 key 都有人用（不用了就中英文一起刪）', () => {
   const CHAR = '[\\p{L}\\p{N}_.:-]';
   const PART = '[\\p{L}\\p{N}_-]*';
-  const LITERAL = new RegExp(`'(${CHAR}+)'|"(${CHAR}+)"|\`((?:${CHAR}|\\$\\{[^{}\`]*\\})+)\``, 'gu');
+  const LITERAL = new RegExp(`(?:\\b(\\w+)\\(\\s*)?(?:'(${CHAR}+)'|"(${CHAR}+)"|\`((?:${CHAR}|\\$\\{[^{}\`]*\\})+)\`)`, 'gu');
   const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const constants = (text, start) => {
     const out = {};
@@ -96,13 +96,19 @@ test('每個 key 都有人用（不用了就中英文一起刪）', () => {
   for (const { f, text } of sources) {
     if (f.startsWith('i18n/')) continue;
     const bases = { ...shared, ...constants(text, '') };
-    // 沒帶前綴的 key 屬於這個檔打開的 namespace；自己不開 namespace 的檔（組 key 的工具）算給全部
-    const own = [...text.matchAll(/useTranslation\(\[?\s*(?:'(\w+)'|(\w+_NS)\b)?/g)].map(([, name, constant]) => name ?? shared[constant]?.[0] ?? 'common');
+    // const { t: ts } = useTranslation(START_NS) → ts('…') 是 start 的 key；別的寫法算給這個檔打開的每一個 namespace，
+    // 自己不開 namespace 的檔（組 key 的工具）算給全部
+    const byName = new Map();
+    for (const [, names, name, constant] of text.matchAll(/(\{[^{}]*\}) = useTranslation\(\[?\s*(?:'(\w+)'|(\w+_NS)\b)?/g)) {
+      const fn = /\bt: (\w+)/.exec(names)?.[1] ?? 't';
+      byName.set(fn, [...(byName.get(fn) ?? []), name ?? shared[constant]?.[0] ?? 'common']);
+    }
+    const own = [...byName.values()].flat();
     own.forEach((ns) => opened.add(ns));
-    for (const [, a, b, c] of text.matchAll(LITERAL)) for (const v of expand(a ?? b ?? c, bases)) {
+    for (const [, fn, a, b, c] of text.matchAll(LITERAL)) for (const v of expand(a ?? b ?? c, bases)) {
       const named = NAMESPACES.find((ns) => v.startsWith(`${ns}:`));
       if (named) opened.add(named);
-      const use = { ns: named ? [named] : own.length ? own : NAMESPACES, v: named ? v.slice(named.length + 1) : v };
+      const use = { ns: named ? [named] : byName.get(fn) ?? (own.length ? own : NAMESPACES), v: named ? v.slice(named.length + 1) : v };
       if (use.v.startsWith(PART)) tails.push({ ...use, re: new RegExp(`^(.+\\..+)${use.v.slice(PART.length)}$`, 'u') });
       else if (use.v.includes(PART)) patterns.push({ ...use, re: new RegExp(`^${use.v.endsWith(`\\.${PART}`) ? `${use.v.slice(0, -PART.length)}${CHAR}+` : use.v}$`, 'u') });
       else for (const ns of use.ns) exact.add(`${ns}:${use.v.replace(/\\(.)/g, '$1')}`);

@@ -14,19 +14,9 @@
   },
   "nav": {
     "back": "Back",
-    "home": "Home",
-    "leaderboard": "Leaderboard",
-    "friends": "Friends",
-    "profile": "Profile",
-    "wiki": "Wiki & Guide",
-    "aiStats": "AI Stats",
     "analysis": "Analysis",
-    "analytics": "Analytics",
-    "profileSettings": "Settings",
-    "settings": "System Settings",
     "binding": "Account Binding",
-    "personalStats": "Personal Stats",
-    "admin": "Admin"
+    "personalStats": "Personal Stats"
   },
   "wiki": {
     "all": "All",
@@ -348,8 +338,6 @@
       "datesNote": "{{parsed}} games dated, {{unparsed}} undated",
       "principle": "Who is listed depends on recent activity (a game in the last {{days}} days); the numbers always come from each player's own last N games, never a short date window, so a few lucky games cannot top a board.",
       "exception": "Exception: all games",
-      "attempts": "{{hits}}/{{attempts}}",
-      "points": "{{value}} pts",
       "tip": {
         "career": "{{count}} career games",
         "span": "{{from}} to {{to}}",
@@ -425,9 +413,7 @@
         "position": "Seats",
         "roles": "Roles & chemistry",
         "strength": "Lineup strength",
-        "stateTree": "State tree",
-        "players": "Player radar",
-        "findings": "Findings"
+        "players": "Player radar"
       },
       "findings": {
         "discovery": "Auto findings"
@@ -1215,7 +1201,6 @@
         "playerPlaceholder": "Type a name",
         "role": "Role",
         "side": "Side",
-        "seat": "Seat",
         "anyRole": "Any role",
         "anySide": "Any side",
         "result": "Result",
@@ -1565,7 +1550,6 @@
       "role": "Role theory",
       "position": "Position theory",
       "overall": "Overall theory",
-      "full": "Window full",
       "partial": "Window not full (dashed)",
       "current": "now",
       "gamesSoFar": "{{count}} career games",
@@ -1742,9 +1726,7 @@
       "table": {
         "high": "High-end",
         "normal": "Normal",
-        "casual": "Casual",
-        "unrated": "Unrated",
-        "all": "All"
+        "casual": "Casual"
       },
       "playerRange": {
         "strong": "PR ≥ {{hi}}",
@@ -1755,8 +1737,7 @@
       "tableRange": {
         "high": "S ≥ {{hi}}",
         "normal": "S {{lo}}–{{hi}}",
-        "casual": "S < {{lo}}",
-        "unrated": "No S"
+        "casual": "S < {{lo}}"
       },
       "cellTitle": "{{k}} / {{n}} {{unit}} ({{pct}}) · {{players}} players · {{games}} games",
       "lowSample": "fewer than {{min}}, indicative only",
@@ -2155,7 +2136,6 @@
         "tapHint": "Tap a player to open their player page.",
         "thin": "not enough games yet, treat as a hint",
         "pair": "{{label}} {{value}}",
-        "recentGames": "last {{n}} games",
         "careerGames": "{{n}} career games",
         "games": "{{n}} games",
         "threeBlue": "{{n}} of them reached the assassination",
