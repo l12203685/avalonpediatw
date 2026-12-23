@@ -26,7 +26,7 @@ import { HeuristicAgent } from './HeuristicAgent';
 import { computePyramidScores } from './baseline';
 import { defaultBeliefOptions } from './belief/BeliefOptions';
 import { missionFailed } from './missionFacts';
-import { ForwardAgent, USE_FORWARD_REASONING, interpret } from './forward';
+import { ForwardAgent, USE_FORWARD_REASONING, interpret, type ForwardDecision } from './forward';
 import { estimateMerlinLikenessFromHistory, estimateSuspicionFromHistory, goodLakeAvoidSet } from './LakePolicy';
 import { claimPossibleForGoodHolder, returnLakeOptions } from './belief/Certainty';
 import { anyGate, certaintyFor, gateOptionsFrom, teamGateBreach } from './LogicGates';
@@ -516,6 +516,12 @@ function countDraws<T>(run: () => T): { out: T; draws: number } {
   }
 }
 
+/** 前向推理一般路徑的白話（`plainScored`）：人選怎麼挑的、之後又調整過什麼。 */
+function scoredTxt(obs: PlayerObservation, d: ForwardDecision): string {
+  const { candidatesEvaluated, purposes, summary } = d.reasoningTrace;
+  return plainScored(obs, d.action, { candidatesEvaluated, purposes: purposes as unknown as Record<string, number>, summary: typeof summary === 'string' ? summary : '' });
+}
+
 function replayPath(
   obs: PlayerObservation,
   agent: HeuristicAgent,
@@ -529,13 +535,14 @@ function replayPath(
     if (redR1TeamPlanDraws(obs, shadow.tuning)) {
       const kept = made?.last;
       if (kept) seen(kept.action, kept.reasoningTrace.chosen.description, kept.reasoningTrace.summary);
-      const plans = kept ? [kept.action] : Object.values(replayBothDraws(() => new ForwardAgent(obs.myPlayerId, shadow).decide(obs).action));
+      const plans = kept ? [kept] : Object.values(replayBothDraws(() => new ForwardAgent(obs.myPlayerId, shadow).decide(obs)));
+      const plan = plans.find((d) => sameAction(d.action, real));
       const brought = real.type === 'team_select' && visibleTeammatesOn(obs, real.teamIds) > 0;
       return {
         rule: `紅方首局帶隊友：R1 依真人比例抽籤決定要不要帶一位看得到的隊友（這次${brought ? '帶' : '不帶'}），其餘照前向推理評分`,
-        mismatch: !plans.some((a) => sameAction(a, real)),
+        mismatch: !plan,
         drawn: !kept,
-        plain: `紅方第 1 局當隊長：真人紅方隊長有時帶一位認得的隊友、有時不帶，它這次${brought ? '帶了' : '沒帶'}；其餘人選照平常的挑法`,
+        plain: `紅方第 1 局當隊長：真人紅方隊長有時帶一位認得的隊友、有時不帶，它這次${brought ? '帶了' : '沒帶'}${plan ? `。${scoredTxt(obs, plan)}` : ''}`,
       };
     }
     const fa0 = made ?? new ForwardAgent(obs.myPlayerId, shadow);
@@ -655,7 +662,7 @@ function replayPath(
       return {
         rule: '派西首局不放拇指：第一個任務結果出來之前，兩根拇指（梅林／莫甘娜候選）都不放，其餘照前向推理評分',
         mismatch: !sameAction(action, real),
-        plain: '派西維爾在第一個任務結果出來前，兩根拇指（梅林和莫甘娜）都不放進隊，其餘人選照平常的挑法',
+        plain: `派西維爾在第一個任務結果出來前，兩根拇指（梅林和莫甘娜）都不放進隊。${scoredTxt(obs, { action, reasoningTrace: trace })}`,
       };
     }
     if (desc.startsWith('logic gate reject')) {
@@ -778,7 +785,7 @@ function replayPath(
         + (steps.length > 0 ? `；其他調整規則原文：${steps.join(' → ')}` : ''),
       mismatch: !sameAction(action, real),
       plain: named ?? (scored
-        ? plainScored(obs, action, { candidatesEvaluated: trace.candidatesEvaluated, purposes: trace.purposes as unknown as Record<string, number>, summary: typeof trace.summary === 'string' ? trace.summary : '' })
+        ? scoredTxt(obs, { action, reasoningTrace: trace })
         : '這步由一條特定規則決定（規則原文在細節裡）'),
     };
   } catch {

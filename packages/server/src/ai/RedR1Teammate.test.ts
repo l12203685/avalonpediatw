@@ -279,6 +279,8 @@ describe('post-game review (explain.replayRule) — the drawn R1 teammate', () =
       const r = replayRule(o, agent, { type: 'team_select', teamIds: team }, { forwardActive: true });
       expect(r?.rule).toMatch(/^紅方首局帶隊友/);
       expect(r?.mismatch).toBe(false);
+      // 其餘的人怎麼挑的也說（不是「照平常的挑法」）。
+      expect(r?.plain).toMatch(/它這次(帶了|沒帶)。它把可能的隊伍逐一比過|它這次(帶了|沒帶)。它先/);
     }
     const other = replayRule(o, agent, { type: 'team_select', teamIds: ['P2', 'P9', 'P10'] }, { forwardActive: true });
     expect(other?.mismatch).toBe(true);
