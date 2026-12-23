@@ -7,6 +7,7 @@ import {
 import Term from './Term';
 import InfoTip from './InfoTip';
 import type { StatTermKey } from './statTerms';
+import type { StatTopicId } from '../../../i18n/help';
 
 /**
  * StatTable — 密集的數字表 (2026-10-14 Edward：「有些可以用表格數字，不一定要用圖」)。
@@ -76,6 +77,8 @@ export interface StatTableProps<R> {
   rowKey?: (row: R, index: number) => string;
   caption?: ReactNode;
   footnote?: ReactNode;
+  /** 說明 ⓘ 的「完整說明」跳到說明區的哪一條。 */
+  footnoteHelp?: StatTopicId;
   /** 沒有資料時顯示 (預設「沒有資料」)。 */
   empty?: ReactNode;
   /** 固定第一欄 (預設 true)。 */
@@ -147,6 +150,7 @@ export default function StatTable<R>({
   rowKey,
   caption,
   footnote,
+  footnoteHelp,
   empty,
   stickyFirstColumn = true,
   pctScale = 'percent',
@@ -256,7 +260,7 @@ export default function StatTable<R>({
       {caption && (
         <div className="mb-1.5 flex items-center gap-1">
           <div id={captionId} className="text-sm font-bold text-zinc-400">{caption}</div>
-          {footnote && <InfoTip title={caption}>{footnote}</InfoTip>}
+          {footnote && <InfoTip title={caption} help={footnoteHelp}>{footnote}</InfoTip>}
         </div>
       )}
       <div
@@ -305,7 +309,7 @@ export default function StatTable<R>({
       </div>
       {footnote && !caption && (
         <div className="mt-1 flex justify-end">
-          <InfoTip text={t('analytics.ui.info.label')}>{footnote}</InfoTip>
+          <InfoTip text={t('analytics.ui.info.label')} help={footnoteHelp}>{footnote}</InfoTip>
         </div>
       )}
     </div>

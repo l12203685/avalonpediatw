@@ -37,10 +37,14 @@ export const practiceFix1129Stats = { reuseBarred: 0, thumbLake: 0 };
  * 紅方座位、開關關著 → false。
  */
 export function reuseHidesRed1129(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, team: readonly string[]): boolean {
-  if (!bit(tuning, 1) || (obs.seatTeam ?? obs.myTeam) !== 'good') return false;
-  const barred = certaintyFor(obs).minReds(team, 'L1*') >= 1;
+  const barred = hidesRed1129(tuning, obs, team);
   if (barred) practiceFix1129Stats.reuseBarred++;
   return barred;
+}
+
+/** 位元 1 的判斷本身：只問，不動診斷計數。 */
+export function hidesRed1129(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, team: readonly string[]): boolean {
+  return bit(tuning, 1) && (obs.seatTeam ?? obs.myTeam) === 'good' && certaintyFor(obs).minReds(team, 'L1*') >= 1;
 }
 
 /**

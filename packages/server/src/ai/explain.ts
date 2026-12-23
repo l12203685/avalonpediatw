@@ -43,11 +43,12 @@ import { MERLIN_BASE_TRACE, merlinLoyalBasePlain } from './MerlinLoyalBase';
 import { percivalLinesStats, percivalLinesTeam } from './PercivalLines';
 import { AVALON_CONFIG } from '@avalon/shared';
 import { IRON_TRACE, enforceIronRules, ironGateStats } from './IronGate';
+import { exactPick53Team } from './Round53';
 import { clearInfo97, infoText97, lastInfo97 } from './info/core97';
 import { scoreAssassinCandidates } from './assassin/AssassinModel';
 import { adjustedProbabilities, doomedTierCandidates, tierCandidates, visibleRedEvidence } from './assassin/VisibleRedProposals';
 import {
-  type PlainKind, type PlainReason, type SeatWhy, plainActionTxt, plainAlliesOn, plainKnow, plainMismatch, plainReadMerlin, plainReadRed, plainRuleText,
+  type PlainKind, type PlainReason, type SeatWhy, plainActionTxt, plainAlliesOn, plainKnow, plainMismatch, plainMissionsOn, plainReadMerlin, plainReadRed, plainRuleText,
   plainScored, plainSeat, plainSeats, plainTeamCompare, readBasis, teamStepLabels, unknownTeamSteps, voteKindTxt,
 } from './explainPlain';
 import { BayesEvidence, certaintyDrivers, eventZh } from './explainEvidence';
@@ -417,7 +418,10 @@ function replayPath(
       };
     }
     const fa0 = new ForwardAgent(obs.myPlayerId, shadow);
-    const { action, reasoningTrace: trace } = fa0.decide(obs);
+    const { action: forwardAction, reasoningTrace: trace } = fa0.decide(obs);
+    // `exactPick53=3`（Round53.ts，只給忠臣）：忠臣隊長在 act1 最後一步把前向推理的隊換成自己後驗明顯比較乾淨的隊（HeuristicAgent.act1 同一個順序）。
+    // 舊的模式 1、2（預設沒開；同分抽亂數、也給派西）重播不跟，照 main 的重播。
+    const action = obs.gamePhase === 'team_select' && shadow.tuning.exactPick53 === 3 ? exactPick53Team(shadow.tuning, obs, forwardAction) : forwardAction;
     const desc = trace.chosen.description;
     seen(action, desc, typeof trace.summary === 'string' ? trace.summary : '');
     // 2026-12-10 `percivalR1Seats`（PercivalR1Lead.ts）：派西 1-1 當隊長的隊在所有層之後換過（HeuristicAgent.act0），前向推理的軌跡看不到。
@@ -452,6 +456,17 @@ function replayPath(
         if (sameAction(final, iv)) return { rule, mismatch: !sameAction(iv, real), plain: p ? loyalIntervalPlain(obs, p) : '忠臣照區間判斷挑隊' };
         return { rule: `${rule}；鐵邏輯檢查再換：${ironExplain(obs, final)}`, mismatch: !sameAction(final, real), plain: ironPlain(obs, final) };
       }
+    }
+    // 忠臣精確挑隊（`exactPick53=3`）換了前向推理的隊、區間判斷法（上一段）沒有再換：說是這一步。之後 act0 的幾步只給派西，忠臣只剩鐵邏輯。
+    if (obs.gamePhase === 'team_select' && action !== forwardAction && action.type === 'team_select' && shadow.tuning.exactPick53 === 3 && obs.myRole === 'loyal') {
+      const ironSaved = { ...ironGateStats };
+      let final: AgentAction = action;
+      try { final = enforceIronRules(obs, action); } finally { Object.assign(ironGateStats, ironSaved); }
+      const rule = '忠臣精確挑隊（exactPick53）：含自己、守得住前面規則的隊裡，照自己讀到的公開紀錄最可能全好的一隊';
+      const missions = plainMissionsOn(obs, action.teamIds);
+      const plain = `把任務結果、派隊、投票一起看，自己能派的隊裡 ${plainSeats(obs, action.teamIds)} 最可能全好${missions ? `：${missions}` : ''}`;
+      if (sameAction(final, action)) return { rule, mismatch: !sameAction(action, real), plain };
+      return { rule: `${rule}；鐵邏輯檢查再換：${ironExplain(obs, final)}`, mismatch: !sameAction(final, real), plain: ironPlain(obs, final) };
     }
     // 同一套讀法的投票（`loyalInterval` 位元 2）：讀法說得清楚、換了票時說是這一步。
     if (obs.gamePhase === 'team_vote' && action.type === 'team_vote') {

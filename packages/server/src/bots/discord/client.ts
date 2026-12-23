@@ -283,7 +283,7 @@ export function buildSlashCommands(): Array<Pick<SlashCommandBuilder, 'toJSON'>>
 
     new SlashCommandBuilder()
       .setName(COMMANDS.CLAIM)
-      .setDescription('ID 認領：同一個人用過好幾個 ID，請管理者合併 / Claim your other IDs')
+      .setDescription('ID 認領：同一個人用過好幾個 ID，請站長合併 / Claim your other IDs')
       .addStringOption((o) =>
         o.setName(CLAIM_OPTIONS.MAIN).setDescription('要留的主 ID / Main ID').setRequired(true).setMaxLength(CLAIM_NAME_MAX)
       )

@@ -19,7 +19,6 @@ import {
   REPLAY_QUIZ_ACTIONS,
   ROLE_LABELS,
   seatLabel,
-  SpotQuizApiError,
   submitSpotQuizAnswer,
   type ReplayQuizAction,
   type ReplayQuizAnswerValue,
@@ -130,11 +129,7 @@ export default function SpotQuizPanel({ knightDisplayName }: SpotQuizPanelProps)
         setStats(nextRes.stats);
         setRecent(statsRes.recent);
       } catch (err) {
-        if (err instanceof SpotQuizApiError) {
-          setError(err.message);
-        } else {
-          setError(err instanceof Error ? err.message : '無法讀取題目，請稍後再試');
-        }
+        setError(err instanceof Error ? err.message : '無法讀取題目，請稍後再試');
       } finally {
         setLoading(false);
       }

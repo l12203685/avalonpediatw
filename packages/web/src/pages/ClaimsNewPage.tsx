@@ -10,6 +10,7 @@ import {
   ClaimRequestApi,
 } from '../services/api';
 import { getStoredToken } from '../services/socket';
+import HelpLink from '../components/HelpLink';
 
 const ROLE_LABELS: Record<string, string> = {
   merlin: '梅林',
@@ -237,7 +238,7 @@ export default function ClaimsNewPage(): JSX.Element {
           <div>
             <h1 className="text-2xl font-black text-white">申請綁定舊戰績</h1>
             <p className="text-xs text-gray-500 mt-0.5">
-              把歷史遊戲記錄認領到你的帳號 {currentPlayer?.name ? `(${currentPlayer.name})` : ''}
+              把這個網站以前的對局算到你的帳號{currentPlayer?.name ? `（${currentPlayer.name}）` : ''} <HelpLink anchor="help-claims" text="三種認領差在哪？" />
             </p>
           </div>
         </div>
@@ -406,7 +407,7 @@ export default function ClaimsNewPage(): JSX.Element {
             <textarea
               value={evidenceNote}
               onChange={e => setEvidenceNote(e.target.value)}
-              placeholder="備註：留言給管理員（例如「我就是XXX當年的號，5/12 那場跟阿X一起玩」— 幫助審核更快通過）"
+              placeholder="備註給站長（例：我就是 XXX 當年的號，5/12 那場跟阿 X 一起玩）"
               className="w-full bg-gray-800 border border-gray-700 focus:border-blue-500 rounded-lg px-3 py-2 text-sm text-white placeholder-gray-500 outline-none resize-none"
               rows={3}
               maxLength={2000}
