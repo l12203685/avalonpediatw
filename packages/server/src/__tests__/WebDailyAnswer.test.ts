@@ -566,6 +566,11 @@ describe('web: parsers and the answer box helpers', () => {
     // 伺服器先換了題目、畫面還沒換：上一題答過的照舊
     b = addMyAnswers(b, 'line:a', ['X', 'W'], { today: entry('NEXT', null), yesterday: { ...entry('X', [1, 2]), real: [7] } });
     expect([seen(b, 'line:a', 'X'), seen(b, 'line:a', 'NEXT')]).toEqual([[1, 2], 'open']);
+    // 換日前送出、換日後才收到的那一份沒有真人那一步：讀過的留著；反過來（只讀到真人那一步）答案也留著
+    b = addMyAnswers(b, 'line:a', ['NEXT', 'X'], { today: entry('X', [1, 2]), yesterday: null });
+    expect(b[myAnswerKey('line:a', 'X')]).toMatchObject({ answer: { seats: [1, 2] }, real: [7] });
+    b = addMyAnswers(addMyAnswers({}, 'line:a', ['X'], { today: entry('X', [1, 2]), yesterday: null }), 'line:a', ['X'], { today: null, yesterday: { ...entry('X', null), real: [7] } });
+    expect(b[myAnswerKey('line:a', 'X')]).toMatchObject({ answer: { seats: [1, 2] }, real: [7] });
   });
 
   it('the card re-reads in the background: what it shows is merged, not cleared first (#674)', () => {

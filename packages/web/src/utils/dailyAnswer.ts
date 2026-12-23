@@ -36,12 +36,14 @@ export const myAnswerKey = (account: string, exerciseId: string): string => `${a
 
 /**
  * 讀回來（讀不到 = null）或剛送出的答案記進去；`asked`：畫面上的題號，回應裡沒有的記成 null。一個帳號一題只能答一次、不能改，
- * 所以答過的不會被舊的回應（送出之前就發出去的、那一台還沒讀到存檔的）改回沒答。
+ * 所以答過的不會被舊的回應（送出之前就發出去的、那一台還沒讀到存檔的）改回沒答；讀過的真人那一步也留著。
  */
 export function addMyAnswers(book: MyAnswerBook, account: string, asked: readonly (string | null)[], read: MyDailyAnswers | null): MyAnswerBook {
   const out: Record<string, MyAnswer | null | undefined> = { ...book };
   for (const a of [read?.today, read?.yesterday]) {
-    if (a && (a.answer || !out[myAnswerKey(account, a.exerciseId)]?.answer)) out[myAnswerKey(account, a.exerciseId)] = a;
+    if (!a) continue;
+    const key = myAnswerKey(account, a.exerciseId);
+    out[key] = { ...out[key], ...a, answer: a.answer ?? out[key]?.answer ?? null };
   }
   for (const id of asked) if (id) out[myAnswerKey(account, id)] ??= null;
   return out;

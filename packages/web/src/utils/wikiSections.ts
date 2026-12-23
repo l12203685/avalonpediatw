@@ -155,7 +155,7 @@ function hastText(node: HastNode): string {
 
 /** 標題寫的幾人局：「派票範例二：8 人局」→ 8；沒寫、寫一個範圍（7～9 人局）→ undefined。 */
 export function seatsInHeading(text: string): number | undefined {
-  const m = /(?:^|[^0-9～~-])([5-9]|10) ?人局/.exec(text);
+  const m = /(?:^|[^0-9～~–－-])([5-9]|10) ?人局/.exec(text);
   return m ? Number(m[1]) : undefined;
 }
 

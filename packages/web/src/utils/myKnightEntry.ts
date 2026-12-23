@@ -37,7 +37,7 @@ export function myKnightEntryView(
 }
 
 /**
- * 本機存的 token 看起來是不是正式帳號（剛進站、還不知道是誰時用它猜；不驗簽）。
+ * 手上的 token 看起來是不是正式帳號（剛進站、還不知道是誰時用它猜；不驗簽）。
  * 訪客的不算；站內發的過期了也不算（等一下會退回訪客）；Google 登入的由 Firebase 自己換新，不看到期。
  */
 export function myKnightTokenLikely(token: string | null | undefined, now: number): boolean {

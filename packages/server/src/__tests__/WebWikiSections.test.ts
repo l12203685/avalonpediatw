@@ -10,6 +10,7 @@ import {
   hasWikiSection,
   rehypeWikiHeadingIds,
   resolveWikiSection,
+  seatsInHeading,
   wikiHeadingSlug,
   wikiHeadings,
   wikiHeadingText,
@@ -99,6 +100,7 @@ describe('rehypeWikiHeadingIds', () => {
     };
     rehypeWikiHeadingIds()(tree as never);
     expect(blocks.map((b) => b.properties['data-seats'])).toEqual([undefined, 8, 8, 10, undefined, undefined]);
+    expect(['二、8 人局', '7–9 人局', '7－9 人局'].map(seatsInHeading)).toEqual([8, undefined, undefined]);
     // 牌譜圖讀這個值（components/WikiContent.tsx）
     const c = readFileSync(resolve(__dirname, '../../../web/src/components/WikiContent.tsx'), 'utf8');
     expect(c).toContain("'data-seats': named }");
