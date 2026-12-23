@@ -30,6 +30,8 @@ import { observerStats } from '../ai/ObserverRules';
 import { round92Stats } from '../ai/Round92';
 import { lakeTwoFailFilter } from '../ai/LakeTwoFail';
 import { HeuristicAgent } from '../ai/HeuristicAgent';
+import { KnightAgent } from '../arena/knightAgent';
+import { describeDecision } from '../practice/myKnightSelfPlay';
 import { ForwardAgent } from '../ai/forward/ForwardAgent';
 import { DEFAULT_AGENT_TUNING } from '../ai/AgentTuning';
 import { withSeededRandom } from '../ai/benchmark/agreement';
@@ -950,6 +952,104 @@ describe('白話理由第二批（#596、#600）', () => {
     expect(say({}, ['s1', 's2', 's4'])).toBe('它湖 2家（它的紅方隊友）：湖隊友可以宣告他是好人、幫他洗白，下一湖也留在紅方手上。');
     expect(say({ currentRound: 4 }, ['s1', 's2', 's4'])).toBe('它湖 2家（它的紅方隊友）：湖隊友可以宣告他是好人、幫他洗白。');
     expect(say({}, blue, { ...open, redLakeDisguise50: 1 })).toMatch(/^它湖 \d家（不是它認得的隊友）：它這次裝成好人來湖，挑的是忠臣坐它的位子會湖的人。$/);
+  });
+
+  /** 真的 AI騎士（KnightAgent），模仿層固定湖 `lake`、宣告 `claim`（沒給 = 不換）。 */
+  const layered = (id: string, tuning: typeof DEFAULT_AGENT_TUNING, over: { lake?: string; claim?: 'good' | 'evil' | null }): KnightAgent => {
+    const k = new KnightAgent(id, tuning, null);
+    Object.assign(k.residualPolicy, {
+      lakeTarget: (_o: unknown, _v: unknown, engine: string) => over.lake ?? engine,
+      lakeClaim: (_o: unknown, _t: unknown, _a: unknown, engine: 'good' | 'evil' | null) => (over.claim === undefined ? engine : over.claim),
+    });
+    return k;
+  };
+
+  it('湖的對象被模仿層換掉：說是模仿、引擎本來會湖誰，不拿引擎的規則（裝成好人、洗白、找好人）解釋', () => {
+    const valid = ['s2', 's3', 's4', 's7', 's8'];
+    const red = { myPlayerId: 's5', myRole: 'morgana', myTeam: 'evil', knownEvils: ['s2', 's6'] } as Partial<PlayerObservation>;
+    const disguise = { ...DEFAULT_AGENT_TUNING, redLakeDisguise50: 1 };
+    const seats: Array<[Partial<PlayerObservation>, typeof DEFAULT_AGENT_TUNING, RegExp]> = [
+      [red, disguise, /裝成好人來湖/],
+      [red, { ...DEFAULT_AGENT_TUNING, redLakeDisguise50: 0, redPlan92: 0 }, /洗白|都說得通的人/],
+      [{ myPlayerId: 's10' }, DEFAULT_AGENT_TUNING, /湖中是用來找好人/],
+    ];
+    for (const [over, tuning, engineWhy] of seats) {
+      const o = obs({ ...over, gamePhase: 'team_select' });
+      const same = layered(o.myPlayerId, tuning, {});
+      const engine = same.pickLakeTarget(o, valid);
+      const kept = explainLakeTarget(explainSnapshot(o, same)!, engine, valid, tuning).plain!.choice;
+      expect(kept).toMatch(engineWhy);
+      expect(kept).not.toContain('這手是模仿');
+      let swapped = 0;
+      for (const want of valid.filter((id) => id !== engine)) {
+        const k = layered(o.myPlayerId, tuning, { lake: want });
+        const target = k.pickLakeTarget(o, valid);
+        if (target !== want) continue; // 護欄擋下來的
+        swapped++;
+        const ex = explainLakeTarget(explainSnapshot(o, k)!, target, valid, tuning);
+        expectPlain(ex);
+        const c = ex.plain!.choice;
+        expect(c).toMatch(new RegExp(`^這手是模仿那位真人玩家的習慣【經驗】：它湖 ${plainSeat(o, target)}`));
+        expect(c).toContain(`引擎本來會湖 ${plainSeat(o, engine)}。`);
+        expect(c).not.toMatch(engineWhy);
+        expect(ex.rule).toContain('殘差層');
+        // 「我的騎士」自我對打走同一條路。
+        expect(describeDecision(o, { kind: 'lake_target', targetId: target, eligible: valid }, k, o.myRole, o.myTeam).plain!.choice).toBe(c);
+      }
+      expect(swapped).toBeGreaterThan(0);
+    }
+  });
+
+  it('模仿層挑的人又被鐵邏輯閘門換掉：不說成模仿', () => {
+    const o = obs({ myPlayerId: 's10', gamePhase: 'team_select' });
+    const k = layered('s10', DEFAULT_AGENT_TUNING, { lake: 's4' });
+    const engine = k.pickLakeTarget(o, ['s3', 's4', 's7']);
+    const other = ['s3', 's7'].find((id) => id !== engine)!;
+    k.lastLake!.target!.layer = 's4';
+    const c = explainLakeTarget(explainSnapshot(o, k)!, other, ['s3', 's4', 's7']).plain!.choice;
+    expect(c).not.toContain('這手是模仿');
+    expect(c).toContain('被另一條規則換掉（原本要湖 4家）');
+  });
+
+  it('沒有留下當時的決定（備援規則代打）：湖的不是忠臣會湖的人，就不說「裝成好人來湖」', () => {
+    const o = obs({ myPlayerId: 's5', myRole: 'morgana', myTeam: 'evil', knownEvils: ['s2', 's6'] });
+    const tuning = { ...DEFAULT_AGENT_TUNING, redLakeDisguise50: 1 };
+    const valid = ['s1', 's2', 's3', 's4', 's7'];
+    const picked = pickLakeTargetForTeam('evil', o, valid, tuning);
+    for (const id of valid) {
+      const c = explainLakeTarget(o, id, valid, tuning).plain!.choice;
+      if (id === picked) expect(c).toContain('裝成好人來湖');
+      else expect(c).not.toContain('裝成好人來湖');
+    }
+  });
+
+  it('紅方的宣告被模仿層換掉：說是模仿、引擎本來會怎麼宣告；好人不可能說另一種時照那個理由', () => {
+    const red = { myPlayerId: 's5', myRole: 'morgana', myTeam: 'evil', knownEvils: ['s2', 's6'], gamePhase: 'team_select' } as Partial<PlayerObservation>;
+    const o = obs({ ...red });
+    const engine = layered('s5', DEFAULT_AGENT_TUNING, {}).declareLake(o, 's4', 'good');
+    if (engine === null) throw new Error('claim');
+    const flip = engine === 'good' ? 'evil' : 'good';
+    const say = (claim: 'good' | 'evil' | null): string => {
+      const k = layered('s5', DEFAULT_AGENT_TUNING, { claim });
+      const made = k.declareLake(o, 's4', 'good');
+      expect(made).toBe(claim);
+      const ex = explainLakeClaim(explainSnapshot(o, k)!, 's4', 'good', made);
+      expectPlain(ex);
+      return ex.plain!.choice;
+    };
+    const zh = (c: 'good' | 'evil'): string => (c === 'good' ? '好人' : '壞人');
+    for (const c of [say(flip), say(null)]) {
+      expect(c).toMatch(/^這手是模仿那位真人玩家的習慣【經驗】：它湖了 4家，看到是好人/);
+      expect(c).toContain(`引擎本來會宣告他是${zh(engine)}。`);
+      expect(c).not.toMatch(/換好感|攪亂資訊|推給他/);
+    }
+    expect(say(engine)).toMatch(/換好感|攪亂資訊|推給他/);
+    // 那一隊三張失敗：說他是好人不可能是真的，換不換都只能說壞人。
+    const allRed = obs({ ...red, questHistory: [{ round: 1, team: ['s1', 's2', 's6'], result: 'fail', failCount: 3 }] as PlayerObservation['questHistory'] });
+    const k = layered('s5', DEFAULT_AGENT_TUNING, { claim: 'good' });
+    const made = k.declareLake(allRed, 's6', 'evil');
+    expect(made).toBe('evil');
+    expect(explainLakeClaim(explainSnapshot(allRed, k)!, 's6', 'evil', made).plain!.choice).toContain('：好人持湖不可能看到他是好人，那樣說等於承認自己是紅方。');
   });
 
   it('紅方宣告：說出為什麼這樣說（洗白、遮掩、換好感、栽贓、另一種說法好人不可能說）', () => {

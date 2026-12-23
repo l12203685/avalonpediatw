@@ -27,7 +27,7 @@ import { computePyramidScores } from './baseline';
 import { beliefOptionsFrom, defaultBeliefOptions } from './belief/BeliefOptions';
 import { failCards, missionFailed } from './missionFacts';
 import { ForwardAgent, USE_FORWARD_REASONING, interpret, type ForwardDecision } from './forward';
-import { estimateMerlinLikenessFromHistory, estimateSuspicionFromHistory, goodLakeAvoidSet, nextLakeExists } from './LakePolicy';
+import { estimateMerlinLikenessFromHistory, estimateSuspicionFromHistory, goodLakeAvoidSet, nextLakeExists, pickLakeTargetForTeam } from './LakePolicy';
 import { claimPossibleForGoodHolder, returnLakeOptions } from './belief/Certainty';
 import { anyGate, certaintyFor, gateOptionsFrom, teamGateBreach } from './LogicGates';
 import { analyzeGoodLake } from './GoodLakeInfo';
@@ -337,7 +337,7 @@ function questRecordTxt(obs: PlayerObservation, id: string): string {
 /**
  * 出手當下的觀察複製一份，之後拿它產生理由（觀察跟房間共用紀錄陣列，晚一點算時房間已經往下走了）。複製不了（不是純資料）回 null，呼叫端當場算。
  * 複製帶不走掛在原本觀察上的 Round 38 `ownView` 偏移（WeakMap）：接過來共用同一份，不然全場第一次派隊（沒有紀錄當種子）複本會重新抽，
- * 理由講的就不是那一手讀的後驗。`agent` = 剛做完這個決定的 AI：它當時走的前向推理也接到複本上（`decisionOf`）。
+ * 理由講的就不是那一手讀的後驗。`agent` = 剛做完這個決定的 AI：它當時走的前向推理（`decisionOf`）、持湖時挑的人和宣告（`lakes`）也接到複本上。
  * 練習局（GameServer）和「我的騎士」自我對打（myKnightSelfPlay）都用這一個。
  */
 export function explainSnapshot(obs: PlayerObservation, agent?: AvalonAgent): PlayerObservation | null {
@@ -350,8 +350,14 @@ export function explainSnapshot(obs: PlayerObservation, agent?: AvalonAgent): Pl
   shareOwnViewOffsets(obs, snap);
   const made = decisionOf(obs, agent);
   if (made) decisions.set(snap, made);
+  const lake = agent instanceof HeuristicAgent && agent.lastLake?.obs === obs ? agent.lastLake : null;
+  if (lake) lakes.set(snap, { target: lake.target && { ...lake.target }, claim: lake.claim && { ...lake.claim }, knight: hasResidualLayer(agent) });
   return snap;
 }
+
+/** 那一次持湖真的挑了誰、宣告什麼（`HeuristicAgent.lastLake`）；`knight` = 有模仿層的 AI騎士。 */
+type MadeLake = Pick<NonNullable<HeuristicAgent['lastLake']>, 'target' | 'claim'> & { knight: boolean };
+const lakes = new WeakMap<PlayerObservation, MadeLake>();
 
 /** 一個決定當時真的走的前向推理（動作和軌跡在 `forward.last`）和所有層之後的動作（最後一步的鐵邏輯閘門之前，見 `ironFinal`）。 */
 interface MadeDecision { agent: HeuristicAgent; forward: ForwardAgent; action: AgentAction }
@@ -1549,7 +1555,11 @@ function lakeReplay<T>(run: () => T): T {
  */
 function redLakeWhy(obs: PlayerObservation, targetId: string, candidates: readonly string[], tuning: AgentTuning): string | null {
   return lakeReplay(() => {
-    if (tuning.redLakeLoyal || redLakeDisguiseNow(tuning, obs) || redLakePlan92(tuning, obs)) return '它這次裝成好人來湖，挑的是忠臣坐它的位子會湖的人';
+    if (tuning.redLakeLoyal || redLakeDisguiseNow(tuning, obs) || redLakePlan92(tuning, obs)) {
+      // 條件成立還不夠：湖的真的是那條規則挑的人才這樣說。沒有留下當時的決定（備援規則代打）就照規則挑一次來對。
+      const picked = lakes.get(obs)?.target?.engine ?? pickLakeTargetForTeam('evil', obs, [...candidates], tuning);
+      return picked === targetId ? '它這次裝成好人來湖，挑的是忠臣坐它的位子會湖的人' : null;
+    }
     if (obs.knownEvils.includes(targetId)) return `湖隊友可以宣告他是好人、幫他洗白${nextLakeExists(obs) ? '，下一湖也留在紅方手上' : ''}`;
     if (!tuning.evilLakeHumanStrategy) return null;
     const others = observerLakeTargets(obs, ironLakeTargets(obs, candidates)).filter((id) => !obs.knownEvils.includes(id));
@@ -1565,11 +1575,36 @@ function redLakeWhy(obs: PlayerObservation, targetId: string, candidates: readon
   });
 }
 
+/**
+ * 湖人的理由。引擎挑的人後來被換掉時（AI騎士 的模仿層，或之後的鐵邏輯閘門），跟派隊、投票一樣開頭就說這手是誰決定的、引擎本來會湖誰，
+ * 不拿引擎的規則解釋實際湖的人；只留跟規則無關的事實（還湖）。
+ */
 export function explainLakeTarget(
   obs: PlayerObservation,
   targetId: string,
   eligible: readonly string[],
   tuning: AgentTuning = getDefaultAgentTuning(),
+): DecisionExplanation {
+  const ex = lakeTargetReason(obs, targetId, eligible, tuning);
+  const made = lakes.get(obs);
+  if (!made?.target || made.target.engine === targetId) return ex;
+  const { engine, layer } = made.target;
+  const imitated = made.knight && layer === targetId;
+  const who = obs.myTeam !== 'evil' || isOberon(obs) ? '' : obs.knownEvils.includes(targetId) ? '（它的紅方隊友）' : '（不是它認得的隊友）';
+  const mismatch = plainMismatch(imitated ? 'imitated' : 'replaced', `它湖 ${plainSeat(obs, targetId)}${who}`, `湖 ${plainSeat(obs, imitated ? engine : layer)}`);
+  const back = tuning.returnLake && returnLakeOptions(obs, obs.myPlayerId, eligible.filter((id) => id !== obs.myPlayerId)).includes(targetId);
+  const choice = `${joinParts([mismatch, back && `上一個湖宣告它是壞人，${plainSeat(obs, targetId)} 照公開紀錄確定是好人：這一湖是還湖`])}。`;
+  return {
+    ...withReplay(ex, { rule: `引擎湖 ${seatTxt(obs, engine)}`, mismatch: true, why: imitated ? 'imitated' : 'replaced' }),
+    ...(ex.plain ? { plain: { ...ex.plain, choice } } : {}),
+  };
+}
+
+function lakeTargetReason(
+  obs: PlayerObservation,
+  targetId: string,
+  eligible: readonly string[],
+  tuning: AgentTuning,
 ): DecisionExplanation {
   const candidates = eligible.filter((id) => id !== obs.myPlayerId);
   const pick = `它湖 ${plainSeat(obs, targetId)}`;
@@ -1659,15 +1694,19 @@ export function explainLakeTarget(
   };
 }
 
+/** 好人持湖只可能這樣宣告（另一種說法不可能是真的）：不管是引擎、模仿層還是鐵邏輯閘門決定的，理由都是這個。 */
+function onlyPossibleClaim(obs: PlayerObservation, targetId: string, claim: 'good' | 'evil', tuning: AgentTuning): boolean {
+  const other = claim === 'good' ? 'evil' : 'good';
+  const possible = (c: 'good' | 'evil'): boolean => claimPossibleForGoodHolder(obs, obs.myPlayerId, targetId, c);
+  return lakeReplay(() => (tuning.redPossibleClaimsOnly && !possible(other) && possible(claim)) || ironFixDeclare(obs, targetId, other) === claim);
+}
+
 /**
  * 紅方為什麼這樣宣告（`decideLakeClaimForTeam`）：另一種說法好人不可能說，就只能這樣說；不然看湖到的是誰——隊友洗白、它不認得的紅方
  * 遮掩、好人說實話換好感或栽贓。對不上這幾種的 = ''。
  */
 function redClaimWhy(obs: PlayerObservation, targetId: string, actual: 'good' | 'evil' | undefined, claim: 'good' | 'evil', tuning: AgentTuning): string {
-  const other = claim === 'good' ? 'evil' : 'good';
-  const possible = (c: 'good' | 'evil'): boolean => claimPossibleForGoodHolder(obs, obs.myPlayerId, targetId, c);
-  const onlyOne = lakeReplay(() => (tuning.redPossibleClaimsOnly && !possible(other) && possible(claim)) || ironFixDeclare(obs, targetId, other) === claim);
-  if (onlyOne) return `好人持湖不可能看到他是${other === 'good' ? '好人' : '壞人'}，那樣說等於承認自己是紅方`;
+  if (onlyPossibleClaim(obs, targetId, claim, tuning)) return `好人持湖不可能看到他是${claim === 'good' ? '壞人' : '好人'}，那樣說等於承認自己是紅方`;
   if (actual === 'evil') return claim === 'good' ? (obs.knownEvils.includes(targetId) ? '替隊友洗白' : '替自己人遮掩') : '';
   if (actual !== 'good') return '';
   if (claim === 'good') return '說實話換好感，之後比較好上任務';
@@ -1708,6 +1747,13 @@ export function explainLakeClaim(
   }
   const target = plainSeat(obs, targetId);
   const said = claim === 'good' ? '好人' : '壞人';
+  // 引擎的宣告被模仿層換掉（只有紅方會；好人一律照實）：跟派隊、投票一樣說引擎本來會怎麼宣告，不替換過的宣告編理由。
+  const made = lakes.get(obs);
+  const swapped = obs.myTeam === 'evil' && made?.claim?.targetId === targetId && made.claim.engine !== claim
+    && !(claim !== null && onlyPossibleClaim(obs, targetId, claim, tuning)) ? { engine: made.claim.engine, why: made.knight ? 'imitated' as const : 'replaced' as const } : null;
+  const settle = (what: string, why: string): string => (swapped
+    ? `${plainMismatch(swapped.why, what, swapped.engine === null ? '不公開結果' : `宣告他是${swapped.engine === 'good' ? '好人' : '壞人'}`)}。`
+    : `${what}${why ? `：${why}` : ''}。`);
   let choice: string;
   if (obs.myTeam === 'good') {
     choice = claim === null
@@ -1716,19 +1762,19 @@ export function explainLakeClaim(
   } else if (claim === null) {
     choice = bothImpossible
       ? `它湖了 ${target}，看到是${seen}。照公開紀錄，不管宣告好人或壞人都會證明它自己是紅方，所以不宣告。`
-      : `它湖了 ${target}，看到是${seen}，選擇不公開結果。`;
+      : settle(`它湖了 ${target}，看到是${seen}，選擇不公開結果`, '');
   } else {
     const who = isAlly ? '（它的紅方隊友）' : actual === 'evil' ? `（${isOberon(obs) ? '奧伯倫不認識隊友，湖了才知道是自己人' : '它不認得的紅方：奧伯倫'}）` : '';
-    const why = redClaimWhy(obs, targetId, actual, claim, tuning);
-    choice = `它湖了 ${target}，看到是${seen}${who}，${truthful ? '照實宣告' : '卻宣告'} ${target} 是${said}${truthful ? '' : '（說謊）'}${why ? `：${why}` : ''}。`;
+    choice = settle(`它湖了 ${target}，看到是${seen}${who}，${truthful ? '照實宣告' : '卻宣告'} ${target} 是${said}${truthful ? '' : '（說謊）'}`, redClaimWhy(obs, targetId, actual, claim, tuning));
   }
-  return {
+  const base: DecisionExplanation = {
     reason: `${parts.join('；')}。`,
     rule,
     knowledge: describeKnowledge(obs),
     ...campSuspects(obs),
     plain: plainOf(obs, 'lake_declare', choice),
   };
+  return swapped ? withReplay(base, { rule: `引擎${swapped.engine === null ? '不宣告' : `宣告${swapped.engine === 'good' ? '好人' : '壞人'}`}`, mismatch: true, why: swapped.why }) : base;
 }
 
 /** 刺殺的白話名次：先看分層，再看分數；`front` 是真正挑人的那一層。 */

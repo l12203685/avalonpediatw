@@ -20,9 +20,10 @@ import type { Player, Room, Role } from '@avalon/shared';
 
 import { GameServer, isBotLakeViaAgentEnabled } from './GameServer';
 import { HeuristicAgent } from '../ai/HeuristicAgent';
+import { KnightAgent } from '../arena/knightAgent';
 import { RandomAgent } from '../ai/RandomAgent';
 import { DEFAULT_AGENT_TUNING, LEGACY_AGENT_TUNING } from '../ai/AgentTuning';
-import type { AvalonAgent } from '../ai/types';
+import type { AvalonAgent, PlayerObservation } from '../ai/types';
 import type { GameEngine } from '../game/GameEngine';
 
 const EVIL: Role[] = ['assassin', 'morgana', 'mordred', 'oberon'];
@@ -124,6 +125,32 @@ describe('GameServer bot lake — agent decides target and claim', () => {
     expect(['p2', 'p5', 'p6']).toContain(server.pickBotLakeTarget(room, 'p7', eligible, ENGINE));
     const claimRoom = { ...room, ladyOfTheLakeResult: 'evil' } as Room;
     expect(server.decideBotLakeClaim(claimRoom, 'p7', 'p2', ENGINE)).toBe('evil');
+  });
+
+  it('practice reasons read the lake the agent really made: an AI騎士 whose layer replaced the target and the claim says so', () => {
+    const server = makeServer() as unknown as {
+      botAgents: Map<string, AvalonAgent>;
+      isPracticeRoom(id: string): boolean;
+      pickBotLakeTargetDetailed(r: Room, holderId: string, eligible: readonly string[], engine: GameEngine): { target: string; source: string; agent?: AvalonAgent; obs?: PlayerObservation };
+      decideBotLakeClaimDetailed(r: Room, holderId: string, targetId: string, engine: GameEngine): { claim: 'good' | 'evil' | null; actual?: 'good' | 'evil'; source: string; agent?: AvalonAgent; obs?: PlayerObservation };
+      preparePracticeTrace(r: Room, botId: string, obs: PlayerObservation, input: unknown): object;
+      practiceExplainPending: WeakMap<object, { fill: () => { plain?: { choice: string } } }>;
+    };
+    server.isPracticeRoom = () => true;
+    const knight = new KnightAgent('p1', HUMAN_STRATEGY, null);
+    Object.assign(knight.residualPolicy, { lakeTarget: () => 'p7', lakeClaim: () => 'evil' });
+    server.botAgents.set('p1', knight);
+    const room = makeRoom();
+    const pick = server.pickBotLakeTargetDetailed(room, 'p1', ELIGIBLE, ENGINE);
+    expect(pick).toMatchObject({ target: 'p7', source: 'agent' });
+    const lake = server.preparePracticeTrace(room, 'p1', pick.obs!, { kind: 'lake_target', targetId: pick.target, eligible: ELIGIBLE, source: pick.source, agent: pick.agent });
+    const seen = { ...room, ladyOfTheLakeResult: 'good' } as Room;
+    const said = server.decideBotLakeClaimDetailed(seen, 'p1', 'p7', ENGINE);
+    expect(said.claim).toBe('evil');
+    const claim = server.preparePracticeTrace(seen, 'p1', said.obs!, { kind: 'lake_declare', targetId: 'p7', claim: said.claim, actual: said.actual, source: said.source, agent: said.agent });
+    // 理由是空檔才算的：AI 已經做了別的決定，說的還是那一次。
+    expect(server.practiceExplainPending.get(lake)!.fill().plain!.choice).toMatch(/^這手是模仿.*它湖 7家（不是它認得的隊友）；引擎本來會湖 2家/);
+    expect(server.practiceExplainPending.get(claim)!.fill().plain!.choice).toMatch(/^這手是模仿.*宣告 7家 是壞人（說謊）；引擎本來會宣告他是好人/);
   });
 
   it('only ever returns an eligible id', () => {

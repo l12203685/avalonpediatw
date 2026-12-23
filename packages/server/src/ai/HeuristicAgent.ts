@@ -885,6 +885,12 @@ export class HeuristicAgent implements AvalonAgent {
   lastForward: { obs: PlayerObservation; forward: ForwardAgent; action: AgentAction } | null = null;
 
   /**
+   * 解釋端用（決策不讀）：上一次持湖的觀察、挑的對象、宣告。`engine` = 這一層的決定；`layer` = AI騎士 的模仿層換過之後的（KnightAgent 填；
+   * 沒有換 = 跟 `engine` 一樣），最後一步的鐵邏輯閘門還可能再換掉它。
+   */
+  lastLake: { obs: PlayerObservation; target?: { engine: string; layer: string }; claim?: { targetId: string; engine: 'good' | 'evil' | null } } | null = null;
+
+  /**
    * 派西的五條線（`percivalLines`，PercivalLines.ts）：派西的提議與投票在所有層之後、鐵邏輯之前再看一次（關著：同一個動作）。
    * 派西 1-1 當隊長（`percivalR1Seats`，PercivalR1Lead.ts；Edward 2026-12-10「100% 不會派 4 和 8」「先決定要不要外灑」「當然是全套用」）：
    * 同一個位置換成校正後的派法（不派姆指、外灑是混合策略、下一個隊長與夾姆指低頻）。
@@ -993,7 +999,9 @@ export class HeuristicAgent implements AvalonAgent {
       ? lakePolicyPickTarget(obs, undefined, this.tuning)
       : lakePolicyPickTarget(obs, validTargets, this.tuning);
     // 鐵邏輯（IronGate.ts；沒有開關）：湖的最後一步。
-    return ironFixLake(obs, validTargets ?? deriveValidLakeTargets(obs), t);
+    const engine = ironFixLake(obs, validTargets ?? deriveValidLakeTargets(obs), t);
+    this.lastLake = { obs, target: { engine, layer: engine } };
+    return engine;
   }
 
   /**
@@ -1007,7 +1015,9 @@ export class HeuristicAgent implements AvalonAgent {
     targetId: string,
     trueFaction: 'good' | 'evil' | undefined,
   ): 'good' | 'evil' | null {
-    return lakePolicyDeclare(obs, targetId, trueFaction, this.tuning);
+    const engine = lakePolicyDeclare(obs, targetId, trueFaction, this.tuning);
+    this.lastLake = { ...(this.lastLake?.obs === obs ? this.lastLake : { obs }), claim: { targetId, engine } };
+    return engine;
   }
 
   // ── Memory lifecycle ────────────────────────────────────────

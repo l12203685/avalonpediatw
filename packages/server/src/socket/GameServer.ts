@@ -2047,20 +2047,20 @@ export class GameServer implements LiveSnapshotHost {
     return this.pickBotLakeTargetDetailed(r, holderId, eligible, engine)?.target;
   }
 
-  /** `pickBotLakeTarget` plus whether the agent or the random fallback decided. */
+  /** `pickBotLakeTarget` plus whether the agent or the random fallback decided（agent 決定的附上它和它讀的觀察，理由照那一次說）。 */
   private pickBotLakeTargetDetailed(
     r: Room,
     holderId: string,
     eligible: readonly string[],
     engine: GameEngine,
-  ): { target: string; source: 'agent' | 'fallback' } | undefined {
+  ): { target: string; source: 'agent' | 'fallback'; agent?: AvalonAgent; obs?: PlayerObservation } | undefined {
     if (eligible.length === 0) return undefined;
     const agent = this.botAgents.get(holderId);
     if (isBotLakeViaAgentEnabled() && hasLakeApi(agent)) {
       try {
         const obs = this.buildBotObservation(r, holderId, engine, 'team_select');
         const pick = agent.pickLakeTarget(obs, eligible);
-        if (eligible.includes(pick)) return { target: pick, source: 'agent' };
+        if (eligible.includes(pick)) return { target: pick, source: 'agent', agent, obs };
         console.warn(`[bot] lake target ${pick} from ${holderId} is not eligible; using random fallback`);
       } catch (err) {
         console.error(`[bot] Agent threw in pickLakeTarget for ${holderId}:`, err);
@@ -2096,13 +2096,13 @@ export class GameServer implements LiveSnapshotHost {
     return this.decideBotLakeClaimDetailed(room, holderId, targetId, engine).claim;
   }
 
-  /** `decideBotLakeClaim` plus the seen camp and whether the agent decided. */
+  /** `decideBotLakeClaim` plus the seen camp and whether the agent decided（agent 決定的附上它和它讀的觀察）。 */
   private decideBotLakeClaimDetailed(
     room: Room,
     holderId: string,
     targetId: string,
     engine?: GameEngine,
-  ): { claim: 'good' | 'evil' | null; actual?: 'good' | 'evil'; source: 'agent' | 'fallback' } {
+  ): { claim: 'good' | 'evil' | null; actual?: 'good' | 'evil'; source: 'agent' | 'fallback'; agent?: AvalonAgent; obs?: PlayerObservation } {
     const holder = room.players[holderId];
     const target = room.players[targetId];
     const holderTeam = holder?.team;
@@ -2125,7 +2125,7 @@ export class GameServer implements LiveSnapshotHost {
         const obs = this.buildBotObservation(room, holderId, engine, 'team_select');
         const claim = agent.declareLake(obs, targetId, actualTargetTeam);
         if (claim === 'good' || claim === 'evil' || claim === null) {
-          return { claim, actual: actualTargetTeam, source: 'agent' };
+          return { claim, actual: actualTargetTeam, source: 'agent', agent, obs };
         }
       } catch (err) {
         console.error(`[bot] Agent threw in declareLake for ${holderId}:`, err);
@@ -3602,8 +3602,8 @@ export class GameServer implements LiveSnapshotHost {
             const lakePick = this.pickBotLakeTargetDetailed(r, holderId, eligible, engine);
             const targetId = lakePick?.target;
             const lakeTargetTrace = lakePick && this.isPracticeRoom(roomId)
-              ? this.preparePracticeTrace(r, holderId, this.buildBotObservation(r, holderId, engine, 'team_select'), {
-                  kind: 'lake_target', targetId: lakePick.target, eligible, source: lakePick.source,
+              ? this.preparePracticeTrace(r, holderId, lakePick.obs ?? this.buildBotObservation(r, holderId, engine, 'team_select'), {
+                  kind: 'lake_target', targetId: lakePick.target, eligible, source: lakePick.source, agent: lakePick.agent,
                 })
               : null;
             if (targetId) {
@@ -3632,8 +3632,8 @@ export class GameServer implements LiveSnapshotHost {
                       const decided = this.decideBotLakeClaimDetailed(s2, holderId, targetId, eng2);
                       const claim = decided.claim;
                       const claimTrace = this.isPracticeRoom(roomId)
-                        ? this.preparePracticeTrace(s2, holderId, this.buildBotObservation(s2, holderId, eng2, 'team_select'), {
-                            kind: 'lake_declare', targetId, claim, actual: decided.actual, source: decided.source,
+                        ? this.preparePracticeTrace(s2, holderId, decided.obs ?? this.buildBotObservation(s2, holderId, eng2, 'team_select'), {
+                            kind: 'lake_declare', targetId, claim, actual: decided.actual, source: decided.source, agent: decided.agent,
                           })
                         : null;
                       if (claim !== null) {
@@ -5282,13 +5282,14 @@ export class GameServer implements LiveSnapshotHost {
       | { kind: 'team_propose'; teamIds: string[]; source: 'agent' | 'fallback'; agent?: AvalonAgent }
       | { kind: 'team_vote'; vote: boolean; source: 'agent' | 'fallback'; agent?: AvalonAgent }
       | { kind: 'quest_card'; card: 'success' | 'fail'; source: 'agent' | 'fallback'; agent?: AvalonAgent }
-      | { kind: 'lake_target'; targetId: string; eligible: readonly string[]; source: 'agent' | 'fallback' }
+      | { kind: 'lake_target'; targetId: string; eligible: readonly string[]; source: 'agent' | 'fallback'; agent?: AvalonAgent }
       | {
           kind: 'lake_declare';
           targetId: string;
           claim: 'good' | 'evil' | null;
           actual?: 'good' | 'evil';
           source: 'agent' | 'fallback';
+          agent?: AvalonAgent;
         }
       // 'auto'：真人刺客超過 5 分鐘未選擇，伺服器照 AI 建議代刺（記在真人的座位，但不是他的決定）
       | { kind: 'assassinate'; targetId: string; source: 'agent' | 'fallback' | 'auto'; agent?: AvalonAgent },
