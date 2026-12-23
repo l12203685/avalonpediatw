@@ -106,6 +106,8 @@ export function reuseOrFlow80(tuning: Readonly<AgentTuning>, obs: PlayerObservat
 }
 
 export type TeamGate80 = (team: readonly string[]) => boolean;
+/** 由嚴到寬的一串關卡，至少一關。 */
+export type TeamGates80 = readonly [TeamGate80, ...TeamGate80[]];
 
 /**
  * 第 80 回合的挑法：`cur` = 現行預設這一次會派的隊；`allowed` = 梅林自己的關卡（邏輯閘門、湖、證明的紅），給一串 = 由嚴到寬，用第一個換得出乾淨隊的（#612）；
@@ -115,7 +117,7 @@ export function loyalFree80Team(
   tuning: Readonly<AgentTuning>,
   obs: PlayerObservation,
   cur: readonly string[],
-  allowed: TeamGate80 | readonly TeamGate80[],
+  allowed: TeamGate80 | TeamGates80,
   publicAllowed: TeamGate80,
   barred: readonly string[],
 ): readonly string[] {
@@ -132,7 +134,7 @@ export function loyalFree80Team(
   const plausible = set.teams.filter((t) => t.plausible);
   round80Stats.setSize += plausible.length;
   // 下面能換的隊：說得通的；不是位元 4、現行的隊又帶拇指時，說得通的範圍外也行（用能力避開）。都換不出 = 最後一關。
-  const gates = typeof allowed === 'function' ? [allowed] : allowed;
+  const gates: readonly TeamGate80[] = typeof allowed === 'function' ? [allowed] : allowed;
   const from = (bits & 4) !== 0 || !curThumb ? plausible : set.teams;
   const gate = gates.find((g) => from.some((t) => t.thumbs === 0 && g(t.team))) ?? gates[gates.length - 1];
   const clean = plausible.filter((t) => t.thumbs === 0 && gate(t.team));

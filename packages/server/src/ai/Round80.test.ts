@@ -170,8 +170,8 @@ describe('round 80: the plausible set and the pick', () => {
     const cur = [seatId(4), seatId(5), seatId(9)];
     const any = (): boolean => true;
     const none = (): boolean => false;
-    const pick = (scope: number, allowed: Parameters<typeof loyalFree80Team>[3], publicOk: (team: readonly string[]) => boolean = any): readonly string[] =>
-      loyalFree80Team(T({ merlinLoyalFree80: 0.5, merlinLoyalFreeScope80: scope }), o, cur, allowed, publicOk, []);
+    const pick = (scope: number, allowed: Parameters<typeof loyalFree80Team>[3], publicOk: (team: readonly string[]) => boolean = any, from: readonly string[] = cur): readonly string[] =>
+      loyalFree80Team(T({ merlinLoyalFree80: 0.5, merlinLoyalFreeScope80: scope }), o, from, allowed, publicOk, []);
     const best = pick(0, any);
     const notBest = (team: readonly string[]): boolean => [...team].sort().join() !== [...best].sort().join();
     const second = pick(0, notBest);
@@ -189,6 +189,9 @@ describe('round 80: the plausible set and the pick', () => {
     const own = pick(0, [notBest, any], onlyBest);
     expect(notBest(own)).toBe(true);
     expect(own.some((id) => seen.map(seatId).includes(id))).toBe(false);
+    // A red-free current team outside the plausible set only gives way to a plausible one.
+    expect(pick(0, notBest, onlyBest, second)).toBe(second);
+    expect(pick(0, [notBest, any], onlyBest, second)).toEqual(best);
   });
 
   it('bit 8: among the clean plausible teams, Merlin\'s own P(clean) first', () => {

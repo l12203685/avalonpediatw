@@ -17,7 +17,7 @@ import { overridesForTable } from './humanProfile';
 import { withSeededRandom } from './benchmark/agreement';
 import { loyalViewGate, percivalPublicSupportScore, publicLoyalView } from './PercivalFlowLead';
 import { MERLIN_LV_BITE_ONLY, MERLIN_LV_EXPLAIN, MERLIN_LV_KEEP_THUMB, MERLIN_LV_STRICT_C7, MERLIN_LV_TEAM, MERLIN_LV_UNGATED_80, merlinLoyalViewApplies, merlinLoyalViewGates80, merlinLoyalViewPick, merlinLoyalViewPlain, type MerlinLoyalViewPick } from './MerlinLoyalView';
-import type { TeamGate80 } from './Round80';
+import type { TeamGate80, TeamGates80 } from './Round80';
 import { replayRule } from './explain';
 import { buildScenario, observationOf } from './scenarios/scenarioSuite';
 import type { PlayerObservation } from './types';
@@ -213,7 +213,7 @@ describe('#612: the team round 80 puts in for a kept team with a red he sees pas
   it('the gates, strictest first: C6 → no iron bite → his own (bit 8 skips the first); outside the scope of the step only his own', () => {
     const obs = scenario(SEES_239, SPOT3);
     const own = (): boolean => true;
-    const gates = (ov: Partial<AgentTuning>, o: PlayerObservation = obs, allowed: TeamGate80 = own): TeamGate80[] => merlinLoyalViewGates80(tuningOf(ov), o, 4, allowed, own);
+    const gates = (ov: Partial<AgentTuning>, o: PlayerObservation = obs, allowed: TeamGate80 = own, publicAllowed: TeamGate80 = own): TeamGates80 => merlinLoyalViewGates80(tuningOf(ov), o, 4, allowed, publicAllowed);
     for (const only of [gates(BEFORE), gates(OLD), gates(KEEP, { ...obs, failCount: 4 }), gates(KEEP, { ...obs, questResults: ['fail', 'fail'] }), gates(KEEP, { ...obs, myRole: 'percival' })]) {
       expect(only).toHaveLength(1);
       expect(only[0]).toBe(own);
@@ -237,8 +237,10 @@ describe('#612: the team round 80 puts in for a kept team with a red he sees pas
     expect(biteOnly).toHaveLength(2);
     expect(passes(biteOnly[0])).toEqual(noBite);
     expect(biteOnly[1]).toBe(own);
-    // 每一關都還是要過他自己的關卡。
+    // 每一關都還是要過他自己的關卡；前兩關也要過公開視角的邏輯閘門。
     for (const g of gates(ov, obs, () => false)) expect(passes(g).some((x) => x)).toBe(false);
+    const good = cleanFours(obs).find((t) => all[0](t))!;
+    expect(gates(ov, obs, own, (t) => seats(t) !== seats(good)).map((g) => g(good))).toEqual([false, false, true]);
   });
 
   it('parses 0–63', () => {

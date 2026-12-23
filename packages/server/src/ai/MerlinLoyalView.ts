@@ -31,7 +31,7 @@ import {
   loyalViewGate, percivalExplainBreak, percivalPublicSupport, percivalPublicSupportScore, publicLoyalView,
   type LoyalPublicView, type PercivalPublicBlock, type PercivalPublicSupport, type PercivalScored,
 } from './PercivalFlowLead';
-import { reuseOrFlow80, type TeamGate80 } from './Round80';
+import { reuseOrFlow80, type TeamGate80, type TeamGates80 } from './Round80';
 import { merlinBaseCells, merlinBaseRobust, merlinBaseRobustClaim } from './MerlinLoyalBase';
 
 /** 位元 1：梅林派隊照忠臣視角（M0／M2／M3）。 */
@@ -139,7 +139,7 @@ export function merlinLoyalViewGates80(
   size: number,
   allowed: TeamGate80,
   publicAllowed: TeamGate80,
-): TeamGate80[] {
+): TeamGates80 {
   const bits = Math.round(tuning.merlinLoyalView ?? 0);
   if ((bits & MERLIN_LV_UNGATED_80) !== 0 || !merlinLoyalViewApplies(tuning, obs)) return [allowed];
   const need = AVALON_CONFIG[obs.playerCount]?.questFailsRequired[(obs.currentRound ?? 1) - 1] ?? 1;
