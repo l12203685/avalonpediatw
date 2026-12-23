@@ -1,21 +1,17 @@
 /**
- * 優化迴圈第 42 回合・藍方（第 3 階段）：湖的規則只用在第 2 湖（`goodLake41` 位元 256，只量）、
- * 宣告紅的持湖者第 3 局不上隊的較鬆版本（`loyalLakeHolderP42`：只在自己估持湖者是紅的機率夠高時才不帶）；
+ * 優化迴圈第 42 回合・藍方（第 3 階段）：宣告紅的持湖者第 3 局不上隊的較鬆版本（`loyalLakeHolderP42`：只在自己估持湖者是紅的機率夠高時才不帶）；
  * 梅林在隊上偶爾贊成有他看得到的紅的關鍵隊的條件（`merlinKeyApprove42`；專案負責人 11/12：場內可以偶爾投白、不能開外白）。全部預設關。
  */
 import { describe, expect, it } from 'vitest';
 import type { PlayerObservation } from './types';
 import { DEFAULT_AGENT_TUNING, LEGACY_AGENT_TUNING, parseTuningFlag } from './AgentTuning';
-import { goodLake41Pick, merlinKeyApprove41Now } from './BlueRound41';
+import { merlinKeyApprove41Now } from './BlueRound41';
 import { HeuristicAgent } from './HeuristicAgent';
 import { SelfPlayEngine } from './SelfPlayEngine';
 import { ForwardAgent } from './forward/ForwardAgent';
 import type { AgentAction, AvalonAgent } from './types';
 import { lakeHolderBarred40 } from './BlueRound39';
-import { percivalRead39 } from './BlueRound39Percival';
 import { bayesOptionsOf, bayesRedShare } from './belief/BayesBelief';
-import { AuditAgent } from './invariants/AuditAgent';
-import { goodLakeAvoidSet } from './LakePolicy';
 
 const IDS = Array.from({ length: 10 }, (_, i) => `P${i + 1}`);
 const asObs = (o: object) => o as unknown as PlayerObservation;
@@ -54,25 +50,6 @@ describe('round 42 tuning fields', () => {
     expect(parseTuningFlag('loyalLakeHolderP42')).toEqual({ loyalLakeHolderP42: 0.3 });
     expect(parseTuningFlag('loyalLakeHolderP42=0.45')).toEqual({ loyalLakeHolderP42: 0.45 });
     expect(() => parseTuningFlag('loyalLakeHolderP42=1.5')).toThrow();
-    expect(parseTuningFlag('goodLake41=259')).toEqual({ goodLake41: 259 });
-  });
-});
-
-describe('goodLake41 bit 256: the lake rule at lake 2 only', () => {
-  it('lake 1 falls back to the old rule (null); lake 2 picks as goodLake41=3 does', () => {
-    expect(goodLake41Pick(T({ goodLake41: 3 }), lake1, VALID)).not.toBeNull();
-    expect(goodLake41Pick(T({ goodLake41: 259 }), lake1, VALID)).toBeNull();
-    const full = goodLake41Pick(T({ goodLake41: 3 }), lake2, VALID);
-    expect(full).not.toBeNull();
-    expect(goodLake41Pick(T({ goodLake41: 259 }), lake2, VALID)).toBe(full);
-  });
-  it('a last lake (lake 3) also falls back', () => {
-    const lake3 = asObs({
-      ...(lake2 as object), currentRound: 4, questResults: ['success', 'fail', 'fail', 'success'],
-      questHistory: [...(lake2.questHistory as object[]), { round: 4, team: ['P1', 'P2', 'P3', 'P6', 'P7'], result: 'success', failCount: 0 }],
-      lakeHistory: [...(lake2.lakeHistory ?? []), { round: 3, holderId: 'P5', targetId: 'P8', declaredClaim: 'good' }],
-    });
-    expect(goodLake41Pick(T({ goodLake41: 259 }), lake3, VALID)).toBeNull();
   });
 });
 
@@ -90,45 +67,6 @@ describe('loyalLakeHolderP42: the failed-mission holder is barred only when own 
     expect(lakeHolderBarred40(T({ loyalLakePair: 2, loyalLakeHolderP42: Math.min(1, pH + 0.01) }), obs)).toBeNull();
     // without bit 2 the knob does nothing
     expect(lakeHolderBarred40(T({ loyalLakeHolderP42: 0.001 }), obs)).toBeNull();
-  });
-});
-
-describe('goodLake41, Percival: lakes as a loyal holding the thumb fact (INV-PL2), except the read-confident Morgana (ruling (4))', () => {
-  it('same pick as the loyal clone for every mode and lake, or the clone picked the guarded thumb', () => {
-    for (const thumbs of [['P3', 'P4'], ['P1', 'P5'], ['P2', 'P9']]) {
-      for (const o of [lake1, lake2]) {
-        const perc = asObs({ ...(o as object), myRole: 'percival', knownWizards: thumbs });
-        const clone = asObs({ ...(perc as object), myRole: 'loyal' });
-        for (const mode of [1, 2, 3]) {
-          const a = goodLake41Pick(T({ goodLake41: mode }), perc, VALID);
-          const b = goodLake41Pick(T({ goodLake41: mode }), clone, VALID);
-          if (a !== b) {
-            const rd = percivalRead39(perc);
-            expect(rd?.unfav).toBe(b);
-            expect(rd!.conf).toBeGreaterThanOrEqual(0.7);
-          }
-        }
-      }
-    }
-  });
-  it('the audit exemption (ruling (4)) is set only when the goodLake41 score made the pick, never when a diagnostic bit falls back to the old rule', () => {
-    for (const thumbs of [['P3', 'P4'], ['P1', 'P5'], ['P2', 'P9']]) {
-      for (const [o, lakeIdx] of [[lake1, 0], [lake2, 1]] as const) {
-        const perc = asObs({ ...(o as object), myRole: 'percival', knownWizards: thumbs });
-        for (const bits of [3, 259, 3 | 64, 3 | 128]) {
-          const t = T({ goodLake41: bits });
-          const rec = new AuditAgent('P10', t).pickLakeTargetSeeded(perc, VALID, `pl2-${bits}`);
-          const avoid = goodLakeAvoidSet(perc, t);
-          const own = goodLake41Pick(t, perc, VALID.filter((id) => !avoid.has(id)));
-          if (rec.lakeGuard41) {
-            expect(own).toBe(rec.lakeTarget);
-            expect(percivalRead39(perc)?.unfav).toBe(rec.lakeAsLoyal);
-          }
-          const fallsBack = ((bits & 256) && lakeIdx !== 1) || ((bits & 64) && lakeIdx > 0) || ((bits & 128) && lakeIdx === 0);
-          if (fallsBack) { expect(own).toBeNull(); expect(rec.lakeGuard41 ?? false).toBe(false); }
-        }
-      }
-    }
   });
 });
 

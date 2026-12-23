@@ -263,33 +263,3 @@ export function merlinOnTeamOwnApprove(mode: number, obs: PlayerObservation, see
 export function failsNeeded(obs: PlayerObservation): number {
   return AVALON_CONFIG[obs.playerCount ?? obs.allPlayerIds.length]?.questFailsRequired?.[(obs.currentRound ?? 1) - 1] ?? 1;
 }
-
-// ── 藍方持湖的目標（`goodLakeHuman`、`percivalLakeNoMorgana`）──────────────
-
-/**
- * 藍方持湖者的候選名單（原本的規則在這份名單裡挑）：
- *   - `percivalLakeNoMorgana`：派西不湖自己後驗裡比較像莫甘娜的那一根拇指；
- *   - `goodLakeHuman`：最近一次任務成功時，只留「上過那一次任務、沒上過失敗任務」的人（真人：把湖用來確認成功任務上的人，之後由他接著持湖）；沒有這樣的人就不限制。
- * 沒有任何限制適用時回傳原本的名單（同一個陣列）。
- */
-export function goodLakeHumanPool(tuning: Readonly<AgentTuning>, obs: PlayerObservation, candidates: readonly string[]): readonly string[] {
-  let pool = candidates;
-  if (tuning.percivalLakeNoMorgana === true && obs.myRole === 'percival' && (obs.knownWizards ?? []).length === 2) {
-    const share = bayesRedShare(obs, bayesOptionsOf(tuning));
-    const [a, b] = obs.knownWizards as string[];
-    const morgana = (share.get(a) ?? 0.5) > (share.get(b) ?? 0.5) ? a : (share.get(b) ?? 0.5) > (share.get(a) ?? 0.5) ? b : null;
-    const kept = morgana ? pool.filter((id) => id !== morgana) : pool;
-    if (kept.length > 0 && kept.length < pool.length) pool = kept;
-  }
-  if ((tuning.goodLakeHuman ?? 0) > 0) {
-    const results = obs.questResults ?? [];
-    const done = [...obs.questHistory].sort((x, y) => y.round - x.round);
-    const last = done[0];
-    if (last && results[last.round - 1] === 'success') {
-      const stained = new Set(done.filter((q) => results[q.round - 1] === 'fail').flatMap((q) => q.team));
-      const kept = pool.filter((id) => last.team.includes(id) && !stained.has(id));
-      if (kept.length > 0 && kept.length < pool.length) pool = kept;
-    }
-  }
-  return pool;
-}

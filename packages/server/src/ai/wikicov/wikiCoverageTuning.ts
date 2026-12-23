@@ -32,11 +32,6 @@ export interface WikiCovTuningWC {
    */
   wcOberonHideWC: number;
   /**
-   * 缺口 7（W147-6、W147-27）：忠臣、派西持湖，紅方已兩勝（0:2、1:2）或最後一湖（2:2）時，下一局的尾家（第 5 次提議的隊長）
-   * 在自己的後驗裡是紅的比例 ≥ 這個值、又還沒確定是紅 → 湖他（定尾派）。0 = 關。
-   */
-  wcTailLakeWC: number;
-  /**
    * 缺口 6（W206-22）：忠臣、派西要開外白洗尾時先看雙尾派：這隊過了的下一局尾家（這一任往後數 5 家）比不洗時的下一局尾家
    * （當局尾家往後數 5 家）在自己的後驗裡是紅的比例高出 ≥ 這個值 → 不開外白、照正常票投黑。0 = 關。
    */
@@ -50,16 +45,15 @@ export interface WikiCovTuningWC {
 
 export type WikiCovTuningKeyWC = keyof WikiCovTuningWC;
 
-export const WIKICOV_TUNING_KEYS_WC: readonly WikiCovTuningKeyWC[] = ['wcExposedWhiteWC', 'wcRbrR4WC', 'wcNoNextTailWC', 'wcOberonHideWC', 'wcTailLakeWC', 'wcDoubleTailWC', 'wcSourceReadWC'];
+export const WIKICOV_TUNING_KEYS_WC: readonly WikiCovTuningKeyWC[] = ['wcExposedWhiteWC', 'wcRbrR4WC', 'wcNoNextTailWC', 'wcOberonHideWC', 'wcDoubleTailWC', 'wcSourceReadWC'];
 
-export const WIKICOV_DEFAULTS_WC: Readonly<WikiCovTuningWC> = Object.freeze({ wcExposedWhiteWC: 0, wcRbrR4WC: 0, wcNoNextTailWC: 0, wcOberonHideWC: 0, wcTailLakeWC: 0, wcDoubleTailWC: 0, wcSourceReadWC: 0 });
+export const WIKICOV_DEFAULTS_WC: Readonly<WikiCovTuningWC> = Object.freeze({ wcExposedWhiteWC: 0, wcRbrR4WC: 0, wcNoNextTailWC: 0, wcOberonHideWC: 0, wcDoubleTailWC: 0, wcSourceReadWC: 0 });
 
 export const WIKICOV_ENV_WC: Readonly<Record<WikiCovTuningKeyWC, string>> = Object.freeze({
   wcExposedWhiteWC: 'AVALON_TUNING_WC_EXPOSED_WHITE',
   wcRbrR4WC: 'AVALON_TUNING_WC_RBR_R4',
   wcNoNextTailWC: 'AVALON_TUNING_WC_NO_NEXT_TAIL',
   wcOberonHideWC: 'AVALON_TUNING_WC_OBERON_HIDE',
-  wcTailLakeWC: 'AVALON_TUNING_WC_TAIL_LAKE',
   wcDoubleTailWC: 'AVALON_TUNING_WC_DOUBLE_TAIL',
   wcSourceReadWC: 'AVALON_TUNING_WC_SOURCE_READ',
 });
@@ -70,7 +64,6 @@ const RANGE: Readonly<Record<WikiCovTuningKeyWC, [number, number, boolean, numbe
   wcRbrR4WC: [0, 2, true, 1],
   wcNoNextTailWC: [0, 3, true, 1],
   wcOberonHideWC: [0, 3, true, 1],
-  wcTailLakeWC: [0, 0.95, false, 0.3],
   wcDoubleTailWC: [0, 1, false, 0.15],
   wcSourceReadWC: [0, 1, true, 1],
 };

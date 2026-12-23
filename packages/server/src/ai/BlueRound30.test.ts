@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import type { AgentAction, PlayerObservation } from './types';
 import { DEFAULT_AGENT_TUNING, LEGACY_AGENT_TUNING, describeAgentTuning, parseTuningFlag, type AgentTuning } from './AgentTuning';
 import { bayesOptionsOf, bayesTeamClean } from './belief/BayesBelief';
-import { loyalR2ReuseTeam, merlinR2PublicTeam, pickGoodLakeTargetEntropy, publicLakeGain, r1SuccessTeam } from './BlueRound30';
+import { loyalR2ReuseTeam, merlinR2PublicTeam, r1SuccessTeam } from './BlueRound30';
 import { loyalViewOf } from './RedR1Teammate';
 import { goodReuseExactTeam } from './GoodReuseExact';
 
@@ -49,9 +49,6 @@ describe('round 30 tuning fields', () => {
     expect(LEGACY_AGENT_TUNING.goodReuseNoMatchPoint).toBe(false);
     expect(LEGACY_AGENT_TUNING.merlinR2Public).toBe(false);
     expect(parseTuningFlag('merlinR2Public')).toEqual({ merlinR2Public: true });
-    expect(LEGACY_AGENT_TUNING.goodLakeEntropy).toBe(0);
-    expect(parseTuningFlag('goodLakeEntropy')).toEqual({ goodLakeEntropy: 1 });
-    expect(parseTuningFlag('goodLakeEntropy=2')).toEqual({ goodLakeEntropy: 2 });
     expect(parseTuningFlag('loyalR2Reuse')).toEqual({ loyalR2Reuse: 0.8 });
     expect(parseTuningFlag('loyalR2Reuse=0.85')).toEqual({ loyalR2Reuse: 0.85 });
     expect(() => parseTuningFlag('loyalR2Reuse=3')).toThrow();
@@ -158,34 +155,5 @@ describe('goodReuseNoMatchPoint (round 30, loyal / Percival)', () => {
     const on = goodReuseExactTeam({ ...DEFAULT_AGENT_TUNING, goodReuseNoMatchPoint: true }, r3, p3);
     expect(on).toEqual(goodReuseExactTeam(DEFAULT_AGENT_TUNING, r3, p3));
     expect(on).toEqual({ type: 'team_select', teamIds: ['P2', 'P3', 'P6', 'P8'] });
-  });
-});
-
-describe('goodLakeEntropy (round 30, blue lake holder; Edward 2026-11-05)', () => {
-  // After R2: R1 P1 P2 P3 failed with one fail card, R2 P5 P6 P7 P8 succeeded. The lake holder is P10 (clean) or P1 (on the failed team).
-  const lake = (holder: string) => asObs({
-    myPlayerId: holder, myRole: 'loyal', myTeam: 'good', playerCount: 10, allPlayerIds: IDS, knownEvils: [],
-    currentRound: 3, currentLeader: 'P1', failCount: 0, questResults: ['fail', 'success'], gamePhase: 'lady_of_the_lake',
-    questHistory: [
-      { round: 1, team: ['P1', 'P2', 'P3'], result: 'fail', failCount: 1 },
-      { round: 2, team: ['P5', 'P6', 'P7', 'P8'], result: 'success', failCount: 0 },
-    ],
-    voteHistory: [], proposedTeam: [], lakeHistory: [], myLakeResults: [],
-  });
-  const on: AgentTuning = { ...DEFAULT_AGENT_TUNING, beliefStrongTables: false, goodLakeEntropy: 1 };
-  const cands = ['P2', 'P3', 'P4', 'P5', 'P6', 'P9'];
-  it('a truthful-or-mixed declaration never loses information on average (expected entropy drop ≥ 0); the pick is the argmax', () => {
-    const gains = cands.map((c) => publicLakeGain(on, lake('P10'), c));
-    for (const g of gains) expect(g).toBeGreaterThanOrEqual(-1e-9);
-    const best = cands[gains.indexOf(Math.max(...gains))];
-    expect(pickGoodLakeTargetEntropy(on, lake('P10'), cands)).toBe(best);
-    expect(pickGoodLakeTargetEntropy(DEFAULT_AGENT_TUNING, lake('P10'), cands)).toBeNull();
-    expect(pickGoodLakeTargetEntropy(on, asObs({ ...lake('P10'), myTeam: 'evil', myRole: 'assassin' }), cands)).toBeNull();
-  });
-  it('the holder\'s own trustworthiness counts: a holder the table suspects (on the failed R1 team) adds less public information', () => {
-    const others = ['P4', 'P5', 'P6', 'P9'];
-    const clean = Math.max(...others.map((c) => publicLakeGain(on, lake('P10'), c)));
-    const suspect = Math.max(...others.map((c) => publicLakeGain(on, lake('P1'), c)));
-    expect(suspect).toBeLessThan(clean);
   });
 });
