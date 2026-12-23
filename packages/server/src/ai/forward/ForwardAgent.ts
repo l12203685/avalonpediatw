@@ -117,7 +117,7 @@ import { merlinKnownReds, merlinLoyalStyleTeam, merlinPublicPipelineOn, merlinNo
 import { merlinCover77Now, merlinCover77TeamOk, round77Stats } from '../Round77';
 import { loyalFree80Applies, loyalFree80Team } from '../Round80';
 import { MERLIN_LV_TRACE, merlinLoyalViewApplies, merlinLoyalViewPick, type MerlinLoyalViewPick } from '../MerlinLoyalView';
-import { MERLIN_BASE_TRACE, merlinLoyalBaseApplies, merlinLoyalBasePick, merlinSeatLoyalObs, type MerlinBasePick } from '../MerlinLoyalBase';
+import { MERLIN_BASE_NO_THUMB, MERLIN_BASE_TRACE, merlinLoyalBaseApplies, merlinLoyalBasePick, merlinSeatLoyalObs, type MerlinBasePick } from '../MerlinLoyalBase';
 import { tierCover82Applies, tierCover82Team } from '../Round82';
 import { gatedThumb83Applies, gatedThumb83Team } from '../Round83';
 import { failTest85Applies, failTest85Team, r1Split85Applies, r1Split85Team } from '../Round85';
@@ -907,9 +907,9 @@ export class ForwardAgent implements AvalonAgent {
    * 也不換成自己的確定層認定必敗／被支配的隊；紅方盡量維持隊上看得到的隊友人數。同分用座位代號的雜湊挑（固定、不用亂數、不照座位順序）。
    * 找不到這樣的換法只有一種情況：5 人局隊長能合法同隊的兩個人剛好都是他看得到的紅／拇指（梅林坐 1 家、紅方坐 3、4 家，約六分之一）。
    * `rules488` 位元 2（預設開）：照派坐在同一個位置的忠臣會派的隊，帶到一個看得到的紅也照派——站長 2026-12-17「跟忠臣派的一樣」、
-   * 2026-11-20「除非逼不得已…這時只能依據忠臣資訊去派拇指了」。遊戲的第一次提議不會出任務（第 1 局都是正常票，隊上的人不到一半）；
-   * 其他角色坐在這裡都只派 13、14（派西維爾遇到兩根拇指也一樣），留在 12、15 等於告訴 3、4 家「1 家是梅林」。真人桌同一條：站長的禁派組合是「所有玩家」。
-   * 關著：維持原隊，和基準路徑一樣。
+   * 2026-11-20「除非逼不得已…這時只能依據忠臣資訊去派拇指了」。其他角色坐在這裡都只派 13、14（派西維爾遇到兩根拇指也一樣），
+   * 留在 12、15 等於告訴 3、4 家「1 家是梅林」。代價：這一隊真的出任務會帶一個紅（第 1 局都投正常票時兩票對三票，過不了）。
+   * 真人桌同一條：站長的禁派組合是「所有玩家」。關著：維持原隊，和基準路徑一樣。
    */
   private enforceR1P1Ban(obs: PlayerObservation, action: AgentAction): AgentAction {
     if (action.type !== 'team_select' || r1p1ComboOk(obs, action.teamIds)) return action;

@@ -22,6 +22,7 @@ import { enforceObserverRules, exposedRed, observerLakeBreach } from '../ai/Obse
 import { enforceIronRules, ironFixDeclare, ironFixLake } from '../ai/IronGate';
 import { saveTimeKeepsApprove91 } from '../ai/Realism91';
 import { percivalSeatRulesBreach } from '../ai/PercivalR1Lead';
+import { r1p1ComboOk } from '../ai/forward/ForwardAgent';
 import type { AgentTuning } from '../ai/AgentTuning';
 import type { AgentAction, PlayerObservation } from '../ai/types';
 import { deriveValidLakeTargets } from '../ai/LakePolicy';
@@ -86,6 +87,14 @@ export function residualCopyBreach(obs: PlayerObservation, team: readonly string
   if (!prev || prev.length !== team.length) return false;
   const k = teamKey(team);
   return k === teamKey(prev) && teamKey(engineTeam) !== k;
+}
+
+/**
+ * `rules488` 位元 2（Issue #488 A）：第 1 局第 1 次提議的禁派組合是站長給「所有玩家」的規則——殘差層／心情也換不進來
+ * （引擎自己的隊已經過 `ForwardAgent.enforceR1P1Ban`）。兩個陣營都一樣。
+ */
+function bannedFirstTeam(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, team: readonly string[]): boolean {
+  return ((tuning.rules488 ?? 0) & 2) !== 0 && !r1p1ComboOk(obs, team);
 }
 
 /** 殘差層出錯、退回引擎決定的次數（只記次數）。 */
@@ -164,7 +173,8 @@ export function blueTeamBreach(tuning: Readonly<AgentTuning>, obs: PlayerObserva
 
 /**
  * 殘差層的隊：前幾名裡第一個可以用的（引擎的隊本身一定可以）；都不行 → 引擎的隊。
- * 不能用 = 照抄同一局上一次提議而引擎沒有照抄（`residualCopyBreach`，兩個陣營），或藍方座位破了藍方硬規則（`blueTeamBreach`）。
+ * 不能用 = 照抄同一局上一次提議而引擎沒有照抄（`residualCopyBreach`，兩個陣營）、第 1 局第 1 次提議的禁派組合（`bannedFirstTeam`，兩個陣營），
+ * 或藍方座位破了藍方硬規則（`blueTeamBreach`）。
  * 紅方座位沒有照抄時和以前一樣是第一名（`applyResidualAction`）。
  */
 export function residualTeam(r: KnightPolicy, tuning: Readonly<AgentTuning>, obs: PlayerObservation, engineTeam: readonly string[]): string[] {
@@ -172,7 +182,7 @@ export function residualTeam(r: KnightPolicy, tuning: Readonly<AgentTuning>, obs
   const blue = (obs.seatTeam ?? obs.myTeam) === 'good';
   for (const { team } of r.rankTeams(obs, engineTeam, 5)) {
     if (teamKey(team) === engineKey) return team;
-    if (residualCopyBreach(obs, team, engineTeam)) continue;
+    if (residualCopyBreach(obs, team, engineTeam) || bannedFirstTeam(tuning, obs, team)) continue;
     // 第 94 回合 `knightRideGuard94`（站長裁定 2026-12-03 #371 起預設開）：紅方座位不把引擎沒騎著的公開乾淨核心換成騎著核心的隊。
     if (!blue && knightRideBreach94(tuning, obs, team, engineTeam)) continue;
     // 第 95 回合 `knightCopyAny95`／`knightExactCopy95`（預設開：站長 12/02 少照派延伸到 AI騎士 那一層，12/03 練習房回饋）、`neiHeiConsistency95`（預設關）：照抄同一局前面任何一次提議；完全照派；放了內黑的人又放他內黑過的那一隊其他人全部。
@@ -426,7 +436,7 @@ export class KnightAgent extends HeuristicAgent {
         const engineKey = teamKey(a.teamIds);
         const cands = r.teamScores(obs, a.teamIds, 8)
           .filter(({ team }) => teamKey(team) === engineKey
-            || (!residualCopyBreach(obs, team, a.teamIds) && (!blue || !blueTeamBreach(this.tuning, obs, team, a.teamIds))));
+            || (!residualCopyBreach(obs, team, a.teamIds) && !bannedFirstTeam(this.tuning, obs, team) && (!blue || !blueTeamBreach(this.tuning, obs, team, a.teamIds))));
         if (cands.length === 0) return a;
         const z = cands.map(({ team, z: s }) => s - MOOD.grudge * maxOver(team, v.grudge) + MOOD.trust * maxOver(team, v.trust));
         return { type: 'team_select', teamIds: [...cands[pickTempered(z, T, this.moodRand)].team] };

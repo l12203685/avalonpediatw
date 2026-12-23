@@ -2,6 +2,7 @@
  * AI騎士 殘差層的兩道護欄（練習局 §5B〈練習被針對〉PR #263）：
  *   照抄：殘差層／心情不能把引擎的隊換成同一局上一次提議的完全照抄（引擎自己已經照抄時不管；第 1 次、強制局不管）；
  *   湖：殘差層／心情換掉的湖不能湖公開確定的好／紅（還湖除外），不看 `showBadRules`。
+ * 加上第 1 局第 1 次提議的禁派組合（`rules488` 位元 2，Issue #488 A）：引擎不派的，殘差層／心情也換不進來。
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import type { PlayerObservation, VoteRecord } from '../../ai/types';
@@ -75,6 +76,44 @@ describe('照抄護欄 — residualCopyBreach', () => {
   it('can be switched off for measurement', () => {
     knightGuards.copy = false;
     expect(residualCopyBreach(obs(), COPY, OTHER)).toBe(false);
+  });
+});
+
+describe('第 1 局第 1 次提議的禁派組合 — residualTeam、心情（Issue #488 A）', () => {
+  const FIRST = { failCount: 0, voteHistory: [] };
+  const BAN = ['P1', 'P2', 'P3']; // 123
+  const engine = ['P1', 'P7', 'P8'];
+  const on = { ...DEFAULT_AGENT_TUNING, rules488: 2 };
+  const off = { ...DEFAULT_AGENT_TUNING, rules488: 0 };
+
+  it('skips a banned combo for the next residual team (blue and red seats); off = the residual top pick', () => {
+    const red = { myTeam: 'evil' as const, myRole: 'assassin' as PlayerObservation['myRole'], knownEvils: ['P9'] };
+    for (const seat of [{}, red]) {
+      expect(residualTeam(stubPolicy([BAN, OTHER]), on, obs({ ...FIRST, ...seat }), engine)).toEqual(OTHER);
+      expect(residualTeam(stubPolicy([BAN, OTHER]), off, obs({ ...FIRST, ...seat }), engine)).toEqual(BAN);
+    }
+    // 只禁遊戲的第一次提議。
+    expect(residualTeam(stubPolicy([BAN, OTHER]), on, obs(), engine)).toEqual(BAN);
+  });
+
+  it('5 players: 12 / 34 / 45 / 15 are skipped too', () => {
+    const five = obs({ ...FIRST, playerCount: 5, allPlayerIds: IDS.slice(0, 5) });
+    for (const t of [['P1', 'P2'], ['P3', 'P4'], ['P4', 'P5'], ['P1', 'P5']]) {
+      expect(residualTeam(stubPolicy([t, ['P1', 'P3']]), on, five, ['P1', 'P4'])).toEqual(['P1', 'P3']);
+    }
+  });
+
+  it('KnightAgent.act: a residual layer (and a tilted mood) that ranks a banned combo first still submits a legal one', () => {
+    const o = obs(FIRST);
+    for (const mood of [false, true]) {
+      const k = knight('P1', stubPolicy([BAN, ['P1', 'P5', 'P10'], OTHER]), { rules488: 2 });
+      if (mood) Object.assign(k as unknown as Record<string, unknown>, { chatMood: { config: { aspects: ['execution'] }, view: () => ({ level: 'tilt', intensity: 1, grudge: new Map(), trust: new Map() }) } });
+      k.onGameStart(o);
+      for (let i = 0; i < 6; i++) {
+        const a = withSeededRandom(`ban-${i}`, () => k.act(o));
+        expect(a.type === 'team_select' && [key(BAN), key(['P1', 'P5', 'P10'])].includes(key(a.teamIds))).toBe(false);
+      }
+    }
   });
 });
 
