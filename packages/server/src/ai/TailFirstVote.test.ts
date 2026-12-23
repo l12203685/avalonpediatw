@@ -151,9 +151,12 @@ describe('投票先看尾家：百科的四種情況', () => {
   it('2:2、尾家可信（機器人桌）：派西讀尾家沒那麼確定，這隊幾乎一定失敗時也內黑留給尾家', () => {
     const seat: Seat = { me: '1', role: 'percival', thumbs: '36', lakes: CHAIN };
     const o = game(TRUST_TAIL('41238'), seat);
-    expect(tailFirstVote(DEFAULT_AGENT_TUNING, o)).toMatchObject({ vote: false, why: 'lostNow' });
+    // `leaderReads: 0`：要「尾家也派不出乾淨的隊」才走到這條理由；`leaderReads` 之後預測尾家（忠臣）派得出乾淨很多的隊，照樣內黑，理由換成等尾家比較好。
+    const table = { leaderReads: 0 };
+    expect(tailFirstVote({ ...DEFAULT_AGENT_TUNING, ...table }, o)).toMatchObject({ vote: false, why: 'lostNow' });
     expect(vote(o)).toBe(false);
-    const { choice } = explainTeamVote(o, false, agent(o)).plain!;
+    expect(vote(o, table)).toBe(false);
+    const { choice } = explainTeamVote(o, false, agent(o, table)).plain!;
     expect(choice).toContain('留給尾家');
     expect(choice).not.toMatch(/%|機率|機會|偏壞|門檻|估計/);
   });
