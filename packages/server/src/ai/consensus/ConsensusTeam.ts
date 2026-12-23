@@ -40,6 +40,7 @@ import { observerLakeBreach } from '../ObserverRules';
 import { provenReds } from '../ProvenRed';
 import { teamsWithMe97 } from '../info/core97';
 import { hash01 } from '../Realism91';
+import { tailFirstApplies } from '../TailFirstVote';
 import { loyalTailWhiteFires, mpTailWhiteFires } from '../TailWhiteFires';
 import { dirtyIn, type Post } from './ConsensusLayer';
 import { avoids, spectrumMachine, type MachineState, type SeatState } from './SpectrumMachine';
@@ -256,6 +257,8 @@ export function consensusActRB(tuning: Readonly<AgentTuning>, obs: PlayerObserva
   if (action.type === 'team_vote' && kind !== 'red') {
     const team = obs.proposedTeam ?? [];
     if (team.length === 0 || !action.vote) return action;
+    // 第 3 局起的票先看尾家（`tailFirstVote`，#678；站長 12/10「尾家外白優先」的延伸）：五格規則只看隊上有誰，不看否決之後換誰派、第 4 局要兩個紅，不再把贊成改掉。
+    if (tailFirstApplies(tuning, obs)) return action;
     const last = obs.voteHistory[obs.voteHistory.length - 1];
     const attempt = (obs.failCount ?? 0) + 1;
     if (attempt >= 5) return action;

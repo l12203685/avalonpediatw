@@ -100,6 +100,11 @@ export interface PlayerObservation {
    */
   publicLoyalView?: boolean;
   /**
+   * 2026-12-24（#686）：梅林、派西投票時模仿的那個忠臣（`loyalVoteViewOf`；`publicLoyalView` 也是 true）。他讀紀錄的方法要和坐在同一個位置的真忠臣一樣
+   * （`loyalFlowSeatApplies`），不然忠臣換了讀法、他們沒跟著換，票的差別就會把他們指出來。只用公開紀錄，不多帶任何自己才知道的事。
+   */
+  loyalVoteView?: boolean;
+  /**
    * 第 29 回合：這是紅方照忠臣投票（`redNormalVote`）的視角（`publicLoyalView` 也是 true）。只給紅方自己的外白門檻 `redTailVote` 分辨。
    */
   redLoyalView?: boolean;
