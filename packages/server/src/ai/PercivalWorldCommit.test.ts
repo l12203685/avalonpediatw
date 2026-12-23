@@ -250,6 +250,39 @@ describe('C7 — smooth and fault-tolerant inside the committed world (generic)'
     expect(percivalAvoidDisputed(tolerant, [tolerant, polar], ['P2'], better, (s) => robust(s.team) >= robust(tolerant.team))).toBe(tolerant);
   });
 
+  it('整條流程真的換隊（#610）：C1 最高分的隊只在一種讀法下乾淨 → 換成分數差不多、每一種讀法下都還可能乾淨的隊；沒有位元 16 就照派原本那隊', () => {
+    // 5 家派西，拇指 3、6。1-1 1 家帶了 6、4；1-3 3 家回去只帶 1 家、不帶 2、7、8 家；1-4 的 105 出一張失敗。
+    // 3 是梅林的世界：278 至少兩壞（那 4 就是好人），或者 4 是紅——紅方人數只容得下其中一種。
+    const obs = { ...scenario('068753', ['164 7+', '278', '315', '105 638+', 'oox']), currentLeader: 'P5' };
+    const pick = (percivalFlowLead: number) => withSeededRandom('pick', () => percivalFlowPick(tuningOf(R6, { percivalFlowLead }), obs))!;
+    const p = pick(31);
+    expect(p.robustCells.map((j) => p.cells[j].kind)).toEqual(['main', 'alt']);
+    const [m, a] = p.robustCells;
+    expect(seats(p.robustFor!.team)).toBe('3459');
+    expect(p.cellClean(ids('3459'))[m]).toBeGreaterThan(0.99);
+    expect(p.cellClean(ids('3459'))[a]).toBeLessThan(0.01);
+    expect(seats(p.team)).toBe('2359');
+    for (const j of p.robustCells) expect(p.cellClean(p.team)[j]).toBeGreaterThan(0.3);
+    const off = pick(31 & ~PERCIVAL_FLOW_ROBUST);
+    expect(off.robustFor).toBeNull();
+    expect(seats(off.team)).toBe('3459');
+  });
+
+  it('整條流程：C7 換過之後，R3 不會為了少一個有爭議的座位，再換成容錯比較低的隊（#610）', () => {
+    // 5 家派西，拇指 3、6，照「3 是梅林」挑。C7 把 1580 換成 1570；1578 分數一樣、沒有有爭議的座位，但比較不容錯。
+    const obs = { ...scenario('462053', ['168 9+', '280', '315 46+', '435 9721+', 'oox']), currentLeader: 'P5' };
+    const p = withSeededRandom('pick', () => percivalFlowPick(tuningOf(R6), obs, { params: { commit: 0 } }))!;
+    const worst = (t: readonly string[]): number => Math.min(...p.robustCells.map((j) => p.cellClean(t)[j]));
+    const inWorld = (d: string): PercivalScored => { const s = p.scoreOf(ids(d))!; return { ...s, score: s.clean[0] * s.bonus, fromCommon: false }; };
+    expect(seats(p.robustFor!.team)).toBe('1580');
+    const [c7, other] = [inWorld('1570'), inWorld('1578')];
+    expect(worst(other.team)).toBeLessThan(worst(c7.team));
+    // 只看分數和爭議，R3 會換成 1578；真的派出去的還是 1570。
+    expect(percivalAvoidDisputed(c7, [c7, other], p.disputed, percivalFlowBetter(obs))).toBe(other);
+    expect(p.avoidedFor).toBeNull();
+    expect(seats(p.team)).toBe('1570');
+  });
+
   for (const [name, ov] of SETTINGS) {
     it(`${name}: Spot 3 inside the 3-Merlin world — 1235 is clean in「0 red」and in「249 multi-red」when the reds are 4、9; 1350 only in「249 multi-red」→ 1235`, () => {
       const obs = S3();
