@@ -20,6 +20,9 @@ import { ownVoteRejects } from './GoodLeadConsistent';
 import { loyalIntervalApplies, loyalIntervalStats, loyalIntervalTeam } from './LoyalInterval';
 import { classOf, consensusTeamRB, consensusTierGuard, machineOf } from './consensus/ConsensusTeam';
 import { avoids } from './consensus/SpectrumMachine';
+import { setIronProviderRB } from './consensus/ironInterface';
+import { round93Stats } from './Round93';
+import { round98Stats } from './Round98';
 
 const IDS = Array.from({ length: 10 }, (_, i) => `P${i + 1}`);
 // Round 56b: the acceptance cases compare against the reading before V3P became the default (2026-11-20); `T()` is that reading
@@ -268,12 +271,44 @@ describe('exactPick53 3（只給忠臣，2026-12-19）', () => {
     // 別人的隊照派、自己不在上面：和規則自己會挑的組成比，兩個偏紅的隊過不了。
     expect(consensusTierGuard(D(), R3_LEAN(), P('2358'))!(P('0278'))).toBe(false);
   });
+  it('五格的檢查：一次換兩個人也不能拿「多一個偏藍」抵「多一個偏紅」——鐵藍、鐵藍＋偏藍不變少，偏紅＋鐵紅、鐵紅不變多', () => {
+    setIronProviderRB(() => [{ id: 'P6', state: 'ironBlue', reason: '測試' }, { id: 'P2', state: 'leanRed', reason: '測試' }, { id: 'P8', state: 'leanRed', reason: '測試' }]);
+    try {
+      const o = R3_LEAN();
+      const m = machineOf(D(), o, 'loyal');
+      const bin = (id: string): string => m.seats.get(id)!.bin;
+      expect([bin('P6'), bin('P2'), bin('P8')]).toEqual(['ironBlue', 'leanRed', 'leanRed']);
+      const count = (t: readonly string[], ...b: string[]): number => t.filter((id) => id !== o.myPlayerId && b.includes(bin(id))).length;
+      const teams = cleanScores53(o, 4, 'posterior', D())!.map((x) => x.team);
+      let traded = 0;
+      for (const from of ['0457', '0467', '0245', '0268'].map(P)) {
+        const ok = consensusTierGuard(D(), o, from)!;
+        for (const t of teams) {
+          const blue = count(t, 'ironBlue') >= count(from, 'ironBlue') && count(t, 'ironBlue', 'leanBlue') >= count(from, 'ironBlue', 'leanBlue');
+          const red = count(t, 'leanRed', 'ironRed') <= count(from, 'leanRed', 'ironRed') && count(t, 'ironRed') <= count(from, 'ironRed');
+          expect(ok(t)).toBe(blue && red);
+          if (count(t, 'ironBlue') > count(from, 'ironBlue') && !red) traded++;
+        }
+      }
+      expect(traded).toBeGreaterThan(0);
+      expect(consensusTierGuard(D(), o, P('0457'))!(P('0268'))).toBe(false);
+      expect(consensusTierGuard(D(), o, P('0457'))!(P('0467'))).toBe(true);
+      // 壞掉的隊（自己重複）：和規則自己會挑的組成比
+      expect(consensusTierGuard(D(), o, P('0045'))!(P('0268'))).toBe(false);
+    } finally { setIronProviderRB(undefined); }
+  });
   it('完全照派上一隊（`exactCopy93`，站長 #303 選 C）：最乾淨的隊剛好是照派 → 不拿來換；那條規則關著才換', () => {
     // 第 3 局 2、5、7、8 成功；第 4 局 4 家派 2、4、5、7、8 被否決，輪到 0 家：0、2、5、7、8 就是照派上一隊。
     const o = fx(['fail', 'success', 'success'], rounds([['5', '569', '012569', 1], ['4', '1347', '013478', 0], ['2', '2578', '235678', 0]]), [{ leader: 'P4', team: P('24578'), yes: P('24578') }]);
     const f = { type: 'team_select' as const, teamIds: P('02678') };
+    const before = JSON.stringify([round93Stats, round98Stats]);
     expect(exactPick53Team(D(), o, f)).toBe(f);
+    expect(JSON.stringify([round93Stats, round98Stats])).toBe(before); // 只是問那兩條規則，診斷計數不動
     expect(seats((exactPick53Team(D({ exactCopy93: 0 }), o, f) as { teamIds: string[] }).teamIds)).toBe('02578');
+    // 整桌都偏髒、自己的票每一隊都反對時：照派的隊一樣不拿來換（不會變成「沒有別的隊可以換」）。
+    const dirty = D({ goodCleanVote: 0.99 });
+    expect([ownVoteRejects(dirty, o, f.teamIds), ownVoteRejects(dirty, o, P('02578'))]).toEqual([true, true]);
+    expect(seats((exactPick53Team(dirty, o, f) as { teamIds: string[] }).teamIds)).not.toBe('02578');
   });
   it('練習房不再派這一局派過的隊（`engineCopyGuard98`，#406）：最乾淨的隊剛被否決過 → 不拿來換；那條規則關著才換', () => {
     const R = (over: Partial<AgentTuning> = {}): AgentTuning => ({ ...DEFAULT_AGENT_TUNING, ...overridesForTable('avgHuman', { practice: true }), ...over }) as AgentTuning;

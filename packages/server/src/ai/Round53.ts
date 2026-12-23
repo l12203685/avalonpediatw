@@ -133,10 +133,12 @@ const key = (team: readonly string[]): string => [...team].sort().join(',');
 function copyRulesKeep(tuning: Readonly<AgentTuning>, obs: PlayerObservation, team: readonly string[], ok: (team: readonly string[]) => boolean): boolean {
   const saved = [{ ...round93Stats }, { ...round98Stats }] as const;
   const a: AgentAction = { type: 'team_select', teamIds: [...team] };
-  const kept = exactCopyTeam93(tuning, obs, a, ok) === a && engineCopyGuardTeam98(tuning, obs, a, ok) === a;
-  Object.assign(round93Stats, saved[0]);
-  Object.assign(round98Stats, saved[1]);
-  return kept;
+  try {
+    return exactCopyTeam93(tuning, obs, a, ok) === a && engineCopyGuardTeam98(tuning, obs, a, ok) === a;
+  } finally {
+    Object.assign(round93Stats, saved[0]);
+    Object.assign(round98Stats, saved[1]);
+  }
 }
 
 /**
@@ -196,7 +198,12 @@ function exactPickLoyal(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObser
     return !ownGate || !ownVoteRejects(full, obs, t);
   };
   const bar = provenRedBar(full, obs);
-  const copyOk = (t: readonly string[]): boolean => copyRulesKeep(full, obs, t, (x) => gateOk(x) && !x.some((id) => bar.includes(id)) && !ownVoteRejects(full, obs, x));
+  // 換上的隊自己的票也會反對時，別的隊一樣不看自己的票：不然整桌都偏髒的時候每一隊都會被自己反對，照派的隊就變成「沒有別的隊可以換」。
+  const copyOk = (t: readonly string[]): boolean => {
+    let own: boolean | null = null;
+    const voteOk = (x: readonly string[]): boolean => { own ??= !ownVoteRejects(full, obs, t); return !own || !ownVoteRejects(full, obs, x); };
+    return copyRulesKeep(full, obs, t, (x) => gateOk(x) && !x.some((id) => bar.includes(id)) && voteOk(x));
+  };
   let h = 0x811c9dc5;
   for (const ch of `${me}|${round}|${obs.failCount ?? 0}|${(obs.voteHistory ?? []).length}|exact53`) h = Math.imul(h ^ ch.charCodeAt(0), 0x01000193) >>> 0;
   for (let i = 0; i < scored.length;) {

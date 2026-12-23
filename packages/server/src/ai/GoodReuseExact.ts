@@ -18,7 +18,7 @@ import type { AgentTuning } from './AgentTuning';
 import { teamReuseGuard } from './TeamReuse';
 import { goodVouchTeamConstraint } from './GoodLakeFollowUp';
 import { provenRedBar, provenRedStats, refillWithoutProven } from './ProvenRed';
-import { reuseHidesRed1129 } from './PracticeFix1129';
+import { hidesRed1129, reuseHidesRed1129 } from './PracticeFix1129';
 import { loyalReuseSkip91 } from './Realism91';
 
 const keyOf = (team: readonly string[]): string => [...team].sort().join(',');
@@ -57,15 +57,26 @@ function proposedThisRound(obs: PlayerObservation, team: readonly string[]): boo
   return obs.voteHistory.some((v) => v.round === (obs.currentRound ?? 1) && keyOf(v.team) === key);
 }
 
+/** 照派的隊也要守住隊長自己湖過宣告的人（宣藍的在、宣紅的不在），和照派的守門（湖的硬規則、隊長當成紅的人）。 */
+function reuseAccepts(tuning: Readonly<AgentTuning>, obs: PlayerObservation, team: readonly string[]): boolean {
+  if (tuning.goodVouchFollowUp) {
+    const c = goodVouchTeamConstraint(obs);
+    if (c && (c.banned.some((id) => team.includes(id)) || c.required.some((id) => !team.includes(id)))) return false;
+  }
+  return teamReuseGuard(obs)(team);
+}
+
 /**
- * `team` 是不是這條規則照派的那一隊（被證明的紅換掉時，其他人都留著也算）。後面換隊的步驟用它認出照派的隊、照原樣留著
- * （`Round53.ts` 的精確挑隊）。不抽亂數、不動計數。
+ * `team` 是不是這條規則會照派的那一隊（被證明的紅換掉時，其他人都留著也算；規則自己不肯照派的——確定藏了紅、違反自己湖的宣告、過不了照派的
+ * 守門——不算）。後面換隊的步驟用它認出照派的隊、照原樣留著（`Round53.ts` 的精確挑隊）。不抽亂數、不動計數；真人桌照比例跳過照派
+ * （`loyalReuse91`）不在這裡管：隊本來就是那一隊時照樣留著。
  */
 export function isGoodReuseExact(tuning: Readonly<AgentTuning>, obs: PlayerObservation, team: readonly string[]): boolean {
   const target = reuseTarget(tuning, obs, team.length);
-  if (!target || proposedThisRound(obs, team)) return false;
+  if (!target || new Set(team).size !== team.length || proposedThisRound(obs, team)) return false;
   const proven = provenRedBar(tuning, obs);
-  return !team.some((id) => proven.includes(id)) && target.every((id) => proven.includes(id) || team.includes(id));
+  if (team.some((id) => proven.includes(id)) || !target.every((id) => proven.includes(id) || team.includes(id))) return false;
+  return !hidesRed1129(tuning, obs, team) && reuseAccepts(tuning, obs, team);
 }
 
 export function goodReuseExactTeam(
@@ -92,11 +103,7 @@ export function goodReuseExactTeam(
   if (proposedThisRound(obs, team)) return action;
   if (keyOf(action.teamIds) === keyOf(team) || !allowed(team)) return action;
   // The leader keeps its own lake word, and the reuse guard (lake hard rules, seats it treats as red) binds as on any reuse.
-  if (tuning.goodVouchFollowUp) {
-    const c = goodVouchTeamConstraint(obs);
-    if (c && (c.banned.some((id) => team!.includes(id)) || c.required.some((id) => !team!.includes(id)))) return action;
-  }
-  if (!teamReuseGuard(obs)(team)) return action;
+  if (!reuseAccepts(tuning, obs, team)) return action;
   // Round 91 `loyalReuse91` (Realism91.ts; human tables only): a loyal leader skips the exact re-proposal a share ρ of the time (fixed hash).
   if (loyalReuseSkip91(tuning, obs)) return action;
   return { type: 'team_select', teamIds: team };

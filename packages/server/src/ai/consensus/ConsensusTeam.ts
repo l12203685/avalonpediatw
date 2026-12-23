@@ -99,8 +99,9 @@ const tiersOf = (m: MachineState, team: readonly string[], me: string): number[]
 
 /**
  * 共識層後面再挑隊的步驟（忠臣精確挑隊 `exactPick53=3`，Round53.ts）用：換上的隊，格子的組成（鐵藍 → 偏藍 → 中立 → 偏紅 → 鐵紅各幾個人）不能比
- * `from` 差；`from` 沒有自己時和規則要的組成比。五格規則（鐵藍必選、偏紅排除、中立能不選就不選）照守。同一格裡的先後（超前未定的人排後面）
- * 不在這裡管：那是排序，不是格子。共識層對這個角色沒開、或不是它會看的局面 → null（不限制）。
+ * `from` 差；`from` 沒有自己（或是壞掉的隊）時和規則要的組成比。五格規則（鐵藍必選、偏紅排除、中立能不選就不選）照守：兩隊由好到壞排好，
+ * 每一個位置都不能比較差＝鐵藍不變少、鐵藍＋偏藍不變少、偏紅＋鐵紅不變多、鐵紅不變多（多一個偏藍不能拿來抵多一個偏紅）。同一格裡的先後
+ * （超前未定的人排後面）不在這裡管：那是排序，不是格子。共識層對這個角色沒開、或不是它會看的局面 → null（不限制）。
  */
 export function consensusTierGuard(tuning: Readonly<AgentTuning>, obs: PlayerObservation, from: readonly string[]): Allowed | null {
   const mode = consensusMode(tuning);
@@ -109,8 +110,9 @@ export function consensusTierGuard(tuning: Readonly<AgentTuning>, obs: PlayerObs
   if (!kind || kind === 'red') return null;
   const me = obs.myPlayerId;
   const m = machineOf(tuning, obs, kind);
-  const base = from.includes(me) ? tiersOf(m, from, me) : ruleVector(m, obs.allPlayerIds, me, from.length).map((c) => Math.floor(c / 2));
-  return (team) => vecCmp(tiersOf(m, team, me), base) <= 0;
+  const ownTeam = from.includes(me) && new Set(from).size === from.length && from.every((id) => obs.allPlayerIds.includes(id));
+  const base = ownTeam ? tiersOf(m, from, me) : ruleVector(m, obs.allPlayerIds, me, from.length).map((c) => Math.floor(c / 2));
+  return (team) => { const t = tiersOf(m, team, me); return t.length === base.length && t.every((v, i) => v <= base[i]); };
 }
 
 const logClean = (post: Post | null, team: readonly string[], need: number): number => (post ? Math.log(Math.max(1 - dirtyIn(post, team, need), 1e-6)) : 0);

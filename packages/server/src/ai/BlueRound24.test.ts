@@ -285,6 +285,13 @@ describe('goodReuseExact (round 24, loyal / Percival; Edward 2026-11-03 practice
     const mp = { ...r4, questResults: ['fail', 'fail', 'success'] } as unknown as PlayerObservation;
     expect(isGoodReuseExact({ ...on(2), goodReuseNoMatchPoint: true }, mp, ['P1', ...S])).toBe(false);
     expect(isGoodReuseExact({ ...on(2), goodReuseNoMatchPoint: false }, mp, ['P1', ...S])).toBe(true);
+    // 規則自己不肯照派的：成功的隊確定藏了紅（第 1 局失敗的三家整隊都在）、違反自己湖過的宣告；座位重複的隊。
+    const H = ['P3', 'P4', 'P5', 'P8'];
+    const hidden = { ...o, questHistory: [o.questHistory[0], { round: 2, team: H, result: 'success', failCount: 0 }] } as unknown as PlayerObservation;
+    expect(isGoodReuseExact({ ...on(2), practiceFix1129: 1 }, hidden, H)).toBe(false);
+    expect(goodReuseExactTeam({ ...on(2), practiceFix1129: 1 }, hidden, pipe)).toBe(pipe);
+    expect(isGoodReuseExact({ ...on(2), goodProvenRedBar: false }, red, S)).toBe(false);
+    expect(isGoodReuseExact(on(2), o, ['P10', 'P9', 'P2', 'P2'])).toBe(false);
   });
 });
 
