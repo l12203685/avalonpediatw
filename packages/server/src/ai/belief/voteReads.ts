@@ -17,7 +17,7 @@ export const SOURCE_RULE = { defaultMove: 0.25 } as const;
 
 const same = (a: readonly string[], b: readonly string[]): number => a.filter((id) => b.includes(id)).length;
 
-/** `a` 是不是和更早的 `b` 同一個核心：同一支隊，或同樣那幾個人只換（多）一個；核心至少三個人。 */
+/** `a` 是不是和更早的 `b` 同一個核心：同一支隊，或同樣那幾個人只換（多）一個；核心至少三個人（5、6 人局兩個人的隊重複派不算，份數不打折）。 */
 export function sameCore(a: readonly string[], b: readonly string[]): boolean {
   return same(a, b) >= Math.max(3, a.length - 1);
 }
@@ -116,13 +116,13 @@ function biteReads(obs: ReadObs): VoteRead[] {
     const key = `${v.round}|${r.not ? 'trust' : 'doubt'}|${[...r.ids].sort().join(',')}`;
     const k = (said.get(key) ?? 0) + 1;
     said.set(key, k);
-
+    if (v.leader === obs.myPlayerId) return; // 自己說的不是新的證據，可是後面的人照樣可能是跟著說。
     const w = ownSource(obs, v) ? 1 : (cleanCopy(obs, v) ? SOURCE_RULE.defaultMove : 1) / Math.sqrt(k);
     out.push({ ...r, k: r.k * w });
   };
   obs.voteHistory.forEach((v) => {
     const last = obs.questHistory.find((q) => q.round === v.round - 1);
-    if (v.leader === obs.myPlayerId || v.attempt >= 5 || !last || !missionFailed(last)) return;
+    if (v.attempt >= 5 || !last || !missionFailed(last)) return;
     const key = `${last.round}|${v.leader}`;
     if (seen.has(key)) return; // 同一個人對同一次失敗只算第一次。
     seen.add(key);

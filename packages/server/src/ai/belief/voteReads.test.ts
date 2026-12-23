@@ -96,6 +96,28 @@ describe('鐵咬', () => {
     const again = { ...o, voteHistory: [...o.voteHistory, { ...o.voteHistory[o.voteHistory.length - 1], attempt: 3 }] } as PlayerObservation;
     expect(reads(again).filter((r) => r.kind === 'bite')).toHaveLength(1);
   });
+  const bites = (o: PlayerObservation): VoteRead[] => reads(o).filter((r) => r.kind === 'bite');
+  it('同一次失敗咬同一個人：沒坐過的人第 k 個只算 1／√k（跟著說）；坐過那一隊的人各有自己的牌，各算一份', () => {
+    // 459 oox 之後 6、7、8 家都沒坐過，都換掉 4。
+    const crowd = bites(obsOf('412307', ['129', '238', '347', '456', '459', 'oox', '5629', '5971', '5983'], '9'));
+    expect(crowd.every((r) => r.ids.join() === P('4'))).toBe(true);
+    expect(crowd.length).toBeGreaterThanOrEqual(2);
+    crowd.forEach((r, i) => expect(r.k).toBeCloseTo(crowd[0].k / Math.sqrt(i + 1), 9));
+    // 1590 ooox：0 家、1 家都坐過，先後放掉 9。
+    const both = bites(obsOf('078695', [...RIDES.slice(0, 12), '0152', '1053'], '2'));
+    expect(both.map((r) => [r.actor, r.ids])).toEqual([[P('0'), [P('9')]], [P('1'), [P('9')]]]);
+    expect(both[1].k).toBeCloseTo(both[0].k, 9);
+    // 咬的是不同的人：不是同一件事，不打折。
+    const apart = bites(obsOf('412307', ['129', '238', '347', '456', '459', 'oox', '5629', '4971'], '8'));
+    expect(new Set(apart.map((r) => r.ids.join())).size).toBe(apart.length);
+    apart.forEach((r) => expect(r.k).toBeCloseTo(crowd[0].k, 9));
+  });
+  it('咬的份量不看失敗之前那個核心被派過幾次，也不看他自己失敗之前派過', () => {
+    const k = (r2: string[]): number => bites(obsOf('269075', ['125', '236', '347', '456', '578', 'ooo', ...r2, '0789', 'ooox', '1789'], '2'))[0].k;
+    expect(k(['6123', '7234', '8345', '9456'])).toBeCloseTo(k(['6789', '7891', '8792', '9783']), 9);
+    const own = (first: string): number => bites(obsOf('078695', [first, ...RIDES.slice(1, 12), '0234', '1593'], '2')).find((r) => r.actor === P('1'))!.k;
+    expect(own('159')).toBeCloseTo(own('134'), 9);
+  });
   it('兩張失敗的任務：不讀那張表；三個只帶一個 = 普通的信任票', () => {
     const o = { ...obsOf('498032', ['149 235+', 'oxx', '1235'], '3'), myPlayerId: P('7') } as PlayerObservation;
     expect(reads(o).some((r) => r.kind === 'bite')).toBe(false);
@@ -152,6 +174,9 @@ describe('黑白球', () => {
     const ctx = { bits: 32, certain: new Set(seats('79')) };
     const xs = voteReads(o, ctx).filter((r) => r.kind === 'exposed');
     expect(xs).toHaveLength(1);
+    // 換第四個人再外白一次 = 同一個核心，不多算；換掉兩個人才是另一件事。
+    const more = (team: string): number => voteReads({ ...o, voteHistory: [...o.voteHistory, { ...o.voteHistory[o.voteHistory.length - 1], attempt: 2, leader: P('2'), team: seats(team) }] } as PlayerObservation, ctx).filter((r) => r.kind === 'exposed').length;
+    expect([more('1235'), more('2356')]).toEqual([1, 2]);
     expect(voteReads(o, { bits: 32, certain: new Set(seats('7')) }).filter((r) => r.kind === 'exposed')[0].k).toBeCloseTo(xs[0].k, 9);
   });
   it('全隊只有一個人反對大家都帶的人：反對的人較好、被反對的人較可疑；他們一起失敗過就不讀', () => {
