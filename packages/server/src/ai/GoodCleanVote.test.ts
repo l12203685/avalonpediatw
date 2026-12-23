@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PlayerObservation } from './types';
 import { DEFAULT_AGENT_TUNING } from './AgentTuning';
-import { goodCleanVoteReject } from './GoodCleanVote';
+import { goodCleanVoteReject, goodCleanVoteTau } from './GoodCleanVote';
 
 const IDS = Array.from({ length: 10 }, (_, i) => `P${i + 1}`);
 const ON = { ...DEFAULT_AGENT_TUNING, goodCleanVote: 0.2 };
@@ -40,5 +40,20 @@ describe('goodCleanVote', () => {
     expect(goodCleanVoteReject({ ...ON, goodCleanVotePercivalOnly: true }, obs())).toBe(false);
     expect(goodCleanVoteReject({ ...ON, goodCleanVoteMaxAttempt: 3 }, obs({ failCount: 3 }))).toBe(false);
     expect(goodCleanVoteReject({ ...ON, goodCleanVoteMaxAttempt: 3 }, obs({ failCount: 2 }))).toBe(true);
+  });
+
+  it('goodCleanVoteTau: the once-scale threshold only on a vote that reads the loyal view once per action (#623)', () => {
+    // 預設的忠臣視角（loyalFlowView 51）挑隊、投票都讀，每個動作只算一次（位元 32）。
+    const once = { ...DEFAULT_AGENT_TUNING, goodCleanVote: 0.3, goodCleanVoteOnce: 0.29 };
+    expect(goodCleanVoteTau(once, obs())).toBe(0.29);
+    // 這是投票的門檻：不是投票的階段（派隊時呼叫）一律回原本的門檻，不看派隊階段讀不讀忠臣視角。
+    expect(goodCleanVoteTau(once, obs({ gamePhase: 'team_select' }))).toBe(0.3);
+    expect(goodCleanVoteTau(once, obs({ gamePhase: 'quest_vote' }))).toBe(0.3);
+    // 這一票沒有讀「只算一次」的忠臣視角：派西（不在範圍裡）、舊的讀法（19，沒有位元 32）、開關沒開。
+    expect(goodCleanVoteTau(once, obs({ myRole: 'percival', knownWizards: ['P7', 'P8'] }))).toBe(0.3);
+    expect(goodCleanVoteTau({ ...once, loyalFlowView: 19 }, obs())).toBe(0.3);
+    expect(goodCleanVoteTau({ ...once, goodCleanVoteOnce: 0 }, obs())).toBe(0.3);
+    // goodCleanVote 關著就是關著。
+    expect(goodCleanVoteTau({ ...once, goodCleanVote: 0 }, obs())).toBe(0);
   });
 });
