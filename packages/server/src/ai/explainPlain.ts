@@ -449,6 +449,7 @@ function tailFirstTxt(why: string, obs: PlayerObservation): string {
     case 'suspect': return `這隊${two ? '可能有兩個紅方同車' : '有它懷疑的人'}，讓後面的隊長重派會比較可靠，所以內黑`;
     case 'clear': return `${two ? '第 4 局要兩張失敗，一個紅方讓不了任務失敗；這隊看不出有兩個紅方同車' : '這隊看不出有紅方'}，後面的隊長也派不出更可靠的隊，所以外白贊成`;
     case 'wash': return `${tail}可疑，而這隊夠好：讓它現在就出任務，不把這一局留給尾家，所以外白贊成（洗尾）`;
+    case 'better': return `這隊夠好，後面的隊長一路到${tail}都派不出這麼可靠的隊，所以外白贊成`;
     case 'lastChance': return (obs.failCount ?? 0) === 3
       ? `紅方已經兩勝，否決就輪到${tail}強制局，而他很可疑；這隊比他派的隊可靠，是這一局最後的機會，所以外白贊成`
       : `紅方已經兩勝，後面的隊長一路到${tail}都可疑；眼前這隊已經接近最乾淨，是這一局最好的機會，所以外白贊成`;
@@ -481,7 +482,7 @@ const RULES: ReadonlyArray<[RegExp, string | RuleFn]> = [
   [/^forced fifth proposal approve/, '這是尾家強制局，反對也改變不了，直接贊成'],
   [/^good players play success/, '好人只能出成功，沒有別的選擇'],
   [/^good Bayesian vote criteria \((\w+)(; blocked by a vote gate)?\)/, (m, obs, action, tuning): string => (m[2] ? GATE_BLOCKED_VOTE : m[1] === 'mpTail' ? MP_TAIL(obs) : m[1] === 'mpTailRed' ? MP_TAIL_RED(obs) : m[1] === 'mp' ? matchPointVoteTxt(obs, action.type === 'team_vote' && action.vote, offTeam(obs)) : ownRead(obs, m[1] === 'provRed' && mpVote(obs, tuning) ? PROV_RED_MP : BAYES_REASON[m[1]] ?? '照它對這隊乾不乾淨的判斷投票'))],
-  [/^tail first vote \((\w+)(; blocked by a vote gate)?\)/, (m, obs): string => (m[2] ? GATE_BLOCKED_VOTE : m[1] === 'vouch' ? VOUCH_REJECT : m[1] === 'provFail' || m[1] === 'reuse' ? ownRead(obs, BAYES_REASON[m[1]]) : tailFirstTxt(m[1], obs))],
+  [/^tail first vote \((\w+)(; blocked by a vote gate)?\)/, (m, obs): string => (m[2] ? GATE_BLOCKED_VOTE : m[1] === 'vouch' ? VOUCH_REJECT : m[1] === 'provFail' ? ownRead(obs, BAYES_REASON.provFail) : tailFirstTxt(m[1], obs))],
   [/^good key-round vote/, (_m, obs, _a, tuning): string => (mpVote(obs, tuning) ? matchPointVoteTxt(obs, false) : '紅方已經聽牌，這局一定要開藍；這隊有它懷疑的人，所以反對（在不在隊上都一樣）')],
   [/^good clean vote/, (_m, obs, _a, tuning): string => (mpVote(obs, tuning) ? matchPointVoteTxt(obs, false) : '第 3 局起，這隊有它懷疑的人，它不放心讓這隊出任務，所以反對')],
   [/^good tail vote \(outer white: wash the tail\)/, (_m, obs, _a, tuning): string => (mpVote(obs, tuning) ? matchPointVoteTxt(obs, true, true, true) : '它不在隊上；這隊夠乾淨，而且尾家看起來可疑（或這隊通過好人就拿下三局），所以外白贊成，不讓局面拖到尾家')],
