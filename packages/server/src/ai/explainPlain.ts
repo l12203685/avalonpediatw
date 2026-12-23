@@ -254,10 +254,10 @@ function whyTail(obs: PlayerObservation, ids: readonly string[], up: boolean, wh
   byReason.delete(null);
   const none = (who: string): string => `沒有哪一件紀錄特別${up ? `指向${who}` : `替${who}擔保`}`;
   if (byReason.size === 0) return `，不過${none(ids.length > 1 ? '他們' : '他')}`;
-  const said = (w: string, who: readonly string[]): string => (who.length > 1 ? w.replace(/(?<!其)他(?!們)/g, '他們') : w);
+  const said = (w: string, who: readonly string[]): string => (who.length > 1 ? `${/^(?:在|不在|是|出過|跟)/.test(w) ? '都' : ''}${w.replace(/(?<!其)他(?!們)/g, '他們')}` : w);
   if (byReason.size === 1 && bare.length === 0) {
     const [[w, who]] = [...byReason] as [string, string[]][];
-    return `：${who.length > 1 && /^(?:在|不在|是)/.test(w) ? '都' : ''}${said(w, who).replace(/^的/, '')}`;
+    return `：${said(w, who).replace(/^的/, '')}`;
   }
   const rows = ([...byReason] as [string, string[]][]).map(([w, who]) => `${plainSeats(obs, who)}${w.startsWith('的') ? '' : ' '}${said(w, who)}`);
   if (bare.length > 0) rows.push(none(` ${plainSeats(obs, bare)}${up ? '' : ' '}`));

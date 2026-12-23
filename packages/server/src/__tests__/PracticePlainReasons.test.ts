@@ -144,7 +144,8 @@ describe('白話理由：每種決策都有', () => {
 
   it('紅方看各家是在找梅林，不是找紅方', () => {
     const { ex } = decisions()['vote (morgana)'];
-    expect(ex.plain!.read).toContain('像梅林');
+    expect(ex.plain!.read).toMatch(/^它在找最後要刺的梅林：/);
+    expect(ex.plain!.read).not.toMatch(/懷疑|放心/);
   });
 });
 

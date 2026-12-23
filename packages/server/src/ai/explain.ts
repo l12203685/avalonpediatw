@@ -558,15 +558,14 @@ function replayPath(
       const spill = !real.teamIds.includes(obs.myPlayerId);
       // 人數照規則核對（`percivalR1TeamLegal`），不比前向推理的隊：`swapR1R2` 房 1-1 是 4 人，前向推理照表給 3 人。
       const legal = percivalR1TeamLegal(obs, real.teamIds);
-      const others = real.teamIds.filter((id) => id !== obs.myPlayerId);
       return {
         rule: spill
           ? '派西 1-1 當隊長（percivalR1Seats）：兩根拇指都不派、不夾拇指、避開 1-1 禁組；這次外灑（自己不上），把沒派到的人交給後面的隊長和梅林去讀'
           : '派西 1-1 當隊長（percivalR1Seats）：兩根拇指都不派、不夾拇指、避開 1-1 禁組；不外灑時自己必上，下一個隊長、自己右手和對面暗示位少派',
         mismatch: !legal,
         plain: spill
-          ? `派西維爾第 1 局第 1 次當隊長：兩根拇指（梅林和莫甘娜）都不派，也不同時派同一根拇指兩邊的人；這次外灑、自己不上，派 ${plainSeats(obs, real.teamIds)}，讓沒被派到的人成為大家要讀的對象`
-          : `派西維爾第 1 局第 1 次當隊長：兩根拇指（梅林和莫甘娜）都不派，也不同時派同一根拇指兩邊的人；自己上，再派 ${plainSeats(obs, others)}`,
+          ? '派西維爾第 1 局第 1 次當隊長：兩根拇指（梅林和莫甘娜）都不派，也不同時派同一根拇指兩邊的人；這次外灑、自己不上，讓沒被派到的人成為大家要讀的對象'
+          : '派西維爾第 1 局第 1 次當隊長：兩根拇指（梅林和莫甘娜）都不派，也不同時派同一根拇指兩邊的人',
       };
     }
     if (trace.usedFallback) {
@@ -1090,6 +1089,8 @@ export function voteEvidence(
     const near = [...top, ...others.filter((id) => !top.includes(id))];
     const d = evv.teamDriver(team, !approve, top.length === 1 ? top[0] : undefined, k, (e) => tells(obs, evv, e, near, !approve));
     const why = d ? whyZh(obs, evv, d.ev, near, !approve) : '';
+    // 接在字後面、開頭是座位的，中間留一個空白（「可是 3家 在 3-2…」）。
+    const then = why.replace(/^(?=\d)/, ' ');
     // 有一件事推得動、只是說不出道理時，不說「不是單靠哪一件事」。
     const alone = (s: string): string => (evv.teamDriver(team, !approve, undefined, k) ? '' : s);
     if (!d) {
@@ -1114,7 +1115,7 @@ export function voteEvidence(
       // 但找得到推動這一票的那件事就照樣引用（贊成＝拿掉它就比較不放心；反對＝拿掉它就比較放心），不整段丟掉。
       if (!d) return [];
       return approve
-        ? [`照它讀的紀錄，這隊湊不到${n}個紅，主要因為${why}；少了這件事，它會比較不放心這隊【經驗】`]
+        ? [`照它讀的紀錄，這隊湊不到${n}個紅，主要因為${then}；少了這件事，它會比較不放心這隊【經驗】`]
         : [`讓它不放心這隊的主要是：${why}；少了這件事，它會比較放心這隊【經驗】`];
     }
     if (!approve && k === 1 && told.includes(top[0])) return [`隊上有它最懷疑的 ${plainSeat(obs, top[0])}【經驗】`];
@@ -1123,7 +1124,7 @@ export function voteEvidence(
       : `要這隊有紅，最可能是 ${plainSeat(obs, top[0])}`;
     if (!d) return [approve ? `${who}，不過沒有哪一件紀錄特別指向${top.length > 1 ? '他們' : '他'}【經驗】` : `${who}（照整體的紀錄，說不出單獨哪一件事）【經驗】`];
     return approve
-      ? [`${who}，可是${why}；少了這件事，它會比較不放心這隊【經驗】`]
+      ? [`${who}，可是${then}；少了這件事，它會比較不放心這隊【經驗】`]
       : [`${who}；讓它不放心這隊的主要是：${why}；少了這件事，它會比較放心這隊【經驗】`];
   }
   const proven = path.match(PROVEN_VOTE);

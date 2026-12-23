@@ -63,6 +63,11 @@ export function flowItemZh(obs: PlayerObservation, x: LoyalFlowItem, k = 1, mate
     .replace(/我/g, '它')
     .trim();
   if (text.length === 0 || NOT_PLAIN.test(text)) return null;
+  // 附註一樣的合在一起：「疊 3家（6、7家 都選過）、4家（6、7家 都選過）」→「疊 3、4家（6、7家 都選過）」。
+  for (let before = ''; before !== text;) {
+    before = text;
+    text = text.replace(/(\d)家（([^（）]*)）、(\d家)（\2）/, '$1、$3（$2）');
+  }
   if (x.mode === 'xor' && mate) {
     const stand = `它${mate.lean > 0 ? '懷疑' : '比較相信'} ${seatDigit(obs, mate.id)}家`;
     if (/（打對立）$/.test(text)) text = text.replace(/）$/, `，而${stand}）`);

@@ -24,6 +24,7 @@ describe('flowItemZh：資訊流的一項讀法 → 白話', () => {
       .toBe('4家｜外灑、不帶它（這一局後面還輪得到它派：洗掉它的尾派）');
     expect(text({ term: 'hostile', a: 'P10', why: '1-2 P10 外白沒有我的隊（權重 0.30）' })).toBe('0家｜外白沒有它的隊');
     expect(text({ term: 'stack', a: 'P6', why: '2-2 P6 疊 P3（P1,P2 都選過）（權重 0.60）' })).toBe('6家｜疊 3家（1、2家 都選過）');
+    expect(text({ term: 'stack', a: 'P6', why: '2-2 P6 疊 P3（P1,P2 都選過）、P4（P1,P2 都選過）、P5（P1,P2 都選過）（權重 0.60）' })).toBe('6家｜疊 3、4、5家（1、2家 都選過）');
     expect(text({ term: 'suddenWhite', a: 'P9', why: '1-4 P9 之前沒開過外白，P4 外灑洗我時突然跟著外白（權重 0.50）' })).toBe('9家｜之前沒開過外白，4家 外灑洗它時突然跟著外白');
   });
 
