@@ -10,6 +10,7 @@ import {
   parseTuningFlag,
   resolveAgentTuning,
   tuningFromEnv,
+  type AgentTuning,
 } from './AgentTuning';
 import type { PlayerObservation } from './types';
 
@@ -91,8 +92,19 @@ describe('AgentTuning — flags', () => {
     for (const key of AGENT_TUNING_KEYS) {
       if (typeof DEFAULT_AGENT_TUNING[key] !== 'number') continue;
       const print = (v: number): string => describeAgentTuning({ ...DEFAULT_AGENT_TUNING, ...parent[key], [key]: v });
-      const texts = [-0.5, 0, 0.25, 0.29, 0.3, 0.5, 1, 2].map(print);
+      const texts = [-0.5, 0, 0.25, 0.2501, 0.3, 0.5, 1, 2].map(print);
       expect(new Set(texts).size, key).toBe(texts.length);
+    }
+  });
+
+  it('turning a yes/no flag on or off always changes the text', () => {
+    for (const key of AGENT_TUNING_KEYS) {
+      if (typeof DEFAULT_AGENT_TUNING[key] !== 'boolean') continue;
+      for (const base of [LEGACY_AGENT_TUNING, DEFAULT_AGENT_TUNING]) {
+        // r3NormalVotePriorEvilOnly 只在 r3NormalVotePrior 開著時才印
+        const print = (v: boolean): string => describeAgentTuning({ ...base, r3NormalVotePrior: 0.6, [key]: v });
+        expect(print(true), key).not.toBe(print(false));
+      }
     }
   });
 
@@ -189,7 +201,7 @@ describe('AgentTuning — flags', () => {
     expect(describeAgentTuning({ ...LEGACY_AGENT_TUNING, percivalNoThumbsR1: true })).toBe('percivalNoThumbsR1');
   });
 
-  // 預設打開的開關，一行一個、照字母排。改預設只動自己那一行，幾個 PR 同時改才不會互相衝突
+  // 預設打開的開關，一行一個、照字母排。改預設只動自己那一行，幾個 PR 同時改比較不會衝突
   it('the default tuning has exactly these switches on', () => {
     expect(describeAgentTuning(DEFAULT_AGENT_TUNING).split(',').sort()).toEqual([
       'assassinDoomedRead=1',
