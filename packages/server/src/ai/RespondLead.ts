@@ -19,6 +19,7 @@ import type { AgentTuning } from './AgentTuning';
 import type { AgentAction, PlayerObservation, VoteRecord } from './types';
 import { bayesOptionsOf, bayesWorlds } from './belief/BayesBelief';
 import { PERCIVAL_R1_SELF_WEIGHTS } from './PercivalR1Lead';
+import { missionFailed } from './missionFacts';
 import { provenReds } from './ProvenRed';
 import { hash01 } from './Realism91';
 import { goLike56Applies } from './Round56';
@@ -136,7 +137,7 @@ export function respondRead(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerO
 /** 前面幾局成功過的任務隊。 */
 function succeededTeams(obs: PlayerObservation): string[][] {
   const round = obs.currentRound ?? 1;
-  return (obs.questHistory ?? []).filter((q) => q.round < round && q.result === 'success').map((q) => [...q.team]);
+  return (obs.questHistory ?? []).filter((q) => q.round < round && !missionFailed(q)).map((q) => [...q.team]);
 }
 
 /** 他的隊把座位圈切成幾個區間；`id` 在哪一個區間（隊上的人 = null）。 */
@@ -230,7 +231,7 @@ export function respondSet(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerOb
   const top = Math.max(...free.map((c) => c.evid));
 
   // d
-  const blue = new Set((obs.questHistory ?? []).filter((q) => q.result === 'success').flatMap((q) => q.team));
+  const blue = new Set((obs.questHistory ?? []).filter((q) => !missionFailed(q)).flatMap((q) => q.team));
   const carried = new Set(obs.allPlayerIds.filter((id) => id !== me && !blue.has(id)
     && new Set(earlier.filter((v) => v.leader !== me && v.team.includes(id)).map((v) => v.leader)).size >= RESPOND_CARRIED
     && Math.max(0, ...free.filter((c) => !c.team.includes(id)).map((c) => c.evid)) >= RESPOND_BAND * top));

@@ -56,11 +56,12 @@ describe('createKnightAgent (live games)', () => {
       obs({ myRole: 'loyal' as PlayerObservation['myRole'], currentLeader: 'P1', gamePhase: 'team_select' }),
       obs({ myRole: 'loyal' as PlayerObservation['myRole'], gamePhase: 'team_vote', currentLeader: 'P3', proposedTeam: ['P3', 'P4', 'P5'] }),
     ];
-    for (const o of spots) {
-      const tuning = resolveProfileTuning(profile, 'loyal', 'good');
+    // 全場第一次派隊的個人偏好（`ownView`）是現抽的，風格層會再抽一次，兩邊只有碰巧才一樣：關掉它，換 10 個種子比。
+    for (const o of spots) for (let i = 0; i < 10; i++) {
+      const tuning = { ...resolveProfileTuning(profile, 'loyal', 'good'), ownView: 0 };
       const engine = new HeuristicAgent('P1', undefined, undefined, tuning);
       engine.onGameStart(o);
-      const seed = `knight-agent-parity|${o.gamePhase}`;
+      const seed = `knight-agent-parity|${o.gamePhase}|${i}`;
       const expected = withSeededRandom(seed, () => applyResidualAction(new ImitationPolicy(profile.imitation!, engine.tuning), o, engine.act(o)));
       const live = createKnightAgent('P1', 'knight-ed-01', 'loyal', 'good', tuning);
       live.onGameStart(o);
