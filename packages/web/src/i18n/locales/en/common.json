@@ -4,9 +4,6 @@
     "name": "Avalon Pedia",
     "tagline": "The Resistance",
     "loading": "Loading…",
-    "playersRange": "5-10 players / Real-time Online",
-    "teamBattle": "Team Battle",
-    "realtime": "Real-time",
     "skipToStats": "Skip — view stats now (no login needed)"
   },
   "language": {
@@ -89,83 +86,15 @@
     "primaryProvider": "Primary: {{provider}}"
   },
   "auth": {
-    "login": "Login",
-    "logout": "Logout",
-    "guest": "Guest",
-    "logoutFailed": "Logout failed, please try again later"
+    "guest": "Guest"
   },
   "action": {
-    "confirm": "Confirm",
     "cancel": "Cancel",
-    "submit": "Submit",
     "save": "Save",
-    "refresh": "Refresh",
-    "close": "Close",
-    "copy": "Copy",
-    "edit": "Edit",
-    "delete": "Delete",
-    "approve": "Approve",
-    "reject": "Reject",
-    "join": "Join",
-    "create": "Create",
-    "quickPractice": "Quick Practice",
-    "spectate": "Spectate"
+    "close": "Close"
   },
   "home": {
-    "title": "Avalon - Resistance",
-    "subtitle": "Hidden Identity · Logical Deduction · Mutual Deception",
-    "createRoom": "Create Room",
-    "joinRoom": "Join Room",
-    "playOnPlatform": "Play on signage-cloud",
-    "playPlatformNotice": "Games are now played on signage-cloud; this site keeps the wiki and stats.",
-    "playPlatformNoticeLink": "Go to signage-cloud",
-    "wikiAndGuide": "Wiki & Guide",
-    "leaderboard": "Win Rate",
-    "profileShort": "Profile",
-    "profile": "My Profile",
-    "personalStats": "Personal Stats",
-    "friendsShort": "Follow List",
-    "aiStats": "AI Self-play",
-    "analysis": "Analytics",
-    "analytics": "Analytics",
-    "profileSettings": "Settings",
-    "stats": "Leaderboard",
-    "settings": "System Settings",
-    "binding": "Account Binding",
-    "currentAs": "Current: {{name}}",
     "faq": "FAQ",
-    "lobbyChat": "Lobby Chat",
-    "lobbyChatPlaceholder": "Not available yet — coming soon",
-    "lobbyChatEmpty": "No messages yet — say hi",
-    "lobbyChatInputPlaceholder": "Type a message…",
-    "lobbyChatGuestPlaceholder": "Register to join the chat",
-    "lobbyChatGuestNotice": "Guests can read only — click to link an account",
-    "lobbyChatGuestNoticeHover": "Go to System Settings to link Google / Line / Discord",
-    "lobbyChatSend": "Send",
-    "lobbyChatErr": {
-      "notAuth": "Sign in to chat",
-      "guest": "Guests can read only — register to chat",
-      "rate": "Slow down — wait a moment before sending again",
-      "invalid": "Messages must be 1–200 characters",
-      "offline": "Server offline — please wait"
-    },
-    "openRooms": "Open Rooms",
-    "inProgress": "In Progress",
-    "spectate": "Spectate",
-    "privateRoom": "Private Room",
-    "enterPassword": "Enter password for {{name}}",
-    "roomPassword": "Room Password",
-    "roomPasswordOptional": "Room password (optional, leave blank for public)",
-    "yourName": "Your name",
-    "roomCodePlaceholder": "Room code (4 digits)",
-    "forceRefreshButton": "Having trouble? Force refresh",
-    "enterYourName": "Please enter your name",
-    "enterRoomCode": "Please enter the room code",
-    "enterNameFirst": "Please enter your name first",
-    "createRoomFailed": "Failed to create room — server connection failed, please refresh",
-    "joinRoomFailed": "Failed to join room — server connection failed, please refresh",
-    "thinkingTimeLabel": "Thinking Time Multiplier",
-    "thinkingTimeHint": "Base: Team vote 90s / Quest vote 30s / Lady of the Lake 90s / Assassination 180s. The multiplier scales each phase proportionally.",
     "installApp": "Add to Home Screen",
     "forceUpdate": "Update & Re-login",
     "forceUpdateConfirm": "Clear cache and re-login?",
@@ -187,29 +116,12 @@
     "newVersionBanner": "New version available",
     "updateNow": "Update now"
   },
-  "controls": {
-    "audio": "Audio",
-    "theme": "Theme",
-    "feedbackReport": "Report Issue / Suggest Feature",
-    "bug": "Bug",
-    "suggestion": "Suggestion",
-    "bugPlaceholder": "Describe the issue you encountered…",
-    "suggestionPlaceholder": "What feature would you like to suggest?",
-    "feedbackThanks": "Thanks for the report! We'll handle it ASAP",
-    "feedbackFailed": "Submission failed, please try again later"
-  },
   "settings": {
     "basic": "Basic Info",
     "password": "Password",
     "email": "Email Management",
     "binding": "Account Binding",
-    "history": "Match History",
     "watchlist": "Watchlist",
-    "pairStats": "Watchlist Matchups",
-    "logout": "Log Out",
-    "logoutHint": "Logging out clears local cache; next visit will require login or guest mode again.",
-    "logoutConfirm": "Log out?",
-    "logoutConfirmBody": "Logging out clears your local game cache and player name. Continue?",
     "upgradeGuest": "Bind guest data to a registered account (Google/Discord/Line) while keeping all records.",
     "upgradeWithGoogle": "Bind with Google",
     "upgradeWithDiscord": "Bind with Discord",
@@ -217,7 +129,6 @@
     "upgradeGoogleUnavailable": "Google login is not configured in this environment",
     "upgradeFailed": "Bind failed, please try again later",
     "upgradeHint": "After signing in, your guest history moves to the new account.",
-    "alreadyRegistered": "Already a registered account — no binding needed.",
     "currentName": "Current name",
     "comingSoon": "Coming soon",
     "pwChanged": "Password updated",
@@ -237,23 +148,6 @@
       "clearWarning": "This clears local login state and caches — you'll need to sign in again"
     }
   },
-  "auth2": {
-    "accountLabel": "Account",
-    "passwordLabel": "Password",
-    "loginBtn": "Log In",
-    "forgotLink": "Forgot password?",
-    "signupLink": "Create an account",
-    "registerTitle": "Create Account",
-    "registerSubmit": "Create Account",
-    "bindOptional": "Bind social accounts (optional)",
-    "bindSkip": "Skip for now — bind later in settings",
-    "forgotTitle": "Forgot Password",
-    "forgotSubmit": "Send",
-    "forgotSubmittedMsg": "If the details match, a reset link has been sent",
-    "resetTitle": "Reset Password",
-    "resetSubmit": "Reset Password",
-    "resetDoneMsg": "Password updated — please log in with your new password"
-  },
   "stats": {
     "claimHistoryBtn": "Claim historical records",
     "claimHistoryHint": "Enter the old account's UUID + primary email + password. All three must match to merge records / badges / friends.",
@@ -272,9 +166,6 @@
     "mergeUuidSuccess": "Merge complete",
     "mergeUuidFailed": "Merge failed",
     "mergeConfirm": "Merge"
-  },
-  "personalStats": {
-    "footerHint": "Watchlist and matchup stats will be populated in Phase 2"
   },
   "analytics": {
     "ui": {
@@ -316,17 +207,6 @@
         "period": "Window: "
       }
     },
-    "tab": {
-      "leaderboard": "Precision Board",
-      "radar": "Player Radar",
-      "aiSelfplay": "AI Self-play",
-      "deepAnalysis": "Deep Analysis",
-      "featureStudies": "Feature Studies",
-      "boards": "Boards",
-      "analysis": "Analysis"
-    },
-    "collapseTiers": "Hide tier view",
-    "radarHint": "Tap a player to see the radar",
     "featureStudies": {
       "subtitle": "Behavioral signals derived from {{count}} community games",
       "loading": "Loading feature studies…",
@@ -339,11 +219,9 @@
       "consistency": "Consistency",
       "consistInconsist": "Consist. / Inconsist.",
       "highEvCells": "Combinations with the largest 3-red gaps",
-      "noteLabel": "Note:",
       "loadError": "Failed to load feature studies",
       "notFound": "No data for this study yet",
       "lowSample": "Low sample",
-      "lowSampleHint": "n < {{min}} is flagged as low sample",
       "tier": "Lead count",
       "hitRate": "Hit rate",
       "seat": "Seat",
@@ -358,54 +236,21 @@
       }
     },
     "deep": {
-      "subtitle": "{{count}}+ live games",
       "subtitleSource": "Source: Google Sheets game log",
       "loading": "Loading analytics…",
       "loadFailed": "Failed to load",
-      "tabs": {
-        "overview": "Overview",
-        "seat": "Seat Analysis",
-        "seatOrder": "P/M/M Seat Order",
-        "chemistry": "Chemistry Matrix",
-        "mission": "Mission Analysis",
-        "rounds": "Rounds Analysis",
-        "lake": "Lady of the Lake",
-        "captain": "Captain Analysis"
-      },
       "outcomes": {
         "threeRed": "3-Red",
         "threeBlueDead": "3-Blue Merlin Killed",
-        "threeBlueAlive": "3-Blue Merlin Alive",
-        "threeRedFull": "3-Red (3 missions failed)",
-        "threeBlueDeadFull": "3-Blue Merlin Killed (Blue 3 missions, Merlin assassinated)",
-        "threeBlueAliveFull": "3-Blue Merlin Alive (Blue 3 missions, Merlin survives)"
+        "threeBlueAlive": "3-Blue Merlin Alive"
       },
       "common": {
-        "games": "games",
-        "gamesUnit": "games",
         "totalGames": "Total Games",
-        "totalPlayers": "Players",
-        "redWinRate": "Red Win Rate",
-        "blueWinRate": "Blue Win Rate",
-        "redSide": "Red",
-        "blueSide": "Blue",
-        "merlinKillRate": "Merlin Kill Rate",
-        "merlinKillSub": "Assassination success in 3-Blue games",
-        "redHeld": "Red holds",
-        "blueHeld": "Blue holds"
+        "totalPlayers": "Players"
       },
       "overview": {
-        "outcomeBreakdown": "Outcome Breakdown",
-        "outcomeCardLabel": "Outcome Distribution",
-        "gamesRanking": "Most Played",
         "gamesColumn": "Games",
-        "seatPositionTitle": "Seat Position Win Rate",
-        "seatPositionSub": "Overall win rate per seat with role distribution",
-        "seatLabel": "Seat {{seat}}",
-        "seatGames": "Seat {{seat}} ({{games}} games)",
-        "overallWinRate": "Overall Win Rate",
         "stages": {
-          "title": "Three-stage outcome",
           "mission": "Mission stage",
           "assassination": "Assassination stage",
           "final": "Final",
@@ -413,133 +258,35 @@
           "blue": "Blue",
           "killed": "Killed",
           "survived": "Survived",
-          "gamesSuffix": "{{count}} games",
           "rule": "Mission stage: 3-Red = red, 3-Blue = blue → Assassination stage: was Merlin killed in 3-Blue games → Final: blue only wins with 3-Blue and Merlin alive; 3-Red or 3-Blue-killed is a red win",
           "derived": "Legacy cache: derived from the outcome breakdown"
         },
-        "theoryRanking": "Role-theory win rate (each player's last {{games}} games, {{games}}+ career games)",
-        "roleTheoryColumn": "Role theory",
-        "positionTheoryColumn": "Position theory",
-        "careerGames": "{{count}} career games",
-        "theoryLegend": "Role theory = Σ chance of being dealt the role (Loyal Servant 4/10, every other role 1/10) × the player's final win rate as that role.",
-        "theoryTopUp": " A role with fewer than {{n}} games is topped up to {{n}} at the population rate.",
-        "theoryScope": " Not limited to recent players; see the Boards tab for the current ranking.",
-        "theoryBaseline": "Dashed line = population baseline {{baseline}}% (someone who plays every role at the population average); red = below it.",
-        "theoryEmpty": "No player has {{games}} games yet",
-        "theoryPending": "The ranking is switching to the role-theory win rate; it appears after the next daily refresh",
-        "finalWinRateColumn": "Final WR",
-        "seatPositionBasis": "Overall and per-role win rates use the mission-stage basis (3-Blue-killed counts as blue); hover for the outcome breakdown",
-        "seatPositionBasisSameOutcomes": "Overall and per-role win rates use the mission-stage basis (3-Blue-killed counts as blue). Each game has one outcome shared by all 10 seats, so the outcome split is the same for every seat and is not listed per seat (see Overview)"
+        "careerGames": "{{count}} career games"
       },
       "lake": {
         "loading": "Loading Lady of the Lake analysis…",
         "tabFirst": "1st Lake Holder",
         "tabSecond": "2nd Lake Holder",
-        "tabThird": "3rd Lake Holder",
-        "holderFactionVsRedWin": "{{lake}} Holder Faction × Outcome Breakdown",
-        "comboFactionTitle": "{{lake}} Holder → Target Faction Combo",
-        "holderRoleVsRedWin": "{{lake}} Holder Role × Outcome Breakdown",
-        "targetRoleVsRedWin": "{{lake}} Target Role × Outcome Breakdown",
-        "sameFactionLabel": "Same Faction (holder = target)",
-        "diffFactionLabel": "Cross Faction (holder ≠ target)"
+        "tabThird": "3rd Lake Holder"
       },
       "mission": {
         "loading": "Loading mission analysis…",
-        "missionPassRate": "Mission Pass Rate",
-        "passLabel": "Pass",
-        "failLabel": "Fail",
-        "failBallTitle": "Fail Card Distribution",
-        "failBallSub": "Number of fail cards (black balls) revealed per mission",
-        "fail0": "0 fails",
         "fail1": "1 fail",
         "fail2": "2+ fails",
-        "missionVsOutcomeTitle": "Mission Result vs Final Outcome",
-        "missionVsOutcomeSub": "Outcome breakdown after each mission pass/fail (Mission 5 omitted, always 100%)",
-        "missionLabel": "Mission {{round}}",
-        "missionPass": "Mission Passed",
-        "missionFail": "Mission Failed",
-        "samples": "games"
-      },
-      "rounds": {
-        "loading": "Loading rounds analysis…",
-        "firstVoteTitle": "Mission 1 Vote 1 Analysis",
-        "firstVoteSub": "1-1 = Mission 1's first vote. How team composition affects later rounds.",
-        "merlinIn": "Merlin on team",
-        "merlinOut": "Merlin off team",
-        "percivalIn": "Percival on team",
-        "percivalOut": "Percival off team",
-        "passRateLabel": "Mission 1 pass rate",
-        "progressionTitle": "Per-Mission Blue/Red Win Ratio",
-        "progressionBlue": "Blue (pass)",
-        "progressionRed": "Red (fail)",
-        "redCountTitle": "Red Players in Vote 1 × Outcome Breakdown",
-        "redCountSub": "Number of red roles on Mission 1 first-vote team",
-        "redCountLabel": "{{count}} red",
-        "mission1BranchTitle": "Mission 1 Branch",
-        "branchPassed": "Mission 1 Passed",
-        "branchFailed": "Mission 1 Failed",
-        "branchSamples": "games",
-        "stateTitle": "Common Game States",
-        "stateSub": "State = mission result sequence (R=fail, B=pass). 3-Red + 3-BlueDead + 3-BlueAlive = 100%, only states with 20+ games and not all-red/all-blue."
-      },
-      "captain": {
-        "loading": "Loading captain analysis…",
-        "noData": "No captain data available",
-        "headerTitle": "Captain Faction Analysis",
-        "headerSub": "Parsed from text records, captain seat per mission mapped via seat→role config. {{count}}+ games analyzed.",
-        "perMissionTitle": "Captain Faction Rate per Mission",
-        "perMissionSub": "Share of red vs blue captains for each mission. Red share drops in later missions as Blue starts excluding red after failures.",
-        "redCaptain": "Red Captain",
-        "blueCaptain": "Blue Captain",
-        "captainSampleSize": "Sample Size",
-        "factionVsResultTitle": "Captain Faction vs Mission Result",
-        "factionVsResultSub": "Mission pass rate when red captain leads vs blue captain. Red captains intentionally fail missions, so their pass rate is far lower.",
-        "missionPass": "Mission Pass",
-        "missionFail": "Mission Fail",
-        "winRateTitle": "Captain Faction × Mission Result → Outcome",
-        "winRateSub": "Final outcome breakdown when red/blue captain leads a passed/failed mission.",
-        "captainCol": "Captain",
-        "resultCol": "Result",
-        "missionCount": "Missions",
-        "leaderRedShort": "Red Cpt.",
-        "leaderBlueShort": "Blue Cpt."
+        "missionLabel": "Mission {{round}}"
       },
       "seat": {
         "loading": "Loading seat data…",
         "noData": "Insufficient data",
-        "modeOverall": "Overall",
-        "modeRed": "Red Win Rate",
-        "modeBlue": "Blue Win Rate",
-        "guideTitle": "Seat analysis notes:",
-        "guide1": "Avalon seat order affects info flow and vote order. Seat numbers are fixed positions (1-9, then 0).",
-        "guide2": "Different seats have different strategic value: seats near the captain are picked more often, speaking order affects information weight.",
-        "guide3Overall": "Value = player's overall win rate (%) at that seat. Color = deviation from seat average across all players. Green = above seat avg, red = below.",
-        "guide3Red": "Value = player's red-side win rate (%) at that seat. Color = deviation from seat average across all players. Green = above seat avg, red = below.",
-        "guide3Blue": "Value = player's blue-side win rate (%) at that seat. Color = deviation from seat average across all players. Green = above seat avg, red = below.",
-        "playerCol": "Player",
-        "seatCol": "Seat {{n}}",
-        "footnoteOverall": "Players with 30+ games — values are overall win rate (%)",
-        "footnoteRed": "Players with 30+ games — values are red-side win rate (%)",
-        "footnoteBlue": "Players with 30+ games — values are blue-side win rate (%)"
+        "playerCol": "Player"
       },
       "seatOrder": {
         "loading": "Loading seat order analysis…",
         "noData": "No seat order data available",
-        "title": "Percival/Merlin/Morgana Seat Order",
-        "sub": "Six clockwise orderings of Percival/Merlin/Morgana and their effect on win rate. {{games}} valid games analyzed, overall red win rate {{rate}}%.",
-        "gamesLabel": "Games",
-        "merlinKillRate": "Merlin Kill Rate",
-        "interleaveRate": "Interleave Rate",
-        "redCompareTitle": "Outcome Breakdown per Permutation",
-        "outcomeTitle": "Outcome Distribution (3-Red | 3-Blue Merlin Killed | 3-Blue Merlin Alive)",
         "interleaveTitle": "Interleave Analysis",
         "interleaveSub": "Interleave = other players seated between the trio (non-adjacent).",
         "permCol": "Order",
-        "interleaveCount": "Interleaved",
-        "interleaveRateCol": "Interleave %",
-        "interleaveRedRate": "Interleaved Red Win",
-        "noInterleaveRedRate": "Adjacent Red Win",
-        "overallRedRate": "Overall Red Win"
+        "interleaveRateCol": "Interleave %"
       },
       "chemistry": {
         "loading": "Loading chemistry matrix…",
@@ -558,16 +305,12 @@
           "coWinMinusLose": "\"When I win, so do they\" − \"when I lose, so do they\" (higher is better)",
           "outcomePair": "The pair's shared games in three outcome blocks"
         },
-        "guideTitle": "How to read:",
         "guideCoWin": "Value = games the two played on one team and won (both winning means the same team). Row = me, column = them.",
         "guideCoLose": "Value = games the two played on one team and lost.",
         "guideWinCorr1": "Value = won together ÷ my total wins (%): of my wins, the share where they were on the winning team too. Not a correlation coefficient, so never negative; row = me, column = them, and the two directions differ.",
         "guideWinCorr2": "A high value mostly means the two often share a team, not good chemistry; see \"Net chemistry\" for that.",
         "guideCoWinMinusLose1": "Value = \"when I win, so do they\" minus \"when I lose, so do they\" (percentage points). Positive (green) = on my team they win with me more often; negative (red) = they lose with me more often.",
         "guideCoWinMinusLose2": "How often the two share a team cancels out, so this is the real chemistry.",
-        "guideOutcomePair1": "Value = % of 3-Red outcomes in the pair's shared games. Hover for the full 3-outcome split.",
-        "guideOutcomePair2": "Red = red dominance; blue = blue dominance; gray = balanced.",
-        "pairGames": "{{count}} shared games",
         "labelHigh": "+15 or above = great",
         "labelMid": "−5 to +5 = neutral",
         "labelLow": "−15 or below = poor",
@@ -577,11 +320,7 @@
         "labelShareLow": "below 10% = rarely win together",
         "labelShareMid": "10–30% = typical",
         "labelShareHigh": "30%+ = often win together",
-        "labelCount": "Value = games (not colored)",
-        "labelOutcomeHighRed": "55%+ = red dominant",
-        "labelOutcomeMid": "40-50% = balanced",
-        "labelOutcomeHighBlue": "below 35% = blue dominant",
-        "labelOutcomeThin": "Dashed = fewer than {{n}} shared games, indicative only"
+        "labelCount": "Value = games (not colored)"
       },
       "assassination": {
         "title": "Assassination stage",
@@ -589,8 +328,6 @@
         "legacy": "Older data: this hit rate is an estimate"
       },
       "roleFinal": {
-        "title": "Final win rate by role",
-        "sub": "Red roles = 3-Red + 3-Blue-killed; blue roles = 3-Blue-alive (all players, all time)",
         "note": "The role-theory population baseline is Σ chance of being dealt × this table.",
         "noteTopUp": " Role theory tops up a role with fewer than {{n}} games to {{n}} using this table."
       },
@@ -708,37 +445,13 @@
         "players": "Player radar",
         "findings": "Findings"
       },
-      "votesNote": "Votes currently has a single study (vote flip rate after a team change); other vote metrics (approval rate, reject chains, follow votes) are not in the cache yet and will land here when they are.",
-      "section": {
-        "captain": "Captain analysis",
-        "firstVote": "Mission 1 vote 1",
-        "feature": "Feature studies",
-        "seatHeatmap": "Seat win-rate heatmap",
-        "seatOrder": "P/M/M seat order",
-        "chemistry": "Chemistry matrix"
-      },
       "findings": {
-        "discovery": "Auto findings",
-        "twoRedCohort": "Teams after two reds, by group"
+        "discovery": "Auto findings"
       },
       "overviewTheoryLink": "Per-player role / seat / overall theory rankings are under Leaderboards › Theory win rate (with adjustable listing rules)",
       "more": {
         "tab": "More details",
         "intro": "Less-used views, small samples or very narrow questions live here. Click a title to open it."
-      },
-      "howTo": {
-        "overview": "Start with the big picture: how often each side wins and how many games reach the assassination. Numbers on the other tabs compare against this.",
-        "findings": "The site compares many groupings and lists clear, unlikely-to-be-chance differences, each with what you could do about it. Start here for things to try; small samples are marked.",
-        "teams": "For proposing teams: who leads, how the first team is picked, how missions go, and who wins in the end.",
-        "votes": "For deciding approve or reject: how often teams with a red get rejected and all-good teams get approved.",
-        "missions": "Pass rate of each mission and the chance of each ending after a mission passes or fails, to judge how dangerous the current spot is.",
-        "lake": "For picking a Lady of the Lake target and reading announcements: holder and target sides, and how trustworthy announcements are.",
-        "assassination": "For the assassin's pick and how Merlin hides: hit rate versus Merlin's and the assassin's seats.",
-        "position": "Results of each role from seat 1 to seat 9 and seat 0, to judge what a seat gives or costs you.",
-        "roles": "Win rate of each role, and whom you win with most often.",
-        "strength": "How table strength changes results; when comparing your own games, check you compare tables of similar strength.",
-        "stateTree": "Find the current spot by mission order and lake announcements and see who usually wins from there, to decide how careful the next step should be.",
-        "players": "Pick your name and compare with your PR group: the items clearly below your group are the ones most worth practising."
       },
       "startHere": {
         "title": "Start here: what do you want to know?",
@@ -1168,7 +881,6 @@
         "tabs": {
           "captain": "Captains",
           "firstVote": "Vote 1-1",
-          "progression": "Mission flow",
           "study": "5th proposal"
         },
         "loading": "Loading team-pick analysis…",
@@ -1207,7 +919,6 @@
           "nNote": "The captain table counts missions: a game has several missions and each counts once (n = missions)."
         },
         "firstVote": {
-          "intro": "1-1 = the first team vote of mission 1. Whether that team had Merlin / Percival and how many reds it had, and how mission 1 and the game turned out.",
           "visionCaption": "Who was on the 1-1 team",
           "redCountCaption": "Reds on the 1-1 team",
           "team": "1-1 team",
@@ -1222,16 +933,6 @@
           "m1PassHint": "How often mission 1 passed (whether or not the 1-1 team went); n = this group's games"
         },
         "progression": {
-          "roundCaption": "Pass rate per mission",
-          "round": "Mission",
-          "roundN": "Mission {{n}}",
-          "pass": "Pass (blue)",
-          "fail": "Fail (red)",
-          "roundHint": "Of the games that reached this mission, how often it passed / failed; n = games that reached it",
-          "branchCaption": "After mission 1 passed / failed",
-          "branchGroup": "Mission 1",
-          "branchPassed": "passed",
-          "branchFailed": "failed",
           "pathCaption": "Full mission paths",
           "path": "Path",
           "pathAria": "Mission path {{path}}",
@@ -1313,14 +1014,8 @@
         "outcomes": {
           "title": "Outcomes and most played",
           "viewLabel": "View",
-          "viewDonut": "Donuts",
           "viewTable": "Table",
-          "overall": "All games",
-          "topPlayers": "Top {{count}} by games: each player's own outcome split (either side); centre = games",
-          "topPlayersGames": "Top {{count}} by games",
-          "playerDonut": "{{name}}: {{games}} games",
-          "playersPending": "Per-player outcome splits arrive with the next daily refresh.",
-          "tableNote": "% = share of the row's games (either side); count in brackets (hidden on phones)."
+          "playersPending": "Per-player outcome splits arrive with the next daily refresh."
         },
         "theory": {
           "title": "Theory win-rate rankings",
@@ -1353,10 +1048,6 @@
           "sentenceSep": "; ",
           "roleUpgrade": "From the next daily refresh, role theory uses each role's last {{special}} games (Loyal Servant {{loyal}}; every window must be full to be ranked); the current version is shown meanwhile.",
           "pendingTitle": "{{names}} rankings: available after the next daily refresh"
-        },
-        "tabs": {
-          "label": "Overview sections",
-          "outcomes": "Outcomes"
         }
       },
       "radar": {
@@ -1401,9 +1092,6 @@
           "redMerlinKillRate": "Red assassination result: 3-Blue-killed / red 3-Blue games (3-Red games excluded)",
           "experience": "Total games / 10 (capped at 100); not a win rate"
         },
-        "colAxis": "Metric",
-        "colValue": "Value",
-        "colDef": "How it is computed",
         "chartAria": "{{name}}'s skill radar",
         "tooFewAxes": "Fewer than three metrics can be drawn; the numbers are in the table.",
         "radarNote": "Only computable axes are drawn (missing ones are not drawn as 0%). n = the denominator; for theory win rates n = the games used.",
@@ -1493,8 +1181,6 @@
     },
     "filter": {
       "title": "Filter",
-      "presets": "Quick filters",
-      "edit": "Custom filter",
       "more": "More filters",
       "collapse": "Collapse",
       "apply": "Apply",
@@ -1802,11 +1488,6 @@
         "end": ".",
         "introRest": " = the first team proposal for mission 1. Whether Merlin / Percival was on it and how many Red players it had, versus mission 1 success and the result; \"real / could be luck\" compares the three-outcome shares."
       },
-      "progression": {
-        "branch": "When mission 1 failed Red won {{failed}} (n={{failedN}}); when it succeeded {{passed}} (n={{passedN}}). ",
-        "hardest": "The hardest is {{label}} (success {{rate}}, n={{n}}). ",
-        "topPath": "The most common path is {{path}} ({{share}} of games, n={{n}})."
-      },
       "missions": {
         "success": "Success",
         "zeroFail": "0 fails",
@@ -1917,7 +1598,6 @@
       "byGames": "Games",
       "gamesUnavailable": "The games axis comes with the next daily refresh",
       "smooth": "Rolling average",
-      "window": "Window",
       "unitDays": "days",
       "unitGames": "games",
       "windowAria": "Rolling-average window ({{unit}})",
@@ -1925,7 +1605,6 @@
       "noteGames": "The x axis is the career game number: a day with many games spreads out, long breaks take no space.",
       "raw": "raw",
       "smoothed": "avg",
-      "gameN": "game {{count}}",
       "undated": "undated"
     },
     "benchmark": {
@@ -2653,14 +2332,12 @@
     }
   },
   "guest": {
-    "rename": "Rename Guest",
     "renameOrBind": "Bind Account & Rename",
     "renameOrBindHint": "Bind an account first (Google / Discord / Line) so your data survives a rename",
     "renamePlaceholder": "New name (2–20 chars)",
     "renameLimit": "Up to 3 renames per 24 hours",
     "renameLengthError": "Name must be 2–20 characters",
     "renameReservedPrefix": "Name cannot start with \"Guest_\" (reserved for system defaults)",
-    "renameEmptyError": "Name cannot be blank",
     "renameFailed": "Rename failed, please try again later",
     "renameSuccess": "Name updated"
   },

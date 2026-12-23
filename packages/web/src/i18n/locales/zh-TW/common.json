@@ -4,9 +4,6 @@
     "name": "阿瓦隆百科",
     "tagline": "抵抗組織",
     "loading": "載入中…",
-    "playersRange": "5-10 人 / 即時連線對戰",
-    "teamBattle": "陣營對戰",
-    "realtime": "即時連線",
     "skipToStats": "不用等，先看戰績排行（不用登入）"
   },
   "language": {
@@ -89,83 +86,15 @@
     "primaryProvider": "以 {{provider}} 為主"
   },
   "auth": {
-    "login": "登入",
-    "logout": "登出",
-    "guest": "訪客",
-    "logoutFailed": "登出失敗，請稍後再試"
+    "guest": "訪客"
   },
   "action": {
-    "confirm": "確認",
     "cancel": "取消",
-    "submit": "送出",
     "save": "儲存",
-    "refresh": "重新整理",
-    "close": "關閉",
-    "copy": "複製",
-    "edit": "編輯",
-    "delete": "刪除",
-    "approve": "通過",
-    "reject": "否決",
-    "join": "加入",
-    "create": "建立",
-    "quickPractice": "快速練習",
-    "spectate": "觀戰"
+    "close": "關閉"
   },
   "home": {
-    "title": "Avalon - Resistance",
-    "subtitle": "隱藏身分‧邏輯推理‧相互欺瞞",
-    "createRoom": "建立房間",
-    "joinRoom": "加入房間",
-    "playOnPlatform": "前往 signage-cloud 開局",
-    "playPlatformNotice": "對局已改到 signage-cloud 進行；本站保留百科與戰績。",
-    "playPlatformNoticeLink": "前往 signage-cloud",
-    "wikiAndGuide": "百科攻略",
-    "leaderboard": "勝率排行",
-    "profileShort": "個人資訊",
-    "profile": "個人資料",
-    "personalStats": "個人戰績",
-    "friendsShort": "追蹤列表",
-    "aiStats": "AI自對弈",
-    "analysis": "數據分析",
-    "analytics": "數據分析",
-    "profileSettings": "資料設定",
-    "stats": "數據排行",
-    "settings": "系統設定",
-    "binding": "登入綁定",
-    "currentAs": "當前：{{name}}",
     "faq": "FAQ",
-    "lobbyChat": "大廳聊天",
-    "lobbyChatPlaceholder": "尚未開放 — 即將上線",
-    "lobbyChatEmpty": "還沒有訊息 — 來打個招呼吧",
-    "lobbyChatInputPlaceholder": "輸入訊息…",
-    "lobbyChatGuestPlaceholder": "註冊後即可發言",
-    "lobbyChatGuestNotice": "訪客唯讀 — 點此綁帳號發言",
-    "lobbyChatGuestNoticeHover": "點此前往系統設定綁定 Google / Line / Discord 帳號",
-    "lobbyChatSend": "送出",
-    "lobbyChatErr": {
-      "notAuth": "請先登入再發言",
-      "guest": "訪客僅可閱讀 — 註冊後即可發言",
-      "rate": "訊息發太快，請稍候再試",
-      "invalid": "訊息需在 1-200 字之間",
-      "offline": "伺服器未連線，請稍候"
-    },
-    "openRooms": "開放房間",
-    "inProgress": "進行中",
-    "spectate": "觀戰",
-    "privateRoom": "私人房間",
-    "enterPassword": "請輸入 {{name}} 的房間密碼",
-    "roomPassword": "房間密碼",
-    "roomPasswordOptional": "房間密碼（選填，留空為公開房間）",
-    "yourName": "你的名字",
-    "roomCodePlaceholder": "房間代碼（4 碼數字）",
-    "forceRefreshButton": "遇到問題？強制更新",
-    "enterYourName": "請輸入你的名字",
-    "enterRoomCode": "請輸入房間代碼",
-    "enterNameFirst": "請輸入你的名字再開始",
-    "createRoomFailed": "無法建立房間 — 伺服器連線失敗，請重新整理頁面",
-    "joinRoomFailed": "無法加入房間 — 伺服器連線失敗，請重新整理頁面",
-    "thinkingTimeLabel": "思考時間倍率",
-    "thinkingTimeHint": "基準：派票 90s / 黑白球 30s / 湖中女神 90s / 刺殺 180s。倍率將按比例套用至每個階段。",
     "installApp": "加到手機桌面",
     "forceUpdate": "更新版本重新登入",
     "forceUpdateConfirm": "確定要清除快取並重新登入嗎？",
@@ -187,29 +116,12 @@
     "newVersionBanner": "有新版本可用",
     "updateNow": "立即更新"
   },
-  "controls": {
-    "audio": "音效",
-    "theme": "主題",
-    "feedbackReport": "回報問題 / 功能建議",
-    "bug": "問題",
-    "suggestion": "建議",
-    "bugPlaceholder": "描述遇到的問題…",
-    "suggestionPlaceholder": "有什麼功能建議？",
-    "feedbackThanks": "感謝回報！我們會盡快處理",
-    "feedbackFailed": "送出失敗，請稍後再試"
-  },
   "settings": {
     "basic": "基本資料",
     "password": "密碼",
     "email": "信箱管理",
     "binding": "帳號綁定",
-    "history": "歷史戰績",
     "watchlist": "追蹤列表",
-    "pairStats": "追蹤對戰歷史",
-    "logout": "登出",
-    "logoutHint": "登出後將清除本機暫存，下次開啟需重新登入或使用訪客模式。",
-    "logoutConfirm": "確定要登出？",
-    "logoutConfirmBody": "登出將清除本機遊戲暫存與玩家名稱。確定繼續？",
     "upgradeGuest": "將訪客資料綁定為正式帳號（Google/Discord/Line），保留所有戰績。",
     "upgradeWithGoogle": "綁定 Google",
     "upgradeWithDiscord": "綁定 Discord",
@@ -217,7 +129,6 @@
     "upgradeGoogleUnavailable": "此環境未設定 Google 登入",
     "upgradeFailed": "綁定失敗，請稍後再試",
     "upgradeHint": "登入後，訪客戰績會併到新帳號。",
-    "alreadyRegistered": "目前為正式帳號，不需要再綁定。",
     "currentName": "目前名稱",
     "comingSoon": "即將上線",
     "pwChanged": "密碼已更新",
@@ -237,23 +148,6 @@
       "clearWarning": "此動作會清除本機儲存的登入狀態與快取，完成後需重新登入"
     }
   },
-  "auth2": {
-    "accountLabel": "帳號",
-    "passwordLabel": "密碼",
-    "loginBtn": "登入",
-    "forgotLink": "忘記密碼？",
-    "signupLink": "建立新帳號",
-    "registerTitle": "建立新帳號",
-    "registerSubmit": "建立帳號",
-    "bindOptional": "選擇綁定社群帳號（可選）",
-    "bindSkip": "跳過，之後到系統設定再綁",
-    "forgotTitle": "忘記密碼",
-    "forgotSubmit": "送出",
-    "forgotSubmittedMsg": "若資料正確，重設連結已寄出",
-    "resetTitle": "重設密碼",
-    "resetSubmit": "重設密碼",
-    "resetDoneMsg": "密碼已更新，請用新密碼重新登入"
-  },
   "stats": {
     "claimHistoryBtn": "歷史戰績認領",
     "claimHistoryHint": "輸入舊帳號的 UUID + 主要信箱 + 密碼，三項全對才能併入戰績/徽章/好友",
@@ -272,9 +166,6 @@
     "mergeUuidSuccess": "戰績合併完成",
     "mergeUuidFailed": "合併失敗",
     "mergeConfirm": "合併"
-  },
-  "personalStats": {
-    "footerHint": "追蹤列表 / 對戰成績 Phase 2 會補實內容"
   },
   "analytics": {
     "ui": {
@@ -316,17 +207,6 @@
         "period": "統計範圍："
       }
     },
-    "tab": {
-      "leaderboard": "精算榜",
-      "radar": "玩家雷達",
-      "aiSelfplay": "AI 自對弈",
-      "deepAnalysis": "深度分析",
-      "featureStudies": "特徵研究",
-      "boards": "排行",
-      "analysis": "分析"
-    },
-    "collapseTiers": "收合分層瀏覽",
-    "radarHint": "點玩家可展開能力雷達",
     "featureStudies": {
       "subtitle": "{{count}} 場社群實戰萃取的角色行為信號",
       "loading": "載入特徵研究…",
@@ -339,11 +219,9 @@
       "consistency": "一致度",
       "consistInconsist": "一致 / 不一致",
       "highEvCells": "三紅率差最多的組合",
-      "noteLabel": "註:",
       "loadError": "特徵研究載入失敗",
       "notFound": "這項研究還沒有資料",
       "lowSample": "樣本不足",
-      "lowSampleHint": "n < {{min}} 標「樣本不足」",
       "tier": "隊長次數",
       "hitRate": "被刺中率",
       "seat": "座位",
@@ -358,54 +236,21 @@
       }
     },
     "deep": {
-      "subtitle": "{{count}}+ 局實戰數據",
       "subtitleSource": "牌譜來源 Google 試算表",
       "loading": "載入分析資料…",
       "loadFailed": "載入失敗",
-      "tabs": {
-        "overview": "總覽",
-        "seat": "座位分析",
-        "seatOrder": "派梅娜順序",
-        "chemistry": "默契矩陣",
-        "mission": "任務分析",
-        "rounds": "回合分析",
-        "lake": "湖中女神",
-        "captain": "隊長分析"
-      },
       "outcomes": {
         "threeRed": "三紅",
         "threeBlueDead": "三藍死",
-        "threeBlueAlive": "三藍活",
-        "threeRedFull": "三紅 (任務 3 連敗)",
-        "threeBlueDeadFull": "三藍死 (藍方 3 任務 + 刺中梅林)",
-        "threeBlueAliveFull": "三藍活 (藍方 3 任務 + 沒刺中梅林)"
+        "threeBlueAlive": "三藍活"
       },
       "common": {
-        "games": "場",
-        "gamesUnit": "場",
         "totalGames": "總場次",
-        "totalPlayers": "玩家數",
-        "redWinRate": "紅方勝率",
-        "blueWinRate": "藍方勝率",
-        "redSide": "紅方",
-        "blueSide": "藍方",
-        "merlinKillRate": "梅林擊殺率",
-        "merlinKillSub": "三藍局中刺殺成功",
-        "redHeld": "紅方持有",
-        "blueHeld": "藍方持有"
+        "totalPlayers": "玩家數"
       },
       "overview": {
-        "outcomeBreakdown": "三種結果分布",
-        "outcomeCardLabel": "三種結果分布",
-        "gamesRanking": "場次排行",
         "gamesColumn": "場次",
-        "seatPositionTitle": "位置勝率",
-        "seatPositionSub": "各位置整體勝率及角色勝率分布",
-        "seatLabel": "位置 {{seat}}",
-        "seatGames": "{{seat}} 家 ({{games}} 場)",
-        "overallWinRate": "整體勝率",
         "stages": {
-          "title": "三段結算",
           "mission": "任務結算",
           "assassination": "刺殺結算",
           "final": "最終",
@@ -413,133 +258,35 @@
           "blue": "藍",
           "killed": "刺中",
           "survived": "存活",
-          "gamesSuffix": "{{count}} 局",
           "rule": "任務結算：三紅 = 紅、三藍 = 藍 → 刺殺結算：三藍局是否刺中梅林 → 最終：藍方要贏必須三藍且梅林活，三紅或三藍死都算紅勝",
           "derived": "舊快取：由三種結果分布現場算"
         },
-        "theoryRanking": "角色理論勝率排行（各人最近 {{games}} 場，生涯 {{games}} 場以上）",
-        "roleTheoryColumn": "角色理論",
-        "positionTheoryColumn": "位置理論",
-        "careerGames": "生涯 {{count}} 場",
-        "theoryLegend": "角色理論 = Σ 抽到該角色的機率（忠臣 4/10、其他角色各 1/10）× 本人該角色的最終勝率。",
-        "theoryTopUp": "不到 {{n}} 場的角色用全體勝率補到 {{n}} 場。",
-        "theoryScope": "這裡不限近期出賽，近期排行見「排行」分頁。",
-        "theoryBaseline": "虛線 = 全體基準 {{baseline}}%（每個角色都打出全體平均的人），紅色 = 低於基準。",
-        "theoryEmpty": "尚無玩家達 {{games}} 場",
-        "theoryPending": "排行改用角色理論勝率，下次每日更新資料後顯示",
-        "finalWinRateColumn": "最終勝率",
-        "seatPositionBasis": "整體勝率與角色勝率為任務結算口徑（三藍死算藍勝）；三種結果分布見滑鼠提示",
-        "seatPositionBasisSameOutcomes": "整體勝率與角色勝率為任務結算口徑（三藍死算藍勝）。三種結果每局只有一個、10 個位置都算到，所以每個位置的分布都一樣，不分位置列出（見總覽）"
+        "careerGames": "生涯 {{count}} 場"
       },
       "lake": {
         "loading": "載入湖中女神分析…",
         "tabFirst": "首位接湖者",
         "tabSecond": "第二位接湖者",
-        "tabThird": "第三位接湖者",
-        "holderFactionVsRedWin": "{{lake}} 持有者陣營三種結果",
-        "comboFactionTitle": "{{lake}} 持有者 → 目標 陣營組合",
-        "holderRoleVsRedWin": "{{lake}} 持有者角色三種結果",
-        "targetRoleVsRedWin": "{{lake}} 被驗者角色三種結果",
-        "sameFactionLabel": "同陣營 (持有者 = 目標陣營)",
-        "diffFactionLabel": "跨陣營 (持有者 ≠ 目標陣營)"
+        "tabThird": "第三位接湖者"
       },
       "mission": {
         "loading": "載入任務分析…",
-        "missionPassRate": "任務通過率",
-        "passLabel": "通過",
-        "failLabel": "失敗",
-        "failBallTitle": "失敗球分布",
-        "failBallSub": "每次任務中出現的失敗球(黑球)數量分布",
-        "fail0": "0 張失敗",
         "fail1": "1 張失敗",
         "fail2": "2+ 張失敗",
-        "missionVsOutcomeTitle": "任務結果與最終勝負關聯",
-        "missionVsOutcomeSub": "各任務通過/失敗後三種結果機率 (任務 5 省略, 必為 100%)",
-        "missionLabel": "任務 {{round}}",
-        "missionPass": "任務通過",
-        "missionFail": "任務失敗",
-        "samples": "場次"
-      },
-      "rounds": {
-        "loading": "載入回合分析…",
-        "firstVoteTitle": "第一局第一次派票分析",
-        "firstVoteSub": "1-1 = 第一局(任務 1)的第一次派票組合, 分析該隊伍組成對後續局勢的影響",
-        "merlinIn": "梅林在隊",
-        "merlinOut": "梅林不在隊",
-        "percivalIn": "派西維爾在隊",
-        "percivalOut": "派西維爾不在隊",
-        "passRateLabel": "任務 1 通過率",
-        "progressionTitle": "各任務藍紅勝負比例",
-        "progressionBlue": "藍方(通過)",
-        "progressionRed": "紅方(失敗)",
-        "redCountTitle": "第一次派票紅方人數三種結果",
-        "redCountSub": "任務 1 第一次派票隊伍中紅方角色的數量",
-        "redCountLabel": "{{count}} 紅",
-        "mission1BranchTitle": "任務 1 分歧",
-        "branchPassed": "任務 1 通過",
-        "branchFailed": "任務 1 失敗",
-        "branchSamples": "場",
-        "stateTitle": "常見局勢",
-        "stateSub": "局勢 = 各任務結果序列 (紅=任務失敗, 藍=任務成功). 三紅率+三藍死率+三藍活率=100%, 僅顯示 20 場以上且非全紅/全藍"
-      },
-      "captain": {
-        "loading": "載入隊長分析…",
-        "noData": "暫無隊長分析資料",
-        "headerTitle": "隊長陣營分析",
-        "headerSub": "根據文字記錄解析每局每任務的隊長席位, 對應配置確認陣營. 共分析 {{count}}+ 局",
-        "perMissionTitle": "各任務隊長陣營比率",
-        "perMissionSub": "每個任務中, 接受提案的隊長來自紅方/藍方的比率. 紅方在後期任務的佔比明顯下降, 因為累積的任務失敗後藍方開始排除紅方成員",
-        "redCaptain": "紅方隊長",
-        "blueCaptain": "藍方隊長",
-        "captainSampleSize": "樣本數",
-        "factionVsResultTitle": "隊長陣營 vs 任務結果",
-        "factionVsResultSub": "紅方隊長提案的任務通過率 vs 藍方隊長的通過率. 紅方隊長會主動讓任務失敗, 因此通過率遠低於藍方",
-        "missionPass": "任務通過",
-        "missionFail": "任務失敗",
-        "winRateTitle": "隊長陣營 × 任務結果 → 三種結果",
-        "winRateSub": "當紅/藍方擔任隊長且任務通過或失敗時, 三種最終結果的機率",
-        "captainCol": "隊長陣營",
-        "resultCol": "任務結果",
-        "missionCount": "任務數",
-        "leaderRedShort": "紅隊長",
-        "leaderBlueShort": "藍隊長"
+        "missionLabel": "任務 {{round}}"
       },
       "seat": {
         "loading": "載入座位資料…",
         "noData": "無足夠數據",
-        "modeOverall": "總勝率",
-        "modeRed": "紅方勝率",
-        "modeBlue": "藍方勝率",
-        "guideTitle": "座位分析說明:",
-        "guide1": "Avalon 的座位順序影響資訊流和投票順序. 座位號碼 = 遊戲中的固定位置（1～9、0 家）.",
-        "guide2": "不同座位有不同的策略優劣: 靠近隊長的位置更容易被選入任務, 發言順序影響資訊判斷.",
-        "guide3Overall": "數值 = 該玩家在該座位的總勝率(%). 顏色 = 與該座位所有玩家平均勝率的偏差. 綠色 = 高於座位平均, 紅色 = 低於座位平均.",
-        "guide3Red": "數值 = 該玩家在該座位的紅方勝率(%). 顏色 = 與該座位所有玩家平均勝率的偏差. 綠色 = 高於座位平均, 紅色 = 低於座位平均.",
-        "guide3Blue": "數值 = 該玩家在該座位的藍方勝率(%). 顏色 = 與該座位所有玩家平均勝率的偏差. 綠色 = 高於座位平均, 紅色 = 低於座位平均.",
-        "playerCol": "玩家",
-        "seatCol": "座位 {{n}}",
-        "footnoteOverall": "30+ 場次的玩家 — 數值為總勝率(%)",
-        "footnoteRed": "30+ 場次的玩家 — 數值為紅方勝率(%)",
-        "footnoteBlue": "30+ 場次的玩家 — 數值為藍方勝率(%)"
+        "playerCol": "玩家"
       },
       "seatOrder": {
         "loading": "載入座位順序分析…",
         "noData": "暫無座位順序資料",
-        "title": "派/梅/娜 座位順序分析",
-        "sub": "分析派西維爾(派)/梅林(梅)/莫甘娜(娜) 三位關鍵角色的 6 種座位排列順序對勝率的影響. 共 {{games}} 局有效資料, 整體紅方勝率 {{rate}}%",
-        "gamesLabel": "場次",
-        "merlinKillRate": "梅林擊殺率",
-        "interleaveRate": "穿插任務率",
-        "redCompareTitle": "各排列三種結果比較",
-        "outcomeTitle": "三種結果分布比例 (三紅 | 三藍死 | 三藍活)",
         "interleaveTitle": "穿插分析",
         "interleaveSub": "「穿插」= 派/梅/娜三人的座位之間有其他玩家(非相鄰)",
         "permCol": "排列",
-        "interleaveCount": "穿插數",
-        "interleaveRateCol": "穿插率",
-        "interleaveRedRate": "穿插紅勝率",
-        "noInterleaveRedRate": "無穿插紅勝率",
-        "overallRedRate": "整體紅勝率"
+        "interleaveRateCol": "穿插率"
       },
       "chemistry": {
         "loading": "載入默契矩陣…",
@@ -558,16 +305,12 @@
           "coWinMinusLose": "我贏時他也贏 − 我輸時他也輸（越高越好）",
           "outcomePair": "兩人共同場次的三塊結果"
         },
-        "guideTitle": "如何解讀:",
         "guideCoWin": "數值 = 兩人同一隊而且贏的場數（同一場兩人都贏 = 一定同隊）。橫列 = 我，直欄 = 他。",
         "guideCoLose": "數值 = 兩人同一隊而且輸的場數。",
         "guideWinCorr1": "數值 = 同隊贏 ÷ 我的總勝場（%）：我贏的場次裡，他也在贏的那一隊的比例。這不是相關係數，所以沒有負數；橫列 = 我，直欄 = 他，兩個方向不一樣。",
         "guideWinCorr2": "數字高多半只代表兩人常同隊，不代表默契好；要看默契請看「默契淨值」。",
         "guideCoWinMinusLose1": "數值 =「我贏時他也贏」減「我輸時他也輸」（百分點）。正數（綠）= 他跟我同隊時比較常一起贏；負數（紅）= 比較常一起輸。",
         "guideCoWinMinusLose2": "常不常同隊兩邊互相抵銷，所以這張才是真正的默契。",
-        "guideOutcomePair1": "數值 = 兩人共同場次中三紅 (紅方勝) 的比率 (%). 滑鼠移上去看完整三結果分布.",
-        "guideOutcomePair2": "紅色 = 紅方優勢; 藍色 = 藍方優勢; 灰色 = 接近平均值.",
-        "pairGames": "共同 {{count}} 場",
         "labelHigh": "+15 以上 = 非常好",
         "labelMid": "−5 ~ +5 = 中性",
         "labelLow": "−15 以下 = 非常差",
@@ -577,11 +320,7 @@
         "labelShareLow": "10% 以下 = 很少一起贏",
         "labelShareMid": "10–30% = 一般",
         "labelShareHigh": "30% 以上 = 常一起贏",
-        "labelCount": "數值 = 場數（不上色）",
-        "labelOutcomeHighRed": "55%+ = 紅方優勢",
-        "labelOutcomeMid": "40-50% = 中性",
-        "labelOutcomeHighBlue": "35% 以下 = 藍方優勢",
-        "labelOutcomeThin": "虛線格 = 兩人共同不到 {{n}} 場，僅供參考"
+        "labelCount": "數值 = 場數（不上色）"
       },
       "assassination": {
         "title": "刺殺結算",
@@ -589,8 +328,6 @@
         "legacy": "這份資料比較舊，刺中率是推算的"
       },
       "roleFinal": {
-        "title": "各角色最終勝率",
-        "sub": "紅角 = 三紅 + 三藍死；藍角 = 三藍活（全體玩家、全期）",
         "note": "角色理論的全體基準 = Σ 抽到該角色的機率 × 這張表。",
         "noteTopUp": "某角色不到 {{n}} 場時，角色理論用這張表的全體勝率補到 {{n}} 場。"
       },
@@ -708,37 +445,13 @@
         "players": "玩家雷達",
         "findings": "發現與策略"
       },
-      "votesNote": "投票目前只有「改隊後投票翻轉率」一項研究；其他投票相關指標（同意率、否決鏈、跟票）尚未整理進快取，之後補上會放在這一頁。",
-      "section": {
-        "captain": "隊長分析",
-        "firstVote": "1-1 派票",
-        "feature": "特徵研究",
-        "seatHeatmap": "座位勝率熱圖",
-        "seatOrder": "派梅娜順序",
-        "chemistry": "默契矩陣"
-      },
       "findings": {
-        "discovery": "自動發現",
-        "twoRedCohort": "兩紅派隊分組"
+        "discovery": "自動發現"
       },
       "overviewTheoryLink": "各玩家的角色理論、位置理論、整體理論排行在「戰績排行 › 理論勝率」（可以調上榜條件）",
       "more": {
         "tab": "更多細節",
         "intro": "比較少用、樣本比較小或只回答很細問題的數據收在這裡，點標題打開。"
-      },
-      "howTo": {
-        "overview": "先看整體：紅藍各贏多少、多少局走到刺殺。其他分頁的數字都可以拿來跟這裡比。",
-        "findings": "網站自動比較各種分組，列出差距明顯、不像巧合的發現，每張附可以怎麼做。想找能馬上試的打法，先看這裡；樣本小的會標出來。",
-        "teams": "派隊時用：隊長是誰、第一局怎麼派、任務怎麼走，和最後誰贏的關係。",
-        "votes": "決定投白還是投黑時用：有紅方的隊多常被擋下、全好的隊多常被放行。",
-        "missions": "看每一局任務的成功率，和某一局成功或失敗之後各種結局的機率，用來判斷現在的局勢有多危險。",
-        "lake": "決定湖誰、怎麼讀別人的宣告時用：持湖和被湖的身分，以及宣告有多可信。",
-        "assassination": "刺客決定刺誰、梅林決定怎麼藏時用：刺中率和梅林、刺客坐在幾家的關係。",
-        "position": "看坐在 1～9 家、0 家時各角色的結果，用來判斷座位帶來的優勢或劣勢。",
-        "roles": "看每個角色的勝率，以及跟誰同隊比較常贏。",
-        "strength": "看桌上玩家的強弱對結果的影響；拿自己的局來比的時候，先確認是同樣強度的桌。",
-        "stateTree": "照任務順序和湖的宣告找到現在的局面，看這種局面最後誰贏得多，用來決定下一步要多保守。",
-        "players": "選自己的名字，跟同 PR 組的人比：明顯比同組低的那幾項，就是最值得練的地方。"
       },
       "startHere": {
         "title": "從這裡開始：你想知道什麼？",
@@ -1168,7 +881,6 @@
         "tabs": {
           "captain": "隊長",
           "firstVote": "第一支隊伍",
-          "progression": "任務進程",
           "study": "第 5 次提議"
         },
         "loading": "載入派隊分析…",
@@ -1207,7 +919,6 @@
           "nNote": "隊長表以任務為單位：一局有好幾個任務，每個任務各算一次（樣本＝任務數）。"
         },
         "firstVote": {
-          "intro": "1-1＝第一局的第一次派票。那一隊裡有沒有梅林／派西維爾、有幾個紅方，任務 1 的成功率與整局結果差多少。",
           "visionCaption": "1-1 隊裡有誰",
           "redCountCaption": "1-1 隊裡的紅方人數",
           "team": "1-1 隊伍",
@@ -1222,16 +933,6 @@
           "m1PassHint": "任務 1 成功的比例（不論 1-1 這隊最後有沒有出發）；樣本＝這組的場數"
         },
         "progression": {
-          "roundCaption": "各任務成功率",
-          "round": "任務",
-          "roundN": "任務 {{n}}",
-          "pass": "成功（藍）",
-          "fail": "失敗（紅）",
-          "roundHint": "打到這個任務的局裡，任務成功／失敗的比例；樣本＝打到這個任務的場數",
-          "branchCaption": "任務 1 成功／失敗之後",
-          "branchGroup": "任務 1",
-          "branchPassed": "成功",
-          "branchFailed": "失敗",
           "pathCaption": "完整任務路徑",
           "path": "路徑",
           "pathAria": "任務路徑 {{path}}",
@@ -1313,14 +1014,8 @@
         "outcomes": {
           "title": "三種結果與場次排行",
           "viewLabel": "顯示方式",
-          "viewDonut": "圓餅",
           "viewTable": "表格",
-          "overall": "全體",
-          "topPlayers": "場次前 {{count}} 名：各自全部場次的三種結果（不分陣營），圓心 = 場數",
-          "topPlayersGames": "場次前 {{count}} 名",
-          "playerDonut": "{{name}}：{{games}} 場",
-          "playersPending": "每位玩家的三種結果：下次每日更新後提供。",
-          "tableNote": "% = 該結果占這一列全部場次的比例（不分陣營），括號 = 場數（手機上省略）。"
+          "playersPending": "每位玩家的三種結果：下次每日更新後提供。"
         },
         "theory": {
           "title": "理論勝率排行",
@@ -1353,10 +1048,6 @@
           "sentenceSep": "；",
           "roleUpgrade": "下次每日更新後，角色理論改看各角色近 {{special}} 場、忠臣近 {{loyal}} 場（每個角色都打滿才上榜）；這裡先列目前的版本。",
           "pendingTitle": "{{names}}排行：下次每日更新後提供"
-        },
-        "tabs": {
-          "label": "總覽小分頁",
-          "outcomes": "結果與場次"
         }
       },
       "radar": {
@@ -1401,9 +1092,6 @@
           "redMerlinKillRate": "紅方場刺殺結果：三藍死 ÷ 紅方的三藍局（三紅局不算）",
           "experience": "總場次 ÷ 10（上限 100），不是勝率"
         },
-        "colAxis": "指標",
-        "colValue": "數值",
-        "colDef": "怎麼算",
         "chartAria": "{{name}} 的能力雷達圖",
         "tooFewAxes": "可畫的指標不到三個，數字見右邊的表。",
         "radarNote": "圖只畫算得出來的軸（缺的不畫成 0%）。樣本＝分母場數；理論勝率的樣本＝用到的場數。",
@@ -1493,8 +1181,6 @@
     },
     "filter": {
       "title": "篩選",
-      "presets": "快速篩選",
-      "edit": "自訂篩選",
       "more": "更多篩選",
       "collapse": "收合",
       "apply": "套用",
@@ -1802,11 +1488,6 @@
         "end": "。",
         "introRest": "＝第一個任務的第一次派隊提議。看那一隊裡有沒有梅林／派西維爾、有幾個紅方，任務 1 的成功率與整局結果差多少；「差異明顯／可能只是運氣」比的是三種結局的比例。"
       },
-      "progression": {
-        "branch": "任務 1 失敗的局，紅方最後贏 {{failed}}（樣本 {{failedN}}）；任務 1 成功的局 {{passed}}（樣本 {{passedN}}）。",
-        "hardest": "最難成功的是{{label}}（成功率 {{rate}}，樣本 {{n}}）。",
-        "topPath": "最常見的路徑是 {{path}}（{{share}} 的局，樣本 {{n}}）。"
-      },
       "missions": {
         "success": "成功率",
         "zeroFail": "0 張失敗",
@@ -1917,7 +1598,6 @@
       "byGames": "場次",
       "gamesUnavailable": "場次軸在下次每日更新後提供",
       "smooth": "移動平均",
-      "window": "視窗",
       "unitDays": "天",
       "unitGames": "場",
       "windowAria": "移動平均的視窗（{{unit}}）",
@@ -1925,7 +1605,6 @@
       "noteGames": "X 軸是生涯第幾場：一天玩很多場會攤開、很久沒玩不佔空間。",
       "raw": "原始",
       "smoothed": "平均",
-      "gameN": "第 {{count}} 場",
       "undated": "未記日期"
     },
     "benchmark": {
@@ -2652,14 +2331,12 @@
     }
   },
   "guest": {
-    "rename": "更改訪客名稱",
     "renameOrBind": "帳號綁定與改名",
     "renameOrBindHint": "改名前請先綁定帳號（Google / Discord / Line），避免資料遺失",
     "renamePlaceholder": "新名稱（2–20 字）",
     "renameLimit": "24 小時內最多可更改 3 次",
     "renameLengthError": "名稱長度需介於 2–20 字",
     "renameReservedPrefix": "名稱不能以 Guest_ 開頭（保留給系統預設）",
-    "renameEmptyError": "名稱不能為空白",
     "renameFailed": "改名失敗，請稍後再試",
     "renameSuccess": "名稱已更新"
   },
