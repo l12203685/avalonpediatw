@@ -428,7 +428,10 @@ function r4mp(over: Partial<PlayerObservation>): PlayerObservation {
   } as unknown as PlayerObservation;
 }
 
-/** 2-5：0家派 0 1 2 3、開出兩張失敗（第 1 局也失敗：0:2），0家是首湖。 */
+/**
+ * 2-5：0家派 0 1 2 3、開出兩張失敗（第 1 局也失敗：0:2），0家是首湖。6、7 不再各派一次「5 6 7 全在」的隊：那兩支都一定有紅，6、7 都是鐵紅，
+ * 加上 1 2 3 裡的兩個就滿四紅，4 5 8 9 全是鐵藍，沒有「湖誰找好人」可以說了。
+ */
 function lake25(over: Partial<PlayerObservation>): PlayerObservation {
   return {
     myPlayerId: 's10', myRole: 'loyal', myTeam: 'good', seatTeam: 'good', playerCount: 10, allPlayerIds: IDS, knownEvils: [],
@@ -440,7 +443,7 @@ function lake25(over: Partial<PlayerObservation>): PlayerObservation {
     voteHistory: [
       sv(1, 1, 's1', ['s1', 's2', 's3']), sv(1, 2, 's2', ['s2', 's3', 's9']), sv(1, 3, 's3', ['s3', 's4', 's2']), sv(1, 4, 's4', ['s4', 's8', 's10']),
       { ...sv(1, 5, 's5', ['s5', 's6', 's7'], true), votes: {} },
-      sv(2, 1, 's6', ['s6', 's5', 's7', 's2']), sv(2, 2, 's7', ['s7', 's6', 's5', 's2']), sv(2, 3, 's8', ['s8', 's9', 's1', 's4']), sv(2, 4, 's9', ['s9', 's2', 's5', 's6']),
+      sv(2, 1, 's6', ['s6', 's5', 's8', 's2']), sv(2, 2, 's7', ['s7', 's6', 's9', 's2']), sv(2, 3, 's8', ['s8', 's9', 's1', 's4']), sv(2, 4, 's9', ['s9', 's2', 's5', 's6']),
       { ...sv(2, 5, 's10', ['s10', 's1', 's2', 's3'], true), votes: {} },
     ],
     lakeHistory: [], myLakeResults: [], proposedTeam: [],

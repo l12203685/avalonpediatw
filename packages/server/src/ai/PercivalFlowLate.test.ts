@@ -141,13 +141,13 @@ describe('R4 1:2 (red two wins, two fails needed): only whether this mission suc
   });
 
   it('the whole agent: the R4 1:2 team is the flow pick, and steadier than the old path', () => {
-    // 閘門改成連坐只算偏紅之後，舊的路也派得到比較穩的隊（拇指 2、7：0.61 → 0.84），差距變小；1、10 這一組還看得出差別。
-    const o = obsQ(RBR, 'P3', ['P1', 'P10']);
+    // 閘門改成連坐只算偏紅之後，舊的路也派得到比較穩的隊（拇指 2、7：0.61 → 0.86），差距變小；5、9 這一組還差 0.1 以上。
+    const o = obsQ(RBR, 'P3', ['P5', 'P9']);
     const opts = bayesOptionsOf(T());
     const now = new HeuristicAgent('P3', undefined, undefined, T()).act(o);
     const old = new HeuristicAgent('P3', undefined, undefined, OFF).act(o);
     expect(teamOf(now)).toEqual(sorted(percivalFlowPick(T(), o)!.team));
-    expect(bayesTeamRedsBelow(o, teamOf(now), 2, opts)!).toBeGreaterThan(bayesTeamRedsBelow(o, teamOf(old), 2, opts)! + 0.05);
+    expect(bayesTeamRedsBelow(o, teamOf(now), 2, opts)!).toBeGreaterThan(bayesTeamRedsBelow(o, teamOf(old), 2, opts)! + 0.1);
   });
 
   it('plain text: two worlds, "never two reds on one mission", no probability words', () => {
