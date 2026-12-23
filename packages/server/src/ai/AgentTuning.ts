@@ -2148,6 +2148,19 @@ export interface AgentTuning extends ConsensusTuningRB {
    */
   loyalInterval: number;
   /**
+   * 2026-12-23 忠臣讀第 3 局以後的派票與投票（#589；`belief/loyalFlowView.ts` 的 `late`、`docs/ai/LOYAL_VIEW.md` §18）：`loyalFlowView` 原本只讀第 1–2 局的非強制提議，
+   * 這個開關把同一套「每一次提議都是對前面提議的回應」讀到第 3–5 局（只有忠臣；派西第 3 局以後是 `percivalFlowLate`）。位元：
+   * 1 = 第 3–5 局第 1–4 次提議的隊長與隊外白球照既有的讀法讀（只配同一局；照著任務、湖的結果走的選擇不算派票資訊——帶有結果撐腰的人不算帶回／延伸、
+   *     不帶被結果點名的人不算不認／反對；wiki-106「任務結果 > 湖中 > 派票＋黑白球」、wiki-24〈照派〉）；
+   *     隊長同一局更早外白過某一隊、自己派卻一個都不帶 = 前後不一致（`selfContra`）；
+   * 2 = 強制局（第 5 次）的隊長也當成被讀的一方（wiki-206〈外置位怎麼讀尾家強制局〉：他的隊是那一局最能代表他視角的派票），`selfContra` 也對照他；
+   * 4 = 看尾家的動作：外灑、外白一支尾家不在上面的隊 = 洗尾（`washTail`，他和尾家一紅一藍；尾家被任務、湖的結果點名時不讀）、兩紅之後的內黑 = 保尾（`keepTail`，和尾家同一邊）。
+   *     wiki-206〈三個動作怎麼做〉〈外置位怎麼讀洗尾、保尾〉、wiki-148。
+   * 出過任務的隊由任務結果讀：那一次提議的黑白球、外灑都不讀。
+   * 2、4 要有 1 才有作用。每個動作仍然只算一次（`loyalFlowView` 位元 32：同一層＋跨層 `baseActLogs`）。0 = 關（只讀第 1–2 局，和 2026-12-23 之前逐位元相同）。**預設 7**。
+   */
+  loyalFlowLate: number;
+  /**
    * 第 36 回合：`beliefLeadRecursive` 適用的挑隊，遞迴後驗和第 0 層後驗的世界權重混合（λ·遞迴 ＋ (1 − λ)·第 0 層）；0 = 關（只用遞迴後驗）。\n挑出來的隊留在現行的附近，只往遞迴讀法傾斜（第 35 回合 `LR1s2`：強者點的全藍上升、但逐點一致掉）。
    * **第 36 回合預設 0.5**，和 `beliefLeadRecursive=1`、`beliefRecursiveLeadScope=2` 一起（只在第 1 局失敗之後的第 2 局；三組 6000 組合併 +0.98 [+0.70, +1.27]，
    * 強者點的量尺 −0.010 [−0.071, +0.046]、逐點一致 12.51 → 12.54%）。
@@ -2708,6 +2721,7 @@ export const AGENT_TUNING_KEYS: readonly AgentTuningKey[] = [
   'merlinLoyalBase',
   'merlinLoyalBaseR',
   'loyalInterval',
+  'loyalFlowLate',
   'beliefLeadBlend',
   'goodBayesR4Mix',
   'beliefRecursiveLeadScope',
@@ -3187,6 +3201,7 @@ export const LEGACY_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   merlinLoyalBase: 0,
   merlinLoyalBaseR: 0,
   loyalInterval: 0,
+  loyalFlowLate: 0,
   beliefLeadBlend: 0,
   goodBayesR4Mix: false,
   beliefRecursiveLeadScope: 0,
@@ -3830,6 +3845,8 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   merlinLoyalBaseR: 0.7,
   // 2026-12-17 站長「忠臣的區間判斷法 打開 並且同時修正」：忠臣派隊、投票照區間判斷法（LOYAL_VIEW.md §15、§16）；不看量測決定，量測照實記錄。
   loyalInterval: 3,
+  // 2026-12-23 忠臣讀第 3 局以後的派票與投票（#589；LOYAL_VIEW.md §18）：7 = 第 3–5 局的提議與外白 ＋ 強制局的隊長 ＋ 洗尾／保尾。照百科的讀法預設開，量測照實記錄。
+  loyalFlowLate: 7,
   percivalFlowLate: 1, // 派西兩個世界挑隊延伸到第 3 局（wiki-176 思考 SOP；0:2 照 wiki-207 一只看開不開藍）；第 4、5 局（位元 2、4）先關，見 #590 PR 的量測
   beliefLeadBlend: 0.5,
   goodBayesR4Mix: false,
@@ -4309,6 +4326,7 @@ export const AGENT_TUNING_ENV: Readonly<Record<AgentTuningKey, string>> = Object
   merlinLoyalBase: 'AVALON_TUNING_MERLIN_LOYAL_BASE',
   merlinLoyalBaseR: 'AVALON_TUNING_MERLIN_LOYAL_BASE_R',
   loyalInterval: 'AVALON_TUNING_LOYAL_INTERVAL',
+  loyalFlowLate: 'AVALON_TUNING_LOYAL_FLOW_LATE',
   beliefLeadBlend: 'AVALON_TUNING_BELIEF_LEAD_BLEND',
   goodBayesR4Mix: 'AVALON_TUNING_GOOD_BAYES_R4_MIX',
   beliefRecursiveLeadScope: 'AVALON_TUNING_BELIEF_RECURSIVE_LEAD_SCOPE',
@@ -5157,6 +5175,11 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     const value = raw === undefined ? 1 : /^[0-3]$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
     if (!Number.isInteger(value) || value < 0 || value > 3) throw new Error(`loyalInterval needs 0–3 (bits: 1 = team pick, 2 = vote), got "${raw}"`);
     return { loyalInterval: value };
+  }
+  if (name === 'loyalFlowLate') {
+    const value = raw === undefined ? 7 : /^[0-7]$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
+    if (!Number.isInteger(value) || value < 0 || value > 7) throw new Error(`loyalFlowLate needs 0–7 (bits: 1 = round 3–5 proposals and outside whites, 2 = forced proposals, 4 = tail / score-state votes), got "${raw}"`);
+    return { loyalFlowLate: value };
   }
   if (name === 'percivalR1Seats') {
     const value = raw === undefined ? 1 : Number.parseInt(raw, 10);

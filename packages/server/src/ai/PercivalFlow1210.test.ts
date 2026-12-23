@@ -575,7 +575,7 @@ describe('percivalFlowLead: gate and the two worlds (Edward 2026-12-11)', () => 
       for (const k of ['polarA', 'polarB'] as const) if (p.best[k]) expect(p.best[k]!.score).toBeLessThan(p.score);
     }
     const p = withSeededRandom('pick', () => percivalFlowPick(T1, obs, { loyalView: true }))!;
-    expect(percivalFlowPlain(obs, p).plain).toContain('交集夠湊滿一隊，就從交集挑、兩根姆指都不派');
+    expect(percivalFlowPlain(obs, p).plain).toContain('交集夠湊滿一隊，就從交集挑、兩根拇指都不派');
   });
 
   it('review #1 (round 2): one thumb world left (Percival\'s own lake on a thumb) → the known world, not null; the other thumb is red', () => {
@@ -768,12 +768,16 @@ describe('explain: the two-worlds pick is described in plain logic, not reported
     expect(r.rule.startsWith('派西照兩個世界挑隊')).toBe(true);
     expect(r.mismatch).toBe(false);
     expect(r.plain).toMatch(/2家是梅林，或9家是梅林/);
-    expect(r.plain).toMatch(/兩個世界都認為偏好的是/);
+    // 這一題兩個世界沒有共同的人：照實說，不寫「都認為偏好的是沒有人」。
+    expect(r.plain).toContain('兩個世界沒有都偏好、也沒有都偏壞的人');
     // 強制局的分數不分世界（兩根同色也算）：帶姆指 9 不說成「信 9 是梅林」（Codex 第 2 輪）。
-    expect(r.plain).toMatch(/強制局只看開不開藍：這隊帶了姆指9家（強制局不分世界、不偏信/);
+    expect(r.plain).toMatch(/強制局只看開不開藍：這隊帶了拇指9家（強制局不分世界、不偏信）/);
+    // 拇指一梅一娜是邏輯，沒有「兩根同色」的情況（#602 第 2 點）；內部標籤也不寫機率（#602 第 4 點）。
+    expect(r.plain).not.toContain('兩根同色');
     expect(r.plain).not.toContain('信9家是梅林');
-    expect(r.rule).toContain('強制局只看整體的乾淨機率（不分世界、不偏信），再算進被偏藍的隊長派過的人和湖');
-    expect(r.rule).not.toContain('派姆指＝極化');
+    expect(r.rule).toContain('強制局只看整隊乾不乾淨（不分世界、不偏信），再算進被偏藍的隊長派過的人和湖');
+    expect(r.rule).not.toContain('機率');
+    expect(r.rule).not.toContain('派拇指＝極化');
     expect(r.plain).not.toMatch(/\d\.\d|%|[A-Za-z]{3,}|(^|[^0-9])10家/);
   });
 
@@ -781,7 +785,7 @@ describe('explain: the two-worlds pick is described in plain logic, not reported
     const ex = { ...edwardExample('153064'), currentLeader: 'P6' };
     const pe = withSeededRandom('pick', () => percivalFlowPick(T1, ex, { loyalView: true }))!;
     const te = percivalFlowPlain(ex, pe).plain;
-    expect(te).toMatch(/不把姆指的派法當梅林資訊，比較支持4家是梅林；把姆指的派法當梅林資訊算進來，合起來偏信4家是梅林的世界/);
+    expect(te).toMatch(/不把拇指的派法當梅林資訊，比較支持4家是梅林；把拇指的派法當梅林資訊算進來，合起來偏信4家是梅林的世界/);
     expect(te).not.toContain('忠臣視角比較支持');
     expect(te).toMatch(/不派4家本人（平滑/);
     // 審查 #2c（第 2 輪）：這隊不是從交集挑的（交集湊不滿），就不說「交集夠湊滿一隊」。
@@ -797,7 +801,7 @@ describe('explain: the two-worlds pick is described in plain logic, not reported
 });
 
 // Spot 2：10 人局，派西 5 家，姆指 2、9，1-5 強制局；前面 137、249、359、479 全部否決。roles = 刺 娜 德 奧 派 梅。
-describe('Spot 2（派西 5 家、姆指 2、9、1-5）', () => {
+describe('Spot 2（派西 5 家、拇指 2、9、1-5）', () => {
   for (const [name, ov] of SETTINGS) {
     it(`${name}, Edward's strengths: Percival「2、3、4 多壞；9 鐵好」— 2, 3, 4 above 1, 6, 7, 8, 0; 9 the lowest; 7 below 6 / 8 / 0`, () => {
       const r = shareOf(edwardWorlds(scenario('324059', SPOT2), ov), IDS);
@@ -850,7 +854,7 @@ describe('Spot 2（派西 5 家、姆指 2、9、1-5）', () => {
 });
 
 // Spot 3：10 人局，派西 5 家，姆指 3、6，2-1 隊長。roles = 刺 娜 德 奧 派 梅。
-describe('Spot 3（派西 5 家、姆指 3、6、2-1）', () => {
+describe('Spot 3（派西 5 家、拇指 3、6、2-1）', () => {
   for (const [name, ov] of SETTINGS) {
     it(`${name}, Edward's strengths: Percival「選 3」; 2 the most trusted non-thumb, 4 the worst; in the 3-world 1 before 0`, () => {
       const p = edwardWorlds(scenario('764953', SPOT3), ov);
@@ -1007,7 +1011,7 @@ describe('percivalFlowLead: Codex review', () => {
       expect(q.worlds.leanWeight[0]).toBeCloseTo(p.worlds.leanWeight[0], 12);
       // 說明：不把姆指派法當梅林資訊的讀法不叫「忠臣視角」，偏信寫的是合起來（＝忠臣視角）的讀法。
       const txt = percivalFlowPlain(obs, p).plain;
-      expect(txt).toContain('不把姆指的派法當梅林資訊，比較支持6家是梅林；把姆指的派法當梅林資訊算進來，合起來偏信3家是梅林的世界');
+      expect(txt).toContain('不把拇指的派法當梅林資訊，比較支持6家是梅林；把拇指的派法當梅林資訊算進來，合起來偏信3家是梅林的世界');
       expect(txt).not.toContain('照忠臣視角');
       expect(txt).not.toContain('忠臣視角比較支持');
     }
@@ -1173,7 +1177,7 @@ describe('percivalFlowLead: Codex review', () => {
     const t = percivalFlowPlain(obs, won).plain;
     const thumb = ch(p.kind === 'polarA' ? p.worlds.thumbs[0] : p.worlds.thumbs[1]);
     expect(t).toContain(`交集湊不滿一隊；派${thumb}家的隊（`);
-    expect(t).toContain(`照讀法（兩個世界照偏信的比重、扣掉派梅林的代價）比這隊好一點，但那隊帶了持湖的${ch(lakeId)}家，所以選這隊、兩根姆指都不派（平滑）`);
+    expect(t).toContain(`照讀法（兩個世界照偏信的比重、扣掉派梅林的代價）比這隊好一點，但那隊帶了持湖的${ch(lakeId)}家，所以選這隊、兩根拇指都不派（平滑）`);
     expect(t).not.toContain('把兩個世界照偏信的比重加起來挑最好的隊');
     // 對照：那隊照讀法沒有比較好（乘數沒有決定勝負）→ 維持照偏信的比重加起來的說法。
     const lower = { ...polar, bonus: mine.bonus, score: mine.score * 0.99 };
@@ -1195,11 +1199,11 @@ describe('percivalFlowLead: Codex review', () => {
       // 只留這隊和交集的隊（真的挑隊裡，照讀法比這隊好的隊一定乘數比較小；這裡只比交集那一隊）。
       bestCommon: cRival, bestCommonRaw: cRival, best: { smooth: outside }, bestRaw: {},
     }).plain;
-    expect(t2).toContain(`從交集挑的隊（${seatsOf(cRival.team)}）照讀法（兩個世界照偏信的比重）比這隊好一點，但那隊帶了持湖的${ch(lake2)}家，所以選這隊、兩根姆指都不派（平滑）`);
+    expect(t2).toContain(`從交集挑的隊（${seatsOf(cRival.team)}）照讀法（兩個世界照偏信的比重）比這隊好一點，但那隊帶了持湖的${ch(lake2)}家，所以選這隊、兩根拇指都不派（平滑）`);
     expect(t2).not.toContain('把兩個世界照偏信的比重加起來挑最好的隊');
     // 沒有極化的隊照讀法比交集的隊好：離開交集也是靠乘數，不說「信一根姆指去極化都比交集的隊好」。
     expect(t2).toContain('照讀法交集的隊不比極化的隊差，但算進被偏藍的隊長派過的人和湖的資訊後');
-    expect(t2).not.toContain('但信一根姆指去極化都比交集的隊好');
+    expect(t2).not.toContain('但信一根拇指去極化都比交集的隊好');
   });
 
   it('Round 6b: leaving the intersection is credited to vouch / Lake when the RAW-best intersection team beats every polarized team (Codex: .50×1.05 and .53×.98 vs polarized .51×1.05)', () => {
@@ -1225,10 +1229,10 @@ describe('percivalFlowLead: Codex review', () => {
     // 極化照讀法 .51 贏 .50 那隊，但輸 .53 那隊：離開交集靠乘數。
     const t = percivalFlowPlain(o2, { ...base, bestCommon: cAdj, bestCommonRaw: cRaw }).plain;
     expect(t).toContain('照讀法交集的隊不比極化的隊差，但算進被偏藍的隊長派過的人和湖的資訊後');
-    expect(t).not.toContain('但信一根姆指去極化都比交集的隊好');
+    expect(t).not.toContain('但信一根拇指去極化都比交集的隊好');
     // 對照：交集只有 .50 那隊（照讀法最好的也是它）→ 極化照讀法就贏，不歸功乘數。
     const t0 = percivalFlowPlain(o2, { ...base, bestCommon: cAdj, bestCommonRaw: cAdj }).plain;
-    expect(t0).toContain('但信一根姆指去極化都比交集的隊好');
+    expect(t0).toContain('但信一根拇指去極化都比交集的隊好');
     expect(t0).not.toContain('照讀法交集的隊不比極化的隊差');
   });
 
@@ -1296,7 +1300,7 @@ describe('percivalFlowLead: Codex review', () => {
 // 「派 37 的 1 也可能偏差：137 可能代表 1 看得到 2 和 6、8 或 7（跳過 2、6、8，或去疊 7）」——隊長跳過誰、疊誰，是他看得到的
 // （`percivalLeaderVision`）。
 describe('#591 派西讀忠臣視角（位元 4）：隊長看得到的', () => {
-  it('只在部分世界讀的項不改「哪根姆指是莫甘娜」的份量（審查 #603）', () => {
+  it('只在部分世界讀的項不改「哪根拇指是莫甘娜」的份量（審查 #603）', () => {
     // 姆指 2、9 恰好一個紅；1、3 最多一個紅。A＝1 的隊帶了 2、沒帶 9，3 整隊不認 1（snub，一紅一藍）：9 是莫甘娜的世界不讀。
     const bit: Record<string, number> = { P2: 1, P9: 2, P1: 4, P3: 8 };
     const worlds = [1, 2, 1 | 4, 1 | 8, 2 | 4, 2 | 8];

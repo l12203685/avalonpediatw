@@ -12,7 +12,7 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 import { explainEvidenceSteps, explainTeamProposal, explainTeamVote, r1SpreadTxt, voteEvidence, type DecisionExplanation } from '../ai/explain';
-import { BayesEvidence, eventZh, involves, stripEvent } from '../ai/explainEvidence';
+import { BayesEvidence, eventZh, involves, listEvents, stripEvent } from '../ai/explainEvidence';
 import { onTeamRedsRead } from '../ai/BlueRound33';
 import { bayesOptionsOf, bayesTeamRedsBelow } from '../ai/belief/BayesBelief';
 import { buildCertainty } from '../ai/belief/Certainty';
@@ -162,15 +162,12 @@ describe('白話：證據要對得上這一票實際讀的東西', () => {
     const c = explainTeamVote(o, v, a).plain!.choice;
     expect(c).toContain('要這隊出兩張失敗，得有兩個紅');
     expect(c).not.toContain('要這隊有紅');
-    // 引用的事拿掉後，用決策自己的量（bayesTeamRedsBelow(…, 2)、同一組後驗選項）重算，方向對得上這一票。
+    // 引用的那一件事拿掉後，用決策自己的量（bayesTeamRedsBelow(…, 2)、同一組後驗選項）重算，方向對得上這一票。
     const read = make === r4MixAgent ? onTeamRedsRead(a.tuning, o, o.proposedTeam!) : { opts: bayesOptionsOf(a.tuning) };
-    const ev = BayesEvidence.withOpts(o, read.opts)!;
-    const top = ev.teamTop(o.proposedTeam!.filter((id) => id !== 's1'), 2);
-    const d = ev.teamDriver(o.proposedTeam!, !v, top.length === 1 ? top[0] : undefined, 2);
-    expect(d).not.toBeNull();
-    expect(c).toContain(eventZh(o, d!.ev));
+    const quoted = listEvents(o).filter((e) => c.includes(eventZh(o, e, undefined, !v)));
+    expect(quoted).toHaveLength(1);
     const before = bayesTeamRedsBelow(o, o.proposedTeam!, 2, read.opts)!;
-    const after = bayesTeamRedsBelow(stripEvent(o, d!.ev), o.proposedTeam!, 2, read.opts)!;
+    const after = bayesTeamRedsBelow(stripEvent(o, quoted[0]), o.proposedTeam!, 2, read.opts)!;
     // 贊成：這件事讓「不到兩個紅」變多（拿掉就變少）；反對反過來。
     expect(v ? before - after : after - before).toBeGreaterThanOrEqual(0.02);
   });
@@ -235,6 +232,28 @@ describe('白話：證據要對得上這一票實際讀的東西', () => {
     expect(yes[0]).toContain('少了這件事，它會比較不放心這隊');
     // 沒有推動的那件事、也沒有最可能的組合：沒有可說的證據（定局句另外處理）。
     expect(voteEvidence(o, team, false, path, fake(null), DEFAULT_AGENT_TUNING)).toEqual([]);
+  });
+
+  it('講一整隊時：自己出過那次任務、可是不在這隊上，就說「這隊一個都沒帶」；湖過的人在隊上要點出來', () => {
+    const path = 'good Bayesian vote criteria (good)';
+    const say = (o: PlayerObservation, ev: unknown): string => voteEvidence(o, o.proposedTeam!, true, path, Object.assign(Object.create(BayesEvidence.of(o, DEFAULT_AGENT_TUNING)!) as BayesEvidence, {
+      teamTop: (): string[] => ['s9'],
+      teamDriver: () => ({ ev, effect: -0.3 }),
+    }), DEFAULT_AGENT_TUNING).join('\n');
+    const quest = { kind: 'quest', round: 1 };
+    // 它是 2家，出過第 1 局失敗的 256。
+    const me = { myPlayerId: 's2' } as const;
+    expect(say(obs({ ...me, proposedTeam: ['s1', 's3', 's8', 's9'] }), quest)).toContain('第 1 局任務 256 失敗（1 張失敗），這隊一個都沒帶');
+    expect(say(obs({ ...me, proposedTeam: ['s2', 's3', 's8', 's9'] }), quest)).toContain('第 1 局任務 256 失敗（1 張失敗），那一隊的其他人這隊都沒帶');
+    expect(say(obs({ proposedTeam: ['s3', 's8', 's9', 's10'] }), { kind: 'lake', index: 0 })).toContain('可是隊上的 3家 第 2 局被 0家 湖、宣告是好人');
+  });
+
+  it('講派隊時不寫正常票（只反映在不在隊上），異常票才寫', () => {
+    const o = obs({});
+    const p = { kind: 'proposal', index: 1 } as const; // 2-1 3家 派 3579（被否決）：3、5、7家 贊成
+    expect(eventZh(o, p, 's5', true)).toBe('在 2-1 3家派的 3579 裡（被否決）');
+    expect(eventZh(o, p, 's2', true)).toBe('不在 2-1 3家派的 3579 裡（被否決）');
+    expect(eventZh(o, p, 's9', true)).toBe('在 2-1 3家派的 3579 裡，他投反對（內黑，被否決）');
   });
 
   it('「相對最放心」只引用牽涉到那一家的事', () => {
@@ -321,10 +340,10 @@ describe('#544：理由要說到真的決定這一手的東西、分段算要算
       const c = explainTeamProposal(o, act.teamIds, a).plain!.choice;
       expect(c, String(mode)).toContain('這一局前面的提議：第 1 次 1家 派 1、2、3家、第 2 次 2家 派 2、3、4家');
       expect(c, String(mode)).toContain('不是照誰比較可疑挑');
-      expect(c, String(mode)).not.toMatch(/它最沒把握的是|它最懷疑的 .* 都沒有派|其實比隊上的人更不可疑/);
+      expect(c, String(mode)).not.toMatch(/它最沒把握的是|它最懷疑的|更不可疑/);
       expect(c, String(mode)).toContain(r1SpreadTxt(o, act.teamIds, a.tuning));
       // 調整步驟那一句不分模式；「不疊人」只在模式 1、2 的那一句裡。
-      expect(c, String(mode)).toContain('第 1 局照這一局前面的提議調整人選');
+      expect(c, String(mode)).toContain('照這一局前面的提議調整人選');
       if (mode >= 3) expect(c, String(mode)).not.toContain('疊');
     }
   });

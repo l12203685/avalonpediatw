@@ -62,11 +62,11 @@ describe('loyalFlowView：開關與範圍', () => {
     expect(ownViewMaxRound({ loyalFlowView: 15, ownViewRounds: 0 })).toBe(0);
     expect(ownViewMaxRound({ loyalFlowView: 7, ownViewRounds: 3 })).toBe(3);
     expect(ownViewMaxRound({ loyalFlowView: 4, ownViewRounds: 0 })).toBe(0);
-    expect(bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, loyalFlowView: 7, percivalFlowLead: 31 }).loyalFlow).toEqual({ phases: 7, maxRound: 2 });
+    expect(bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, loyalFlowView: 7, percivalFlowLead: 31 }).loyalFlow).toEqual({ phases: 7, maxRound: 2, late: 7 });
     // 派西的區間判斷法（percivalFlowLead 位元 32，預設開）加上階段位元 64（「3 跟 0 打對立」，只給區間份量）。
-    expect(bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, loyalFlowView: 7 }).loyalFlow).toEqual({ phases: 7 | 64, maxRound: 2 });
+    expect(bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, loyalFlowView: 7 }).loyalFlow).toEqual({ phases: 7 | 64, maxRound: 2, late: 7 });
     // 非整數照四捨五入（和 ownViewMaxRound、phases 一致）：2.6 → 3 開、0.4 → 0 關。
-    expect(bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, loyalFlowView: 2.6 }).loyalFlow).toEqual({ phases: 3 | 64, maxRound: 2 });
+    expect(bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, loyalFlowView: 2.6 }).loyalFlow).toEqual({ phases: 3 | 64, maxRound: 2, late: 7 });
     expect(bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, loyalFlowView: 0.4 }).loyalFlow).toBeUndefined();
     // 遞迴讀法的第 0 層不讀。
     const lead = bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, loyalFlowView: 7 });

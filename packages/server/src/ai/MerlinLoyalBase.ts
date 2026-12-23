@@ -46,11 +46,11 @@ import { bayesOptionsOf, bayesRedShare, bayesTeamClean } from './belief/BayesBel
 import { PROPOSAL_GO_RATE } from './BlueRound37';
 import { missionFailed } from './missionFacts';
 import {
-  loyalViewGate, percivalPublicSupport, percivalPublicSupportScore, publicLoyalView,
+  loyalViewGate, percivalPublicSupport, percivalPublicSupportScore, publicLoyalView, publicSupportTexts,
   PERCIVAL_FLOW_CELL_MIN, PERCIVAL_FLOW_ROBUST_TOL,
-  type LoyalPublicView, type PercivalPublicBlock, type PercivalPublicSupport,
+  type LoyalPublicView, type PercivalPublicBlock,
 } from './PercivalFlowLead';
-import { reuseOrFlow80 } from './Round80';
+import { reuseOrFlowKind80 } from './Round80';
 
 /** 位元 1：梅林派隊以忠臣視角為地基。 */
 export const MERLIN_BASE_TEAM = 1;
@@ -101,6 +101,8 @@ export interface MerlinBasePick {
   isLoyalPick: boolean;
   /** 位元 16：注定被否決的提議照派忠臣流程的隊，一模一樣（第 83／88 回合也不改）。 */
   exact?: boolean;
+  /** `mode: 'flow'` 是哪一種：照派成功的隊（`reuse`）、順著全場帶的那根拇指（`flow`）。白話用。 */
+  flowKind?: 'flow' | 'reuse';
 }
 
 export interface MerlinBaseCtx {
@@ -224,9 +226,10 @@ export function merlinLoyalBasePick(tuning: Readonly<Partial<AgentTuning>>, obs:
     }
   }
   // 0. 順應局勢：照派成功的隊、順著全場帶同一根拇指（全桌都在派的隊）。
-  if (!noThumb && redWins < 2 && ctx.cur.some((id) => seen.has(id)) && reuseOrFlow80(tuning as AgentTuning, obs, ctx.cur, ctx.publicAllowed)) {
+  const flowKind = !noThumb && redWins < 2 && ctx.cur.some((id) => seen.has(id)) ? reuseOrFlowKind80(tuning as AgentTuning, obs, ctx.cur, ctx.publicAllowed) : null;
+  if (flowKind !== null) {
     merlinLoyalBaseStats.flow++;
-    return { ...base, team: [...ctx.cur], mode: 'flow' };
+    return { ...base, team: [...ctx.cur], mode: 'flow', flowKind };
   }
   const view = publicLoyalView(tuning, obs, need);
   if (!view) { merlinLoyalBaseStats.none++; return null; }
@@ -340,10 +343,6 @@ export function merlinLoyalBasePick(tuning: Readonly<Partial<AgentTuning>>, obs:
 
 // ── 白話（覆盤的寫法：只寫公開紀錄的邏輯，不寫機率、不寫只有梅林知道的事） ──
 
-function seatNo(obs: PlayerObservation, id: string): number {
-  const n = obs.allPlayerIds.indexOf(id) + 1;
-  return n === 10 ? 0 : n;
-}
 function seatsText(obs: PlayerObservation, list: readonly string[]): string {
   if (list.length === 0) return '沒有人';
   const ds = list.map((id) => obs.allPlayerIds.indexOf(id) + 1).sort((x, y) => x - y).map((n) => (n === 10 ? 0 : n));
@@ -353,25 +352,24 @@ function teamDigits(obs: PlayerObservation, team: readonly string[]): string {
   return team.map((id) => obs.allPlayerIds.indexOf(id) + 1).sort((x, y) => x - y).map((n) => (n === 10 ? 0 : n)).join('');
 }
 
-/** 公開紀錄裡隊上的人支持過彼此的動作（派過、外白過、一起過了沒有失敗的任務），最多三條。 */
-function supportText(obs: PlayerObservation, team: readonly string[]): string {
-  const acts = percivalPublicSupport(obs, team).map((s: PercivalPublicSupport) => (s.passed
-    ? `${seatNo(obs, s.seat)}家和${seatsText(obs, s.with)}一起過了第${s.round}局的${teamDigits(obs, s.team)}`
-    : `${seatNo(obs, s.seat)}家${s.led ? '派過' : '外白過'}${s.round}-${s.attempt}的${teamDigits(obs, s.team)}`));
-  return [...new Set(acts)].slice(0, 3).join('、');
-}
+/** 公開紀錄裡隊上的人支持過彼此的動作，最多三條。 */
+const supportText = (obs: PlayerObservation, team: readonly string[]): string => publicSupportTexts(obs, percivalPublicSupport(obs, team)).slice(0, 3).join('，');
 
 /** 梅林這一手的白話（給人看的理由）：只寫公開紀錄推得出來的事，從不寫他看得到誰、不寫機率。 */
 export function merlinLoyalBasePlain(obs: PlayerObservation, p: MerlinBasePick): string {
   const team = `派${teamDigits(obs, p.team)}`;
   const sup = supportText(obs, p.team);
-  const supPart = sup ? `：${sup}` : '';
+  const supPart = sup ? `：公開紀錄支持這隊：${sup}` : '';
   const robust = p.mostRobust && p.hasCells ? '；前面出過失敗的任務有好幾種讀法，這隊在每一種讀法下都還可能是乾淨的（一個假設錯了也還可能對）' : '';
   switch (p.mode) {
     case 'flow': {
       const results = obs.questResults ?? [];
-      const reuse = (obs.questHistory ?? []).some((q) => results[q.round - 1] === 'success' && keyOf(q.team) === keyOf(p.team));
-      return `${team}${supPart}；${reuse ? '照派已經過了的任務隊，忠臣在這個位置也會這樣派' : '順著這一局前面的提議派，忠臣在這個位置也會這樣派'}`;
+      // 照派：隊裡有一整支已經成功的任務隊。人數變多的局是那一隊再補人（3+1／4+1），不是整隊相同（#616 第 5 點）；最近的成功隊先比。
+      // 順著全場帶的拇指派的隊也可能剛好包住一整支成功的隊：那不是照派，看決策走的是哪一種（`flowKind`）。
+      const reused = p.flowKind !== 'reuse' ? undefined : [...(obs.questHistory ?? [])].reverse().find((q) => results[q.round - 1] === 'success' && q.team.every((id) => p.team.includes(id)));
+      if (!reused) return `${team}${supPart}；順著這一局前面的提議派，忠臣在這個位置也會這樣派`;
+      const added = p.team.filter((id) => !reused.team.includes(id));
+      return `${team}；照派第${reused.round}局成功的${teamDigits(obs, reused.team)}${added.length > 0 ? `、再補${seatsText(obs, added)}` : ''}，忠臣在這個位置也會這樣派`;
     }
     case 'loyal':
       return `${team}${supPart}；坐在這個位置、只看公開紀錄的忠臣也會派這隊${robust}`;
@@ -383,6 +381,7 @@ export function merlinLoyalBasePlain(obs: PlayerObservation, p: MerlinBasePick):
       return `${team}${supPart}；紅方已經兩勝，這一局任務失敗就輸了，只看這隊能不能過`;
     case 'ability':
     default:
-      return `${team}${supPart}${p.teamBites ? '' : '；這隊沒有鐵咬任何人'}`;
+      // 一定給理由（#616 第 4 點：沒有公開支持、隊又鐵咬時原本只剩「派XXXX」）。不照派是用了它自己的資訊：照實說原因不在公開紀錄裡，不寫它換掉誰、看到誰。
+      return `${team}${supPart}；坐在這個位置、只看公開紀錄的忠臣說得通的隊這次都不照派（原因不在公開紀錄裡），改派的人選照公開紀錄挑${p.teamBites ? '' : '，這隊沒有鐵咬任何人'}`;
   }
 }
