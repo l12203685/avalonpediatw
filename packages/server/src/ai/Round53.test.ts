@@ -18,7 +18,7 @@ import { withSeededRandom } from './benchmark/agreement';
 import { ironGateStats } from './IronGate';
 import { ownVoteRejects } from './GoodLeadConsistent';
 import { loyalIntervalApplies, loyalIntervalStats, loyalIntervalTeam } from './LoyalInterval';
-import { consensusTeamRB, machineOf } from './consensus/ConsensusTeam';
+import { classOf, consensusTeamRB, consensusTierGuard, machineOf } from './consensus/ConsensusTeam';
 import { avoids } from './consensus/SpectrumMachine';
 
 const IDS = Array.from({ length: 10 }, (_, i) => `P${i + 1}`);
@@ -68,6 +68,8 @@ function fx(q: ('success' | 'fail')[], past: Past[], rejected: Omit<Past, 'fails
 /** 座位寫法：'0156' = P10 P1 P5 P6；一局 = [隊長, 隊, 贊成的人, 幾張失敗]。 */
 const P = (s: string): string[] => [...s].map((c) => (c === '0' ? 'P10' : `P${c}`));
 const rounds = (rows: [string, string, string, number][]): Past[] => rows.map(([l, t, y, fails]) => ({ leader: P(l)[0], team: P(t), yes: P(y), fails }));
+/** 第 3 局 0:2：4、5、7 中立，2、8 偏紅。 */
+const R3_LEAN = (): PlayerObservation => fx(['fail', 'fail'], rounds([['1', '123', '123459', 1], ['3', '1238', '123689', 1]]));
 /** 第 4 局 2:1：第 3 局 5 家帶頭派的 1、5、6、9 剛成功；共識層把 5 家讀成「超前未定」，排在同一格最後面。 */
 const R4_AHEAD = (): PlayerObservation => fx(['fail', 'success', 'success'], rounds([['6', '146', '124689', 1], ['7', '2479', '245789', 0], ['5', '1569', '015679', 0]]));
 /** 第 4 局 2:1（好人兩勝：區間判斷法不走）：第 1 局 2、7、9 一張失敗；第 2 局 5、6、8、9 成功；第 3 局 3、4、7、8 成功。 */
@@ -226,7 +228,7 @@ describe('exactPick53 3（只給忠臣，2026-12-19）', () => {
     expect(off.type === 'team_select' && off.teamIds.includes('P10')).toBe(true);
   });
   it('五格的組成照守（`consensusLayerRB`）：第 3 局 0:2，最乾淨的 0、2、7、8 要帶兩個偏紅的人 → 不換；五格關著才換', () => {
-    const o = fx(['fail', 'fail'], rounds([['1', '123', '123459', 1], ['3', '1238', '123689', 1]]));
+    const o = R3_LEAN();
     const f = { type: 'team_select' as const, teamIds: P('0457') };
     expect(exactPick53Team(D(), o, f)).toBe(f);
     const off = D({ consensusLayerRB: 0 });
@@ -243,6 +245,28 @@ describe('exactPick53 3（只給忠臣，2026-12-19）', () => {
     expect([avoids(m.seats.get('P5')), avoids(m.seats.get('P7'))]).toEqual([true, false]);
     const c = exactPick53Team(D(), o, { type: 'team_select', teamIds: P('01679') });
     expect(seats((c as { teamIds: string[] }).teamIds)).toBe('01569');
+  });
+  it('五格的檢查（`consensusTierGuard`）：同一格裡換人可以，換成比較差的格不行；原本的隊沒有自己時和規則要的組成比；五格沒開、別的視角不管', () => {
+    // 第 3 局 0:2（上面那一題：4、5、7 中立，2、8 偏紅）和第 4 局 2:1（5、7 同一格，5 超前未定）；每一次只換一個人，全部試過。
+    const seen = { worse: 0, ahead: 0 };
+    for (const [o, from] of [[R3_LEAN(), P('0457')], [R4_AHEAD(), P('01679')]] as const) {
+      const m = machineOf(D(), o, 'loyal');
+      const cls = (id: string): number => classOf(m.seats.get(id));
+      const tier = (id: string): number => Math.floor(cls(id) / 2);
+      const ok = consensusTierGuard(D(), o, from)!;
+      expect(ok(from)).toBe(true);
+      for (const out of from.filter((id) => id !== o.myPlayerId)) for (const inn of IDS.filter((id) => !from.includes(id))) {
+        expect(ok([...from.filter((id) => id !== out), inn])).toBe(tier(inn) <= tier(out));
+        if (tier(inn) > tier(out)) seen.worse++;
+        if (tier(inn) === tier(out) && cls(inn) > cls(out)) seen.ahead++;
+      }
+      expect(consensusTierGuard(D({ consensusLayerRB: 0 }), o, from)).toBeNull();
+      expect(consensusTierGuard(D(), { ...o, publicLoyalView: true } as PlayerObservation, from)).toBeNull();
+      expect(consensusTierGuard(D(), { ...o, myRole: 'assassin', myTeam: 'evil', seatTeam: 'evil' } as PlayerObservation, from)).toBeNull();
+    }
+    expect(Math.min(seen.worse, seen.ahead)).toBeGreaterThan(0);
+    // 別人的隊照派、自己不在上面：和規則自己會挑的組成比，兩個偏紅的隊過不了。
+    expect(consensusTierGuard(D(), R3_LEAN(), P('2358'))!(P('0278'))).toBe(false);
   });
   it('完全照派上一隊（`exactCopy93`，站長 #303 選 C）：最乾淨的隊剛好是照派 → 不拿來換；那條規則關著才換', () => {
     // 第 3 局 2、5、7、8 成功；第 4 局 4 家派 2、4、5、7、8 被否決，輪到 0 家：0、2、5、7、8 就是照派上一隊。
