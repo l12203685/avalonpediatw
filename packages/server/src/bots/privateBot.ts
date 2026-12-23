@@ -165,3 +165,11 @@ export function privateBotStatus(): PrivateBotStatus {
   }
   return { ...s, code: { ...code } };
 }
+
+/** 測試用：直接放一個假的（null = 拿掉），不下載。 */
+export function __setPrivateBotForTests(b: PrivateBot | null): void {
+  current++;
+  bot = b;
+  ready = Promise.resolve(b);
+  code = { source: b ? 'private' : 'off', version: null, error: null };
+}
