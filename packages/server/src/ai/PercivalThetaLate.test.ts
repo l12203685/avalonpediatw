@@ -63,10 +63,10 @@ const S21: Sc = { roles: '491073', record: ['125', '235 6+ 7+ 8+', 'ooo', '2356'
 /** 第 3 局 1:1：5 家派西當隊長，拇指 8（梅林）、9（莫甘娜）都還沒當過隊長。 */
 const S11: Sc = { roles: '193058', record: ['124', '246 5+ 7+ 8+', 'ooo', '2463', '2461 3+ 9+', 'ooox', '0>6 o'] };
 /**
- * 第 4 局 2:1 的強制局（第 5 次提議）：9 家派西當隊長，拇指 7（莫甘娜）、8（梅林）。2、3、6 成功；2、3、6、4 一張失敗；2、3、5、6 成功；
- * 第 4 局前四次提議都被否決。
+ * 第 4 局 2:1 的強制局（第 5 次提議）：9 家派西當隊長，拇指 7（莫甘娜）、8（梅林）。2、3、6 成功；2、3、6、4 一張失敗；2、3、5、8 成功
+ * （8 上過沒有失敗牌的任務）；第 4 局前四次提議都被否決。
  */
-const S21F: Sc = { roles: '471098', record: ['123', '236 1+ 5+ 8+', 'ooo', '2364 9+ 0+', 'ooox', '0>2 o', '2356 7+ 8+', 'oooo', '2>4 x', '23569', '23568', '23567', '23568'] };
+const S21F: Sc = { roles: '471098', record: ['123', '236 1+ 5+ 8+', 'ooo', '2364 9+ 0+', 'ooox', '0>2 o', '2358 6+ 7+', 'oooo', '2>4 x', '23569', '23568', '23567', '23568'] };
 /** 站長優先 spot「藍紅紅＋二湖後第四局」：8 家派西當隊長（1:2），拇指 1（梅林）、4（莫甘娜）。 */
 const BRR: Sc = { roles: '749081', record: ['123', '236 1+ 5+ 8+', 'ooo', '2365', '2364 7+ 9+', 'ooox', '0>3 o', '2356', '2356 1+', '2367 9+ 0+ 4+', 'ooox', '3>7 x'] };
 
@@ -142,6 +142,13 @@ describe('the thumb-seat check at blue two wins (bit 16; wiki-207 二): the publ
         }
         const believedMorgana = p.worlds.weight[kX] < p.worlds.weight[kO];
         expect(c!.why).toBe(believedMorgana ? 'morgana' : 'merlin');
+        // 說明用的「一樣乾淨」照選定的世界比（不算 θ）；沒換就沒有這一欄。
+        if (c!.swapIn === null) expect(c!.asClean).toBeNull();
+        else {
+          const k = believedMorgana ? kO : kX;
+          const d = p.scoreOf(c!.team)!.clean[k] - s0.clean[k];
+          if (Math.abs(d) > 1e-9) expect(c!.asClean, seats(base)).toBe(d > 0);
+        }
         // 換完的隊沒有拇指：再檢查一次不會再動。
         if (c!.swapIn !== null) expect(percivalThumbSeatCheck(NEW, o, c!.team)).toBeNull();
         const swaps = o.allPlayerIds.filter((y) => !base.includes(y) && y !== A && y !== B).map((y) => base.map((x) => (x === X ? y : x)))
@@ -174,6 +181,8 @@ describe('the thumb-seat check at blue two wins (bit 16; wiki-207 二): the publ
           expect(txt!.plain).toContain('藏梅林優先');
           expect(txt!.plain).toContain(`${ch(X)}家`);
           expect(txt!.plain).toContain(believedMorgana ? '莫甘娜' : '能不派梅林就不派');
+          // 換上來的人比較沒把握時照實說（靠 θ 才換），不說成一樣乾淨。
+          if (!believedMorgana) expect(txt!.plain).toContain(c!.asClean ? '一樣乾淨' : '比較沒把握');
         }
       }
       // 這個局面裡三種情況都出現過：有公開理由的梅林留著、沒有公開理由的梅林換掉、比較像莫甘娜的換掉。
@@ -382,33 +391,59 @@ describe('priority spot「藍紅紅＋二湖後第四局」(R4 1:2, Percival lea
 });
 
 describe('R5 2:2 (both sides on match point; wiki-207 三): two worlds, commit, θ for sending Merlin', () => {
-  /** 上面那個局面打到 2:2：8 家派的 1、2、3、6、8 五個成功；7 家湖 9 家說紅。9 家派西當第 5 局的隊長（拇指 1、4）。 */
-  const S22: Sc = { roles: '745091', record: [...BRR.record, '12368 9+', 'ooooo', '7>9 x'] };
-  it('the pick stays inside the committed world, never sends its Morgana, and Merlin rides only when the team is enough cleaner to pay θ', () => {
-    const o = obsOf(S22, { kind: 'team', seat: '9' });
+  /** 兩個世界都還在：5 家派西當隊長，拇指 1（梅林）、8（莫甘娜；沒派過隊、沒出過任務）。第 4 局 2、3、4、5、6 五個成功。 */
+  const BOTH: Sc = { roles: '789051', record: ['134 2+ 5+ 6+', 'ooo', '2347 1+ 6+', 'ooox', '0>3 x', '3469 1+ 2+', 'ooox', '3>7 x', '23456 1+', 'ooooo', '7>6 o'] };
+  /** 只剩一個世界：上面「藍紅紅」那個局面打到 2:2（8 家派的 1、2、3、6、8 五個成功；7 家湖 9 家說紅），9 家派西當隊長，拇指 1、4；4 家確定是莫甘娜。 */
+  const ONE: Sc = { roles: '745091', record: [...BRR.record, '12368 9+', 'ooooo', '7>9 x'] };
+
+  it('both worlds alive: commits to one, never sends its Morgana, and Merlin rides only when the team is enough cleaner to pay θ', () => {
+    const o = obsOf(BOTH, { kind: 'team', seat: '5' });
     expect(o.currentRound).toBe(5);
+    expect(o.questResults!.filter((r) => r === 'success').length).toBe(2);
     expect(percivalFlowLeadRoute(NEW, o)).toBe('worlds');
     expect(percivalFlowLeadRoute(OLD, o)).toBeNull();
     const p = percivalFlowPick(NEW, o)!;
+    // 2:2 不是「只看開不開藍」：開藍就直接進刺殺，任務和藏梅林一起決定。
     expect(p.worlds.onlyWin).toBe(false);
+    expect(p.worlds.alive).toEqual([true, true]);
     expect(p.committed).not.toBeNull();
     const k = p.committed!;
     const [A, B] = p.worlds.thumbs;
     const mer = k === 0 ? A : B;
     const mor = k === 0 ? B : A;
     expect(p.team).not.toContain(mor);
-    const value = (t: readonly string[]): number => { const s = p.scoreOf(t)!; return s.clean[k] * (t.includes(mer) ? p.slot[k] : 1); };
+    expect(p.slot[k]).toBe(PERCIVAL_FLOW_MERLIN_SLOT);
+    const value = (t: readonly string[]): number => p.scoreOf(t)!.clean[k] * (t.includes(mer) ? p.slot[k] : 1);
     const pool = legalTeams(o, p).filter((t) => !t.includes(mor) && p.publicBlock(t) === null);
-    const top = Math.max(...pool.map(value));
-    expect(value(p.team)).toBeGreaterThan(top - 0.1);
-    if (p.team.includes(mer)) {
-      // 帶了梅林：不帶他的隊裡沒有一隊好到贏過付完 θ 的這一隊太多。
-      const without = Math.max(0, ...pool.filter((t) => !t.includes(mer)).map(value));
-      expect(value(p.team)).toBeGreaterThan(without - 0.1);
-    }
+    // C4／C7／區間判斷法只在差不多好的隊裡挑：付完 θ 之後，不輸任何一隊太多（帶梅林、不帶梅林都比）。
+    expect(value(p.team)).toBeGreaterThan(Math.max(...pool.map(value)) - 0.1);
     expect(teamOf(act(o, NEW))).toBe(seats(p.team));
     const txt = percivalFlowPlain(o, percivalFlowPick(NEW, o, { loyalView: true })!).plain;
     expect(txt).toContain('兩個世界');
+    expect(txt).not.toMatch(PROB_WORDS);
+  });
+
+  it('only one world left (Morgana is proven): nothing to commit to, θ still applies — the old lead sent Merlin, now he stays off', () => {
+    const o = obsOf(ONE, { kind: 'team', seat: '9' });
+    expect(o.currentRound).toBe(5);
+    expect(percivalFlowLeadRoute(NEW, o)).toBe('worlds');
+    const p = percivalFlowPick(NEW, o)!;
+    expect(p.worlds.onlyWin).toBe(false);
+    expect(p.worlds.thumbs).toEqual(['P1', 'P4']);
+    expect(p.worlds.alive).toEqual([true, false]);
+    expect(p.committed).toBeNull();
+    expect(p.team).not.toContain('P4');
+    expect(p.slot[0]).toBe(PERCIVAL_FLOW_MERLIN_SLOT);
+    // 不帶梅林的這一隊，贏過每一隊帶梅林、付完 θ 的隊。
+    const value = (t: readonly string[]): number => p.scoreOf(t)!.clean[0] * (t.includes('P1') ? p.slot[0] : 1);
+    const withMerlin = legalTeams(o, p).filter((t) => t.includes('P1') && p.publicBlock(t) === null);
+    expect(withMerlin.length).toBeGreaterThan(0);
+    expect(p.team).not.toContain('P1');
+    expect(value(p.team)).toBeGreaterThan(Math.max(...withMerlin.map(value)) - 0.05);
+    expect(teamOf(act(o, NEW))).toBe(seats(p.team));
+    expect(teamOf(act(o, OLD))).toContain('1');
+    const txt = percivalFlowPlain(o, percivalFlowPick(NEW, o, { loyalView: true })!).plain;
+    expect(txt).toContain('已經分出來');
     expect(txt).not.toMatch(PROB_WORDS);
   });
 });
