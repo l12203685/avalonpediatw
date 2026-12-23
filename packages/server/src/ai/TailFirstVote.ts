@@ -16,7 +16,8 @@
  *   - 自己這一局後面還會當隊長 → 不開外白洗尾（wiki-206「自己有派票回合時開外白＝很像在逃避給組合」）。
  *   - 派西：尾家是還分不出來的拇指 → 不急著洗（wiki-206）。
  *
- * 三個角色同一個函式：派西用自己的後驗（含拇指），梅林的票是公開視角這個函式的結果再加上他看得到的紅（ForwardAgent 的 `merlinNormalVote`）。
+ * 三個角色同一個函式，能力只加在上面：紅方還沒兩勝時，派西、梅林的異常票要坐在同一個位置、只看公開紀錄的忠臣也會投才投（站長 11/04「忠臣做得到
+ * 梅林跟派西維爾才能做」）；紅方兩勝時任務比隱藏重要，照自己看到的投。派西用自己的後驗（含拇指）；梅林的票在 ForwardAgent 的 `merlinNormalVote`。
  * 只用這個座位看得到的資訊。比較用的是同一份後驗的兩個值，後驗整體偏悲觀時兩邊一起偏。
  */
 import type { AgentTuning } from './AgentTuning';
@@ -26,6 +27,7 @@ import { failsNeeded, fullReuseOfLastSuccess } from './BlueRound38';
 import { goodVouchTeamConstraint } from './GoodLakeFollowUp';
 import { leaderAhead } from './GoodVoteAlt';
 import { certaintyFor } from './LogicGates';
+import { loyalViewOf } from './RedR1Teammate';
 import { forecastTeam84 } from './Round84';
 import { evilCountFor, popcount } from './worlds';
 
@@ -160,7 +162,7 @@ export function tailFirstRead(tuning: Readonly<AgentTuning>, obs: PlayerObservat
 
 /** 哪一條原則決定的（推理紀錄、白話和測試用）。 */
 export type TailFirstWhy =
-  | 'provFail' | 'normalOn' | 'idleOn' | 'calmOn' | 'keepOwn' | 'keepTail' | 'suspect'
+  | 'provFail' | 'asLoyal' | 'normalOn' | 'idleOn' | 'calmOn' | 'keepOwn' | 'keepTail' | 'suspect'
   | 'vouch' | 'clear' | 'wash' | 'better' | 'lastChance' | 'ownTurn' | 'thumbTail' | 'keepOut' | 'notGood' | 'normalOut';
 
 export interface TailFirstVerdict {
@@ -183,7 +185,10 @@ export function tailFirstVote(tuning: Readonly<AgentTuning>, obs: PlayerObservat
   }
   const read = tailFirstRead(tuning, obs);
   if (read === null) return null;
-  return { ...(on ? onTeam(obs, read) : offTeam(obs, read)), read };
+  const own = on ? onTeam(obs, read) : offTeam(obs, read);
+  // 派西的內黑等於說「我分得出拇指」，非必要不要（wiki-148 4.5）：只有他看得出來時，紅方還沒兩勝就照正常票。
+  if (obs.myRole === 'percival' && !read.key && own.vote !== on && tailFirstVote(tuning, loyalViewOf(obs))?.vote === on) return { vote: on, why: 'asLoyal', read };
+  return { ...own, read };
 }
 
 /**

@@ -208,8 +208,7 @@ export function consensusActRB(tuning: Readonly<AgentTuning>, obs: PlayerObserva
   if (!kind) return action;
   if (action.type === 'team_vote' && kind !== 'red') {
     const team = obs.proposedTeam ?? [];
-    // 隊長不反對自己派的隊（站長 11/03；wiki-148）：隊上有偏紅的人也一樣，要反對就不該派出來。
-    if (team.length === 0 || !action.vote || obs.currentLeader === obs.myPlayerId) return action;
+    if (team.length === 0 || !action.vote) return action;
     // 第 3 局起的票先看尾家（`tailFirstVote`，#678；站長 12/10「尾家外白優先」的延伸）：五格規則只看隊上有誰，不看否決之後換誰派、第 4 局要兩個紅，不再把贊成改掉。
     if (tailFirstApplies(tuning, obs)) return action;
     const last = obs.voteHistory[obs.voteHistory.length - 1];

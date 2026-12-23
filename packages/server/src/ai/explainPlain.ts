@@ -441,6 +441,9 @@ function tailFirstTxt(why: string, obs: PlayerObservation): string {
   const tail = id === null ? '尾家' : id === obs.myPlayerId ? '尾家（它自己）' : `尾家 ${plainSeat(obs, id)}`;
   const two = failsNeeded(obs) >= 2;
   switch (why) {
+    case 'asLoyal': return (obs.proposedTeam ?? []).includes(obs.myPlayerId)
+      ? '只有它自己看得出這隊可疑，坐在同一個位置的忠臣看不出來；紅方還沒兩勝，這時內黑等於告訴別人它分得出拇指，所以照正常票贊成'
+      : '只有它自己看得出該讓這隊先過，坐在同一個位置的忠臣看不出來；紅方還沒兩勝，這時外白等於告訴別人它分得出拇指，所以照正常票反對（外黑）';
     case 'normalOn': return `它在隊上；後面的隊長一路到${tail}，看不出會派出明顯更可靠的隊，所以照正常票贊成`;
     case 'idleOn': return '它在隊上；場外還沒有會來的白球，它反對也改變不了結果，內黑只是多給別人線索，所以照正常票贊成';
     case 'calmOn': return '它在隊上；後面也許派得出更可靠的隊，但紅方還沒兩勝、差得也不多，這時候內黑只是多給別人線索，所以照正常票贊成';
