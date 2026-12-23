@@ -565,6 +565,11 @@ function digits(obs: PlayerObservation, team: readonly string[]): string {
 }
 const seat1 = (obs: PlayerObservation, id: string): string => intervalSeats(obs, [id]);
 
+/** 一群人的人數限制（「2、3、4、9家至少二壞」）。 */
+export function intervalBoundText(obs: PlayerObservation, b: IntervalBound): string {
+  return `${intervalSeats(obs, b.seats)}${b.dir === 'atMost' ? '最多' : '至少'}${CN[b.n] ?? b.n}壞`;
+}
+
 /** 一條路的條件（「1、4、9家最多一壞（多好）」）。 */
 export function intervalSideText(obs: PlayerObservation, g: TiedGroup, side: 'low' | 'high'): string {
   return side === 'low' ? `${intervalSeats(obs, g.members)}最多${CN[g.k] ?? g.k}壞（多好）` : `${intervalSeats(obs, g.members)}至少${CN[g.k + 1] ?? g.k + 1}壞（多壞）`;
@@ -609,9 +614,11 @@ export function intervalPlain(
   };
   parts.push(`${intervalSideText(obs, g, 'low')}時，${leanTxt(P.low)}；${intervalSideText(obs, g, 'high')}時，${leanTxt(P.high)}`);
   if (view.spectrum && view.spectrum.length >= 2) parts.push(`光譜：${intervalSeats(obs, g.members)}裡由好到壞是${view.spectrum.map((id) => seat1(obs, id)).join(' ＞ ')}（不管裡面幾壞都一樣）`);
-  const inv = view.invariants.map((b) => (b.dir === 'atMost'
-    ? `${intervalSeats(obs, b.seats)}最多${CN[b.n] ?? b.n}壞${b.n < b.seats.length ? '（至少一個一定可以選）' : ''}`
-    : `${intervalSeats(obs, b.seats)}至少${CN[b.n] ?? b.n}壞`));
+  // 「最多幾壞」的組常常有好幾組重疊的（挑隊不看它們）：只寫人最多的兩組，括號裡那句只寫一次。
+  const bound = (b: IntervalBound): string => intervalBoundText(obs, b);
+  const most = view.invariants.filter((b) => b.dir === 'atMost').slice(0, 2);
+  const inv = most.length > 0 ? [`${most.map(bound).join('、')}（${most.length > 1 ? '每組' : ''}至少一個一定可以選）`] : [];
+  inv.push(...view.invariants.filter((b) => b.dir === 'atLeast').map(bound));
   // 身分已經定了的人（世界的定義，例：「3 是梅林的世界」裡 3 偏好、6 偏壞）不寫成不變量（#619）。
   const invLean = view.invariantLeans.filter((x) => !g.members.includes(x.seat) && !view.fixed.includes(x.seat));
   const ig = invLean.filter((x) => x.dir === 'good').map((x) => x.seat);
@@ -622,7 +629,7 @@ export function intervalPlain(
   if (pick && team) {
     const props = (['low', 'high'] as const).map((s, j) => (pick.proposals[j] ? `${intervalSideText(obs, g, s)}這條路最好的是${intervalSeats(obs, pick.proposals[j]!.team)}` : '')).filter((x) => x.length > 0);
     if (pick.because === 'same') parts.push(`兩條路都挑${intervalSeats(obs, pick.proposals[pick.side === 'low' ? 0 : 1]!.team)}`);
-    else parts.push(`兩條路各自的隊（守住不變量、不把兩條路的人湊成一隊）：${props.join('；')}`);
+    else parts.push(`兩條路各自的隊（${inv.length > 0 ? '守住不變量、' : ''}不把兩條路的人湊成一隊）：${props.join('；')}`);
     const sideTxt = intervalSideText(obs, g, pick.side);
     const w = pick.side === 'low' ? P.low.weight : P.high.weight;
     // S7 照實說（#618 第二位審查）：`opts.once` = 同一份讀法、每個動作只算一次時「多壞」那條路的份量。走的那條路要靠重複讀同一個動作才夠重時，
@@ -630,7 +637,7 @@ export function intervalPlain(
     const once = opts.once === null || opts.once === undefined ? null : pick.side === 'high' ? opts.once : 1 - opts.once;
     const dupTxt = '（同一個公開動作被當成好幾種讀法、各算了一次）';
     const likelyTxt = once !== null && once < 0.5
-      ? `${sideTxt}這條路比較重，但有一部分份量是同一個動作被讀了好幾次${dupTxt}；每個動作只算一次時，另一條路還稍微重一點`
+      ? `${sideTxt}這條路比較重，但有一部分份量是同一個動作被讀了好幾次${dupTxt}；每個動作只算一次時，另一條路${1 - once >= INTERVAL_PATH ? '反而比較重' : '還稍微重一點'}`
       : once !== null && w >= INTERVAL_PATH && once < INTERVAL_PATH
         ? `${sideTxt}這條路比較重，但有一部分份量是同一個動作被讀了好幾次${dupTxt}；每個動作只算一次時，兩條路差不多可能`
         : w >= INTERVAL_PATH ? `${sideTxt}這條路比較可能` : `兩條路差不多可能，${sideTxt}這條路稍微重一點`;
