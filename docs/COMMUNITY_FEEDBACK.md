@@ -307,7 +307,7 @@
 - 戰績紀錄本身（Firestore games_v2、GitHub 歸檔）**沒有加欄位**：它在遊戲結束那一刻就寫了，局後聊天還沒收完；GitHub 歸檔的 repo 是不是公開的這裡看不到。
   每局的回饋數在試算表那一局的「本局回饋則數」，用房間號碼對得上戰績紀錄。
 - 只用到已經在用的東西：Discord bot（轉貼）和 `GOOGLE_SERVICE_ACCOUNT_JSON`（試算表；聊天閱讀副本已經在用，狀態頁 `chatExport.readingCopy.sheetConfigured=true` 就表示這把鑰匙和私人那份都沒問題）。
-- 房間畫面：有百科AI 坐的局（不是練習房），聊天最底下（最舊的位置）有一行淡淡的「本局有百科AI，聊天中對 AI 的回饋會匿名記錄用來改進」（`packages/web/src/components/ChatPanel.tsx`）。
+- 房間畫面：有百科AI 坐的局（不是練習房），聊天最底下（最舊的位置）有一行淡淡的「這局有AI騎士；聊天裡對 AI 的回饋會匿名記下來改進」（`packages/web/src/components/ChatPanel.tsx`）。
 - 怎麼變成百科AI 的改進：見下方〈AI 管理員怎麼讀〉第 3 點和 `docs/ai/optimization_loop.md`〈遊戲內回饋 → 待測清單〉。離線整理：
   把「遊戲內回饋」分頁下載成 CSV、放在 repo **外面**，跑 `pnpm --filter @avalon/server exec tsx scripts/inGameFeedbackReport.ts <CSV> [--no-text]`，
   照被提到的百科AI 的角色分組印出局數、則數、出現的階段（和每一局的整段對話，只印在自己的終端機），提醒照「整體印象 → 相關的局面／決策 → 要測的假設」整理。腳本不寫檔，CSV 在 repo 裡面會拒絕。
