@@ -14,6 +14,7 @@ import { goodVoteAltKeeps } from './GoodVoteAlt';
 import { onTeamSuspectKeeps } from './BlueRound32';
 import { matchPointSafe, r4MatchPointNow } from './R4MatchPoint';
 import { LOYAL_FLOW_ACT_DEDUPE, loyalFlowViewApplies } from './belief/loyalFlowView';
+import { r1SplitBar85 } from './Round85';
 
 /** R4 at 7+ players: a mission needs two fail cards (round 24 `goodR4TwoFail`). */
 function twoFailRound(obs: PlayerObservation): boolean {
@@ -77,7 +78,8 @@ export function goodCleanVoteReject(tuning: Readonly<AgentTuning>, obs: PlayerOb
   const p = teamSafe(tuning, obs, team, 2);
   // 第 26 回合 `goodVoteAlt`：否決換來的隊（下一任隊長派的）不比這隊乾淨 → 不投黑。
   // 第 32 回合 `goodOnTeamSuspect`：在隊上的內黑要指得出是誰。
-  return p !== null && p < tau && !goodVoteAltKeeps(tuning, obs, p) && !onTeamSuspectKeeps(tuning, obs);
+  // `r1Split85Scope` 位元 8：隊長拆開第 1 局的隊時，拿原本那一隊當尺（不在範圍內是 Infinity，照絕對門檻）。
+  return p !== null && p < tau && p < r1SplitBar85(tuning, obs, team, tau) && !goodVoteAltKeeps(tuning, obs, p) && !onTeamSuspectKeeps(tuning, obs);
 }
 
 /**

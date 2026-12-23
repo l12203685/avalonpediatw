@@ -5,8 +5,10 @@
 import { describe, expect, it } from 'vitest';
 import type { AgentTuning } from './AgentTuning';
 import { AGENT_TUNING_KEYS, DEFAULT_AGENT_TUNING, LEGACY_AGENT_TUNING, describeAgentTuning, parseTuningFlag } from './AgentTuning';
-import { failTest85Applies, failTest85Team, failTestTeam85, r1Split85Applies, r1Split85Team, r1SplitCore85, round85Stats } from './Round85';
-import { tuningForOpponent } from './humanProfile';
+import { failTest85Applies, failTest85Team, failTestTeam85, r1Split85Applies, r1Split85Team, r1SplitBar85, r1SplitCore85, round85Stats } from './Round85';
+import { goodCleanVoteReject } from './GoodCleanVote';
+import { overridesForTable, tuningForOpponent } from './humanProfile';
+import type { PlayerObservation } from './types';
 import { bayesOptionsOf, bayesTeamClean } from './belief/BayesBelief';
 import { answerScenario, buildScenario, observationOf, runScenario, type ScenarioFile, type ScenarioFixture } from './scenarios/scenarioSuite';
 import * as fs from 'fs';
@@ -33,9 +35,9 @@ describe('round 85 flags', () => {
     }
     expect(parseTuningFlag('r1Split85')).toEqual({ r1Split85: 0.9 });
     expect(parseTuningFlag('r1Split85=0.5')).toEqual({ r1Split85: 0.5 });
-    expect(parseTuningFlag('r1Split85Scope=7')).toEqual({ r1Split85Scope: 7 });
+    expect(parseTuningFlag('r1Split85Scope=15')).toEqual({ r1Split85Scope: 15 });
     expect(() => parseTuningFlag('r1Split85=1.5')).toThrow();
-    expect(() => parseTuningFlag('r1Split85Scope=8')).toThrow();
+    expect(() => parseTuningFlag('r1Split85Scope=16')).toThrow();
     expect(describeAgentTuning(T({ r1Split85: 0.9 }))).toContain('r1Split85=0.9');
     expect(describeAgentTuning(T())).not.toContain('r1Split85');
     expect(parseTuningFlag('failTest85')).toEqual({ failTest85: 0.9 });
@@ -113,6 +115,47 @@ describe('round 85 pick', () => {
       }
     }
   });
+});
+
+describe('round 85 scope bit 8 (#623): no split passes the leader\'s clean-vote cutoff → measured against the whole R1 team', () => {
+  const P = (r1Split85Scope: number): AgentTuning => ({ ...DEFAULT_AGENT_TUNING, ...overridesForTable('avgHuman', { practice: true }), r1Split85Scope });
+  // 第 1 局 t 成功、第 2 局 t＋x 一張失敗（都是第 5 次強制出隊），第 3 局 1 家（忠臣）當隊長。
+  const lead = (t: string, x: string): PlayerObservation => observationOf(buildScenario(fx(['128', '234', '345', '456', t, 'ooo',
+    ...['6', '7', '8', '9', '0'].filter((y) => y !== x).map((y) => `${t}${y}`), `${t}${x}`, 'ooox'])));
+  const vote = (o: PlayerObservation, team: string[], leader = o.myPlayerId): PlayerObservation => ({ ...o, gamePhase: 'team_vote', proposedTeam: team, currentLeader: leader }) as PlayerObservation;
+  const CASES = [['234', '7', '1345'], ['234', '8', '1345'], ['345', '6', '1234']] as const;
+
+  it('the leader sends the cleanest split, and his own vote rule accepts it (not only the leader override); the same team from another leader still meets the absolute cutoff', () => {
+    for (const [t, x, split] of CASES) {
+      const o = lead(t, x);
+      expect({ t, x, abs: r1Split85Team(P(2), o, ids(`1${t}`)) }).toEqual({ t, x, abs: null });
+      expect({ t, x, rel: [...(r1Split85Team(P(10), o, ids(`1${t}`)) ?? [])].sort() }).toEqual({ t, x, rel: ids(split).sort() });
+      // 不是一律拆：拆開的隊不到 λ 倍乾淨（這三種約 0.6 倍）就還是派原本那一隊
+      expect({ t, x, strict: r1Split85Team({ ...P(10), r1Split85: 0.7 }, o, ids(`1${t}`)) }).toEqual({ t, x, strict: null });
+      const rejects = [goodCleanVoteReject(P(2), vote(o, ids(split))), goodCleanVoteReject(P(10), vote(o, ids(split))), goodCleanVoteReject(P(10), vote(o, ids(split), seatId(2)))];
+      expect({ t, x, rejects }).toEqual({ t, x, rejects: [true, false, true] });
+    }
+  }, 60_000);
+
+  it('the bar is λ × the whole R1 team and only there: off without the bit, for a leader who sat on the R1 team, for the whole team, from round 4 on, for a team he voted against this round, and unless the cutoff takes the whole team and no split', () => {
+    const o = lead('234', '7');
+    const split = ids('1345');
+    const kept = bayesTeamClean(o, ids('1234'), bayesOptionsOf(P(10)))!;
+    expect(r1SplitBar85(P(10), o, split, 0.29)).toBeCloseTo(0.5 * kept, 12);
+    expect(r1SplitBar85(P(2), o, split, 0.29)).toBe(Infinity);
+    // 自己坐過第 1 局那一隊（135＋7）：照派是有理由的，還是絕對門檻
+    const sat = lead('135', '7');
+    for (const team of ['1234', '1345', '1678']) expect(r1SplitBar85(P(10), sat, ids(team), 0.29)).toBe(Infinity);
+    expect(r1Split85Team(P(10), sat, ids('1235'))).toEqual(r1Split85Team(P(2), sat, ids('1235')));
+    expect(r1SplitBar85(P(10), o, ids('1234'), 0.29)).toBe(Infinity);
+    expect(r1SplitBar85(P(10), { ...o, currentRound: 4 }, split, 0.29)).toBe(Infinity);
+    const blacked = { round: 3, attempt: 1, leader: seatId(2), team: split, approved: false, votes: { [o.myPlayerId]: false } } as unknown as PlayerObservation['voteHistory'][number];
+    expect(r1SplitBar85(P(10), { ...o, voteHistory: [...o.voteHistory, blacked] }, split, 0.29)).toBe(Infinity);
+    // 整隊自己也過不了門檻（例如第 2 局兩張失敗，第 1 局的隊一定有紅）→ 本來就不會整隊照派，不用這把尺
+    expect(r1SplitBar85(P(10), o, split, kept + 0.01)).toBe(Infinity);
+    // 235＋0：有拆開的隊過得了 0.29 → 比較髒的拆法不會因為這把尺過關
+    for (const team of ['1234', '1456', '1678']) expect(r1SplitBar85(P(10), lead('235', '0'), ids(team), 0.29)).toBe(Infinity);
+  }, 60_000);
 });
 
 describe('round 85 scenario cases (fixtures.json, cls r85)', () => {
