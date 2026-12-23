@@ -293,7 +293,10 @@ describe('C6 at R4 (two fails needed; #610): a bite does not count, only「too d
   it('no team is blocked for biting; the floor still blocks; the pick is a team the gate lets through', () => {
     let biteShapedOpen = 0;
     let floorBlocked = 0;
-    for (const [me, th] of [['P3', ['P1', 'P8']], ['P1', ['P8', 'P10']], ['P4', ['P2', 'P8']]] as [string, [string, string]][]) {
+    let biteShapedPicks = 0;
+    for (const [me, th] of [
+      ['P3', ['P1', 'P8']], ['P1', ['P8', 'P10']], ['P4', ['P2', 'P8']], ['P10', ['P4', 'P6']], ['P9', ['P3', 'P4']], ['P5', ['P3', 'P7']],
+    ] as [string, [string, string]][]) {
       const o = obsQ(BRB, me, th);
       const others = IDS.filter((id) => id !== me);
       const pool: string[][] = [];
@@ -315,11 +318,13 @@ describe('C6 at R4 (two fails needed; #610): a bite does not count, only「too d
       const p = percivalFlowPick(T(), o)!;
       expect(p.worlds.cell).toBe('blueMatch4');
       expect(gate(p.team)).toBeNull();
-      if (p.gatedOut) { expect(p.gatedOut.bites).toEqual([]); expect(p.gatedOut.floor).toBe(true); }
+      if ((oneFail(p.team)?.bites.length ?? 0) > 0) biteShapedPicks += 1;
     }
     // 第 1～3 局會算鐵咬的隊形這裡放行；「公開視角太髒」那條照樣擋。
     expect(biteShapedOpen).toBeGreaterThan(0);
     expect(floorBlocked).toBeGreaterThan(0);
+    // 整條流程用的也是「要兩張」的閘門：有幾個位置真的派出這種隊形；照一張就失敗的算法，那一隊會被擋掉。
+    expect(biteShapedPicks).toBeGreaterThan(0);
   });
 });
 

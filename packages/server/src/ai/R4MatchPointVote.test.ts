@@ -244,17 +244,20 @@ describe('紅方兩勝的第 4 局：在隊上先看尾家（wiki-207 一、投�
         { round: 3, team: ['s3', 's1', 's4', 's6'], result: 'fail', failCount: 2 },
       ],
     } as unknown as Partial<PlayerObservation>;
-    const team = ['s2', 's8', 's9', 's10', 's7'];
-    const below = MP207.outerWhite + MP207.tailMargin / 2;
-    // 4-1、2家當隊長 → 下一任是 3家（自己）。
+    const team = ['s2', 's8', 's9', 's10', 's1'];
+    // 4-1、2家當隊長 → 下一任是 3家（自己）。這隊過了門檻，只是還有可能兩紅同車。
     const next = r4mp({ ...twoEach, currentLeader: 's2', proposedTeam: team });
+    const below = bayesTeamRedsBelow(next, team, 2, OPTS)!;
+    expect(below).toBeGreaterThan(MP207.outerWhite);
     expect(mpTrustedAheadSafe207(next, 5, OPTS)).toBeCloseTo(1, 9);
     expect(mpOuterWhite207(next, team, below, OPTS)).toBe(false);
+    expect(bayesVoteCriteria(BASE, next)).toEqual({ vote: false, reason: 'offDefault' });
     // 同一隊、7家當隊長 → 後面是 8、9、10、1家：輪不到自己，尾家 1家又可疑，沒有人可以留 → 外白。
     const far = r4mp({ ...twoEach, currentLeader: 's7', proposedTeam: team });
     expect(tailLeaderOf(far)).toBe('s1');
     expect(mpTrustedAheadSafe207(far, 5, OPTS)).toBe(0);
-    expect(mpOuterWhite207(far, team, below, OPTS)).toBe(true);
+    expect(mpOuterWhite207(far, team, bayesTeamRedsBelow(far, team, 2, OPTS)!, OPTS)).toBe(true);
+    expect(bayesVoteCriteria(BASE, far)).toEqual({ vote: true, reason: 'mp' });
   });
 
   it('強制局（沒有尾家）不適用', () => {

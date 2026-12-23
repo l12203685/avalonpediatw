@@ -174,27 +174,50 @@ describe('(b) ability only when every justifiable team of a real proposal holds 
     expect(p.teamBites).toBe(false);
     // 3b「改最少」（#616 第 7 點）：從 L 裡公開最乾淨的那隊出發，只把他看得到的紅換掉，其他人留著。
     const view = publicLoyalView(t, obs, 1)!;
-    const top = poolOf(obs, 4).filter((x) => inL(obs, {}, x)).reduce((m, x) => (view.clean(x) > view.clean(m) ? x : m));
+    const pool = poolOf(obs, 4);
+    const gate = loyalViewGate(view, obs, 1, pool);
+    const bites = (x: readonly string[]): boolean => (gate(x)?.bites.length ?? 0) > 0;
+    const cleanest = (teams: readonly string[][]): string[] => teams.reduce((m, x) => (view.clean(x) > view.clean(m) ? x : m));
+    const line = (t.merlinLoyalBaseR || 0.7) * view.clean(cleanest(pool)) - 1e-12;
+    const top = cleanest(pool.filter((x) => view.clean(x) >= line && !bites(x)));
+    const kept = top.filter((id) => id !== obs.myPlayerId && !obs.knownEvils.includes(id));
     expect(thumbs(obs, top)).toBeGreaterThan(0);
-    for (const id of top) if (!obs.knownEvils.includes(id)) expect(p.team).toContain(id);
+    expect(kept.length).toBeGreaterThan(0);
+    for (const id of [obs.myPlayerId, ...kept]) expect(p.team).toContain(id);
     expect(p.team.filter((id) => !top.includes(id))).toHaveLength(thumbs(obs, top));
+    // 這個局面真的分得出「改最少」：不管起點、從頭挑公開最乾淨的隊（不帶他看得到的紅、不鐵咬）會是另一隊，比較乾淨，但沒有留著起點那幾個人。
+    const scratch = cleanest(pool.filter((x) => thumbs(obs, x) === 0 && !bites(x)));
+    expect(view.clean(scratch)).toBeGreaterThan(view.clean(p.team));
+    expect(kept.every((id) => scratch.includes(id))).toBe(false);
   });
   it('3b starting from a success team without the leader (round 3 on: the reuse team is already full size) → the leader is on the team sent (#616 第 8 點)', () => {
     // 第 2 局 1269 全成功（強制局），0 家（梅林，看得到 2、3、6）湖 9 是好人；第 3 局 0 家當隊長。L 裡每一隊都帶 2 或 6。
     // 忠臣流程照派上一局成功的 1269（沒有隊長）：把 2、6 換掉時，隊長自己要在隊上——留著 1、9，換進自己和另一個人，不是換進兩個別人。
-    // （只照公開的乾淨排，自己是確定的好人、通常也排第一；`hasMe` 那一項只在和另一個確定的好人同分時才分得出來，這裡釘的是結果。）
     const obs = scenario('324650', ['126 0+', '249', '135 8+', '378 149+', 'oox', '1256', '1269', '1257', '1289', '1269', 'oooo', '0>9 o'], '0');
     expect(obs.currentRound).toBe(3);
     expect(obs.currentLeader).toBe('P10');
-    const lp = ids('1269');
-    const p = merlinLoyalBasePick(tuningOf({}), obs, { cur: ids('0159'), allowed: () => true, publicAllowed: () => true, barred: [], loyalPick: () => lp })!;
-    expect(p.mode).toBe('ability');
-    expect(p.inL).toBe(false);
-    expect(thumbs(obs, lp)).toBe(2);
-    expect(thumbs(obs, p.team)).toBe(0);
-    expect(p.team).toContain('P10');
-    for (const id of lp) if (!obs.knownEvils.includes(id)) expect(p.team).toContain(id);
-    expect(p.team.filter((id) => !lp.includes(id))).toHaveLength(2);
+    const t = tuningOf({});
+    const from = (lp: string[] | null, failCount = 0): MerlinBasePick => merlinLoyalBasePick(t, { ...obs, failCount }, {
+      cur: ids('0159'), allowed: () => true, publicAllowed: () => true, barred: [], ...(lp ? { loyalPick: () => lp } : {}),
+    })!;
+    const smallest = (lp: string[], p: MerlinBasePick, reds: number): void => {
+      expect(p.mode).toBe('ability');
+      expect(p.inL).toBe(false);
+      expect(thumbs(obs, lp)).toBe(reds);
+      expect(thumbs(obs, p.team)).toBe(0);
+      expect(p.team).toContain('P10');
+      for (const id of lp) if (!obs.knownEvils.includes(id)) expect(p.team).toContain(id);
+      expect(p.team.filter((id) => !lp.includes(id))).toHaveLength(reds);
+    };
+    smallest(ids('1269'), from(ids('1269')), 2);
+    // 起點真的有用到：從 1257（只有 2 是他看得到的紅、也沒有隊長）出發 → 留著 1、5、7，只換掉 2 = 1570；沒有給忠臣的隊時挑的是另一隊。
+    expect(seats(from(ids('1257')).team)).toBe('1570');
+    expect(seats(from(null).team)).not.toBe('1570');
+    // 換誰進來：0 家自己和他湖過的 9 家，公開都是確定的好人，1570、1579 一樣乾淨 → 隊長自己先上，不是照雜湊（每一次提議的雜湊都不同，五次都要是 0）。
+    const view = publicLoyalView(t, obs, 1)!;
+    expect(view.clean(ids('1579'))).toBeGreaterThan(0);
+    expect(view.clean(ids('1579'))).toBeCloseTo(view.clean(ids('1570')), 9);
+    for (const failCount of [0, 1, 2, 3, 4]) smallest(ids('1257'), from(ids('1257'), failCount), 1);
   });
   it('real proposal with a red-free L team → never ability', () => {
     const obs = { ...scenario(SEES_239, SPOT3), failCount: 4 };
