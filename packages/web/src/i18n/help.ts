@@ -33,11 +33,11 @@ const zhTW = {
     'help-decisive': {
       title: '決定性票怎麼算？',
       body: [
-        '把這一票翻過來，提議過不過就會不一樣：剛好 6 票贊成過關時的贊成，或剛好 5 票贊成沒過時的反對。大家同時翻牌，投的時候不會知道自己這票是不是決定性票。只算藍方在第 1～4 次提議的票；第 5 次強制出發，投票不影響結果。',
+        '把這一票翻過來，提議過不過就會不一樣：剛好 6 票贊成過關時的贊成，或剛好 5 票贊成沒過時的反對。大家同時翻牌，投的時候不會知道自己這票是不是決定性票。只算藍方在第 1～4 次提議的票；第 5 次強制出發，不算。',
         '投對＝放行全好的隊，或擋下會失敗的隊。全好＝沒有紅方（莫德雷德也算紅方）；會失敗＝第 4 局有兩個以上紅方，其他局有一個以上。第 4 局剛好一個紅方算中性，不列入正確率。',
         '八格＝在不在隊上 × 投贊成或反對 × 投對或投錯。場內黑（內黑）和場外白（外白）跟一般習慣相反，最能看出判斷，所以加了底色。「關鍵外白」「關鍵內黑」是另一種算法，看「異常票」那一條。',
         '範圍「兩紅之後」＝紅方剛好贏了兩個任務，這時每個人手上的資訊最多；「第 3～5 局」＝不管比分。第 1～2 局不排名：那時一律投反對就會比平均準。',
-        '名次用調整後的正確率：票越少，越往全體平均靠（100 張時留下自己四成的差距，30 張時不到兩成）。沒有篩選時預設至少 {{decisiveMin}} 張、有篩選時 {{decisiveMinFiltered}} 張，是為了把大部分的票算進來，不是因為 {{decisiveMin}} 張就準。',
+        '名次用調整後的正確率：票越少，越往全體平均靠（100 張時留下自己四成的差距，30 張時不到兩成）。沒有篩選時預設至少 {{decisiveMin}} 張、有篩選時 {{decisiveMinFiltered}} 張（中性票不算），是為了把大部分的票算進來，不是因為 {{decisiveMin}} 張就準。',
         '個人名次多半是運氣：把每個人的局隨機分成兩半互相比，{{decisiveMin}} 張以上的常客，兩半的正確率對不起來。分組表的「全部投票」把每一張藍方票都算進去，對錯的算法一樣，數字穩得多。',
         '有時候一律贊成、一律反對，或照習慣投（在隊上贊成、不在隊上反對），不一定比全體差。遇到這種範圍，ⓘ 裡會寫出來，名次要保守看。',
         '依角色看有三種：對率＝每個角色投對多少。份額＝每一格的票是誰投的；忠臣有四位，本來就佔三分之二的投票機會，要跟「投票機會」那一列比。每次機會＝一位藍方玩家在一次提議投出這種票的機率，人數不同的角色也能直接比。',
@@ -63,7 +63,7 @@ const zhTW = {
         '只看藍方不在隊上時投的票，第 1～4 次提議。外白率＝投贊成的比例，外黑率＝投反對的比例，加起來是 100%。',
         '壞隊多的時候外白率自然就低，所以再照隊伍拆開：全好（沒有紅方）、會失敗（第 4 局兩個以上紅方，其他局一個以上）、第 4 局單紅（一張失敗票不會讓任務失敗，投哪邊都不算對錯）。',
         '外白對率＝投贊成的票裡，隊伍真的全好的比例。外黑對率＝投反對的票裡，隊伍真的會失敗的比例。兩個都不算第 4 局單紅，跟八格的「場外白」「場外黑」對率是同一個數字。',
-        '選「決定性票」時，外白率主要反映哪一邊剛好卡在 5 比 5，不太是投票習慣；看習慣請選「全部投票」。',
+        '選「決定性票」時只剩差一票的提議，外白率主要反映提議剛好過還是剛好沒過，不太是投票習慣；看習慣請選「全部投票」。',
       ],
     },
     'help-abnormal': {
@@ -107,8 +107,8 @@ const zhTW = {
       title: 'Elo 走勢、理論勝率走勢怎麼看？',
       body: [
         'Elo 走勢：線＝每個出賽日結束時的 Elo，淺色帶＝估計誤差（±1σ），灰色虛線＝平均老手（1500）。最後一段虛線是他沒出賽的期間：別人的局也會讓他目前的 Elo 稍微移動。',
-        '理論勝率走勢：每個出賽日的點只用到那天為止的局，算法跟排行榜一樣；場數不夠時用來補的全體勝率，也只算到那天。',
-        '虛線＝場數還沒滿：角色理論要各角色近 {{special}} 場、忠臣近 {{loyal}} 場；位置理論要生涯 {{position}} 場；整體理論要生涯 {{overall}} 場，沒滿時排行榜不列。',
+        '理論勝率走勢：每個出賽日的點只用到那天為止的局，算法跟排行榜一樣；場數不夠時用來補的全體勝率，也只算到那天。最後一段細虛線是他沒出賽的期間：別人的局會讓全體勝率變動，他目前的值也跟著移動。',
+        '其他虛線＝場數還沒滿：角色理論要各角色近 {{special}} 場、忠臣近 {{loyal}} 場；位置理論要生涯 {{position}} 場；整體理論要生涯 {{overall}} 場，沒滿時排行榜不列。',
       ],
     },
     'help-strength-river': {
@@ -149,8 +149,8 @@ const zhTW = {
       title: '對戰風格怎麼算？',
       body: [
         '第 3 局後＝第 3～5 局。第 5 次提議強制出發、沒有投票，不算。每項至少 10 票才顯示。',
-        '「忠臣」只算當忠臣的局，不含梅林和派西維爾。PR＝這項數字比百分之幾的玩家高。',
-        '隊伍有沒有紅方用賽後的真實身分算，也算進他當每個角色的局。所以看的是投票習慣，不是他當時知道多少，也不是實力排名。',
+        '標「忠臣」的那一項只算他當忠臣的局，不含梅林和派西維爾；其他投票項目，他當每個角色的局都算。PR＝這項數字比百分之幾的玩家高。',
+        '隊伍有沒有紅方用賽後的真實身分算，所以看的是投票習慣，不是他當時知道多少，也不是實力排名。',
         '同隊重提比＝輪到他當隊長時，把同一局前一次提議的隊原封不動再派一次的比例。這一項和刺客常刺的座位是較早算好的，不會每天更新。',
       ],
     },
@@ -159,7 +159,7 @@ const zhTW = {
       body: [
         '八項跟真人的雷達一樣，數字來自擂台排行榜，沒有另外跑模擬。算不出來或樣本不夠的不畫，也不會畫成零；每一列的小字是用了幾局。',
         '白線＝真人玩家全體，不算場數很少的散客。擂台是 1 位騎士加 9 位百科AI，不是真人局，所以只能大致比。',
-        '擂台只記最後誰贏，沒有記任務結果和刺殺結果，所以「藍方梅林存活率」和「任務勝率」還畫不出來。',
+        '擂台記了最後誰贏，還有騎士自己當刺客時有沒有刺中梅林；沒有記任務結果，也沒有記他當藍方時梅林有沒有被刺中，所以「藍方梅林存活率」和「任務勝率」還畫不出來。',
         '最終勝率＝當紅方和當藍方的局合起來算。角色理論＝七個角色在擂台的勝率，照 10 人局抽到的機率加起來（忠臣 4/10，其他各 1/10）。位置理論＝十個座位的勝率平均。刺中率只算他當刺客的局。經驗＝局數 ÷ 10，最多 100，不是勝率。',
       ],
     },
@@ -213,11 +213,11 @@ const en: typeof zhTW = {
     'help-decisive': {
       title: 'How are decisive votes counted?',
       body: [
-        'Flip this one vote and the proposal would have gone the other way: an approval when it passed with exactly 6, or a rejection when it failed with exactly 5. Votes are revealed together, so nobody knows in advance that theirs is decisive. Only blue votes on proposals 1–4 count; the 5th is forced, so votes do not matter there.',
+        'Flip this one vote and the proposal would have gone the other way: an approval when it passed with exactly 6, or a rejection when it failed with exactly 5. Votes are revealed together, so nobody knows in advance that theirs is decisive. Only blue votes on proposals 1–4 count; the 5th is forced and is left out.',
         'Right = letting an all-good team go, or stopping a team that would fail. All-good = no Red (Mordred is a Red). Would fail = two or more Reds in round 4, one or more in any other round. A round-4 team with exactly one Red is neutral and is left out of the accuracy.',
         'Eight cells = on or off the team × approve or reject × right or wrong. On-team rejects and off-team approves go against habit and show judgement best, so they are shaded. "Key outside approve" and "key inside reject" are counted differently; see "Unusual votes".',
         'The scope "After red\'s 2 wins" = Red has won exactly two missions, when everyone knows the most; "Rounds 3–5" = any score. Rounds 1–2 are not ranked: always rejecting beats the average there.',
-        'Ranks use the adjusted accuracy: the fewer the votes, the closer it is pulled to everyone\'s average (100 votes keep 40% of a player\'s own gap, 30 votes less than 20%). The default minimum is {{decisiveMin}} votes without a filter and {{decisiveMinFiltered}} with one. It is set to include most of the votes, not because {{decisiveMin}} votes are reliable.',
+        'Ranks use the adjusted accuracy: the fewer the votes, the closer it is pulled to everyone\'s average (100 votes keep 40% of a player\'s own gap, 30 votes less than 20%). The default minimum is {{decisiveMin}} votes without a filter and {{decisiveMinFiltered}} with one (neutral votes left out). It is set to include most of the votes, not because {{decisiveMin}} votes are reliable.',
         'Individual ranks are mostly luck: split each player\'s games into two random halves, and the two accuracies of regulars with {{decisiveMin}}+ votes do not agree. "All votes" in the group table counts every blue vote with the same right/wrong rule and is much steadier.',
         'Sometimes always approving, always rejecting or voting by habit (approve on the team, reject off it) does no worse than everyone. When that is the case for the current scope, the ⓘ says so; read the ranks with caution.',
         'By role there are three views. Accuracy = how often each role was right. Share = who cast each cell\'s votes; there are four Loyal Servants with two thirds of the voting chances, so compare with the "Voting chances" row. Per chance = how likely one blue player is to cast this vote on one proposal, comparable across roles.',
@@ -243,7 +243,7 @@ const en: typeof zhTW = {
         'Only blue votes cast from off the team, on proposals 1–4. Approve rate = share of approvals, reject rate = share of rejections; together they are 100%.',
         'Approvals are naturally rare when many teams are bad, so the rate is also split by team: all-good (no Red), failing (two or more Reds in round 4, one or more in other rounds) and round 4 with one Red (a single fail card does not fail the mission, so neither vote is right or wrong).',
         'Approve accuracy = how often an approved team really was all-good. Reject accuracy = how often a rejected team really would fail. Round-4 one-Red teams are left out of both; the numbers equal the off-team cells of the eight-cell view.',
-        'With "Decisive votes" selected, the approve rate mostly shows which side happened to be stuck at 5–5, not a habit. For habits, choose "All votes".',
+        'With "Decisive votes" selected only proposals one vote away remain, so the approve rate mostly shows whether they just passed or just failed, not a habit. For habits, choose "All votes".',
       ],
     },
     'help-abnormal': {
@@ -287,8 +287,8 @@ const en: typeof zhTW = {
       title: 'How do I read the Elo and theory win-rate trends?',
       body: [
         'Elo trend: line = Elo at the end of each day played, light band = estimation error (±1σ), grey dashes = the average veteran (1500). The last dashed part covers days the player sat out: other people\'s games also move their current Elo a little.',
-        'Theory trend: each day\'s point uses only the games up to that day, worked out like the leaderboard. The overall win rates used to fill in missing games also stop at that day.',
-        'Dashed = not enough games yet: role theory needs the last {{special}} games in each role ({{loyal}} as Loyal Servant), position theory {{position}} career games, and overall theory {{overall}} career games (not listed on the leaderboard before that).',
+        'Theory trend: each day\'s point uses only the games up to that day, worked out like the leaderboard. The overall win rates used to fill in missing games also stop at that day. The thin dashes at the end cover days the player sat out: other people\'s games change the overall win rates, and so the current value.',
+        'Other dashes = not enough games yet: role theory needs the last {{special}} games in each role ({{loyal}} as Loyal Servant), position theory {{position}} career games, and overall theory {{overall}} career games (not listed on the leaderboard before that).',
       ],
     },
     'help-strength-river': {
@@ -321,7 +321,7 @@ const en: typeof zhTW = {
       body: [
         'A Loyal Servant in seat 1 proposes 3 people on the first try of round 1. Rows = whether they pick themselves and how many of seats 2–4; columns = how many of seats 6–9; the rest are seats 5 and 0. The four tables are seats 5 and 0 each being Blue or Red.',
         'Each cell from top to bottom: how often Blue completes three missions, how often Blue wins in the end (bold), games. The background compares with the "預設" (default) line next to the title: blue = 3 or more points higher, red = 3 or more points lower. Faded cells have fewer than 30 games and cannot be compared.',
-        'Self-play: one of the 120 three-person teams is picked at random and compared with the same deal played the usual way. "對預設" is the gap in how often Blue wins (± is the 95% error); it is only a measured gap, with no reason inferred.',
+        'Self-play: one of the 120 three-person teams is picked at random and compared with the same deal played the usual way. "對預設" (vs the default) is the gap in how often Blue wins (± is the 95% error); it is only a measured gap, with no reason inferred.',
         'Human games: the usable games in the record archive. Cells have few games; hover one for its 95% interval.',
       ],
     },
@@ -329,8 +329,8 @@ const en: typeof zhTW = {
       title: 'How is the playing style worked out?',
       body: [
         'From round 3 = rounds 3–5. The 5th proposal is forced and has no vote, so it is left out. Each item needs at least 10 votes to be shown.',
-        '"Loyal Servant" counts only games in that role, not Merlin or Percival. PR = the share of players this number is higher than.',
-        'Whether a team had a Red uses the real roles after the game, and covers the player\'s games in every role. So it shows voting habits, not what they knew at the time or how strong they are.',
+        'The item marked "Loyal Servant" counts only games in that role, not Merlin or Percival; the other voting items count the player\'s games in every role. PR = the share of players this number is higher than.',
+        'Whether a team had a Red uses the real roles after the game, so it shows voting habits, not what they knew at the time or how strong they are.',
         'Same-team ratio = as leader, how often they propose exactly the previous team of that round again. This and the assassin\'s favourite seats come from an earlier calculation and are not updated daily.',
       ],
     },
@@ -339,7 +339,7 @@ const en: typeof zhTW = {
       body: [
         'The eight items match the human radar; the numbers come from the arena leaderboard, with no extra simulation. Items that cannot be worked out or have too few games are not drawn, and never shown as zero. The small text on each row is how many games were used.',
         'White line = all human players, without casual players who have very few games. The arena seats one knight with nine Encyclopedia AIs, not humans, so the comparison is rough.',
-        'The arena only records who won, not the mission or assassination result, so "Blue Merlin survival" and "Mission WR" cannot be drawn yet.',
+        'The arena records who won, and whether the knight hit Merlin when it was the Assassin itself. It does not record mission results, or whether Merlin was killed when the knight was Blue, so "Blue Merlin survival" and "Mission WR" cannot be drawn yet.',
         'Final WR = red and blue games counted together. Role theory = the arena win rates of the seven roles weighted by the odds in a 10-player game (Loyal Servant 4/10, others 1/10 each). Position theory = the average win rate of the ten seats. The hit rate only uses games as the Assassin. Experience = games ÷ 10, at most 100; not a win rate.',
       ],
     },

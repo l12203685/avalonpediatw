@@ -51,7 +51,7 @@ test('程式裡寫到的 key 都有文字（沒有的話，畫面會直接印出
   let checked = 0;
   for (const { f, text } of sources) {
     const bases = { ...shared, ...constants(text, '') };
-    for (const [, key, hasDefault] of text.matchAll(/\bt\(\s*'(?:\w+:)?(\w+(?:\.\w+)*)'\s*(,\s*\{[^}]*\bdefaultValue\b)?/g)) {
+    for (const [, key, hasDefault] of text.matchAll(/(?:\bt\(\s*'|\bi18nKey=")(?:\w+:)?(\w+(?:\.\w+)*)['"]\s*(,\s*\{[^}]*\bdefaultValue\b)?/g)) {
       checked += 1;
       assert.ok(hasDefault || known.has(key), `${f}：${key} 沒有文字`);
     }
@@ -73,7 +73,7 @@ test('每個「說明」連結、ⓘ 的「完整說明」都指到說明頁裡�
   let links = 0;
   for (const { f, text } of sources) {
     if (f === 'pages/HelpPage.tsx' || f === 'i18n/help.ts') continue;
-    for (const [, id] of text.matchAll(/\b(?:anchor|help|footnoteHelp)\s*=\s*(?:\{[^}]*?)?["'](help-[\w-]+)["']/g)) {
+    for (const [, id] of text.matchAll(/["'](help-[\w-]+)["']/g)) {
       links += 1;
       assert.ok(ids.has(id), `${f} 連到說明頁沒有的 ${id}`);
     }
@@ -85,7 +85,9 @@ test('說明區的門檻數字都從程式帶進來，沒有漏帶的變數', ()
   const component = read('components/analysis/StatTermsHelp.tsx');
   const given = component.slice(component.indexOf('const topicVars = {')).split('};')[0];
   for (const [key, text] of Object.entries(bundle('zh-TW', HELP_NS))) {
-    for (const v of vars(text)) assert.ok(v in DEFAULT_COHORT_CUTS || new RegExp(`\\b${v}\\b`).test(given), `${key} 的 {{${v}}} 沒有帶`);
+    // 只有統計條目的內文有帶數字；標題和問答不能有變數
+    const allowed = /^topics\.[\w-]+\.body\./.test(key);
+    for (const v of vars(text)) assert.ok(allowed && (v in DEFAULT_COHORT_CUTS || new RegExp(`\\b${v}\\b`).test(given)), `${key} 的 {{${v}}} 沒有帶`);
   }
 });
 

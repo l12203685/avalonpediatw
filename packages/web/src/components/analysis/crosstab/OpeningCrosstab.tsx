@@ -27,7 +27,7 @@ export default function OpeningCrosstab(): JSX.Element {
   return (
     <div id={CROSSTAB_ANCHOR_ID} className="scroll-mt-40 space-y-3" data-testid="opening-crosstab">
       <p className="text-xs leading-relaxed text-zinc-400">
-        忠臣坐 1家，第 1 局第一次派誰比較好？粗體＝藍方最後贏的比例；藍底／紅底＝比預設高／低，淡色＝局數太少。 <HelpLink anchor="help-crosstab" />
+        忠臣坐 1家，第 1 局第一次派誰比較好？每格由上到下：任務三藍率、藍方最後贏的比例（粗體）、局數。藍底／紅底＝比預設高／低，淡色＝局數太少。 <HelpLink anchor="help-crosstab" />
       </p>
       <div className="flex flex-wrap gap-1" role="group" aria-label="資料來源">
         {(Object.keys(CT.sources) as CtSource[]).map((k) => (

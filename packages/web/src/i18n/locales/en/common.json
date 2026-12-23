@@ -519,7 +519,7 @@
         "advancedIntro": "Details and cross-cuts live here; seats, roles and lineup strength can also be sliced with the filter above.",
         "missions": {
           "title": "Mission results",
-          "action": "Send your safest team on mission 1; after three blue missions Merlin must hide while Loyal Servants and Percival draw the Assassin."
+          "action": "Send your safest team on mission 1; three blue missions are not a win yet, so Merlin must hide while Loyal Servants and Percival draw the Assassin."
         },
         "lake": {
           "title": "Lady of the Lake",
@@ -759,7 +759,7 @@
           "fullData": "Full data",
           "method": "Method & definitions",
           "noMethod": "No method write-up for this study yet.",
-          "legacyL141": "This study now uses a new method; the write-up arrives after the next daily update.",
+          "legacyL141": "This is still the older version of the study; the new one and its method arrive with the next daily update.",
           "sampleTitle": "Sample and date",
           "howToRead": "How to read",
           "caveats": "Caveats",
@@ -966,7 +966,7 @@
           "positionDef": "Position theory = the average of the player's final win rates in the ten seats.",
           "overallTitle": "Overall theory win rate",
           "overall": "The overall-theory board (at least {{games}} career games, whole career) arrives with the next daily refresh.",
-          "overallDef": "Overall theory = the final win rates of the 70 seat × role cells, weighted by the odds of drawing them (Loyal Servant 4/10, other roles 1/10 each; seats 1/10 each). Whole career; cells with too few games use everyone's win rate."
+          "overallDef": "Overall theory = the final win rates of the 70 seat × role cells, weighted by the odds of drawing them (Loyal Servant 4/10, other roles 1/10 each; seats 1/10 each). Whole career; cells with too few games are topped up with everyone's win rate in that cell."
         },
         "col": {
           "rankName": "# Player",
@@ -1498,7 +1498,7 @@
         "passNote": "Out of the games that reached the mission; mission 4 needs two fail cards to fail.",
         "r4Zero": "Mission 4: 0 fail cards",
         "r4Some": "Mission 4: some fail cards",
-        "outcomeNote": "One fail card does not fail mission 4, so it is split by whether there were any; mission 5 decides the ending by itself and is not listed."
+        "outcomeNote": "One fail card does not fail mission 4, so it is split by whether there were any; mission 5 decides 3-Red or 3-Blue by itself and is not listed."
       },
       "votes": {
         "tabs": {
@@ -1591,7 +1591,7 @@
       "current": "now",
       "gamesSoFar": "{{count}} career games",
       "notFull": "not full",
-      "chartNote": "Each point is the value as of that day; dashed = not enough games yet.",
+      "chartNote": "Each point is the value as of that day; dashed = not enough games yet, thin dashes at the end = days without playing.",
       "chartAria": "{{name}}'s role, position and overall theory win rates from {{from}} to {{to}}"
     },
     "trendView": {
@@ -1927,7 +1927,7 @@
           "key": "Blue votes only. Key outside approve = the team went early and they approved from off the team; key inside reject = one approval short of going early and they rejected from on the team."
         },
         "tableCaption": "{{mode}} · {{role}} · click a row for its grid",
-        "dropped": "{{n}} more proposals are left out because their votes contradict the result.",
+        "dropped": "{{situation}}: {{n}} proposals are left out because their votes contradict the result.",
         "gridCaption": "Grid: {{situation}} · {{mode}} · {{role}}",
         "player": {
           "title": "Unusual votes after red's 2 wins",
@@ -2248,8 +2248,8 @@
         "knightPending": {
           "winRate": "Not enough games",
           "redWinRate": "Not enough games",
-          "blueMerlinProtect": "Not recorded in the arena",
-          "missionWinRate": "Not recorded in the arena",
+          "blueMerlinProtect": "Not enough data (the arena does not record this)",
+          "missionWinRate": "Not enough data (the arena does not record this)",
           "roleTheory": "Not enough games",
           "positionTheory": "Not enough games",
           "redMerlinKillRate": "Not enough games",
