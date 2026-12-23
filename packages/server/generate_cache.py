@@ -6754,6 +6754,7 @@ def validate_new_cache(
 
     `split_moves`: rule_moves of this run (player_aliases.json "splits" and "seatFixes": name -> games they
     took from that name since `previous`). A player may drop by up to that many games (explained_by_splits).
+    An old name in `renames` gets none: its games are already counted together with the new name's.
 
     `rewritten_rows`, `rewritten_duplicates`: GameLogMerge.rewritten_since the day of `previous`.
     A Discord匯入 row rewritten from an edited post (a corrected player id) takes a game away from
@@ -6804,7 +6805,9 @@ def validate_new_cache(
                 "(流水號 blank or 配置 not 6 characters?); if that is intended, re-run with --allow-shrink"
             )
         guard_aliases = with_renames(cache_aliases(previous, cache), renames)
-        regressions = explained_by_splits(games_regressions(cache, previous, renames), split_moves, guard_aliases)
+        # 整個改名的舊名字已經和新名字合起來比局數，同一批座位不再給額度，不然新名字自己少的局會被放行。
+        moves = {name: n for name, n in (split_moves or {}).items() if player_name_key(name) not in (renames or {})}
+        regressions = explained_by_splits(games_regressions(cache, previous, renames), moves, guard_aliases)
         explained = explained_by_rewrites(regressions, rewritten_rows)
         if not explained:
             if show_names:

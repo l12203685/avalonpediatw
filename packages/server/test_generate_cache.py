@@ -1756,6 +1756,35 @@ class EndToEndTest(unittest.TestCase):
         self.retype(10, "3", "Zed Moss")
         self.assert_loss_refused()
 
+    def test_a_split_renamed_to_a_known_player_does_not_hide_that_players_loss(self) -> None:
+        """整條拆分改寫成另一位本來就有局數的玩家：只改寫就放行；他自己的局同一晚少一局（或跟拿到的一樣多）都要擋下。
+        挑整局、指定座位、用日期挑局的規則都一樣。"""
+        rules = {
+            "games": ({"games": ["S3", "S4", "S5"]}, 4),
+            "seat": ({"games": ["S5"], "seat": "4"}, 1),
+            "dates": ({"from": s_date(2), "to": s_date(5)}, 5),
+        }
+        own = (10, 12, 14, 16, 18)  # Wynn Hale 自己的局
+        self.tabs["牌譜"] = split_log()
+        self.retype(5, "4", "Ilse Marr")  # S5 寫了她兩次
+        for game in own:
+            self.retype(game, "3", "Wynn Hale")
+        for kind, (rule, taken) in rules.items():
+            with self.subTest(kind):
+                self.owner_rules(aliases=SPLIT_DOC["aliases"], splits={"Tovo Wren": [{"as": "Orla Pike", **rule}]})
+                rc, log = self.run_main("--allow-shrink")
+                self.assertEqual(rc, 0, log)
+                self.owner_rules(aliases=SPLIT_DOC["aliases"], splits={"Tovo Wren": [{"as": "Wynn Hale", **rule}]})
+                rc, log = self.run_main("--compare")
+                self.assertEqual(rc, 0, log)
+                self.assertIn("拆分改名：1 個舊名字", log)
+                for lost in {1, taken}:
+                    for game in own[:lost]:
+                        self.retype(game, "3", "Zed Moss")
+                    self.assert_loss_refused()
+                    for game in own[:lost]:
+                        self.retype(game, "3", "Wynn Hale")
+
     def test_a_fix_of_a_discord_import_game_is_compared_with_that_game(self) -> None:
         """Discord匯入 的局在資料集裡的局號就是更正用的 D<hash>：一樣只在上一版那一局還算兩次時給一次。"""
         post = "1571000000000000001"
@@ -3577,6 +3606,15 @@ class PlayerSplitTest(unittest.TestCase):
         self.assertEqual(gc.games_regressions(new, prev, renames), [("Orla Pike", 3.0, 2.0)])
         problem = next(p for p in gc.validate_new_cache(new, prev, renames=renames) if "existing player" in p)
         self.assertIn("Orla Pike 3→2", problem)
+        # 當晚算出來的額度（舊名字的 3 個座位）也一起給：改名已經把兩個名字合起來比，不能再抵一次。
+        recorded = gc.parse_game_log(split_log())
+        before, _ = gc.canonicalize_player_names(recorded, gc.parse_player_aliases(SPLIT_DOC))
+        after, _ = gc.canonicalize_player_names(recorded, renamed)
+        moves = gc.rule_moves(recorded, after, renamed, seats_by_game(before))
+        self.assertEqual(moves, {"Orla Pike": 3})
+        self.assertIn(problem, gc.validate_new_cache(new, prev, split_moves=moves, renames=renames))
+        kept_prev, kept_new = split_rename_caches(new_games=3.0)
+        self.assertEqual(gc.validate_new_cache(kept_new, kept_prev, split_moves=moves, renames=renames), [])
         # A game of the rule is gone from the new dataset: no rename, the old name is a lost player.
         log = split_log()
         del log[4]  # 流水號 4
