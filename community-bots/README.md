@@ -94,7 +94,7 @@
 | 藍方 | `goodBayesGood` | 0.4 – 0.95 | 0.7 | 第 3 局起（紅方還沒拿兩局），忠臣和派西不在隊上時，這隊要比「否決、等後面的隊長派」好多少才投贊成。預設是要明顯比較好。 | 越高越常投反對（不在隊上幾乎不放行）。 越低越常放行，但至少要跟等下去一樣好。預設 0.7。 |
 | 藍方 | `goodBayesBad` | 0.5 – 0.99 | 0.8 | 第 3 局起（紅方還沒拿兩局），忠臣和派西在隊上時，多確定這隊不好才投反對（內黑）。第 3 局看「這隊有紅、會失敗」的機率到不到這個門檻；第 4 局起看等後面的隊長派比這隊好多少。 | 越高越少內黑（在隊上幾乎都贊成）。 越低越常內黑，第 4 局起至少要等下去比較好才會投。預設 0.8。 |
 | 藍方 | `goodBayesGoodKey` | 0.5 – 0.99 | 0.9 | 紅方已拿兩局（再一個紅就輸）時，忠臣和派西不在隊上，這隊要比「否決、等後面的隊長派」好多少才投贊成。 | 越高關鍵局越不敢放行。 越低關鍵局越願意賭。預設 0.9。 |
-| 藍方 | `goodBayesBadKey` | 0.4 – 0.99 | 0.7 | 紅方已拿兩局時，忠臣和派西在隊上要多確定這隊不好才投反對（內黑）。第 3 局看「這隊會失敗」的機率到不到這個門檻；第 4 局起看等後面的隊長派比這隊好多少，估這隊失敗的機率到了這個門檻就不再放寬。 | 越高關鍵局越少內黑。 越低關鍵局越常內黑。預設 0.7。 |
+| 藍方 | `goodBayesBadKey` | 0.4 – 0.99 | 0.7 | 紅方已拿兩局時，忠臣和派西在隊上要多確定這隊不好才投反對（內黑）。第 3、4 局看「這隊會失敗」的機率到不到這個門檻；第 5 局看等後面的隊長派比這隊好多少，估這隊失敗的機率到了這個門檻就不再放寬。 | 越高關鍵局越少內黑。 越低關鍵局越常內黑。預設 0.7。 |
 | 藍方 | `merlinNormalVote` | 0 – 1 | 1 | 梅林第 3 局起照「只看公開紀錄的忠臣」那樣投票的比例（只在會直接輸掉時才擋）。 | 1（預設）：梅林藏得深，不容易被刺中。 越低梅林越常照自己看到的紅投票，任務比較穩，但比較容易被刺。 |
 | 藍方 | `merlinCover77` | 0 – 1 | 0 | 第 1、2 局幾乎不會出任務的提議裡，梅林照「只看公開紀錄的忠臣」會派的隊來派的比例（看得到的紅在不在隊上照公開局勢）。 | 越高梅林早期派隊越像忠臣，比較難被刺中。 0（預設）：梅林照自己看到的派。 |
 | 藍方 | `percivalNoThumbsR1` | true / false | true | 派西第 1 局當隊長時，兩根拇指（梅林／莫甘娜）都不放進隊。 | 開（預設）：沒資訊時先不派拇指。 關：第 1 局就會放一根拇指。 |
@@ -180,7 +180,7 @@ Rules: no player names, links or @mentions in `name` / `style`; no impersonating
 | Blue | `goodBayesGood` | 0.4 – 0.95 | 0.7 | From round 3 (red below two fails): how much better than waiting for the later leaders a team must be before loyals and Percival off the team approve it. |
 | Blue | `goodBayesBad` | 0.5 – 0.99 | 0.8 | From round 3 (red below two fails): how sure loyals and Percival on the team must be before rejecting. Round 3 compares the chance the team fails with this; from round 4 it sets how much better waiting for the later leaders must be. |
 | Blue | `goodBayesGoodKey` | 0.5 – 0.99 | 0.9 | When red has two fails: how much better than waiting for the later leaders a team must be before loyals and Percival off the team approve it. |
-| Blue | `goodBayesBadKey` | 0.4 – 0.99 | 0.7 | When red has two fails: how sure loyals and Percival on the team must be before rejecting. Round 3 compares the chance the team fails with this; from round 4 it sets how much better waiting must be, and a team at or above this fail chance gets no extra slack. |
+| Blue | `goodBayesBadKey` | 0.4 – 0.99 | 0.7 | When red has two fails: how sure loyals and Percival on the team must be before rejecting. Rounds 3 and 4 compare the chance the team fails with this; in round 5 it sets how much better waiting must be, and a team at or above this fail chance gets no extra slack. |
 | Blue | `merlinNormalVote` | 0 – 1 | 1 | From round 3, share of Merlin votes cast like a public-info loyal (blocks only when a red team would win outright). |
 | Blue | `merlinCover77` | 0 – 1 | 0 | Rounds 1-2, in proposals that will not go: share of Merlin proposals that copy what a public-info loyal would pick. |
 | Blue | `percivalNoThumbsR1` | true / false | true | Percival as leader in round 1 leaves both thumbs (Merlin / Morgana) out. |

@@ -1160,7 +1160,7 @@ function readTxt(obs: PlayerObservation, ev?: BayesEvidence | null): string {
 }
 
 /** 好人投票靠後驗決定的路徑（贊成／反對都看「這隊有紅」的份量）；被投票關卡擋下的不算。 */
-const POSTERIOR_VOTE = /^(good Bayesian vote criteria \((onDefault|onState|bad|good|alt|r4|offDefault|mp)\)$|tail first vote \((normalOn|idleOn|calmOn|styleOn|suspect|keepTail|trustTail|keepOwn|clear|wash|washBest|better|lastChance|notGood)\)$|good key-round vote|good clean vote)/;
+const POSTERIOR_VOTE = /^(good Bayesian vote criteria \((onDefault|onState|bad|good|alt|r4|offDefault|mp)\)$|tail first vote \((normalOn|idleOn|calmOn|styleOn|suspect|keepTail|trustTail|lostNow|keepOwn|clear|wash|washBest|better|lastChance|notGood)\)$|good key-round vote|good clean vote)/;
 const PROVEN_VOTE = /^(?:good Bayesian vote criteria|tail first vote) \((provRed|provFail)\)$/;
 const LAKE_VOTE = /^good Bayesian vote criteria \(lakeRed\)$/;
 /** 在隊上那一格（`onTeamRedsRead`）。 */

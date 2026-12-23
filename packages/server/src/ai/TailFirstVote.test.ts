@@ -53,8 +53,8 @@ function game(rows: readonly Row[], seat: Seat, turn = 0, n = 10): PlayerObserva
   } as unknown as PlayerObservation;
 }
 
-/** 第 3 局在隊上也照比較投（位元 4，預設關）。 */
-const R3_ON: Partial<AgentTuning> = { tailFirstVote: 7 };
+/** 第 3 局、1:2 第 4 局在隊上也照比較投（位元 4、8，預設關）。 */
+const R3_ON: Partial<AgentTuning> = { tailFirstVote: 15 };
 const FULL: AgentTuning = { ...DEFAULT_AGENT_TUNING, ...R3_ON };
 const agent = (o: PlayerObservation, over: Partial<AgentTuning> = {}): HeuristicAgent => new HeuristicAgent(o.myPlayerId, undefined, undefined, { ...DEFAULT_AGENT_TUNING, ...over });
 function vote(o: PlayerObservation, over: Partial<AgentTuning> = {}): boolean {
@@ -148,6 +148,16 @@ describe('投票先看尾家：百科的四種情況', () => {
       expect(vote(game(TRUST_TAIL('41238'), { me: '3', role: 'merlin', sees: '678', lakes: CHAIN }), table)).toBe(false);
     });
 
+  it('2:2、尾家可信（機器人桌）：派西讀尾家沒那麼確定，這隊幾乎一定失敗時也內黑留給尾家', () => {
+    const seat: Seat = { me: '1', role: 'percival', thumbs: '36', lakes: CHAIN };
+    const o = game(TRUST_TAIL('41238'), seat);
+    expect(tailFirstVote(DEFAULT_AGENT_TUNING, o)).toMatchObject({ vote: false, why: 'lostNow' });
+    expect(vote(o)).toBe(false);
+    const { choice } = explainTeamVote(o, false, agent(o)).plain!;
+    expect(choice).toContain('留給尾家');
+    expect(choice).not.toMatch(/%|機率|機會|偏壞|門檻|估計/);
+  });
+
   it('換座位號碼，票不變', () => {
     for (const s of SPOTS) for (const turn of [3, 7]) expect(vote(game(s.rows, s.seat, turn), tun(s)), `${s.name} 轉 ${turn}`).toBe(s.vote);
   });
@@ -208,7 +218,12 @@ describe('投票先看尾家：自己的派票、梅林、範圍', () => {
     const at = (go: number, red: number, best: number, over: Partial<TailFirstRead> = {}, tail = 's5'): TailFirstRead => read(go, 0, [['s4', 0.5, 0], [tail, red, 0]], { best, key: true, ...over });
     expect(why(ON, at(0.05, 0.01, 0.45))).toBe('trustTail');
     const others = [at(0.05, 0.4, 0.45), at(0.4, 0.01, 0.45), at(0.95, 0.01, 0.95), at(0.05, 0.01, 0.45, { key: false }), at(0.05, 0, 0.09, {}, 's1')];
-    expect(others.map((r) => why(ON, r))).toEqual(others.map(() => 'normalOn'));
+    expect(others.map((r) => why(ON, r))).toEqual(['lostNow', ...others.slice(1).map(() => 'normalOn')]);
+  });
+
+  it('紅方兩勝、這隊幾乎一定失敗：尾家不比平均可疑就內黑留給他；尾家可疑、或這隊還有一點把握，照正常票', () => {
+    const at = (go: number, red: number): TailFirstRead => read(go, 0.01, [['s5', red, 0.01]], { best: 0.47, key: true });
+    expect([at(0.001, 0.27), at(0.001, 0.6), at(0.2, 0.27)].map((r) => why(ON, r))).toEqual(['lostNow', 'normalOn', 'normalOn']);
   });
 
   it('先算票：這票改變不了結果時，要差得更明顯才內黑', () => {
@@ -290,15 +305,18 @@ describe('投票先看尾家：自己的派票、梅林、範圍', () => {
     }
   });
 
-  it('開關：位元 1 第 4 局起在隊上、2 不在隊上、4 第 3 局在隊上；預設 3', () => {
+  it('開關：位元 1 第 4 局起在隊上、2 不在隊上、4 第 3 局在隊上、8 紅方兩勝的第 4 局在隊上；預設 3', () => {
     const on = game([...R4, [4, 3, '41230']], { me: '0' });
     const off = game(KEEP('4238'), { me: '0' });
     const on3 = game(KEEP('4890'), { me: '0' });
     const applies = (mode: number): boolean[] => [on, off, on3].map((o) => tailFirstApplies({ tailFirstVote: mode }, o));
     expect([0, 1, 2, 3, 7].map(applies)).toEqual([[false, false, false], [true, false, false], [false, true, false], [true, true, false], [true, true, true]]);
+    const on4 = { ...on, questResults: ['success', 'fail', 'fail'] } as PlayerObservation; // 1:2
+    expect([0, 1, 3, 7, 11, 15].map((mode) => tailFirstApplies({ tailFirstVote: mode }, on4))).toEqual([false, false, false, false, true, true]);
+    expect(vote(on4)).toBe(vote(on4, { tailFirstVote: 2 }));
     expect(DEFAULT_AGENT_TUNING.tailFirstVote).toBe(3);
     expect(parseTuningFlag('tailFirstVote')).toEqual({ tailFirstVote: 3 });
-    expect(() => parseTuningFlag('tailFirstVote=8')).toThrow();
+    expect(() => parseTuningFlag('tailFirstVote=16')).toThrow();
   });
 });
 

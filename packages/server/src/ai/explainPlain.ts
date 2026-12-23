@@ -478,6 +478,7 @@ function tailFirstTxt(why: string, obs: PlayerObservation): string {
     case 'keepOwn': return `${on}；這一局後面會輪到它自己當隊長，它派得出比這隊更可靠的隊：否決只是多一次提議，所以內黑，留給自己派`;
     case 'keepTail': return `${on}；${tail}可以信任，他派的隊會比這隊可靠：否決只是多一次提議，所以內黑，把任務留給尾家（保尾）`;
     case 'trustTail': return `${on}；紅方已經兩勝，這隊輸了就結束，而它自己叫得出來的隊比這隊可靠很多；${tail}可以信任，否決之後他看得到這些黑球、還能換人，所以內黑，把任務留給尾家（保尾）`;
+    case 'lostNow': return `${on}；紅方已經兩勝，這隊輸了就結束，而這隊有它很信不過的人；${tail}沒有特別可疑，否決之後他還能換人，所以內黑，把任務留給尾家`;
     case 'suspect': return `這隊${two ? '可能有兩個紅方同車' : '有它懷疑的人'}，讓後面的隊長重派會比較可靠，所以內黑`;
     case 'clear': return `${two ? '第 4 局要兩張失敗，一個紅方讓不了任務失敗；這隊看不出有兩個紅方同車' : '這隊看不出有紅方'}，等下去整體看來也不會更可靠，所以外白贊成`;
     case 'wash': return `${tail}可疑，而這隊夠好：讓它現在就出任務，不把這一局留給尾家，所以外白贊成（洗尾）`;

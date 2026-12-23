@@ -28,6 +28,7 @@
  * 紅方還沒兩勝時，他在隊上不會單獨內黑：忠臣贊成他就贊成（第 4 局隊上有兩個他看得到的紅也一樣，輸了還有第 5 局）；忠臣要內黑、他自己看得出湊不到兩個紅時，
  * 照正常票贊成（`tailFirstMerlinKeeps`）。不在隊上只多一條：有他看得到的紅的隊不開外白。
  * 第 3 局在隊上（位元 4）預設關：自我對打裡好人的內黑少了，尾家強制局就讀不出誰是藍，三藍明顯變少（量測在 #686）。只有【邏輯】後面的隊長確定都是紅、等下去就是輸的時候照樣管。
+ * 1:2 第 4 局在隊上（位元 8）也預設關：自我對打裡好人第 1 次提議就放行比較多，藍方勝明顯變少（量測在 #686）；同一條【邏輯】照樣管。
  * 只用這個座位看得到的資訊。比較用的是同一份後驗的兩個值，後驗整體偏悲觀時兩邊一起偏。
  */
 import type { AgentTuning } from './AgentTuning';
@@ -66,14 +67,18 @@ export const TAIL_FIRST = {
   lonePair: 0.5,
 } as const;
 
-/** 位元 1 = 在隊上（內黑／內白），第 4 局起；2 = 不在隊上（外白／外黑），第 3 局起；4 = 在隊上連第 3 局也管（預設關）。 */
+/** 位元 1 = 在隊上（內黑／內白），第 4 局起；2 = 不在隊上（外白／外黑），第 3 局起；4 = 在隊上連第 3 局也管；8 = 在隊上連 1:2 第 4 局也管（4、8 預設關）。 */
 export function tailFirstMode(tuning: Readonly<Partial<AgentTuning>>): number {
   return tuning.tailFirstVote ?? 0;
 }
 
+function redHasTwo(obs: PlayerObservation): boolean {
+  return (obs.questResults ?? []).filter((r) => r === 'fail').length >= 2;
+}
+
 /** 【邏輯】紅方兩勝、後面的隊長確定都是紅：等下去就是輸。 */
 function waitingLoses(obs: PlayerObservation): boolean {
-  if ((obs.questResults ?? []).filter((r) => r === 'fail').length < 2) return false;
+  if (!redHasTwo(obs)) return false;
   const cert = certaintyFor(obs);
   for (let o = 1; o <= 4 - (obs.failCount ?? 0); o++) {
     const id = leaderAhead(obs, o);
@@ -92,7 +97,10 @@ export function tailFirstApplies(tuning: Readonly<Partial<AgentTuning>>, obs: Pl
   // 有的騎士讓梅林照自己看到的投（`merlinNormalVote` < 1）：沒有輪到「照忠臣投」的那幾票整張照舊規則，不能舊的停用、新的又沒投。
   if (obs.myRole === 'merlin' && mode !== 0 && !merlinNormalVoteNow(tuning as Readonly<AgentTuning>, obs) && !saveTimeWithheld91(tuning, obs)) return false;
   if (!team.includes(obs.myPlayerId)) return (mode & 2) !== 0;
-  return obs.currentRound === 3 ? (mode & 4) !== 0 || ((mode & 1) !== 0 && waitingLoses(obs)) : (mode & 1) !== 0;
+  // 量到明顯變差的兩格各有自己的位元；關著時只剩【邏輯】等下去就是輸的時候管。
+  const cell = obs.currentRound === 3 ? 4 : obs.currentRound === 4 && redHasTwo(obs) ? 8 : 0;
+  if (cell !== 0 && (mode & cell) === 0) return (mode & 1) !== 0 && waitingLoses(obs);
+  return (mode & (cell || 1)) !== 0;
 }
 
 export interface LaterLeader {
@@ -148,7 +156,7 @@ export function tailFirstRead(tuning: Readonly<AgentTuning>, obs: PlayerObservat
   const ids = obs.allPlayerIds;
   const k = team.length;
   const need = failsNeeded(obs);
-  const key = (obs.questResults ?? []).filter((r) => r === 'fail').length >= 2;
+  const key = redHasTwo(obs);
   const safe = (mask: number, leaderBit = 0): number => {
     let s = 0;
     for (let i = 0; i < post.worlds.length; i++) {
@@ -202,7 +210,7 @@ export function tailFirstRead(tuning: Readonly<AgentTuning>, obs: PlayerObservat
 
 /** 哪一條原則決定的（推理紀錄、白話和測試用）。 */
 export type TailFirstWhy =
-  | 'provFail' | 'asLoyal' | 'normalOn' | 'idleOn' | 'calmOn' | 'styleOn' | 'keepOwn' | 'keepTail' | 'trustTail' | 'suspect'
+  | 'provFail' | 'asLoyal' | 'normalOn' | 'idleOn' | 'calmOn' | 'styleOn' | 'keepOwn' | 'keepTail' | 'trustTail' | 'lostNow' | 'suspect'
   | 'vouch' | 'clear' | 'wash' | 'washBest' | 'better' | 'lastChance' | 'ownTurn' | 'thumbTail' | 'ownTail' | 'keepOut' | 'notGood' | 'normalOut';
 
 export interface TailFirstVerdict {
@@ -284,7 +292,12 @@ function onTeam(obs: PlayerObservation, r: TailFirstRead, style: TailFirstStyle)
   if (gain < Math.min(bar, TAIL_FIRST.edgeKey) || (r.key && gain < bar)) {
     // 「等下去」只算尾家照現在的紀錄會派的那一隊；他看到這一輪的黑球還能換人，所以信得過他、信不過這隊時不拿那一隊當理由放行。
     const doubtful = r.go * TAIL_FIRST.times <= r.best;
-    return r.key && tail.id !== obs.myPlayerId && trusted(r, tail) && doubtful ? { vote: false, why: 'trustTail' } : { vote: true, why: gain < TAIL_FIRST.edgeKey ? 'normalOn' : 'styleOn' };
+    if (r.key && tail.id !== obs.myPlayerId && doubtful) {
+      if (trusted(r, tail)) return { vote: false, why: 'trustTail' };
+      // 這隊幾乎一定失敗、失敗就結束：尾家只要不比平均可疑，也留給他，不照正常票送掉。
+      if (r.go <= 1 - TAIL_FIRST.clear && tail.red < r.base) return { vote: false, why: 'lostNow' };
+    }
+    return { vote: true, why: gain < TAIL_FIRST.edgeKey ? 'normalOn' : 'styleOn' };
   }
   if (gain < bar) return { vote: true, why: gain < edge ? 'calmOn' : 'styleOn' };
   if (!r.decides && gain < TAIL_FIRST.edgeIdle) return { vote: true, why: 'idleOn' };

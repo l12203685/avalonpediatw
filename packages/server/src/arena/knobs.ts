@@ -113,7 +113,7 @@ export const ARENA_KNOBS: readonly Knob[] = [
   },
   // 第 33 回合起忠臣、派西第 3 局起的票（不是隊長、第 1–4 次提議）由「嚴格的貝氏準則」決定（`goodBayesVote`，BlueRound33.ts），
   // 上面三個門檻在這個範圍裡不會用到。2026-12-24（#686）起，第 4 局起在隊上、第 3 局起不在隊上的票先看尾家（TailFirstVote.ts），
-  // 下面四個和預設差多少，就是要多好才投異常票多（少）多少；第 3 局在隊上的票仍是準則自己的門檻（依玩家風格建立的 AI騎士 用來擬合藍方的票；2026-11-26 加）。
+  // 下面四個和預設差多少，就是要多好才投異常票多（少）多少；第 3 局、1:2 第 4 局在隊上的票仍是準則自己的門檻（依玩家風格建立的 AI騎士 用來擬合藍方的票；2026-11-26 加）。
   {
     key: 'goodBayesGood', kind: 'number', side: 'good', min: 0.4, max: 0.95,
     zh: '第 3 局起（紅方還沒拿兩局），忠臣和派西不在隊上時，這隊要比「否決、等後面的隊長派」好多少才投贊成。預設是要明顯比較好。',
@@ -137,8 +137,8 @@ export const ARENA_KNOBS: readonly Knob[] = [
   },
   {
     key: 'goodBayesBadKey', kind: 'number', side: 'good', min: 0.4, max: 0.99,
-    zh: '紅方已拿兩局時，忠臣和派西在隊上要多確定這隊不好才投反對（內黑）。第 3 局看「這隊會失敗」的機率到不到這個門檻；第 4 局起看等後面的隊長派比這隊好多少，估這隊失敗的機率到了這個門檻就不再放寬。',
-    en: 'When red has two fails: how sure loyals and Percival on the team must be before rejecting. Round 3 compares the chance the team fails with this; from round 4 it sets how much better waiting must be, and a team at or above this fail chance gets no extra slack.',
+    zh: '紅方已拿兩局時，忠臣和派西在隊上要多確定這隊不好才投反對（內黑）。第 3、4 局看「這隊會失敗」的機率到不到這個門檻；第 5 局看等後面的隊長派比這隊好多少，估這隊失敗的機率到了這個門檻就不再放寬。',
+    en: 'When red has two fails: how sure loyals and Percival on the team must be before rejecting. Rounds 3 and 4 compare the chance the team fails with this; in round 5 it sets how much better waiting must be, and a team at or above this fail chance gets no extra slack.',
     zhUp: '越高關鍵局越少內黑。',
     zhDown: '越低關鍵局越常內黑。預設 0.7。',
   },
