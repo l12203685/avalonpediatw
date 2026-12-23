@@ -34,6 +34,7 @@ import { AVALON_CONFIG } from '@avalon/shared';
 import type { LakePublicRecord, PlayerObservation, QuestRecord, VoteRecord } from './types';
 import { enumerateL1Staged, enumerateWorlds, certaintyParamsFor } from './belief/Certainty';
 import { evilCountFor, popcount } from './worlds';
+import { publicRecordOf, type PublicRecord } from './sharedObs';
 
 export type IronTeamRule = 'R-RED' | 'R-CERT' | 'R-CHAIN' | 'R-BLUE' | 'R-TRUST' | 'R-OVER';
 export type IronVoteRule = 'V-RED' | 'V-CERT' | 'V-OVER';
@@ -663,6 +664,20 @@ function readRequired(h: IronHistory): number {
  * `gamePhase === 'team_vote'`）也先算這一次提議的隊長讀法——投票的人看得到。
  */
 export function ironViewNow(obs: PlayerObservation): IronView {
+  // 只看公開紀錄（和正在投票的那一次提議）：同一個時刻每個座位、決策的每一層問到的是同一個視角，只算一次。
+  const rec = publicRecordOf(obs);
+  let views = nowViews.get(rec);
+  if (!views) { views = new Map(); nowViews.set(rec, views); }
+  const voting = obs.gamePhase === 'team_vote' && obs.currentLeader ? obs.proposedTeam ?? [] : [];
+  const k = voting.length > 0 ? `${obs.currentLeader}|${voting.join(',')}` : '';
+  let view = views.get(k);
+  if (!view) { view = viewNow(obs); views.set(k, view); }
+  return view;
+}
+
+const nowViews = new WeakMap<PublicRecord, Map<string, IronView>>();
+
+function viewNow(obs: PlayerObservation): IronView {
   const h: IronHistory = obs;
   const reader = new Reader(h);
   const quests = reader.quests.length;
