@@ -152,6 +152,46 @@ describe('POST /api/knights/claim persistence', () => {
     expect(store.getState().knights).toEqual({});
   });
 
+  // #557：以前別的帳號這時拿到 already_claimed（網頁叫他去回報），但送出中的那筆存不進去會被收回，ID 其實是空的。
+  it('auto-approve: another account claiming the same ID while the first claim is still being saved gets a retryable claim_in_flight', async () => {
+    const saves: Array<(v: { ok: true; version: string } | { ok: false; conflict: boolean }) => void> = [];
+    const store = new PlayerKnightsStore({
+      name: 'slow',
+      load: async () => null,
+      save: () => new Promise((r) => { saves.push(r); }),
+    }, quietLogger, auto);
+    const { a } = app(store, { notify: vi.fn<(pending: number) => Promise<'sent'>>(async () => 'sent') });
+    const claim = (uid: string, playerId: string) => store.submitClaim({ uid, displayName: uid, playerId, knightId: null });
+    const tick = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
+    await store.ready();
+
+    const first = claim('u-a', 'TTT');
+    await tick();
+    // 大小寫不同也是同一個 ID；經過路由是 409、帶可重試的代碼。
+    const waiting = await claim('u-b', 'ttt');
+    expect(waiting.ok ? 'ok' : waiting.code).toBe('claim_in_flight');
+    const viaRoute = await request(a).post('/api/knights/claim').set('Authorization', `Bearer ${token('u-b', 'B')}`).send({ playerId: 'TTT' });
+    expect(viaRoute.status).toBe(409);
+    expect(viaRoute.body.code).toBe('claim_in_flight');
+    expect(viaRoute.body.error).not.toContain('已被其他帳號認領');
+    // 被擋下的這兩次都沒有開始存檔。
+    expect(saves).toHaveLength(1);
+
+    // 第一筆存不進去被收回：ID 是空的，第二個帳號再送就綁上。
+    saves.shift()!({ ok: false, conflict: false });
+    expect((await first).ok).toBe(false);
+    const retry = claim('u-b', 'TTT');
+    await tick();
+    saves.shift()!({ ok: true, version: '1' });
+    const bound = await retry;
+    expect(bound.ok && bound.data.status).toBe('approved');
+    expect(store.getKnightByPlayerId('TTT')?.ownerUid).toBe('u-b');
+    // 存好之後別的帳號再送，才是「已被其他帳號認領」。
+    const late = await claim('u-c', 'TTT');
+    expect(late.ok ? 'ok' : late.code).toBe('already_claimed');
+    expect(saves).toHaveLength(0);
+  });
+
   it('auto-approve: while re-claiming a revoked knight is being saved, the public list and live overlay still treat it as unbound', async () => {
     const mem = new MemoryPlayerKnightsBackend();
     let hold: Promise<void> | null = null;

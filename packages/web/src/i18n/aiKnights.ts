@@ -61,6 +61,7 @@ const zhTW = {
     reasonsHide: '收起理由',
     reason: '理由',
     noSteps: '這條線你的 AI 沒有動作。',
+    lakeSaw: { good: '實際驗到：好人', evil: '實際驗到：壞人' },
   },
   join: {
     title: '想做自己的 AI騎士？',
@@ -124,6 +125,7 @@ const en: typeof zhTW = {
     reasonsHide: 'Hide reasons',
     reason: 'Reason',
     noSteps: 'Your AI made no moves on this line.',
+    lakeSaw: { good: 'Actually saw: good', evil: 'Actually saw: evil' },
   },
   join: {
     title: 'Want your own AI Knight?',
