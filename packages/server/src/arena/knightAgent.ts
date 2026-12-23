@@ -498,7 +498,10 @@ export class KnightAgent extends HeuristicAgent {
 
   override pickLakeTarget(obs: PlayerObservation, validTargets?: readonly string[]): string {
     const t = super.pickLakeTarget(obs, validTargets);
-    return ironFixLake(obs, validTargets ?? deriveValidLakeTargets(obs), guardedLakeTarget(this.tuning, obs, t, this.pickLakeTarget0(obs, validTargets, t)));
+    const layer = guardedLakeTarget(this.tuning, obs, t, this.pickLakeTarget0(obs, validTargets, t));
+    // 理由要說得出鐵邏輯和模仿層各換成誰（explain.ts；決策不讀）；引擎的規則挑的人、走的規則 `super` 已經記了。
+    if (this.lastLake?.target) Object.assign(this.lastLake.target, { gated: t, layer });
+    return ironFixLake(obs, validTargets ?? deriveValidLakeTargets(obs), layer);
   }
 
   private pickLakeTarget0(obs: PlayerObservation, validTargets: readonly string[] | undefined, t: string): string {

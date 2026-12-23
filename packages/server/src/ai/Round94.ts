@@ -133,20 +133,26 @@ function drawClass94(cell: string): R12Class94 {
   return c;
 }
 
+/** `r12Mix94` 這一手照比例抽派法（第 1 局第 2 次提議、非強制）時的 1-1 提議；不適用 = null。白話理由也用它（`plainSecondProposal`）。 */
+export function r12MixFirst94(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation): PlayerObservation['voteHistory'][number] | null {
+  if (!((tuning.r12Mix94 ?? 0) > 0) || obs.publicLoyalView === true) return null;
+  if ((obs.currentRound ?? 1) !== 1 || (obs.failCount ?? 0) >= 4) return null;
+  const sb = (tuning.r12MixSide94 ?? 0) || 3;
+  if ((sb & (camp(obs) === 'good' ? 1 : 2)) === 0) return null;
+  const prev = (obs.voteHistory ?? []).filter((v) => v.round === 1 && v.team.length > 0);
+  return prev.length === 1 ? prev[0] : null;
+}
+
 /**
  * `r12Mix94`：見檔頭。不適用、抽到的類就是引擎那一類、或這一類沒有可換的隊時回傳原本的動作（同一個物件）。
  */
 export function r12MixTeam94(tuning: Readonly<AgentTuning>, obs: PlayerObservation, action: AgentAction, allowed: Allowed): AgentAction {
+  const first = r12MixFirst94(tuning, obs);
+  if (!first || action.type !== 'team_select') return action;
   const delta = tuning.r12Mix94 ?? 0;
-  if (!(delta > 0) || action.type !== 'team_select' || obs.publicLoyalView === true) return action;
-  if ((obs.currentRound ?? 1) !== 1 || (obs.failCount ?? 0) >= 4) return action;
   const side = camp(obs);
-  const sb = (tuning.r12MixSide94 ?? 0) || 3;
-  if ((sb & (side === 'good' ? 1 : 2)) === 0) return action;
-  const prev = (obs.voteHistory ?? []).filter((v) => v.round === 1 && v.team.length > 0);
-  if (prev.length !== 1) return action;
-  const t1 = [...prev[0].team];
-  const l1 = prev[0].leader;
+  const t1 = [...first.team];
+  const l1 = first.leader;
   const cell = r12Cell94(obs, t1, l1);
   if (!cell) return action;
   const me = obs.myPlayerId;
@@ -170,7 +176,7 @@ export function r12MixTeam94(tuning: Readonly<AgentTuning>, obs: PlayerObservati
   if (!clean) return action;
   const size = action.teamIds.length;
   const p0 = clean(action.teamIds);
-  const used = new Set(prev.map((v) => key(v.team)));
+  const used = new Set([key(t1)]);
   let best: { team: string[]; p: number; h: number } | null = null;
   for (const fill of combos(obs.allPlayerIds.filter((id) => id !== me && !banned.has(id)), size - 1)) {
     const team = [me, ...fill];

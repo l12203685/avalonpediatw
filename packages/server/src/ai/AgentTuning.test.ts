@@ -265,6 +265,7 @@ describe('AgentTuning — flags', () => {
       'leaderOppVote51Delta=0.05',
       'leaderSelfApprove',
       'leaderSelfApproveOffTeam',
+      'loyalFlowLate=7',
       'loyalFlowPick=2',
       'loyalFlowView=51',
       'loyalFresh43=1285',
@@ -334,7 +335,7 @@ describe('AgentTuning — flags', () => {
       'redStackRate65=0.5', // 站長 2026-11-23
       'redStackRatio=0.8',
       'redVouchConsistent',
-      'respondLead=63', // 2026-12-23 #678（LOYAL_VIEW.md §18）
+      'respondLead=63', // 2026-12-23 #678（LOYAL_VIEW.md §19）
       'retroWhite91=2.5',
       'returnLake',
       'rule3PostLakeOnly',

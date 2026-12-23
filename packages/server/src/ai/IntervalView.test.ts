@@ -13,14 +13,16 @@ import type { AgentTuning } from './AgentTuning';
 import { HeuristicAgent } from './HeuristicAgent';
 import { withSeededRandom } from './benchmark/agreement';
 import { bayesOptionsOf, bayesWorlds } from './belief/BayesBelief';
-import { INTERVAL_BOUND_CONF, intervalPick, intervalView, tiedGroups, type IntervalCandidate, type IntervalView } from './belief/intervalView';
+import { INTERVAL_BOUND_CONF, intervalPick, intervalSideText, intervalView, tiedGroups, type IntervalCandidate, type IntervalView } from './belief/intervalView';
 import { percivalFlowPick, percivalFlowPlain } from './PercivalFlowLead';
 import { LOYAL_FLOW_RED_OPPOSE, LOYAL_FLOW_VIEW, loyalFlowLogs, percivalConsistencyItems, type LoyalFlowItem } from './belief/loyalFlowView';
+import { setIronProviderRB } from './consensus/ironInterface';
+import { explainSnapshot, explainTeamVote } from './explain';
 import { overridesForTable } from './humanProfile';
 import { ironTeamBreach } from './IronGate';
 import { ironViewNow } from './IronRead';
 import {
-  intervalBoldSide, intervalOverallClean, LOYAL_INTERVAL_BOLD, LOYAL_INTERVAL_VOTE_FAR, loyalIntervalKeeps, loyalIntervalPick, loyalIntervalPlain, loyalIntervalTeam, loyalIntervalVote, loyalIntervalVotePlain, loyalIntervalVoteRead,
+  intervalBoldSide, intervalOverallClean, LOYAL_INTERVAL_BOLD, LOYAL_INTERVAL_VOTE_FAR, loyalIntervalKeeps, loyalIntervalPick, loyalIntervalPlain, loyalIntervalTeam, loyalIntervalVote, loyalIntervalVotePlain, loyalIntervalVoteRead, type LoyalIntervalVoteRead,
 } from './LoyalInterval';
 import { provenRedBar } from './ProvenRed';
 import { buildScenario, observationOf } from './scenarios/scenarioSuite';
@@ -124,6 +126,10 @@ describe('區間判斷法：忠臣視角（Spot 3 的 5 家當忠臣）', () => 
     expect(plain).toMatch(/至少二壞（多壞）時，[^。]*0家比較可信/);
     // 光譜 1 ＞ 4 ＞ 9。
     expect(plain).toContain('1家 ＞ 4家 ＞ 9家');
+    // 前面沒有列出不變量時，後面不提「守住不變量」。
+    const bare = loyalIntervalPlain(obs, { ...p, bold: null, view: { ...p.view, invariants: [], invariantLeans: [] }, result: { ...p.result, because: 'likely' } });
+    expect(bare).not.toContain('不變量');
+    expect(bare).toContain('兩條路各自的隊（不把兩條路的人湊成一隊）');
     // act0 的掛勾：關著 = 同一個動作。
     const a = { type: 'team_select' as const, teamIds: ids('1234') };
     expect(loyalIntervalTeam({ ...tun, loyalInterval: 0 }, obs, a)).toBe(a);
@@ -161,8 +167,22 @@ describe('區間判斷法：忠臣視角（Spot 3 的 5 家當忠臣）', () => 
       if (r.vote !== null) expect(loyalIntervalVotePlain(obs, r)).not.toMatch(/%|機率|\d\.\d/);
     }
     // 1459 帶了兩條路都偏壞的 4、9（149 至少二壞那條路上一定失敗）→ 讀法反對。
-    const bad = loyalIntervalVoteRead(tun, { ...base, gamePhase: 'team_vote', currentLeader: 'P6', proposedTeam: ids('1459') })!;
+    const badObs: PlayerObservation = { ...base, gamePhase: 'team_vote', currentLeader: 'P6', proposedTeam: ids('1459') };
+    const bad = loyalIntervalVoteRead(tun, badObs)!;
     expect(bad.vote).toBe(false);
+    // 白話說出是哪一條路（#596），不只說「破了不變量」：149 至少二壞時，帶 1、4、9 的隊一定有壞人。
+    expect(loyalIntervalVotePlain(badObs, bad)).toBe('忠臣照區間判斷投票：1、4、9家至少二壞（多壞）這條路比較可能；1、4、5、9家在這條路上一定有壞人，所以反對');
+    // 其他的反對：帶了每條路都可疑的人、確定的紅、鐵邏輯不合、在哪一條路上失敗，各說各的。
+    const why = (over: Partial<LoyalIntervalVoteRead>): string => loyalIntervalVotePlain(badObs, { ...bad, breach: false, proven: [], ...over });
+    const avoid = (invariants: IntervalView['invariants']): Partial<LoyalIntervalVoteRead> => ({ view: { ...bad.view, invariants, clear: (t) => !t.includes('P4') && !t.includes('P9') } });
+    const at = (heavy: number, light: number): Partial<LoyalIntervalVoteRead> => ({ view: { ...bad.view, clear: () => true, cleanIn: () => (bad.side === 'low' ? [heavy, light] : [light, heavy]) } });
+    expect(why(avoid([]))).toContain('；隊上的4、9家不管走哪條路都比較可疑，這隊在比較重的那條路上也明顯比較髒，所以反對');
+    expect(why(avoid([{ seats: ids('2349'), dir: 'atLeast', n: 2 }, { seats: ids('26'), dir: 'atMost', n: 1 }]))).toContain('隊上的4、9家不管走哪條路都比較可疑（2、3、4、9家至少二壞），這隊');
+    expect(why({ breach: true, proven: ['P4'] })).toContain('1、4、5、9家帶了已經確定是壞人的4家');
+    expect(why({ breach: true })).toContain('1、4、5、9家照鐵邏輯是好人不會派的隊');
+    expect(why(at(0.05, 0.4))).toMatch(/1、4、5、9家在這條路上幾乎一定有壞人，所以反對$/);
+    expect(why(at(0.05, 0))).toContain('1、4、5、9家在兩條路上幾乎一定有壞人');
+    expect(why(at(0.3, 0))).toContain(`1、4、5、9家在${intervalSideText(badObs, bad.view.primary!.group, bad.side === 'low' ? 'high' : 'low')}時一定有壞人，這隊在比較重的那條路上也明顯比較髒`);
   });
 
   it('2026-12-17 起預設開（派隊＋投票 = 3）', () => {
@@ -205,6 +225,7 @@ describe('區間判斷法：忠臣視角（Spot 3 的 5 家當忠臣）', () => 
       expect(provenRedBar(tun, red.obs)).toEqual(['P6']);
       expect(red.r.onTeam).toBe(team === '9160');
       expect(red.r.breach).toBe(true);
+      expect(red.r.proven).toEqual(['P6']);
       expect(red.r.safe).toBe(false);
       expect(red.r.approvable).toBe(false);
       expect(red.r.vote).toBe(false);
@@ -218,6 +239,7 @@ describe('區間判斷法：忠臣視角（Spot 3 的 5 家當忠臣）', () => 
     expect(iron.r.clean).toBeGreaterThanOrEqual(iron.r.best * 0.85);
     expect(iron.r.onTeam).toBe(true);
     expect(iron.r.breach).toBe(true);
+    expect(iron.r.proven).toEqual([]);
     expect(iron.r.safe).toBe(false);
     expect(iron.r.approvable).toBe(false);
     expect(iron.r.vote).toBeNull();
@@ -377,6 +399,12 @@ describe('現在的預設（percivalFlowLead=63）與練習房：Spot 2、Spot 3
       // 3 梅：不寫「3家偏好、6家偏壞」（世界的定義）。
       const p3 = withSeededRandom('pick', () => percivalFlowPick(tun, S3(), { params: { commit: 0 } }))!;
       expect(percivalFlowPlain(S3(), p3).plain).not.toMatch(/不變量）：[^。]*(3家比較可信|6家比較可疑)/);
+      // 「最多幾壞」常常有好幾組重疊的：只寫人最多的兩組，括號裡那句只寫一次（#596，理由要短）。
+      for (const t of [plain, percivalFlowPlain(S3(), p3).plain]) {
+        const inv = /不變量）：([^。]*)。/.exec(t)?.[1] ?? '';
+        expect(inv.match(/家最多/g)?.length ?? 0).toBeLessThanOrEqual(2);
+        expect(inv.match(/一定可以選/g)?.length ?? 0).toBeLessThanOrEqual(1);
+      }
     });
   }
 });
@@ -408,6 +436,10 @@ describe('S7 份量照實說：一部分來自同一個動作被讀好幾次時�
     expect(plain).toContain('每個動作只算一次時，兩條路差不多可能');
     expect(plain).not.toContain('這條路比較可能');
     expect(plain).not.toContain('另一條路還稍微重一點');
+    // 不到一半：另一條路到 `INTERVAL_PATH` 就說它比較重，不到才說「稍微重一點」（#619）。
+    const at = (walked: number): string => percivalFlowPlain(S3(), { ...q, interval: { ...q.interval!, once: q.interval!.result!.side === 'high' ? walked : 1 - walked } }).plain;
+    expect(at(0.48)).toContain('每個動作只算一次時，另一條路還稍微重一點');
+    expect(at(0.4)).toContain('每個動作只算一次時，另一條路反而比較重');
   });
 
   it('走「最多 k 壞」那條路時（#619）：`once` 是「至少 k＋1 壞」那條路的份量，要反過來看——兩個方向對稱', () => {
@@ -583,5 +615,77 @@ describe('容錯的例外：只在一條路上沒守住（一定或幾乎一定�
   it('Spot 3 的 5 家（忠臣）照舊派 Edward 的隊：例外只在差很多時才用', () => {
     const p = loyalIntervalPick(tuningOf(), L3())!;
     expect(p.bold).toBeUndefined();
+  });
+});
+
+describe('區間判斷換掉的票：給人看的理由說的就是這一步（#596）', () => {
+  const others = ['P1', 'P2', 'P3', 'P4', 'P6', 'P7', 'P8', 'P9', 'P10'];
+  const teams: string[][] = [];
+  for (let i = 0; i < others.length; i++) for (let j = i + 1; j < others.length; j++) for (let k = j + 1; k < others.length; k++) teams.push(['P5', others[i], others[j], others[k]]);
+  /** 同一份紀錄當成第 3 局；每一隊自己的 `gameId`（共識層的五格一局一份快取）。 */
+  const voteOn = (team: string[], tag: string): PlayerObservation =>
+    ({ ...L3(), currentRound: 3, gamePhase: 'team_vote', currentLeader: 'P6', proposedTeam: team, gameId: `${tag}-${seats(team)}` });
+  const said = (obs: PlayerObservation, agent: HeuristicAgent, vote: boolean): string => explainTeamVote(explainSnapshot(obs, agent)!, vote, agent).plain!.choice;
+
+  it('不接原本那條路徑讀的證據（那是另一個方向的決定讀的）', () => {
+    // 1459 帶了兩條路都偏壞的 4、9：讀法反對。把留下的軌跡改成「照後驗贊成」、共識層關著：換票的就是區間判斷。
+    const obs = voteOn(ids('1459'), 'flip');
+    const agent = new HeuristicAgent('P5', undefined, undefined, { consensusLayerRB: 0 });
+    expect(agent.act(obs)).toEqual({ type: 'team_vote', vote: false });
+    const forward = agent.lastForward!.forward;
+    const made = forward.last!;
+    forward.last = {
+      ...made, action: { type: 'team_vote', vote: true },
+      reasoningTrace: { ...made.reasoningTrace, summary: '', chosen: { ...made.reasoningTrace.chosen, description: 'good Bayesian vote criteria (good)' } },
+    };
+    const c = said(obs, agent, false);
+    expect(c).toMatch(/忠臣照區間判斷投票.*所以反對/);
+    expect(c).not.toMatch(/少了這件事|最可能是|【經驗】/);
+  });
+
+  it('共識層要反對、區間判斷又換回同意：說的是區間判斷，不是原本那條規則', () => {
+    let back = 0;
+    for (const team of teams) {
+      const obs = voteOn(team, 'back');
+      if (loyalIntervalVoteRead(tuningOf({}), obs)?.vote !== true) continue;
+      setIronProviderRB(() => [{ id: team[1], state: 'ironRed', reason: '測試' }]);
+      try {
+        const agent = new HeuristicAgent('P5');
+        const a = agent.act(obs);
+        const traced = agent.lastForward!.forward.last!.action;
+        if (a.type !== 'team_vote' || !a.vote || traced.type !== 'team_vote' || !traced.vote) continue;
+        back++;
+        const c = said(obs, agent, true);
+        expect(c, seats(team)).toMatch(/忠臣照區間判斷投票.*所以同意/);
+        expect(c, seats(team)).not.toMatch(/少了這件事|最可能是|【經驗】/);
+      } finally {
+        setIronProviderRB(undefined);
+      }
+      if (back >= 2) break;
+    }
+    expect(back).toBeGreaterThan(0);
+  });
+});
+
+describe('#623 第 3 點：夠格當例外、但沒守住的正是比較重的那條路 → 白話不寫「說不上明顯好或明顯壞」', () => {
+  it('讀法不改票（null）時三種寫法各自照實寫', () => {
+    const base = L3();
+    const tun = tuningOf({});
+    const obs: PlayerObservation = { ...base, gamePhase: 'team_vote', currentLeader: 'P6', proposedTeam: ids('5678') };
+    const r = loyalIntervalVoteRead(tun, obs)!;
+    expect(r).not.toBeNull();
+    const other = r.side === 'low' ? 'high' : 'low';
+    // 沒守住的是比較重的那條路：這條路上一定／幾乎一定有壞人，另一條路成立時才乾淨。
+    const heavy = loyalIntervalVotePlain(obs, { ...r, vote: null, onTeam: true, bold: { side: r.side, certain: true } });
+    expect(heavy).toContain('在這條路上一定有壞人，另一條路成立時才乾淨');
+    expect(heavy).toContain('讀法不反對，但還有明顯更好的隊，也不主動同意，照原本的想法投');
+    expect(heavy).not.toContain('說不上明顯好或明顯壞');
+    expect(loyalIntervalVotePlain(obs, { ...r, vote: null, onTeam: true, bold: { side: r.side, certain: false } })).toContain('在這條路上幾乎一定有壞人');
+    // 沒守住的是比較輕的那條路、或不夠格當例外：照舊。
+    expect(loyalIntervalVotePlain(obs, { ...r, vote: null, onTeam: true, bold: { side: other, certain: true } })).toContain('在這條路上說不上明顯好或明顯壞，照原本的想法投');
+    expect(loyalIntervalVotePlain(obs, { ...r, vote: null, onTeam: true, bold: null })).toContain('在這條路上說不上明顯好或明顯壞，照原本的想法投');
+    // 不在隊上、隊說得通：照舊先說不主動外白。
+    expect(loyalIntervalVotePlain(obs, { ...r, vote: null, onTeam: false, approvable: true, bold: { side: r.side, certain: true } })).toContain('它不在隊上，不主動開外白');
+    for (const t of [heavy]) expect(t).not.toMatch(/%|機率|\d\.\d/);
   });
 });

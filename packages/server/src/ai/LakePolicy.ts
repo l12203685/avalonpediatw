@@ -160,8 +160,23 @@ export function pickLakeTarget(
   obs: PlayerObservation,
   validTargets: readonly string[] = deriveValidLakeTargets(obs),
   tuning: AgentTuning = getDefaultAgentTuning(),
+  trace?: LakeTrace,
 ): string {
-  return pickLakeTargetForTeam(obs.myTeam, obs, [...validTargets], tuning);
+  return pickLakeTargetForTeam(obs.myTeam, obs, [...validTargets], tuning, trace);
+}
+
+/**
+ * 湖人走的是哪一條規則（白話理由用；決策只寫、不讀）：
+ * return = 還湖、thumb = 派西湖讀成梅林的拇指、info = 好人的共同資訊最大化、disguise = 紅方照忠臣的樣子挑、ally = 紅方湖隊友、
+ * frame = 紅方湖一起出過失敗任務的人（好把失敗推給他）、vouch = 紅方湖一個之後說他好說他壞都說得通的人、other = 其他規則（理由不說是哪一條）。
+ */
+export type LakeRule = 'return' | 'thumb' | 'info' | 'disguise' | 'ally' | 'frame' | 'vouch' | 'other';
+export interface LakeTrace { rule: LakeRule }
+
+/** 記下走到哪一條，回傳挑的人本身。 */
+function by(trace: LakeTrace | undefined, rule: LakeRule, pick: string): string {
+  if (trace) trace.rule = rule;
+  return pick;
 }
 
 /**
@@ -209,13 +224,16 @@ export function pickLakeTargetForTeam(
   obs: PlayerObservation,
   validTargets: string[],
   tuning: AgentTuning = getDefaultAgentTuning(),
+  trace?: LakeTrace,
 ): string {
+  if (trace) trace.rule = 'other';
   // 共識層的湖（consensusLayerRB；關著時原樣）。它換人時也不換進兩張失敗隊（`lakeNoTwoFailTeam`，LakeTwoFail.ts）；
   // 原本挑的人（例如一定要還湖的對象）留在名單裡。
-  const base = pickLakeTargetForTeamBase(holderTeam, obs, validTargets, tuning);
+  const base = pickLakeTargetForTeamBase(holderTeam, obs, validTargets, tuning, trace);
   const pool = holderTeam === 'good' ? lakeTwoFailFilter(tuning, obs, validTargets).kept : validTargets;
   const consensusPool = pool.includes(base) || !validTargets.includes(base) ? pool : validTargets.filter((id) => id === base || pool.includes(id));
-  return consensusLakeRB(tuning, obs, base, consensusPool);
+  const pick = consensusLakeRB(tuning, obs, base, consensusPool);
+  return pick === base ? pick : by(trace, 'other', pick);
 }
 
 function pickLakeTargetForTeamBase(
@@ -223,6 +241,7 @@ function pickLakeTargetForTeamBase(
   obs: PlayerObservation,
   validTargets: string[],
   tuning: AgentTuning,
+  trace?: LakeTrace,
 ): string {
   // ── AgentTuning.returnLake（還湖，Edward 2026-10-26）──
   // The previous lake declared this holder red and a publicly certain-good seat may be laked: return
@@ -240,7 +259,7 @@ function pickLakeTargetForTeamBase(
   if (sb) validTargets = observerLakeTargets(obs, validTargets);
   if (tuning.returnLake && !(sb && exposedRed(obs))) {
     const back = returnLakeOptions(obs, obs.myPlayerId, validTargets);
-    if (back.length > 0) return back[0];
+    if (back.length > 0) return by(trace, 'return', back[0]);
   }
   // `lakeNoTwoFailTeam`（LakeTwoFail.ts；wiki-147 十【邏輯】、wiki-206 2-5 之後的湖中推理表）：忠臣、派西持湖不往自己坐過的兩張失敗隊湖。
   // 還湖之後（還湖是被宣紅的持湖者一定要做的事，不被這條拿掉）、所有好人湖的路徑之前（拇指湖、前瞻、湖中鏈、熵、第 39／41 回合、共同資訊）；
@@ -302,7 +321,7 @@ function pickLakeTargetForTeamBase(
     // ── AgentTuning.lookahead91（第 91 回合；路線圖 Phase D）── 2 層前瞻選湖（資訊增益 × 對手拿湖反制）。
     // ── AgentTuning.practiceFix1129 bit 2（PracticeFix1129.ts；站長 2026-11-29 裁定）── 兩根拇指、讀成梅林的那根坐過失敗的任務 → 湖他（宣藍傳出公共資訊）。
     const thumbLake = percivalThumbLake1129(tuning, obs, unknownCandidates);
-    if (thumbLake !== null) return thumbLake;
+    if (thumbLake !== null) return by(trace, 'thumb', thumbLake);
     const la91Lake = lookahead91LakeTarget(tuning, obs, unknownCandidates);
     if (la91Lake !== null) return la91Lake;
     const chainPick = pickGoodLakeTargetChain(tuning, obs, unknownCandidates);
@@ -325,7 +344,7 @@ function pickLakeTargetForTeamBase(
       const untainted = untaintedLakePick51(tuning, obs, humanPool, (o, c) => analyzeGoodLake(o, c));
       if (untainted !== null) return untainted;
       const pick = pickGoodLakeTargetInfoMax(obs, humanPool, undefined, tuning.goodLakeTieSpread || (tuning.goodLakeHuman ?? 0) > 0 ? Math.random : undefined);
-      if (pick !== null) return pick;
+      if (pick !== null) return by(trace, 'info', pick);
     }
     // ── AgentTuning.goodLakeTargetMostSuspicious (2026-10-12) ──
     // 一致性基準第 7 節：真人（含 ED）多半湖有失敗紀錄的人；開關打開時
@@ -355,7 +374,7 @@ function pickLakeTargetForTeamBase(
   // ── AgentTuning.redPlan92 位元 1（第 92 回合紅方大局觀：湖給誰＝下一個持湖者）── 見 Round92.ts。
   if (tuning.redLakeLoyal || redLakeDisguiseNow(tuning, obs) || redLakePlan92(tuning, obs)) {
     const view: PlayerObservation = { ...obs, myRole: 'loyal', myTeam: 'good', knownEvils: [], knownWizards: undefined, allEvilIds: undefined, publicLoyalView: true };
-    return pickLakeTargetForTeam('good', view, validTargets, tuning);
+    return by(trace, 'disguise', pickLakeTargetForTeam('good', view, validTargets, tuning));
   }
 
   // ── AgentTuning.evilLakeHumanStrategy (Edward 2026-10-13 ruling) ──
@@ -364,9 +383,10 @@ function pickLakeTargetForTeamBase(
   // flag) when on. Deterministic; no Math.random calls, so the legacy
   // call order is untouched when the switch is off.
   if (tuning.evilLakeHumanStrategy) {
-    const ruled = pickEvilLakeTargetHuman(obs, validTargets, evilLakeHumanOptionsFor(tuning), beliefOptionsFrom(tuning));
+    const ruled = pickEvilLakeTargetHuman(obs, validTargets, evilLakeHumanOptionsFor(tuning), beliefOptionsFrom(tuning), trace);
     // ── AgentTuning.redLakeHuman（第 29 回合紅方：強者紅方挑湖的模型；1、2 和上面的裁定不符，只量）──
-    return redLakeHumanTarget(tuning, obs, validTargets, ruled) ?? ruled;
+    const human = redLakeHumanTarget(tuning, obs, validTargets, ruled);
+    return human === null ? ruled : by(trace, 'other', human);
   }
 
   return pickEvilLakeTargetLegacy(obs, validTargets, beliefOptionsFrom(tuning));
@@ -890,6 +910,7 @@ export function pickEvilLakeTargetHuman(
   validTargets: readonly string[],
   options: Readonly<EvilLakeHumanOptions> = activeEvilLakeHumanOptions,
   belief: Readonly<BeliefOptions> = defaultBeliefOptions(),
+  trace?: LakeTrace,
 ): string {
   if (validTargets.length === 0) return '';
   if (legacyParts(obs, options).target) return pickEvilLakeTargetLegacy(obs, [...validTargets], belief);
@@ -923,23 +944,23 @@ export function pickEvilLakeTargetHuman(
   }
 
   if (allies.length > 0) {
-    if (nextLakeExists(obs) || options.lastLake === 'always') return allies[0];
+    if (nextLakeExists(obs) || options.lastLake === 'always') return by(trace, 'ally', allies[0]);
     const pressured = allies.find((id) => suspicion(id) > 0);
-    if (pressured !== undefined) return pressured;
+    if (pressured !== undefined) return by(trace, 'ally', pressured);
   }
   if (others.length === 0) return allies[0] ?? validTargets[0];
 
   if (options.chaos === 'frame' && redListening(obs)) {
     const coSuspects = others.filter((id) => sharedFailedMission(obs, id));
     if (coSuspects.length > 0) {
-      return rankByDescendingScore(coSuspects, suspicion, obs.allPlayerIds)[0];
+      return by(trace, 'frame', rankByDescendingScore(coSuspects, suspicion, obs.allPlayerIds)[0]);
     }
   }
   // A blue the holder will vouch for (goodwill) follows the vouch order;
   // under pure chaos the claim is 'evil', so consistency is irrelevant.
   return options.chaos === 'always'
     ? rankByDescendingScore(others, suspicion, obs.allPlayerIds)[0]
-    : vouchOrder(others)[0];
+    : by(trace, 'vouch', vouchOrder(others)[0]);
 }
 
 /**

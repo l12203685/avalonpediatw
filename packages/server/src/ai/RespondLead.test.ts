@@ -258,10 +258,10 @@ describe('說明', () => {
       const r = withSeededRandom('replay', () => replayRule(snap, agent, real, { forwardActive: true }))!;
       expect(r.mismatch, `${s.record} ${names} ${r.rule}`).toBe(false);
       // 後面還有區間判斷法、派西的兩個世界：理由由那一步說。
-      if (obs.myRole === 'percival' && (r.summary ?? '').includes('(respondLead)') && /不放拇指/.test(r.rule)) expect(r.plain).toContain('回應前面的隊長');
+      if (obs.myRole === 'percival' && (r.summary ?? '').includes('(respondLead)') && /不放拇指/.test(r.rule)) expect(r.plain).toMatch(/上家|避開這一局提過/);
       if (!(r.summary ?? '').includes('(respondLead)') || /區間判斷|兩個世界/.test(`${r.rule}${r.plain}`)) continue;
       shown++;
-      expect(r.plain).toMatch(/看不出上家|上家看起來|不照派|不整組反對|三個隊長|切成差不多大/);
+      expect(r.plain).toMatch(/上家|避開這一局提過|三個隊長|切成差不多大|支持過成功的隊|尾家表態/);
       expect(unknownTeamSteps(r.summary!)).toEqual([]);
       expect(r.plain).not.toMatch(/%|\d\.\d|respond/);
     }

@@ -306,6 +306,15 @@ export function rationalityAdj50(obs: PlayerObservation, scale = 1, w: Readonly<
   return out;
 }
 
+/** `rationalityAdj50` 裡每一次提議那一份（`ix` = `voteHistory` 的索引；湖的那一份不屬於某一次提議，不在裡面）：同一個人的加起來 ＋ 湖 = `rationalityAdj50`。 */
+export function rationalityActs50(obs: PlayerObservation, scale = 1, w: Readonly<Rationality50> = W50): { ix: number; leader: string; a: number }[] {
+  if (!(scale > 0)) return [];
+  return proposalReads50(obs).flatMap((r, ix) => {
+    const a = r && r.leader !== obs.myPlayerId ? scale * (r.forced ? w.tail : w.prop) * r.d : 0;
+    return r && a !== 0 ? [{ ix, leader: r.leader, a }] : [];
+  });
+}
+
 // ── 3. lakePickSuspicion50 ──────────────────────────────────────
 
 /** 忠臣持湖者挑每個可湖對象的機率（湖中分數的 softmax，溫度 β）。 */
