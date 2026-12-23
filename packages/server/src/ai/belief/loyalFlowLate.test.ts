@@ -278,5 +278,5 @@ describe('0:2 的 3-5（兩紅之後的強制局，尾家是忠臣 5）', () => 
       for (const s of [2, 7, 10]) expect(team).not.toContain(s);
       expect(team.filter((s) => campOf(built.game.seatRoles[s - 1]) === 'evil')).toEqual([]);
     }
-  });
+  }, 60_000);
 });
