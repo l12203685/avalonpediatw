@@ -9,6 +9,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_AGENT_TUNING, type AgentTuning } from './AgentTuning';
 import { HeuristicAgent } from './HeuristicAgent';
+import { tuningForOpponent } from './humanProfile';
 import { ForwardAgent } from './forward/ForwardAgent';
 import { withSeededRandom } from './benchmark/agreement';
 import { bayesOptionsOf, bayesTeamRedsBelow, flowReadFired } from './belief/BayesBelief';
@@ -630,6 +631,9 @@ describe('R5 2:2: a red mission loses for certain, so only teams about as clean 
       const max = Math.max(...legalTeams(o, p).map(clean));
       expect(max > 1 - 1e-9).toBe(proven);
       expect(clean(p.team)).toBeGreaterThanOrEqual((proven ? 1 : max * PERCIVAL_DECIDING_NEAR) - 1e-9);
+      // 85% 也要在兩個世界合起來時成立（#669 第 2 輪審查）。
+      const whole = (t: readonly string[]): number => p.scoreOf(t)!.whole;
+      expect(whole(p.team)).toBeGreaterThanOrEqual(Math.max(...legalTeams(o, p).map(whole)) * PERCIVAL_DECIDING_NEAR - 1e-9);
       expect(teamOf(act(o, NEW))).toBe(want);
       const txt = percivalFlowPlain(o, percivalFlowPick(NEW, o, { loyalView: true })!).plain;
       expect(txt).toContain('先求開藍');
@@ -637,6 +641,39 @@ describe('R5 2:2: a red mission loses for certain, so only teams about as clean 
       expect(txt).not.toMatch(PROB_WORDS);
     });
   }
+});
+
+describe('R5 2:2, the two worlds weigh the same and C6 blocks the teams with neither thumb: still no world is chosen (#669 review round 2)', () => {
+  /** 5 家派西，拇指 2（梅林）、9（莫甘娜）。 */
+  const D13: Sc = { roles: '897052', record: ['123 456+', 'ooo', '2347 156+', 'ooox', '0>5 o', '3689 12+', 'ooox', '5>1 o', '13459 6+', 'oooox', '1>6 o'] };
+  for (const [name, base] of [['bot table', NEW], ['strong-human table', tuningForOpponent('strongHuman', NEW)]] as [string, AgentTuning][]) {
+    it(`${name}: a team that passes C6 and is about as clean overall as the cleanest one`, () => {
+      const o = obsOf(D13, { kind: 'team', seat: '5' });
+      const p = percivalFlowPick(base, o)!;
+      expect(p.deciding).toBe(true);
+      const whole = (t: readonly string[]): number => p.scoreOf(t)!.whole;
+      const max = Math.max(...legalTeams(o, p).map(whole));
+      expect(whole(p.team)).toBeGreaterThanOrEqual(max * PERCIVAL_DECIDING_NEAR - 1e-9);
+      expect(p.publicBlock(p.team)).toBeNull();
+      expect(p.team).not.toContain('P9');
+      expect(percivalFlowPlain(o, percivalFlowPick(base, o, { loyalView: true })!).plain).not.toMatch(PROB_WORDS);
+    });
+  }
+
+  it('strong-human table: 13456 is blocked by C6, so 12356 goes — not the 13569 of the world that is heavier by a hair', () => {
+    const o = obsOf(D13, { kind: 'team', seat: '5' });
+    const p = percivalFlowPick(tuningForOpponent('strongHuman', NEW), o)!;
+    expect(Math.abs(p.worlds.weight[0] - p.worlds.weight[1])).toBeLessThanOrEqual(PERCIVAL_LATE_UNSURE);
+    expect(p.unsure).toBe(true);
+    expect(p.committed).toBeNull();
+    expect(p.publicBlock(ids('13456'))).not.toBeNull();
+    expect(seats(p.team)).toBe('12356');
+    const txt = percivalFlowPlain(o, p).plain;
+    expect(txt).toContain('分不出誰是梅林');
+    expect(txt).toContain('不代表認定他是梅林');
+    expect(txt).not.toContain('極化');
+    expect(txt).not.toMatch(PROB_WORDS);
+  });
 });
 
 describe('R3 1:1, the two worlds weigh the same: no blind pick (wiki-176「分不出來時不要賭：可以兩根拇指都不派」; #669 review round 1)', () => {

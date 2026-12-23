@@ -340,7 +340,8 @@ export const PERCIVAL_LATE_ALWAYS = 8;
  */
 export const PERCIVAL_LATE_UNSURE = 0.02;
 /**
- * 決勝局（第 5 局 2:2；位元 4）：先求開藍。乾淨不到最乾淨的隊的這個比例就不考慮；藏梅林（θ）、C6、C4 只在剩下的隊裡比。有證明全好的隊時只看那些隊。
+ * 決勝局（第 5 局 2:2；位元 4）：先求開藍。整體（兩個世界合起來）乾淨不到最乾淨的隊的這個比例就不考慮；選世界、C6、藏梅林（θ）、C4 都只在剩下的隊裡比。
+ * 選了世界之後，在那個世界裡再用同一個比例篩一次（那個世界裡有確定全好的隊就只留那些）。有證明全好的隊時只看那些隊。
  * 百科〈聽牌與決勝局〉（wiki-207）三【邏輯】「任務開紅是『確定輸』，暴露身分是『可能輸』」（#669 第 1 輪審查）。
  */
 export const PERCIVAL_DECIDING_NEAR = 0.85;
@@ -516,9 +517,9 @@ export interface PercivalFlowPick {
    * empty = 比較重的世界裡沒有一隊派得出去；forced = 測試指定。沒有先選世界 = null。
    */
   commitReason?: 'weight' | 'even' | 'tie' | 'empty' | 'forced' | null;
-  /** 兩個世界差不多重、分不出誰是梅林，所以不選世界、兩根拇指都不帶（`PERCIVAL_LATE_UNSURE`）。 */
+  /** 兩個世界差不多重、分不出誰是梅林，所以不選世界；兩根都不帶的隊派得出來就兩根都不帶（`PERCIVAL_LATE_UNSURE`）。 */
   unsure: boolean;
-  /** 決勝局（2:2）：只在差不多乾淨的隊裡挑（`PERCIVAL_DECIDING_NEAR`）。 */
+  /** 決勝局（2:2）：只在整體差不多乾淨的隊裡挑（`PERCIVAL_DECIDING_NEAR`）。 */
   deciding: boolean;
   /** 選到的隊帶了拇指、而且是照派他上過、沒有失敗牌的隊（θ = 1；第 3 局起、位元 16）。 */
   repeats: boolean;
@@ -926,27 +927,21 @@ export function percivalFlowPick(
     const ok = pubView ? list.filter((s) => blockOf(s.team) === null) : list;
     return ok.length > 0 ? ok : list;
   };
-  // 決勝局（2:2）：開紅就輸，先求開藍——證明全好的隊優先，不然只留差不多乾淨的隊；C6、θ、C4 都只在這些隊裡挑，不會把隊換成明顯會輸的。
+  // 決勝局（2:2）：開紅就輸，先求開藍——證明全好的隊優先，不然只留整體差不多乾淨的隊；選世界、C6、θ、C4 都只在這些隊裡挑，不會為了押一個世界把隊換成明顯會輸的。
   const deciding = round === 5 && !onlyWin && lateRoundOn(tuning, round) && winsOf(obs).blue === 2 && winsOf(obs).red === 2;
-  const nearCleanest = (clean: (s: PercivalScored) => number): PercivalScored[] => {
-    if (!deciding) return finiteAll;
-    const proven = finiteAll.filter((s) => s.whole >= SURE);
-    if (proven.length > 0) return proven;
-    const max = finiteAll.reduce((m, s) => Math.max(m, clean(s)), 0);
-    return finiteAll.filter((s) => clean(s) >= (max >= SURE ? SURE : max * PERCIVAL_DECIDING_NEAR));
-  };
-  // 第 3 局起，兩個世界差不多重：分不出誰是梅林就不賭，兩根都不帶（決勝局：不帶拇指的隊也要差不多乾淨才行）。
-  const cannotTell = canCommit && opts.params?.commit === undefined && round >= 3
+  // 第 3 局起，兩個世界差不多重：分不出誰是梅林就不選世界。兩根都不帶的隊派得出來就只看那些；派不出來（C6 擋光、決勝局不夠乾淨）才在剩下的隊裡挑兩個世界合起來最好的。
+  const unsure = canCommit && opts.params?.commit === undefined && round >= 3
     && (Math.round(tuning.percivalFlowLate ?? 0) & PERCIVAL_LATE_ALWAYS) !== 0 && Math.abs(weight[0] - weight[1]) <= PERCIVAL_LATE_UNSURE;
-  let base = nearCleanest((s) => s.whole);
-  let finite = gate(base);
-  const unsure = cannotTell && finite.some((s) => s.kind === 'smooth');
-  const world0 = deciding && canCommit && !unsure ? prefWorld(finiteAll) : null;
-  if (deciding && !unsure && (world0 || !(alive[0] && alive[1]))) {
-    const k = world0 ? world0.k : live;
-    base = nearCleanest((s) => s.clean[k]);
-    finite = gate(base);
-  }
+  const nearCleanest = (list: PercivalScored[], clean: (s: PercivalScored) => number): PercivalScored[] => {
+    const max = list.reduce((m, s) => Math.max(m, clean(s)), 0);
+    return list.filter((s) => clean(s) >= (max >= SURE ? SURE : max * PERCIVAL_DECIDING_NEAR));
+  };
+  let base = deciding ? nearCleanest(finiteAll, (s) => s.whole) : finiteAll;
+  const world0 = deciding && canCommit && !unsure ? prefWorld(base) : null;
+  if (deciding && !unsure && (world0 || !(alive[0] && alive[1]))) base = nearCleanest(base, (s) => s.clean[world0 ? world0.k : live]);
+  const finite = gate(base);
+  // 分不出誰是梅林時挑隊的範圍：兩根都不帶的隊，沒有才是全部。
+  const noThumb = (list: PercivalScored[]): PercivalScored[] => { const sm = list.filter((s) => s.kind === 'smooth'); return sm.length > 0 ? sm : list; };
   const best: Partial<Record<PercivalTeamKind, PercivalScored>> = {};
   const bestRaw: Partial<Record<PercivalTeamKind, PercivalScored>> = {};
   const rawBetter = (a: PercivalScored, b: PercivalScored): boolean => better({ ...a, score: rawScoreOf(a) }, { ...b, score: rawScoreOf(b) });
@@ -966,7 +961,7 @@ export function percivalFlowPick(
   // 只有極化的隊（已經乘 θ）贏過交集最好的隊時才離開交集——既然要離開，就照分數挑最好的隊（審查第 3 輪 #1a：
   // 交集外兩根都不派的隊比極化的隊好時，不能為了「平滑只從交集挑」反而去極化）。
   // 只剩一個世界時沒有「兩個世界的交集」可言，照分數挑那個世界最好的隊（審查第 3 輪 #1b）。
-  let chosen = unsure ? best.smooth! : top;
+  let chosen = unsure ? best.smooth ?? top : top;
   if (unsure && room && bestCommon) chosen = bestCommon;
   else if (!unsure && alive[0] && alive[1] && room && !onlyWin && bestCommon) {
     const common = bestCommon;
@@ -981,7 +976,7 @@ export function percivalFlowPick(
   // 選了世界就不再有「交集」這條路線（交集是兩個世界一起看時才有的東西）：交集的隊和其他隊一樣照那個世界的分數比（Antigravity 審查）。
   let committed: 0 | 1 | null = null;
   let commitReason: PercivalFlowPick['commitReason'] = null;
-  let pool: PercivalScored[] = unsure ? finite.filter((s) => s.kind === 'smooth') : finite;
+  let pool: PercivalScored[] = unsure ? noThumb(finite) : finite;
   if (canCommit && !unsure) {
     const pref = world0 ?? prefWorld(finite);
     committed = pref.k;
@@ -1219,7 +1214,7 @@ export function percivalFlowPick(
     // 區間判斷法：和挑隊同一個分數（照走的那條路，或最差那條路）比。
     const allPool = committed !== null
       ? base.filter((s) => !ivScore || !s.team.includes(committed === 0 ? B : A)).map((s) => ({ ...s, score: ivScore ? ivScore(s) : inWorld(s, committed!) }))
-      : unsure ? base.filter((s) => s.kind === 'smooth') : base;
+      : unsure ? noThumb(base) : base;
     const topAll = allPool.reduce((m, s) => (better(s, m) ? s : m));
     const blk = blockOf(topAll.team);
     if (blk && better(topAll, robustFor ?? avoidedFor ?? explainedFor ?? chosen)) gatedOut = blk;
@@ -1472,8 +1467,10 @@ function teamDigits(obs: PlayerObservation, team: readonly string[]): string {
 }
 
 const REPEAT_TXT = '（照派他上過、沒有失敗牌的隊，帶他有公開理由，不算代價）';
-/** 決勝局的說明（2:2）：先求開藍，其他考量只在差不多乾淨的隊裡比。 */
-const DECIDING_TXT = '比分 2:2，開紅就輸，所以先求開藍（〈聽牌與決勝局〉）：有證明全好的隊就派那隊，沒有就只在差不多乾淨的隊裡，才比要不要藏梅林、公開資訊說不說得通';
+/** 決勝局的說明（2:2）：先求開藍，只寫這一次真的走的那一種（有沒有證明全好的隊）。 */
+function decidingText(p: PercivalFlowPick): string {
+  return `比分 2:2，開紅就輸，所以先求開藍（〈聽牌與決勝局〉）：${p.bestWhole.whole >= 1 - 1e-9 ? '有證明全好的隊，只看那些隊' : '沒有證明全好的隊，先留下差不多乾淨的，再比要不要藏梅林、公開資訊說不說得通'}`;
+}
 
 /** 不帶梅林 `t`、而帶他的隊在他是梅林的世界 `k` 裡比較乾淨時，照實補一句；沒有 = 空字串。 */
 function lessCertainText(obs: PlayerObservation, p: PercivalFlowPick, k: 0 | 1, t: string, team: readonly string[]): string {
@@ -1574,7 +1571,7 @@ function percivalCommitPlain(obs: PlayerObservation, p: PercivalFlowPick): { rul
   const why = reason === 'forced'
     ? `這裡假設${seatText(obs, K)}是梅林`
     : reason === 'empty'
-    ? `${seatText(obs, O)}是梅林的世界比較可信，但那個世界裡沒有一隊是只看公開資訊的忠臣派得出來的`
+    ? `${seatText(obs, O)}是梅林的世界比較可信，但那個世界裡沒有一隊${p.deciding ? '夠乾淨、又' : ''}是只看公開資訊的忠臣派得出來的`
     : reason === 'tie'
     ? `兩個世界一樣可信，兩邊最好的隊也一樣乾淨，先照其中一個`
     : reason === 'even'
@@ -1623,8 +1620,8 @@ function percivalCommitPlain(obs: PlayerObservation, p: PercivalFlowPick): { rul
     const ruleIv = `派西照兩個世界挑隊（區間判斷法）：${[`兩個世界：${seatText(obs, A)}梅林${seatText(obs, B)}莫甘娜，或反過來`, commitTxt, readsTxt, ivTxt, gTxt, thumbTxt].filter((x) => x.length > 0).join('；')}`;
     return { rule: ruleIv, plain: plainIv };
   }
-  const plain = `${head}${p.deciding ? `${DECIDING_TXT}。` : ''}${commitTxt}。${readsTxt ? `${readsTxt}。` : ''}${subTxt ? `${subTxt}。` : ''}${gTxt ? `${gTxt}。` : ''}${pick}${tail ? `；${tail}` : ''}。`;
-  const rule = `派西照兩個世界挑隊：${[`兩個世界：${seatText(obs, A)}梅林${seatText(obs, B)}莫甘娜，或反過來`, p.deciding ? DECIDING_TXT : '', commitTxt, readsTxt, subTxt, gTxt, pick, tail].filter((x) => x.length > 0).join('；')}`;
+  const plain = `${head}${p.deciding ? `${decidingText(p)}。` : ''}${commitTxt}。${readsTxt ? `${readsTxt}。` : ''}${subTxt ? `${subTxt}。` : ''}${gTxt ? `${gTxt}。` : ''}${pick}${tail ? `；${tail}` : ''}。`;
+  const rule = `派西照兩個世界挑隊：${[`兩個世界：${seatText(obs, A)}梅林${seatText(obs, B)}莫甘娜，或反過來`, p.deciding ? decidingText(p) : '', commitTxt, readsTxt, subTxt, gTxt, pick, tail].filter((x) => x.length > 0).join('；')}`;
   return { rule, plain };
 }
 
@@ -1812,7 +1809,10 @@ export function percivalFlowPlain(obs: PlayerObservation, pIn: PercivalFlowPick)
       if (v.decisive) commonTxt = `交集雖然湊得滿一隊，從交集挑的隊照讀法也${v.tie ? '一樣好' : '比較好一點'}，但${v.txt}，所以信${seatText(obs, sent)}是梅林、派他上去（極化）`;
       else if (v.helped) commonTxt = `交集雖然湊得滿一隊，但從交集挑的隊還是不如信${seatText(obs, sent)}是梅林、派他上去（極化；也算進：${v.txt}）`;
     }
-    pick = p.bestCommon ? commonTxt : `${why}：信${seatText(obs, sent)}是梅林、派他上去（極化）`;
+    // 分不出誰是梅林、兩根都不帶的隊又派不出來：帶姆指不是信他（不寫「極化」）。
+    pick = pIn.unsure
+      ? `分不出誰是梅林，本來兩根姆指都不派；但兩根都不帶的隊${pIn.deciding ? '，不是不夠乾淨，就是只看公開資訊的忠臣派不出來' : '，沒有一隊是只看公開資訊的忠臣派得出來的'}，所以在剩下的隊裡挑兩個世界合起來最好的。${seatText(obs, sent)}也上，不代表認定他是梅林`
+      : p.bestCommon ? commonTxt : `${why}：信${seatText(obs, sent)}是梅林、派他上去（極化）`;
   }
   // 比分（wiki-207）：紅方兩勝 = 這局開紅就輸、梅林藏得再好也沒有用（只看開不開藍）；1:2 另外是不讓兩個紅方同車、可以容許一個不確定的人。
   // 紅藍紅不整隊照派第 2 局的隊（真的改了決定才說）。
@@ -1821,7 +1821,7 @@ export function percivalFlowPlain(obs: PlayerObservation, pIn: PercivalFlowPick)
     ? `${keyTxt}；第 4 局要兩張失敗才失敗，重點是不讓兩個紅方同車，可以容許一個不確定的人`
     : w.cell === 'redKey3' && w.keyRound
       ? `${keyTxt}；第 3 局一張失敗就失敗，組合裡一個壞人都不能有`
-      : pIn.deciding ? DECIDING_TXT : '';
+      : pIn.deciding ? decidingText(pIn) : '';
   const rbrTxt = p.rbrBlocked
     ? `紅藍紅：第 2 局的隊（${seatsText(obs, p.rbrBlocked)}）如果全是好人，第 3 局照派就會成功，走到紅藍紅代表那隊幾乎一定藏著紅方，所以不整隊照派（〈聽牌與決勝局〉）`
     : '';
