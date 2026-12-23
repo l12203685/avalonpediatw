@@ -2,7 +2,7 @@
  * 統一 AI騎士（C）— 站長私人重玩測驗（Replay Quiz）前端 API 服務。
  */
 
-import { SERVER_URL } from './serverUrl';
+import { authHeaders, requestJson } from './apiRequest';
 
 export type ReplayQuizAction = 'team' | 'vote' | 'lakeTarget' | 'lakeClaim' | 'assassinate';
 
@@ -175,33 +175,6 @@ export interface ReplayQuizStatsResponse {
   remainingCount: number;
   stats: ReplayQuizStats;
   recent: ReplayQuizRecentItem[];
-}
-
-export class ReplayQuizApiError extends Error {
-  constructor(
-    message: string,
-    readonly status: number,
-    readonly code?: string,
-  ) {
-    super(message);
-    this.name = 'ReplayQuizApiError';
-  }
-}
-
-async function requestJson<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const res = await fetch(`${SERVER_URL}${path}`, init);
-  const data = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
-  if (!res.ok) {
-    throw new ReplayQuizApiError(data.error || `請求失敗 (${res.status})`, res.status, data.code);
-  }
-  return data as T;
-}
-
-function authHeaders(token: string): Record<string, string> {
-  return {
-    'Content-Type': 'application/json',
-    Authorization: `Bearer ${token}`,
-  };
 }
 
 export function fetchNextReplayQuiz(
