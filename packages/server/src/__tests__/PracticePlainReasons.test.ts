@@ -6,6 +6,8 @@
  * - 不洩漏：只用那個座位當下看得到的；好人的白話跟有沒有 `allEvilIds` 無關，刺客不把奧伯倫當成它認得的隊友。
  * 觀察都是編的（s1…s10）。
  */
+import fs from 'fs';
+import path from 'path';
 import { describe, expect, it } from 'vitest';
 import {
   explainAssassination,
@@ -18,7 +20,7 @@ import {
   replayRule,
   type DecisionExplanation,
 } from '../ai/explain';
-import { plainRuleText, plainSeat, plainSeats, plainTeamSteps, leanTxt, plainFallback, plainKnow, plainPurposes, plainReadRed, plainScored, plainSecondProposal, plainTeamCompare } from '../ai/explainPlain';
+import { plainRuleText, plainSeat, plainSeats, plainTeamSteps, leanTxt, plainFallback, plainKnow, plainPurposes, plainReadRed, plainScored, plainSecondProposal, plainTeamCompare, unknownTeamSteps } from '../ai/explainPlain';
 import { analyzeGoodLake } from '../ai/GoodLakeInfo';
 import { goodLakeAvoidSet } from '../ai/LakePolicy';
 import { lakeTwoFailFilter } from '../ai/LakeTwoFail';
@@ -222,6 +224,27 @@ describe('白話的小工具', () => {
     expect(plainPurposes({ threeBlueWins: 1 })).toBe('讓好人拿下任務');
     expect(plainPurposes({ threeBlueWins: 0.5, hideMerlin: 0.5 })).toBe('讓好人拿下任務和藏住梅林'); // 一樣重的不分先後
     expect(plainPurposes(undefined)).toBe('');
+  });
+
+  it('ForwardAgent 原始碼裡的每一條規則描述、派隊調整步驟都有白話（加了新規則要跟著補）', () => {
+    const src = fs.readFileSync(path.join(__dirname, '..', 'ai', 'forward', 'ForwardAgent.ts'), 'utf8');
+    /** `${…}`：裡面有寫死的字就各試一次，沒有就放一個 x。 */
+    const expand = (t: string): string[] => {
+      const m = /\$\{([^{}]*)\}/.exec(t);
+      if (!m) return [t];
+      const words = [...m[1].matchAll(/'([^']*)'/g)].map((x) => x[1]);
+      return (words.length > 0 ? words : ['x']).flatMap((w) => expand(`${t.slice(0, m.index)}${w}${t.slice(m.index + m[0].length)}`));
+    };
+    const rules = [...src.matchAll(/ruleDecision\(obs, (?:\{[^}]*\}|[\w.]+), (?:'([^']+)'|`([^`]+)`)\)/g)].flatMap((m) => expand(m[1] ?? m[2]));
+    expect(rules.length).toBeGreaterThan(60);
+    const vote = { type: 'team_vote', vote: true } as const;
+    // 變數的那兩格：角色名（梅林／派西的尾家外白）、貝氏投票準則的理由。
+    const missing = rules.map((d) => d.replace(/^x tail white/, 'merlin tail white').replace('criteria (x', 'criteria (offDefault'))
+      .filter((d) => !plainRuleText(d, obs({}), vote, DEFAULT_AGENT_TUNING));
+    expect(missing).toEqual([]);
+    const steps = [...src.matchAll(/summary\} → ([^`]+)`/g)].flatMap((m) => expand(m[1])).filter((s) => s !== 'x');
+    expect(steps.length).toBeGreaterThan(50);
+    expect(steps.flatMap((s) => unknownTeamSteps(`team_select → team [s1] (score=0) → ${s}`))).toEqual([]);
   });
 
   it('常見的規則路徑都翻得出來', () => {

@@ -600,6 +600,8 @@ const TEAM_STEPS: ReadonlyArray<[RegExp, string | StepFn]> = [
   [/^consensus layer/, '照全桌公開紀錄的共識再修正人選'],
   [/^information core/, '在風險、能得到的資訊量和訊號清楚度之間取捨'],
   [/^own-view risk-averse pick/, '照自己的看法挑風險最低的隊'],
+  [/^tests part of the team that just failed/, '上一局失敗的隊只帶其中一部分的人，拆開來看紅方在哪一邊'],
+  [/^a nearly-as-clean team that tests the other side/, '跟原本那隊差不多乾淨，改試這一局前面的提議沒有試過的那一邊'],
   [/^not a repeat of an earlier team this round/, '不重派這一局已經提議過的隊'],
   [/^not the whole R1 team every time/, '不每次都整隊照派第 1 局的隊'],
   [/^not the R1 team \+ 1 again after it failed/, '第 1 局的隊失敗後，不再派「第 1 局的隊加一人」'],
