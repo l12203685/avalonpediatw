@@ -145,7 +145,7 @@ describe('共用的跟重算的一模一樣', () => {
   });
 
   it('後驗不管現場（輪到誰派、派了誰、第幾次）：每一種選項都沒有讀那三個欄位，會讀的兩個（readsTable）各算各的', () => {
-    const seats = [voteBy('1'), voteBy('4', REC.slice(0, 7), '7890'), obsAt(REC.slice(0, 4), { kind: 'team', seat: '2' })];
+    const seats = [voteBy('1'), voteBy('4', REC.slice(0, 7), '7890'), obsAt(REC.slice(0, 4), { kind: 'team' })];
     const seen = new Set<string>();
     for (const k of Object.keys(DEFAULT_AGENT_TUNING) as (keyof AgentTuning)[]) {
       const d: unknown = DEFAULT_AGENT_TUNING[k];
