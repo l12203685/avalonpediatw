@@ -4,13 +4,13 @@ import { Brain, Check, ExternalLink, Loader2, LogIn, RefreshCw } from 'lucide-re
 import '../../i18n/start';
 import { START_NS } from '../../i18n/start';
 import {
-  fetchDailyQuiz, fetchMyDailyAnswers, submitDailyAnswer,
+  fetchDailyQuiz, fetchMyDailyAnswers, submitDailyAnswer, threadsStillLoading,
   type DailyQuizBoard, type MyDailyAnswers, type ThreadsQuizToday, type ThreadsQuizYesterday, type WebAnswer,
 } from '../../services/dailyQuiz';
 import { getStoredToken } from '../../services/socket';
 import { useGameStore } from '../../store/gameStore';
 import { myKnightAccountKey } from '../../utils/myKnightEntry';
-import { SEAT_ORDER, canSend, dailyAnswerView, seatDigit, seatsText, toggleSeat } from '../../utils/dailyAnswer';
+import { SEAT_ORDER, canSend, dailyAnswerView, dailyQuizLinks, seatDigit, seatsText, toggleSeat } from '../../utils/dailyAnswer';
 import { COMMUNITY_LINKS } from './siteGo';
 import HelpLink from '../HelpLink';
 import { RecordSheet } from '../records/RecordSheet';
@@ -21,26 +21,30 @@ import { parseRecordText } from '../../utils/recordParse';
  * 跟 Threads／IG 同一題（GET /api/daily-quiz 的 threads，跟群組裡 /每日一題 同一份）：問題、你是誰、牌譜（全站共用的牌譜圖，
  * 同 Threads 題目圖，只到出題那一刻）、貼文連結；下面直接作答（要登入，一個帳號一天一次，POST /api/daily-quiz/answer）。
  * 答過寫「已作答」；隔天在「昨天的答案」裡看答案，跟自己的答案並排。聊天室的每日思考題不在首頁。
- * 題目內容是伺服器產生的繁體中文，英文介面也照原樣顯示。每分鐘更新一次；讀不到時只寫一行，不影響首頁其他部分。
+ * 題目內容是伺服器產生的繁體中文，英文介面也照原樣顯示。每分鐘更新一次（伺服器還在讀題目時，過幾秒先補讀一次）；
+ * 讀不到時只寫一行，不影響首頁其他部分。
  */
 const REFRESH_MS = 60_000;
+const RETRY_MS = 5_000;
 
 const cardCls = 'rounded-xl border border-zinc-800 bg-zinc-900/85 p-3 sm:p-4';
 const linkCls = 'inline-flex min-h-[32px] items-center gap-1 font-semibold text-sky-300 underline underline-offset-2';
 const THREADS_HREF = COMMUNITY_LINKS.find((l) => l.key === 'threads')?.href ?? '';
 const IG_HREF = COMMUNITY_LINKS.find((l) => l.key === 'instagram')?.href ?? '';
 
-/** 我的答案：連同是哪個帳號讀的一起存（換帳號就不畫舊的）；還在讀 = undefined。 */
-type Mine = { account: string; data: MyDailyAnswers | null } | undefined;
+/** 我的答案：連同是哪個帳號讀的一起存（換帳號就不畫舊的）；還在讀 = undefined；'login' = 登入權杖過期。 */
+type Mine = { account: string; data: MyDailyAnswers | 'login' | null } | undefined;
 
 /**
  * 我今天、昨天的答案（GET /api/daily-quiz/me）。`quizKey`：今天、昨天的題號（兩天都沒有題目 = null，不讀）；
  * `nonce`：按「重新讀取」時加一，連我的答案一起重讀。讀不到 = null（作答區照樣可以送，送出時伺服器會擋重複）。
+ * 第三個：登入權杖過期（伺服器回 401）——作答區先請他登入，不等填完按送出才知道。
  */
-function useMyAnswers(account: string | null, quizKey: string | null, nonce: number): [MyDailyAnswers | null | undefined, (next: MyDailyAnswers | null) => void] {
+function useMyAnswers(account: string | null, quizKey: string | null, nonce: number): [MyDailyAnswers | null | undefined, (next: MyDailyAnswers | null) => void, boolean] {
   const [mine, setMine] = useState<Mine>(undefined);
+  // 權杖換了（重新登入、重連時換新）也重讀，上一次的「權杖過期」不會卡著
+  const token = account ? getStoredToken() : null;
   useEffect(() => {
-    const token = account ? getStoredToken() : null;
     if (!account || !token || !quizKey) return;
     const ctrl = new AbortController();
     fetchMyDailyAnswers(token, ctrl.signal).then(
@@ -48,10 +52,10 @@ function useMyAnswers(account: string | null, quizKey: string | null, nonce: num
       () => { if (!ctrl.signal.aborted) setMine({ account, data: null }); },
     );
     return (): void => { ctrl.abort(); setMine(undefined); };
-  }, [account, quizKey, nonce]);
+  }, [account, token, quizKey, nonce]);
   const value = mine && account && mine.account === account ? mine.data : undefined;
   const set = useCallback((next: MyDailyAnswers | null) => { if (account) setMine({ account, data: next }); }, [account]);
-  return [value, set];
+  return value === 'login' ? [null, set, true] : [value, set, false];
 }
 
 function AnswerBox({ q, account, mine, onAnswered, onStale }: {
@@ -145,6 +149,8 @@ function TodayCard({ q, children }: { q: ThreadsQuizToday; children?: JSX.Elemen
   // 精簡牌譜 → 全站共用的牌譜圖（同 Threads 題目圖、牌譜紀錄）
   const text = d ? d.events.join('\n') : '';
   const parsed = useMemo(() => (d && text ? parseRecordText(text, { leaders: d.leaders }) : null), [d, text]);
+  const links = dailyQuizLinks(q, !!d && d.events.length > 0, { threads: THREADS_HREF, ig: IG_HREF });
+  const linkText = { record: t('dqRecord'), threads: 'Threads', ig: 'IG' };
   return (
     <article className="min-w-0 space-y-2" data-testid="daily-quiz-today">
       {q.question && <p className="text-sm font-bold text-amber-200" data-testid="daily-quiz-question">{q.question}</p>}
@@ -166,11 +172,13 @@ function TodayCard({ q, children }: { q: ThreadsQuizToday; children?: JSX.Elemen
           {text}
         </pre>
       ) : null}
-      <div className="flex flex-wrap gap-x-3 text-xs">
-        {q.recordUrl && <a href={q.recordUrl} target="_blank" rel="noopener noreferrer" className={linkCls}>{t('dqRecord')}<ExternalLink size={12} aria-hidden="true" /></a>}
-        <a href={q.threadsUrl ?? THREADS_HREF} target="_blank" rel="noopener noreferrer" className={linkCls}>Threads<ExternalLink size={12} aria-hidden="true" /></a>
-        {IG_HREF && <a href={IG_HREF} target="_blank" rel="noopener noreferrer" className={linkCls}>IG<ExternalLink size={12} aria-hidden="true" /></a>}
-      </div>
+      {links.length > 0 && (
+        <div className="flex flex-wrap gap-x-3 text-xs">
+          {links.map((l) => (
+            <a key={l.key} href={l.href} target="_blank" rel="noopener noreferrer" className={linkCls}>{linkText[l.key]}<ExternalLink size={12} aria-hidden="true" /></a>
+          ))}
+        </div>
+      )}
       {children}
     </article>
   );
@@ -218,10 +226,18 @@ export default function DailyQuizLive(): JSX.Element {
   }, [load]);
 
   const tq = board?.threads ?? null;
+  // 伺服器還在讀題目（或昨天的答案）：過幾秒補讀一次。還是沒讀完就等每分鐘那一次，不一直重試。
+  const waiting = threadsStillLoading(tq);
+  useEffect(() => {
+    if (!waiting) return undefined;
+    const id = window.setTimeout(() => { if (document.visibilityState !== 'hidden') load(); }, RETRY_MS);
+    return (): void => window.clearTimeout(id);
+  }, [waiting, load]);
+
   const today = tq?.today ?? null;
   const yesterdayId = tq?.yesterday?.exerciseId ?? null;
   const quizKey = today || yesterdayId ? `${today?.exerciseId ?? ''}|${yesterdayId ?? ''}` : null;
-  const [mine, setMine] = useMyAnswers(account, quizKey, nonce);
+  const [mine, setMine, expired] = useMyAnswers(account, quizKey, nonce);
 
   const onAnswered = (answer: WebAnswer): void => {
     if (!today) return;
@@ -253,7 +269,7 @@ export default function DailyQuizLive(): JSX.Element {
             <TodayCard q={today}>
               {today.detail ? (
                 // 換題目（key）：選到一半的清掉
-                <AnswerBox key={today.exerciseId} q={{ ...today, detail: today.detail }} account={account} mine={mine}
+                <AnswerBox key={today.exerciseId} q={{ ...today, detail: today.detail }} account={expired ? null : account} mine={mine}
                   onAnswered={onAnswered} onStale={() => load()} />
               ) : null}
             </TodayCard>
