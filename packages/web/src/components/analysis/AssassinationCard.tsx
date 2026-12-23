@@ -92,10 +92,7 @@ export default function AssassinationCard(): JSX.Element {
             <Crosshair size={15} className="shrink-0 text-zinc-400" aria-hidden />
             <h3 className="text-xs font-semibold text-zinc-300">{t(`${g}.title`)}</h3>
             {/* 2026-10-30：副標與規則收進 ⓘ */}
-            <InfoTip title={t('analytics.deep.assassination.title')}>
-              <p>{t('analytics.deep.assassination.sub')}</p>
-              <p>{t('analytics.deep.assassination.rule')}</p>
-            </InfoTip>
+            <InfoTip title={t('analytics.deep.assassination.title')} help="help-outcomes">{t('analytics.deep.assassination.sub')}</InfoTip>
           </div>
           <GlanceLegend items={hitLegend(t)} />
         </div>
@@ -330,6 +327,7 @@ export function AssassinationSeatTable(): JSX.Element {
       rowKey={r => r.key}
       highlightRow={r => r.kind !== undefined}
       footnote={<>{t(`${k7}.note`)} {t('analytics.r6.tabsa.outcomeTable.lowSample', { min })}</>}
+      footnoteHelp="help-outcomes"
     />
   );
 

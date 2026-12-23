@@ -55,11 +55,9 @@ export default function AbnormalPlayerLine({ name, tier }: { name: string; tier:
     <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-zinc-400" data-testid="abnormal-player-line">
       <span className="inline-flex items-center gap-1">
         {t(`${C}.player.title`)}
-        <InfoTip title={t(`${C}.player.title`)} testId="abnormal-player-info">
-          <p>{t(`${C}.help.what`)}</p>
-          <p>{t(`${C}.help.all`)}</p>
-          <p>{t(`${C}.help.right`)}</p>
-          <p>{t(`${C}.player.help`, { min: ABNORMAL_PLAYER_MIN_N })}</p>
+        <InfoTip title={t(`${C}.player.title`)} help="help-abnormal" testId="abnormal-player-info">
+          <p>{t(`${C}.tip`)}</p>
+          <p>{t(`${C}.player.tip`, { min: ABNORMAL_PLAYER_MIN_N })}</p>
         </InfoTip>
       </span>
       {ABNORMAL_MEASURES.map(item)}

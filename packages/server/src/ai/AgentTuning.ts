@@ -1360,6 +1360,11 @@ export interface AgentTuning extends ConsensusTuningRB {
    * 第 53 回合（站長 11/19「忠臣的能力還不夠從完全無資訊局找到全好」；`Round53.ts`）：精確挑隊。忠臣、派西當隊長時，把最後的隊換成
    * 含自己、人數對的隊裡 P(這隊沒有紅) 最高的一隊（世界集合 = 確定性層 L1*，派西含拇指恰好一紅一藍）。1 = 機器人自己的後驗權重、2 = L1* 世界均勻權重。
    * 原本的隊已經最高就不換；只換挑隊、不換投票。0 = 關。
+   * 3（2026-12-23，站長 12/17「忠臣不派到姆指的機會跟思維要更高」；`docs/ai/LOYAL_VIEW.md` §17）：只給忠臣（派西照自己的流程）、10 人局、第 3 局起（第 2 局只有強制局），用自己的後驗；
+   * 在前向推理的隊上換（區間判斷法在它後面，照舊可以再換）；明顯比較乾淨才換（`EXACT_PICK_NEAR`）。前面故意不派最乾淨那隊的步驟照留：照派上一局成功的隊
+   * （`goodReuseExact`）、紅方兩勝的第 4 局（`r4MatchPoint`、紅藍紅）不換；五格的組成（`consensusLayerRB`；同一格裡「超前未定的人排後面」只是排序，讓開）、
+   * 完全照派上一隊（`exactCopy93`）、練習房重派這一局派過的隊（`engineCopyGuard98`）、練習房的拆車（`r1Split85`）、自己湖過的宣告、前向推理換隊的關卡照守。
+   * 候選和區間判斷法同一份。梅林照「坐在他位置的忠臣」派的隊也跟著。
    */
   exactPick53: number;
   /**
@@ -1895,7 +1900,11 @@ export interface AgentTuning extends ConsensusTuningRB {
    * 「含自己、不含整個第 1 局的隊」裡後驗 P(沒有紅) 最高的那一隊 ≥ 這個值 × 原本那一隊，就改派那一隊（第 30 回合 `loyalR2Reuse` 的同一個做法，用在失敗之後）。0 = 關。
    */
   r1Split85: number;
-  /** 第 85 回合：`r1Split85` 的範圍（位元）：1 = 梅林也做；2 = 不只前一局——之前任何一局出了失敗牌、包含整個第 1 局的隊都算；4 = 強制局也做。 */
+  /**
+   * 第 85 回合：`r1Split85` 的範圍（位元）：1 = 梅林也做；2 = 不只前一局——之前任何一局出了失敗牌、包含整個第 1 局的隊都算；4 = 強制局也做；
+   * 8 = 第 3 局，沒坐過第 1 局那一隊的隊長，沒有一個拆開的隊過得了自己的乾淨票門檻時，改拿原本那一隊當尺：有它的 λ 倍乾淨就過（`Round85.ts` `r1SplitBar85`），
+   * 而且拆開的隊也照共識層的五格規則（偏紅、鐵紅不派）。量過不比現在好，沒有地方開（#623）。
+   */
   r1Split85Scope: number;
   /**
    * 第 85 回合（`Round85.ts`；站長 2026-11-26「模擬瓦的非尾派忠臣/派西維爾也應該要找前一局開紅的」）：前一局任務失敗、非尾派（第 1–4 次）、忠臣／派西當隊長，
@@ -2115,7 +2124,7 @@ export interface AgentTuning extends ConsensusTuningRB {
   merlinLoyalBaseR: number;
   /**
    * 2026-12-16 忠臣的區間判斷法（`LoyalInterval.ts`、`belief/intervalView.ts`；Edward「149外白 如果多好(最多一壞) => 0偏壞 / 如果多壞(至少二壞) => 0偏好」
-   * 「因此 最後 26 這個區間 不管走哪條路 都是最多一壞 => 必可以選至少一個」）：忠臣（10 人局）當隊長、不是強制局或紅方兩勝的關鍵局時，
+   * 「因此 最後 26 這個區間 不管走哪條路 都是最多一壞 => 必可以選至少一個」）：忠臣（10 人局、第 2 局起）當隊長、不是強制局、沒有一方兩勝時（wiki-207：好人兩勝藏梅林優先、紅方兩勝只看開不開藍），
    * 從錨點（出過失敗的隊）找綁在一起的那群人，照他們有幾壞切兩條路；每條路守住不變量（不帶「至少 n 壞」那群人、不帶兩條路都偏壞的人）各提一隊，
    * 派比較重的那條路的隊（不湊兩條路），分數差不多時照容錯、光譜。找不到可以分的群組時照舊。位元：1 = 派隊；2 = 投票（同一套讀法：守住不變量、在比較重的那條路上和自己會派的隊差不多 → 同意；破了不變量又明顯比較髒 → 反對；其他照原本的票）。0 = 關。
    * **預設 3**（站長 2026-12-17「忠臣的區間判斷法 打開 並且同時修正」；同時 `loyalFlowView` 加位元 32：一個動作只算一次）。
@@ -3545,7 +3554,7 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   tailClean52: 2,
   merlinKnownRed54: 7, // round 54, adopted by the site owner 2026-11-19 (confirmation passed)
   failedReuse54: 0,
-  exactPick53: 0,
+  exactPick53: 3, // 2026-12-23: a loyal leader's team → a clearly cleaner one of its own posterior, past the owner-ruled steps (LOYAL_VIEW.md §17)
   viewpoint53: 3, // round 53b V3P, adopted by the site owner 2026-11-20 (勝率優先; confirmed on the current defaults in round 56b)
   copyDiscount55: 0,
   copyRepeat55b: 0,
@@ -5287,7 +5296,7 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
   }
   if (name === 'r1Split85Scope') {
     const value = raw === undefined ? 0 : Number.parseInt(raw, 10);
-    if (!Number.isInteger(value) || value < 0 || value > 7) throw new Error(`r1Split85Scope needs an integer 0–7, got "${raw}"`);
+    if (!Number.isInteger(value) || value < 0 || value > 15) throw new Error(`r1Split85Scope needs an integer 0–15, got "${raw}"`);
     return { r1Split85Scope: value };
   }
   if (name === 'merlinInnerBlackShield87' || name === 'merlinInnerBlackShieldTemp87' || name === 'merlinInnerBlackShieldRate87') {
@@ -5434,7 +5443,7 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
   }
   if (name === 'exactPick53') {
     const value = raw === undefined ? 1 : Number.parseInt(raw, 10);
-    if (!Number.isInteger(value) || value < 0 || value > 2) throw new Error(`exactPick53 needs 0–2, got "${raw}"`);
+    if (!Number.isInteger(value) || value < 0 || value > 3) throw new Error(`exactPick53 needs 0–3, got "${raw}"`);
     return { exactPick53: value };
   }
   if (name === 'tailClean52') {

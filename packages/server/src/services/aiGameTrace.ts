@@ -11,9 +11,11 @@
  *     services/aiGameForum.ts 貼到 DC 論壇 #牌譜紀錄與覆盤（2026-11-09 起；格式同記錄員的待檢視貼文），附 trace.json。
  *   - 伺服器 GET /api/ai-games…（routes/aiGames.ts）從 DC 讀 trace.json 給網站「百科AI 對局」頁。
  *
- * 這個檔只有純函式（不連網路、不 import src/ai），伺服器與腳本共用；網站另有結構相同的型別（packages/web/src/utils/aiGames.ts）。
+ * 這個檔只有純函式（不連網路、不 import src/ai），伺服器與腳本共用；網站另有結構相同的型別（packages/web/src/utils/aiGames.ts），
+ * 決定的種類、名字、第幾局第幾次兩邊共用 @avalon/shared（aiDecision.ts）。
  * 內容含真人暱稱（房間裡本來就看得到），只貼在 DC；公開的 GitHub Actions log 不能出現任何一局的內容。
  */
+import { AI_DECISION_KINDS, AI_DECISION_KIND_LABEL, decisionWhere, type AiDecisionKind } from '@avalon/shared';
 
 export const AI_GAME_FORMAT = 'avalon-ai-game';
 export const AI_GAME_VERSION = 1;
@@ -34,12 +36,6 @@ export const DISCORD_MESSAGE_MAX = 1900;
 export const AI_GAME_MAX_FOLLOWUPS = 20;
 /** 網站「百科AI 對局」頁。 */
 export const AI_GAMES_SITE_URL = 'https://avalonpediatw.com/#ai-games';
-
-export type AiDecisionKind = 'team' | 'vote' | 'mission' | 'lake' | 'declare' | 'assassinate';
-export const AI_DECISION_KINDS: readonly AiDecisionKind[] = ['team', 'vote', 'mission', 'lake', 'declare', 'assassinate'];
-export const AI_DECISION_KIND_LABEL: Readonly<Record<AiDecisionKind, string>> = {
-  team: '派隊', vote: '投票', mission: '任務', lake: '湖', declare: '湖的宣告', assassinate: '刺殺',
-};
 
 export type Camp = 'good' | 'evil';
 
@@ -262,14 +258,6 @@ function clip(s: string, max: number): string {
 
 // ── 決定與每一局 ──────────────────────────────────────────────────────────────────────
 
-/** 決定在哪一段：「第 2 局第 1 次」「第 2 局任務後」「刺殺」。 */
-export function decisionWhere(d: Pick<AiDecision, 'kind' | 'round' | 'attempt'>): string {
-  if (d.kind === 'assassinate') return '刺殺';
-  if (d.kind === 'lake' || d.kind === 'declare') return `第 ${d.round} 局任務後`;
-  if (d.kind === 'mission') return `第 ${d.round} 局${d.attempt ? `第 ${d.attempt} 次` : ''}任務`;
-  return `第 ${d.round} 局第 ${d.attempt} 次`;
-}
-
 /** 一個決定的標題行：「#12 3家 派西維爾 百科AI_21・投票：反對」。 */
 export function decisionHead(d: AiDecision): string {
   const fb = d.source === 'fallback' ? '（預設動作）' : '';
@@ -474,9 +462,12 @@ export function escapeMarkdown(s: string): string {
  */
 export function formatFlagReply(d: AiDecision, note: string, name: string): string {
   const who = name ? escapeMarkdown(name) : '匿名';
+  const where = decisionWhere(d);
+  const kind = AI_DECISION_KIND_LABEL[d.kind];
   const lines = [
     `**【網站回饋】這步怪怪的** — ${who}`,
-    `${decisionWhere(d)}・${seatZh(d.seat)} ${roleZh(d.role)} ${d.nick}・${AI_DECISION_KIND_LABEL[d.kind]}：${d.action}（決定 #${d.id}）`,
+    // 「刺殺 5家」「派隊 1、3家」：動作已經寫了種類，不再寫一次（#663）
+    `${where && `${where}・`}${seatZh(d.seat)} ${roleZh(d.role)} ${d.nick}・${d.action.startsWith(kind) ? '' : `${kind}：`}${d.action}（決定 #${d.id}）`,
     ...(note ? note.split('\n').map((l) => `> ${l}`) : ['> （沒有寫原因）']),
   ];
   return clip(lines.join('\n'), 2000);

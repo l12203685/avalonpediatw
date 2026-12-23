@@ -139,17 +139,7 @@ function Body({ data, viewTabs }: { data: AbnormalCohortData; viewTabs: ReactNod
     <section className="space-y-2 rounded-lg border border-zinc-800 bg-zinc-950/40 p-2" data-testid="abnormal-cohort">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <h4 className="text-xs font-bold text-zinc-200">{t(`${K}.decisive.title`)}</h4>
-        <InfoTip title={t(`${C}.title`)} testId="abnormal-cohort-info">
-          <p>{t(`${C}.help.what`)}</p>
-          <p>{t(`${C}.help.situation`)}</p>
-          <p>{t(`${C}.help.all`)}</p>
-          <p>{t(`${C}.help.key`)}</p>
-          <p>{t(`${C}.help.right`)}</p>
-          <p>{t(`${C}.help.notFlip`)}</p>
-          <p>{t(`${C}.help.data`)}</p>
-          <p>{t(`${K}.decisive.help.tiers`)}</p>
-          <p>{t(`${K}.help.causality`)}</p>
-        </InfoTip>
+        <InfoTip title={t(`${C}.title`)} help="help-abnormal" testId="abnormal-cohort-info">{t(`${C}.tip`)}</InfoTip>
         {viewTabs}
       </div>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -167,9 +157,7 @@ function Body({ data, viewTabs }: { data: AbnormalCohortData; viewTabs: ReactNod
         caption={<span className="text-[11px] text-zinc-500">{t(`${C}.tableCaption`, { mode: t(`${C}.mode.${mode}`), role: roleLabel(role) })}</span>}
       />
       <p className="text-[11px] text-zinc-500" data-testid="abnormal-cohort-unrated">
-        {t(`${C}.unrated`, { n: unrated, situation: situationLabel(situation), measure: measureLabel(measure) })}
-        {' '}
-        {t(`${C}.dropped`, { n: data.inconsistent[situation], situation: situationLabel(situation) })}
+        {t(`${C}.dropped`, { situation: situationLabel(situation), n: data.inconsistent[situation] })} {t(`${K}.unratedMeasure`, { measure: measureLabel(measure), n: unrated })}
       </p>
       <CohortGrid
         grid={grid}
@@ -179,13 +167,6 @@ function Body({ data, viewTabs }: { data: AbnormalCohortData; viewTabs: ReactNod
         controls={situationSelect}
         unit={t(`${K}.decisive.unit`)}
         caption={t(`${C}.gridCaption`, { situation: situationLabel(situation), mode: t(`${C}.mode.${mode}`), role: roleLabel(role) })}
-        help={(
-          <>
-            <p>{t(`${K}.help.grid`)}</p>
-            <p>{t(`${C}.help.gridN`)}</p>
-            <p>{t(`${K}.help.causality`)}</p>
-          </>
-        )}
         testId="abnormal-cohort-grid"
       />
     </section>

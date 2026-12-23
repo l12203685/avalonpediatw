@@ -353,6 +353,17 @@ export function consumeLinkedProviderToken(): string | null {
   }
 }
 
+/** 剛登入／綁定回來、App 還沒接走的 token（網址的 ?oauth_token=、重新載入前暫存的那一顆）：只看，不拿走。沒有 = null。 */
+export function arrivingLoginToken(): string | null {
+  const fromUrl = new URLSearchParams(window.location.search).get('oauth_token');
+  if (fromUrl) return fromUrl;
+  try {
+    return localStorage.getItem(BIND_REFRESH_TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
 /** 從 URL 讀取 OAuth 錯誤參數（?auth_error=...），清除後回傳錯誤訊息，無則回傳 null */
 export function extractOAuthErrorFromUrl(): string | null {
   const params = new URLSearchParams(window.location.search);

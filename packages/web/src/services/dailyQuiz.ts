@@ -9,6 +9,7 @@
  * 聊天室的每日思考題（伺服器回應裡的 open／revealed）首頁不再顯示，這裡也不讀。
  */
 
+import { authHeaders } from './apiRequest';
 import { SERVER_URL } from './serverUrl';
 
 /** 網站上畫題目、作答要的（沒有真人那一步）。 */
@@ -63,6 +64,8 @@ export function threadsStillLoading(t: Pick<ThreadsQuiz, 'pending' | 'yesterdayP
 }
 
 export interface DailyQuizBoard {
+  /** 伺服器回這一份的時間（毫秒）：看是不是同一天、哪一份比較新。 */
+  now: number;
   /** 今天 Threads／IG 那一題、昨天那一題的答案。舊伺服器沒有 = 兩個都 null。 */
   threads: ThreadsQuiz;
 }
@@ -110,7 +113,7 @@ function parseThreads(raw: unknown): ThreadsQuiz {
 export function parseDailyQuizBoard(raw: unknown): DailyQuizBoard | null {
   const d = raw as Record<string, unknown> | null;
   if (!d || d.ok !== true) return null;
-  return { threads: parseThreads(d.threads) };
+  return { now: isNum(d.now) ? d.now : Date.now(), threads: parseThreads(d.threads) };
 }
 
 export async function fetchDailyQuiz(signal?: AbortSignal): Promise<DailyQuizBoard | null> {
@@ -150,8 +153,6 @@ export function parseMyDailyAnswers(raw: unknown): MyDailyAnswers | null {
       : null,
   };
 }
-
-const authHeaders = (token: string): Record<string, string> => ({ 'Content-Type': 'application/json', Authorization: `Bearer ${token}` });
 
 /** 我的答案；登入權杖過期、沒登入（401）→ 'login'（作答區先請他登入）；讀不到 → null。 */
 export async function fetchMyDailyAnswers(token: string, signal?: AbortSignal): Promise<MyDailyAnswers | 'login' | null> {

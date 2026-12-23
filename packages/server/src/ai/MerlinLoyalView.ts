@@ -49,7 +49,7 @@ export const MERLIN_LV_KEEP_THUMB = 4;
 export const MERLIN_LV_BITE_ONLY = 8;
 /**
  * 位元 16：嚴格 C7（M3）。現行的隊就算派得出來、不帶看得到的紅，也重挑派得出來的隊裡公開最乾淨的那支（同分現行的先）；
- * 能力避開時也一樣，在不鐵咬的乾淨隊裡重挑公開最乾淨的。沒開 = 現行的隊過關就照舊（現行的預設 `merlinLoyalStyle` 本來就挑公開最乾淨的）。
+ * 能力避開時也一樣，在不鐵咬的乾淨隊裡重挑公開最乾淨的。沒開 = 現行的隊過關就照舊（現行預設的 `merlinLoyalStyle` 挑的不一定是公開最乾淨的那一支）。
  */
 export const MERLIN_LV_STRICT_C7 = 16;
 /**
@@ -229,7 +229,7 @@ export function merlinLoyalViewPick(
     const mostRobust = merlinBaseRobustClaim(cells.length, rob(pick.team), maxR, loyal.length);
     return { ...base, team: [...pick.team], mode: 'loyal', fromBlock, gatedOut: gatedOut && keyOf(gatedOut.team) !== keyOf(pick.team) ? gatedOut : null, explainedFor, mostRobust };
   }
-  // 派得出來的隊全都帶看得到的紅：用能力避開（M0 後半）。現行的隊已經不帶看得到的紅、過他的關卡 → 照舊（現行的排序本來就是公開最乾淨）；
+  // 派得出來的隊全都帶看得到的紅：用能力避開（M0 後半）。現行的隊已經不帶看得到的紅、過他的關卡 → 照舊（少換；位元 16 才重挑公開最乾淨的）；
   // 不然換成不帶看得到的紅、公開最乾淨的那支（最不暴露）。
   // 鐵咬的隊最暴露（只有知道誰是紅才咬得下去）：先在不鐵咬的乾淨隊裡挑，全都鐵咬才不管。
   const pubTop = argmax(scored.filter((c) => c.block === null)) ?? argmax(scored);
@@ -240,20 +240,6 @@ export function merlinLoyalViewPick(
   if (!least) return { ...base, team: [...cur], mode: 'kept', fromBlock, teamBites: bites(fromBlock) };
   merlinLoyalViewStats.ability++;
   return { ...base, team: [...least.team], mode: 'ability', fromBlock, avoided, teamBites: bites(least.block) };
-}
-
-/** 現行的隊換成 `merlinLoyalViewPick` 的隊（沒換 = `cur` 本身）。 */
-export function merlinLoyalViewTeam(
-  tuning: Readonly<Partial<AgentTuning>>,
-  obs: PlayerObservation,
-  cur: readonly string[],
-  allowed: (team: readonly string[]) => boolean,
-  publicAllowed: (team: readonly string[]) => boolean,
-  barred: readonly string[],
-): readonly string[] {
-  const p = merlinLoyalViewPick(tuning, obs, cur, allowed, publicAllowed, barred);
-  if (!p || keyOf(p.team) === keyOf(cur)) return cur;
-  return p.team;
 }
 
 // ── 白話（覆盤的寫法：只寫公開紀錄的邏輯，不寫機率、不寫只有梅林知道的事） ──

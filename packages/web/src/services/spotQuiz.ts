@@ -13,7 +13,7 @@ import {
   type ReplayQuizAnswerValue,
   type ReplayQuizQuestion,
 } from './replayQuiz';
-import { SERVER_URL } from './serverUrl';
+import { authHeaders, requestJson } from './apiRequest';
 
 export {
   ACTION_LABELS,
@@ -118,33 +118,6 @@ export interface SpotQuizPublicSummary {
   byAction: Record<ReplayQuizAction, number>;
   topTags: SpotQuizTagStat[];
   updatedAt: string | null;
-}
-
-export class SpotQuizApiError extends Error {
-  constructor(
-    message: string,
-    readonly status: number,
-    readonly code?: string,
-  ) {
-    super(message);
-    this.name = 'SpotQuizApiError';
-  }
-}
-
-async function requestJson<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const res = await fetch(`${SERVER_URL}${path}`, init);
-  const data = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
-  if (!res.ok) {
-    throw new SpotQuizApiError(data.error || `請求失敗 (${res.status})`, res.status, data.code);
-  }
-  return data as T;
-}
-
-function authHeaders(token: string): Record<string, string> {
-  return {
-    'Content-Type': 'application/json',
-    Authorization: `Bearer ${token}`,
-  };
 }
 
 export function fetchNextSpotQuiz(

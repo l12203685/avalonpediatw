@@ -9,11 +9,11 @@ import { useMemo, useState } from 'react';
 import { RecordSheet } from '../records/RecordSheet';
 import { RecordTextLine } from '../records/RecordTextLine';
 import { aiGameRecordGame } from '../../utils/recordAdapters';
+import { AI_DECISION_KINDS, AI_DECISION_KIND_LABEL, decisionWhere, type AiDecisionKind } from '@avalon/shared';
 import { ExternalLink } from 'lucide-react';
 import DecisionCard from '../practice/DecisionCard';
 import {
-  AI_DECISION_KINDS, AI_DECISION_KIND_LABEL, decisionWhere, resultText, reviewSections, roleZh, seatText,
-  type AiDecision, type AiDecisionKind, type AiGameSeat, type AiGameTrace,
+  resultText, reviewSections, roleZh, seatText, type AiDecision, type AiGameSeat, type AiGameTrace,
 } from '../../utils/aiGames';
 import { aiGamesErrorText, flagAiDecision } from '../../services/aiGames';
 import { displayRoleName } from '../../utils/roleSlang';

@@ -14,6 +14,7 @@ import { goodVoteAltKeeps } from './GoodVoteAlt';
 import { onTeamSuspectKeeps } from './BlueRound32';
 import { matchPointSafe, r4MatchPointNow } from './R4MatchPoint';
 import { LOYAL_FLOW_ACT_DEDUPE, loyalFlowViewApplies } from './belief/loyalFlowView';
+import { r1SplitBar85 } from './Round85';
 
 /** R4 at 7+ players: a mission needs two fail cards (round 24 `goodR4TwoFail`). */
 function twoFailRound(obs: PlayerObservation): boolean {
@@ -53,13 +54,14 @@ function r4TwoFailHalfNow(obs: PlayerObservation): boolean {
 /**
  * `goodCleanVote` 這一票用的門檻：忠臣這一票讀了「每個動作只算一次」的忠臣視角（`loyalFlowView` 位元 32）而且 `goodCleanVoteOnce` 開著 → 用它
  * （同一個尺度上校準過的門檻）；其他照 `goodCleanVote`。關著（`goodCleanVote` = 0）照舊關著。
+ * 只有投票階段才換門檻：`loyalFlowViewApplies` 照當下的階段看位元（派隊是另一個位元），在派隊階段呼叫不該拿到投票的門檻（#623）。
  */
 export function goodCleanVoteTau(tuning: Readonly<AgentTuning>, obs: PlayerObservation): number {
   const tau = tuning.goodCleanVote ?? 0;
   const once = tuning.goodCleanVoteOnce ?? 0;
   if (!(tau > 0) || !(once > 0)) return tau;
   const cfg = bayesOptionsOf(tuning).loyalFlow;
-  return cfg && (cfg.phases & LOYAL_FLOW_ACT_DEDUPE) !== 0 && loyalFlowViewApplies(cfg, obs) ? once : tau;
+  return obs.gamePhase === 'team_vote' && cfg && (cfg.phases & LOYAL_FLOW_ACT_DEDUPE) !== 0 && loyalFlowViewApplies(cfg, obs) ? once : tau;
 }
 
 /** true = 這一票改投黑。 */
@@ -76,7 +78,8 @@ export function goodCleanVoteReject(tuning: Readonly<AgentTuning>, obs: PlayerOb
   const p = teamSafe(tuning, obs, team, 2);
   // 第 26 回合 `goodVoteAlt`：否決換來的隊（下一任隊長派的）不比這隊乾淨 → 不投黑。
   // 第 32 回合 `goodOnTeamSuspect`：在隊上的內黑要指得出是誰。
-  return p !== null && p < tau && !goodVoteAltKeeps(tuning, obs, p) && !onTeamSuspectKeeps(tuning, obs);
+  // `r1Split85Scope` 位元 8：隊長拆開第 1 局的隊時，拿原本那一隊當尺（不在範圍內是 Infinity，照絕對門檻）。
+  return p !== null && p < tau && p < r1SplitBar85(tuning, obs, team, tau) && !goodVoteAltKeeps(tuning, obs, p) && !onTeamSuspectKeeps(tuning, obs);
 }
 
 /**

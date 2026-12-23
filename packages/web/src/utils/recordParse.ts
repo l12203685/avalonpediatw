@@ -163,30 +163,37 @@ const TEAM_SIZES: ReadonlyArray<readonly [number, readonly number[]]> = [
 
 const seatNumber = (seat: string): number => (seat === '0' ? 10 : Number(seat));
 
-/**
- * 8～10 人的任務人數一樣，看首湖分：湖中女神開局在最後一家手上，第 2 輪任務後第一次用，
- * 所以首湖的持有者是 8 家 → 8 人、9 家 → 9 人、0 家 → 10 人。
- * 沒有首湖，或牌譜裡出現比他更後面的座位（對不上）→ 10（本站以 10 人局為主）。
- */
-function largeTableSeats(game: Pick<RecordGame, 'rounds' | 'lakes' | 'config'>): number {
-  const holder = seatNumber(game.lakes.find((l) => l.after === 2)?.holder ?? '0');
-  if (holder < 8) return 10;
+type SeatEvidence = Pick<RecordGame, 'rounds' | 'lakes' | 'config'>;
+
+/** 牌譜裡沒有比第 n 家更後面的座位。 */
+function seatsWithin(game: SeatEvidence, n: number): boolean {
   const seen = [
     ...game.rounds.flatMap((r) => r.proposals.flatMap((p) => [p.team, ...p.votes])),
     ...game.lakes.flatMap((l) => [l.holder, l.target]),
     game.config,
   ].join('').replace(/[^0-9]/g, '');
-  return [...seen].every((s) => seatNumber(s) <= holder) ? holder : 10;
+  return [...seen].every((s) => seatNumber(s) <= n);
 }
 
 /**
- * 從牌譜看是幾人局（假設從第 1 輪開始）：任務人數只對得上一種 5～7 人 → 那個人數；對得上 8～10 人 → 再看首湖（largeTableSeats）；
- * 對不上或分不出來 → null。
+ * 8～10 人的任務人數一樣，看首湖分：湖中女神開局在最後一家手上，第 2 輪任務後第一次用，
+ * 所以首湖的持有者是 8 家 → 8 人、9 家 → 9 人、0 家 → 10 人。
+ * 沒有首湖，或牌譜裡出現比他更後面的座位（對不上）→ 10（本站以 10 人局為主）。
  */
-export function seatsFromRecord(game: Pick<RecordGame, 'rounds' | 'lakes' | 'config'>): number | null {
+function largeTableSeats(game: SeatEvidence): number {
+  const holder = seatNumber(game.lakes.find((l) => l.after === 2)?.holder ?? '0');
+  return holder >= 8 && seatsWithin(game, holder) ? holder : 10;
+}
+
+/**
+ * 從牌譜看是幾人局（假設從第 1 輪開始）。`named`：上面的標題寫的「8 人局」（utils/wikiSections.ts）——任務人數和座位都對得上就照它。
+ * 沒寫或對不上：任務人數只對得上一種 5～7 人 → 那個人數；對得上 8～10 人 → 再看首湖（largeTableSeats）；分不出來 → null。
+ */
+export function seatsFromRecord(game: SeatEvidence, named?: number): number | null {
   const sizes = game.rounds.filter((r) => r.mission).map((r) => r.mission.length);
   if (sizes.length === 0) return null;
   const fits = TEAM_SIZES.filter(([, t]) => sizes.every((s, i) => t[i] === s)).map(([n]) => n);
+  if (named && fits.includes(named < 8 ? named : 10) && seatsWithin(game, named)) return named;
   if (fits.includes(10)) return largeTableSeats(game);
   return fits.length === 1 ? fits[0] : null;
 }

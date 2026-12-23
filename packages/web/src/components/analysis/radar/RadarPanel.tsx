@@ -8,6 +8,7 @@ import { fmtPct, fmtTheoryPct } from '../../../services/api';
 import type { AnalysisTheorySettings } from '../../../services/api';
 import { Advanced, GlanceRow, MeterBar, Takeaway, formatInt, type GlanceTone } from '../ui';
 import { pctText, radarGlance, type Sentence } from '../core/glance';
+import HelpLink from '../../HelpLink';
 import { useBenchmarkSection } from '../../../stats/benchmarkRows';
 import { fieldAxisValues, roleWindowSizes, type AxisKey, type AxisRow } from './radarModel';
 
@@ -219,6 +220,7 @@ export default function RadarPanel({
           </div>
           <p className="mt-2 text-[11px] leading-snug text-zinc-500">
             {hasField && benchmarks ? t(knight ? `${G}.knightRefLine` : `${G}.refLine`, { n: benchmarks.maxGames }) : t(`${G}.refLineNone`)}
+            {knight && <> <HelpLink anchor="help-knight-radar" /></>}
           </p>
         </section>
       </div>
