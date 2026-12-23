@@ -99,6 +99,9 @@ export class FlowFeatures {
 
   teamMask(i: number): number { return this.teamMasks[i]; }
 
+  /** 第 i 次提議那一局要幾張失敗才算失敗。 */
+  failsRequired(i: number): number { return this.failsReq[this.flow.votes[i].round - 1] ?? 1; }
+
   /**
    * 第 26 回合（線上讀票）：從同一局較短的資訊流的快取接手第 0 … upTo − 1 次提議的特徵（那些特徵只看到那次提議為止的紀錄，
    * 資訊流變長也不會變）。呼叫端保證兩個資訊流的前 upTo 次提議相同。
@@ -270,7 +273,7 @@ export class FlowFeatures {
       out[0] = Math.min(2, allies) / 2;
       out[1] = allies > 0 ? 1 : 0;
       out[2] = on && allies > 0 ? 1 : 0;
-      out[3] = popcount(w & team) >= (this.failsReq[this.flow.votes[i].round - 1] ?? 1) ? 1 : 0;
+      out[3] = popcount(w & team) >= this.failsRequired(i) ? 1 : 0;
       out[4] = on && allies === 0 ? 1 : 0;
     } else if (cls === 'merlin') {
       const seen = (w & team & ~mordredBit) !== 0;

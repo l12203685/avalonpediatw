@@ -72,8 +72,6 @@ export function ml90Cfg(t: Readonly<Partial<AgentTuning>>): Ml90Cfg | undefined 
   return { model: m, percival: (s & 1) !== 0, noPicks: (s & 2) !== 0, publicViews: (s & 4) !== 0, half: (s & 8) !== 0 };
 }
 
-export const ml90Key = (c: Ml90Cfg): string => `ml90|${c.model}|${c.percival ? 1 : 0}${c.noPicks ? 1 : 0}${c.publicViews ? 1 : 0}${c.half ? 1 : 0}`;
-
 /** 這個觀察用不用第 1 號：藍方座位（紅方凍結）的忠臣（派西要位元 1）；公開忠臣視角要位元 4；位元 2 = 派隊時不用。 */
 export function ml90Applies(cfg: Ml90Cfg | undefined, obs: PlayerObservation): boolean {
   if (!cfg) return false;

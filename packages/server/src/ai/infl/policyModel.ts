@@ -11,7 +11,7 @@ import type { ReplayGame } from '../benchmark/sheetsReplay';
 import { campOf } from '../benchmark/sheetsReplay';
 import { fitLogisticRegression, dot, sigmoid } from './logistic';
 import { FEATURE_NAMES, FlowFeatures, N_BASE, N_EXTRA, RED_CLASSES, ROLE_CLASSES, roleClassOf, type RoleClass } from './voteFeatures';
-import { bitOf, type Flow } from './flow';
+import { bitOf, popcount, type Flow } from './flow';
 
 export const P_CLIP = 0.005;
 
@@ -93,139 +93,222 @@ export function policyVoteProb(m: PolicyModel, cls: RoleClass, x: ArrayLike<numb
   return approve ? p : 1 - p;
 }
 
-function logSumExp(xs: readonly number[]): number {
+function logSumExp(xs: ArrayLike<number>, n = xs.length): number {
   let mx = -Infinity;
-  for (const x of xs) if (x > mx) mx = x;
+  for (let k = 0; k < n; k++) if (xs[k] > mx) mx = xs[k];
   if (!Number.isFinite(mx)) return mx;
   let s = 0;
-  for (const x of xs) s += Math.exp(x - mx);
+  for (let k = 0; k < n; k++) s += Math.exp(xs[k] - mx);
   return mx + Math.log(s);
 }
 
 const readers = new WeakMap<FlowFeatures, Map<PolicyModel, PolicyVoteReader>>();
 
 /**
- * 這份資訊流特徵、這個模型的讀者（2026-12-02）：同一局的每個觀察者共用，`baseDots` 與 `seatLog` 的快取跟著留下來
- * （以前每次後驗都開一個新的，十個視角各算一次同樣的票）。
+ * 這份資訊流特徵、這個模型的讀者（2026-12-02）：同一局的每個觀察者共用，算過的票跟著留下來
+ * （以前每次後驗都開一個新的，十個視角各算一次同樣的票）。`shorterOf` = 同一局較短的資訊流（前 `upTo` 次提議一樣），新開的讀者接著它算。
  */
-export function readerFor(model: PolicyModel, features: FlowFeatures): PolicyVoteReader {
+export function readerFor(model: PolicyModel, features: FlowFeatures, shorterOf?: (ff: FlowFeatures) => { parent: FlowFeatures; upTo: number } | null): PolicyVoteReader {
   let byModel = readers.get(features);
   if (!byModel) { byModel = new Map(); readers.set(features, byModel); }
   let r = byModel.get(model);
-  if (!r) { r = new PolicyVoteReader(model, features); byModel.set(model, r); }
+  if (!r) {
+    r = new PolicyVoteReader(model, features);
+    const from = shorterOf?.(features);
+    const shorter = from ? readers.get(from.parent)?.get(model) : undefined;
+    if (from && shorter) r.adoptFrom(shorter, from.upTo);
+    byModel.set(model, r);
+  }
   return r;
 }
 
 /** 三個角色排到三個人的六種排列。 */
 const PERMS3: readonly (readonly number[])[] = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
 
+/** 一次提議、一個座位（j 湖到的結果固定）：七類內積，和這張票在每一種情況下的 log 機率（NaN = 還沒算）。 */
+interface VoteCell { dots: Float64Array; logs: Float64Array }
+/** `VoteCell.logs` 的位置：四個紅角色 ×（隊上隊友 0／1／2+）×（這隊能不能失敗）、藍 ×（隊上有沒有紅）、梅林 ×（看不看得到紅）×（有沒有紅）。 */
+const BLUE_AT = 24;
+const MERLIN_AT = 26;
+const CELL_LOGS = 30;
+
+/** `RED_CLASSES` 裡莫德雷德的位置和其他三個（直接寫：循環匯入，模組最上層讀不到 `voteFeatures` 的常數）。 */
+const MORDRED = 2;
+const NOT_MORDRED: readonly number[] = [0, 1, 3];
+
+/**
+ * 一個世界裡，每個座位到第 `len` 次提議為止的票（log，照提議的順序加；NaN = 還沒算）。`logs` 依序是：
+ * [座位 × 4 ＋ 紅角色]（藍的座位用第 0 格）、從 `merlin` 起 [座位 × 紅的人數 ＋ 第幾個紅是莫德雷德]、
+ * 從 `perm` 起 [第幾個紅是莫德雷德]（其他三個紅的角色排列）、從 `camp` 起 [座位]（四個紅角色平均）。
+ */
+interface WorldVotes { reds: number[]; logs: Float64Array; merlin: number; perm: number; camp: number }
+/** 同樣長度的資訊流、每個世界一份；`prev` = 同一局較短的那一份，接著往下加就好。 */
+interface VotesUpTo { len: number; byWorld: Map<number, WorldVotes>; prev: VotesUpTo | null }
+const longest = (all: readonly VotesUpTo[], upTo: number): VotesUpTo | null =>
+  all.reduce<VotesUpTo | null>((best, u) => (u.len <= upTo && (!best || u.len > best.len) ? u : best), null);
+
 /**
  * 一個觀察者讀前 `upTo` 次提議的票時，策略模型的世界概似（log）。`viewer` 自己的票不算、強制局不算。
  * `viewerSeesReds`：觀察者是梅林時他看得到的紅（世界裡不在這裡面的那個紅就是莫德雷德），否則 null。
+ *
+ * 每個座位的票只看 (座位, 世界, 角色, 莫德雷德)，跟誰在看無關：同一局每個觀察者共用同一個讀者（`readerFor`），資訊流變長時接著上一次加
+ * （`adoptFrom`；加的順序一樣，數字就一樣）。
  */
 export class PolicyVoteReader {
-  private readonly dotCache = new Map<string, Float64Array>();
-  /** 不隨世界變的 (提議, 座位) 內積：索引 i · 人數 + 座位；undefined = 還沒算，null = 會隨世界變（走 dotCache）。 */
-  private readonly flat: (Float64Array | null | undefined)[] = [];
+  private readonly cells: (Map<number, VoteCell> | undefined)[] = [];
+  private readonly upTos: VotesUpTo[] = [];
   private readonly extra = new Float64Array(N_EXTRA);
-  /**
-   * `seatLog` 的結果（2026-12-02）：只看 (j, upTo, w, 角色類別, 莫德雷德位元) 和這份資訊流特徵，跟觀察者無關；同一局每個觀察者
-   * （ToM 的十個視角、/區間 的每個後驗）共用同一個讀者（`readerFor`），所以算過的直接拿。純快取：數字跟沒有快取時一模一樣。
-   */
-  private readonly seatMemo = new Map<number, number>();
+  private readonly scratch = new Float64Array(16);
 
   constructor(readonly model: PolicyModel, readonly features: FlowFeatures) {}
 
-  private baseDots(i: number, j: string, w: number): Float64Array {
+  /** 前 `upTo` 次提議和 `other` 的資訊流完全一樣（含那幾局之前的任務與湖）：那幾次的內積和加總直接接手。 */
+  adoptFrom(other: PolicyVoteReader, upTo: number): void {
     const n = this.features.flow.ids.length;
-    const idx = i * n + this.features.flow.ids.indexOf(j);
-    let slot = this.flat[idx];
-    if (slot === undefined) {
-      slot = this.features.dependsOnWorld(i, j) ? null : this.compute(i, j, w);
-      this.flat[idx] = slot;
-    }
-    if (slot) return slot;
-    const key = `${i}|${j}|${w}`;
-    let d = this.dotCache.get(key);
-    if (!d) { d = this.compute(i, j, w); this.dotCache.set(key, d); }
-    return d;
+    for (let at = 0; at < upTo * n; at++) this.cells[at] ??= other.cells[at] ??= new Map();
+    const u = longest(other.upTos, upTo);
+    if (u) this.upTos.push({ ...u, prev: null });
   }
 
-  private compute(i: number, j: string, w: number): Float64Array {
-    const x = this.features.base(i, j, w);
-    const d = new Float64Array(ROLE_CLASSES.length);
-    ROLE_CLASSES.forEach((c, ci) => {
-      const b = this.model.beta[c];
-      let s = 0;
-      for (let k = 0; k < N_BASE; k++) s += b[k] * x[k];
-      d[ci] = s;
-    });
-    return d;
-  }
-
-  /** log P(j 的票 | 角色類別, 世界 w)，加總 j 在前 upTo 次提議的所有票。 */
-  seatLog(j: string, upTo: number, w: number, cls: RoleClass, mordredBit = 0): number {
+  private cell(i: number, k: number, w: number): VoteCell {
     const f = this.features;
-    const ci = ROLE_CLASSES.indexOf(cls);
-    const n = f.flow.ids.length;
-    const jk = f.flow.ids.indexOf(j);
-    // 莫德雷德位元是 0 或某一個座位的位元（1 << k）：存成 0 或 k + 1。
-    const mk = mordredBit > 0 ? Math.log2(mordredBit) + 1 : 0;
-    const memoOk = jk >= 0 && ci >= 0 && n <= 16 && Number.isInteger(mk) && mk <= n && w >= 0 && w < 2 ** n && upTo >= 0;
-    const key = memoOk ? ((((upTo * 8 + ci) * 32 + jk) * 32 + mk) * 2 ** n) + w : -1;
-    if (memoOk) {
-      const hit = this.seatMemo.get(key);
-      if (hit !== undefined) return hit;
+    const j = f.flow.ids[k];
+    const byLake = this.cells[i * f.flow.ids.length + k] ??= new Map();
+    const lake = f.lakeKey(i, j, w);
+    let c = byLake.get(lake);
+    if (!c) {
+      const x = f.base(i, j, w);
+      const dots = Float64Array.from(ROLE_CLASSES, (r) => { const b = this.model.beta[r]; let s = 0; for (let q = 0; q < N_BASE; q++) s += b[q] * x[q]; return s; });
+      c = { dots, logs: new Float64Array(CELL_LOGS).fill(NaN) };
+      byLake.set(lake, c);
     }
-    const b = this.model.beta[cls];
-    let lp = 0;
-    for (let i = 0; i < upTo; i++) {
+    return c;
+  }
+
+  /** 座位 k 在第 i 次提議的票（log）；`ci` = `ROLE_CLASSES` 的位置。這張票只看 `at` 那幾件事，所以每一種算一次。 */
+  private voteLog(i: number, k: number, w: number, ci: number, vote: boolean, mordredBit: number): number {
+    const f = this.features;
+    const team = f.teamMask(i);
+    const on = w & team;
+    const at = ci === 0 ? BLUE_AT + (on !== 0 ? 1 : 0)
+      : ci === 1 ? MERLIN_AT + ((on & ~mordredBit) !== 0 ? 2 : 0) + (on !== 0 ? 1 : 0)
+        : (ci - 2) * 6 + Math.min(2, popcount(on & ~(1 << k))) * 2 + (popcount(on) >= f.failsRequired(i) ? 1 : 0);
+    const c = this.cell(i, k, w);
+    let lp = c.logs[at];
+    if (Number.isNaN(lp)) {
+      const cls = ROLE_CLASSES[ci];
+      const b = this.model.beta[cls];
+      let z = c.dots[ci];
+      const ex = f.extras(i, f.flow.ids[k], w, cls, mordredBit, this.extra);
+      for (let q = 0; q < N_EXTRA; q++) if (ex[q] !== 0) z += b[N_BASE + q] * ex[q];
+      const p = Math.min(1 - P_CLIP, Math.max(P_CLIP, sigmoid(z)));
+      lp = Math.log(vote ? p : 1 - p);
+      c.logs[at] = lp;
+    }
+    return lp;
+  }
+
+  /** `lp` 加上座位 k 在第 from … upTo − 1 次提議的票。 */
+  private addVotes(lp: number, k: number, from: number, upTo: number, w: number, ci: number, mordredBit: number): number {
+    const f = this.features;
+    const j = f.flow.ids[k];
+    for (let i = from; i < upTo; i++) {
       if (!f.voted(i)) continue;
       const vote = f.flow.votes[i].votes[j];
-      if (vote === undefined) continue;
-      let z = this.baseDots(i, j, w)[ci];
-      const ex = f.extras(i, j, w, cls, mordredBit, this.extra);
-      for (let k = 0; k < N_EXTRA; k++) if (ex[k] !== 0) z += b[N_BASE + k] * ex[k];
-      const p = Math.min(1 - P_CLIP, Math.max(P_CLIP, sigmoid(z)));
-      lp += Math.log(vote ? p : 1 - p);
+      if (vote !== undefined) lp += this.voteLog(i, k, w, ci, vote, mordredBit);
     }
-    if (memoOk) this.seatMemo.set(key, lp);
+    return lp;
+  }
+
+  private votesUpTo(len: number): VotesUpTo {
+    const last = this.upTos[this.upTos.length - 1];
+    if (last?.len === len) return last;
+    const prev = longest(this.upTos, len);
+    if (prev?.len === len) return prev;
+    if (prev) prev.prev = null; // 只留上一份，整局的每一份才不會串在一起放不掉
+    const u = { len, byWorld: new Map<number, WorldVotes>(), prev };
+    this.upTos.push(u);
+    return u;
+  }
+
+  private world(u: VotesUpTo, w: number): WorldVotes {
+    let x = u.byWorld.get(w);
+    if (!x) {
+      const n = this.features.flow.ids.length;
+      const reds: number[] = [];
+      for (let k = 0; k < n; k++) if ((w & (1 << k)) !== 0) reds.push(k);
+      const merlin = 4 * n;
+      const perm = merlin + n * reds.length;
+      const camp = perm + reds.length;
+      x = { reds, logs: new Float64Array(camp + n).fill(NaN), merlin, perm, camp };
+      u.byWorld.set(w, x);
+    }
+    return x;
+  }
+
+  /** 座位 k 的每一票（`WorldVotes.logs` 的第 `at` 格）：短的那一份有就接著加，沒有就從頭加。 */
+  private votesLog(u: VotesUpTo, x: WorldVotes, at: number, w: number, k: number, ci: number, mordredBit: number): number {
+    let lp = x.logs[at];
+    if (Number.isNaN(lp)) {
+      const before = u.prev?.byWorld.get(w)?.logs[at] ?? NaN;
+      lp = Number.isNaN(before) ? this.addVotes(0, k, 0, u.len, w, ci, mordredBit) : this.addVotes(before, k, u.prev!.len, u.len, w, ci, mordredBit);
+      x.logs[at] = lp;
+    }
+    return lp;
+  }
+
+  /** log P(座位 k 的每一票 | 紅角色 `RED_CLASSES[c]`；c = −1 = 一般的藍)。 */
+  private seatLog(u: VotesUpTo, x: WorldVotes, w: number, k: number, c: number): number {
+    return this.votesLog(u, x, 4 * k + Math.max(0, c), w, k, c < 0 ? 0 : c + 2, 0);
+  }
+
+  /** 四個紅裡第 di 個是莫德雷德：其他三個人的角色排列平均（和四選一的莫德雷德一起是 24 種）。 */
+  private permLog(u: VotesUpTo, x: WorldVotes, w: number, di: number): number {
+    let lp = x.logs[x.perm + di];
+    if (Number.isNaN(lp)) {
+      const L = (r: number, c: number): number => this.seatLog(u, x, w, x.reds[r], c);
+      const rest = [0, 1, 2, 3].filter((r) => r !== di);
+      lp = logSumExp(PERMS3.map((perm) => rest.reduce((a, r, pi) => a + L(r, NOT_MORDRED[perm[pi]]), L(di, MORDRED)))) - Math.log(24);
+      x.logs[x.perm + di] = lp;
+    }
+    return lp;
+  }
+
+  /** 紅的座位 k：四個紅角色平均。 */
+  private campLog(u: VotesUpTo, x: WorldVotes, w: number, k: number): number {
+    let lp = x.logs[x.camp + k];
+    if (Number.isNaN(lp)) {
+      lp = logSumExp([0, 1, 2, 3].map((c) => this.seatLog(u, x, w, k, c))) - Math.log(RED_CLASSES.length);
+      x.logs[x.camp + k] = lp;
+    }
     return lp;
   }
 
   /** 世界 w 的票概似（log），角色在世界裡一起決定（見檔頭）。 */
   worldLog(viewer: string, upTo: number, w: number, viewerSeesReds: number | null): number {
-    const flow = this.features.flow;
-    const reds: string[] = [];
-    const blues: string[] = [];
-    for (const id of flow.ids) {
-      if (id === viewer) continue;
-      if ((w & bitOf(flow, id)) !== 0) reds.push(id); else blues.push(id);
-    }
-    if (reds.length !== 4) {
-      // 非標準配置：紅方角色平均、沒有梅林層。
-      let lp = 0;
-      for (const b of blues) lp += this.seatLog(b, upTo, w, 'blue');
-      for (const r of reds) lp += logSumExp(RED_CLASSES.map((c) => this.seatLog(r, upTo, w, c))) - Math.log(RED_CLASSES.length);
+    const { ids } = this.features.flow;
+    const n = ids.length;
+    const me = ids.indexOf(viewer);
+    const u = this.votesUpTo(upTo);
+    const x = this.world(u, w);
+    let lp = 0;
+    let blues = 0;
+    for (let k = 0; k < n; k++) if (k !== me && (w & (1 << k)) === 0) { lp += this.seatLog(u, x, w, k, -1); blues++; }
+    if (x.reds.length !== 4 || x.reds.includes(me)) {
+      // 觀察者自己是紅的、或這一桌不是四個紅：其他紅方角色平均、沒有梅林層。
+      for (const k of x.reds) if (k !== me) lp += this.campLog(u, x, w, k);
       return lp;
     }
-    const lr = reds.map((r) => RED_CLASSES.map((c) => this.seatLog(r, upTo, w, c)));
-    const lb = blues.map((b) => this.seatLog(b, upTo, w, 'blue'));
-    let lp = lb.reduce((a, x) => a + x, 0);
-    const MORDRED = RED_CLASSES.indexOf('mordred');
-    const others = RED_CLASSES.map((_, k) => k).filter((k) => k !== MORDRED);
     const terms: number[] = [];
-    reds.forEach((d, di) => {
-      if (viewerSeesReds !== null && (viewerSeesReds & bitOf(flow, d)) !== 0) return;
-      const rest = reds.map((_, k) => k).filter((k) => k !== di);
-      const permTerms = PERMS3.map((perm) => rest.reduce((a, rk, pi) => a + lr[rk][others[perm[pi]]], lr[di][MORDRED]));
-      const permLog = logSumExp(permTerms) - Math.log(24);
-      if (viewerSeesReds !== null) { terms.push(permLog); return; }
-      const dBit = bitOf(flow, d);
-      const merlinTerms = blues.map((m, mi) => this.seatLog(m, upTo, w, 'merlin', dBit) - lb[mi]);
-      terms.push(permLog + logSumExp(merlinTerms) - Math.log(Math.max(1, blues.length)));
-    });
-    lp += terms.length > 0 ? logSumExp(terms) : 0;
-    return lp;
+    for (let di = 0; di < 4; di++) {
+      if (viewerSeesReds !== null && (viewerSeesReds & (1 << x.reds[di])) !== 0) continue;
+      const perm = this.permLog(u, x, w, di);
+      if (viewerSeesReds !== null) { terms.push(perm); continue; }
+      const merlin = this.scratch;
+      let m = 0;
+      for (let k = 0; k < n; k++) if (k !== me && (w & (1 << k)) === 0) merlin[m++] = this.votesLog(u, x, x.merlin + 4 * k + di, w, k, 1, 1 << x.reds[di]) - x.logs[4 * k];
+      terms.push(perm + logSumExp(merlin, m) - Math.log(Math.max(1, blues)));
+    }
+    return lp + (terms.length > 0 ? logSumExp(terms) : 0);
   }
 }

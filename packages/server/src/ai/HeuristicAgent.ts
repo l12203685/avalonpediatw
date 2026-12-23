@@ -20,6 +20,7 @@ import { r2Lead72Applies, r2Lead72Tuning, round72Stats } from './Round72';
 import { exactPick53Team } from './Round53';
 import { enforceIronRules, ironFixLake } from './IronGate';
 import { linkOwnViewView } from './belief/ownViewLink';
+import { clearSharedRecords } from './sharedObs';
 import {
   AvalonAgent,
   PlayerObservation,
@@ -968,6 +969,7 @@ export class HeuristicAgent implements AvalonAgent {
 
   onGameEnd(_obs: PlayerObservation, _won: boolean): void {
     this.resetMemory();
+    clearSharedRecords(); // 內容一樣的觀察共用的計算：一局打完就放掉
   }
 
   // ── Lady of the Lake (agent-level API, 2026-10-10) ──────────
