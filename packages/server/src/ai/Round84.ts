@@ -54,7 +54,6 @@ import type { PlayerObservation } from './types';
 import { bayesOptionsOf, bayesRedShare, bayesTeamClean, bayesTeamRedsBelow, type BayesOptions } from './belief/BayesBelief';
 import { r4MatchPointCell, r4MatchPointNow } from './R4MatchPoint';
 import { leaderAhead, tailLeaderOf, tailWhiteCore } from './GoodVoteAlt';
-import { tailFirstVote } from './TailFirstVote';
 
 /** 診斷計數（自我對打拆解用；不影響決策）。 */
 export const round84Stats = { b1Checked: 0, b1White: 0, b2Checked: 0, b2White: 0, barKept: 0, r1Checked: 0, r1White: 0, r2Checked: 0, r2White: 0 };
@@ -252,9 +251,6 @@ export function sixWhiteEstimate84(tuning: Readonly<AgentTuning>, obs: PlayerObs
     if (reds.has(id)) { if (on) othersYes++; else offReds.push(id); continue; }
     if (id === obs.currentLeader) { othersYes++; continue; }
     const v = publicView(obs, id);
-    // 藍方的票先看尾家（`tailFirstVote`，TailFirstVote.ts）：估他會不會白，就問同一個函式。
-    const compared = tailFirstVote(tuning, v);
-    if (compared !== null) { if (compared.vote) othersYes++; continue; }
     // 紅方兩勝的第 4 局（`r4MatchPoint` 位元 2）：藍方照 P(隊上不到兩個紅) 投，估的時候也用同一個量。
     const p = (twoRed ? bayesTeamRedsBelow(v, team, 2, opts) : bayesTeamClean(v, team, opts)) ?? 0;
     if (on) { if (p >= onTau) othersYes++; continue; }
