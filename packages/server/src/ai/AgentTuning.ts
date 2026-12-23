@@ -2127,7 +2127,7 @@ export interface AgentTuning extends ConsensusTuningRB {
    * 第 1、2 局先判斷上家是誰，再決定延伸、尊重、修正還是反對（`RespondLead.ts`，#678；wiki-24、wiki-26、wiki-90、wiki-205）：10 人局忠臣、派西當隊長的
    * 第 1–4 次提議，每一步用同一個候選集合（不照派、不只換隊長、照上家的身分留人、不帶已經被三個隊長帶過的人）。位元：1 = 機器人桌；2 = 真人桌、練習房；
    * 4 = 區間判斷法、派西的候選也篩；8 = 成功的隊加人先加支持過它的人；16 = 1-1 把座位切成差不多大的區間；32 = 第 4 次提議對 5、0 表態、
-   * 隊員自己反對的隊當成隊長像紅方。0 = 關。預設 63。
+   * 隊員自己反對的隊當成隊長像紅方。0 = 關。**預設 47**（2026-12-24：位元 16 單獨開（17 對 0，8008 局配對）藍勝 −1.40 個百分點 [−2.63, −0.17]、三藍局梅林被刺中 +1.71 [+0.21, +3.60]，所以 16 關著）。
    */
   respondLead: number;
   /**
@@ -3792,7 +3792,7 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   merlinLoyalBaseR: 0.7,
   // 2026-12-17 站長「忠臣的區間判斷法 打開 並且同時修正」：忠臣派隊、投票照區間判斷法（LOYAL_VIEW.md §15、§16）；不看量測決定，量測照實記錄。
   loyalInterval: 3,
-  respondLead: 63, // 2026-12-23 #678（LOYAL_VIEW.md §19）
+  respondLead: 47, // 2026-12-23 #678（LOYAL_VIEW.md §19）；16 量起來變差，關著
   // 2026-12-23 忠臣讀第 3 局以後的派票與投票（#589；LOYAL_VIEW.md §18）：7 = 第 3–5 局的提議與外白 ＋ 強制局的隊長 ＋ 洗尾／保尾。照百科的讀法預設開，量測照實記錄。
   loyalFlowLate: 7,
   percivalFlowLate: 31, // 派西兩個世界挑隊延伸到第 3～5 局（wiki-176 思考 SOP；紅方兩勝照 wiki-207 一只看開不開藍、第 4 局最多一個不確定的人）＋第 3 局起不看後驗有沒有被改到（8）＋派梅林照 θ 代價（16）；#590
@@ -5083,7 +5083,7 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     return { loyalInterval: value };
   }
   if (name === 'respondLead') {
-    const value = raw === undefined ? 63 : Number(raw);
+    const value = raw === undefined ? 47 : Number(raw);
     if (!Number.isInteger(value) || value < 0 || value > 63) throw new Error(`respondLead needs 0–63 (bits: 1 = bot tables, 2 = human / practice tables, 4 = interval and Percival pools, 8 = core supporters first, 16 = 1-1 regions, 32 = 5/0 stance and own-team rejects), got "${raw}"`);
     return { respondLead: value };
   }

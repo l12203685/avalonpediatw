@@ -122,12 +122,12 @@ describe('第 1、2 局對上家的回應（完整路徑）', () => {
   it('578 成功之後 7 加人：不加沒支持過這一隊的 2，加自己 5678 裡沒有的支持者（位元 8）', () => {
     const s: Spot = { roles: '234906', record: ['139', '246', '390', '460', '578 1+', 'ooo', '5678'], seat: '7' };
     every(s, (t, w) => { expect(t, w).not.toBe('2578'); });
-    expect(send(s, { ...TABLES.機器人桌, respondLead: 63 - 8 })).toBe('2578');
+    expect(send(s, { ...TABLES.機器人桌, respondLead: 47 - 8 })).toBe('2578');
   });
   it('第 4 次提議對下一家 5 和尾家 0 表態：不兩個一起帶（位元 32）', () => {
     const s: Spot = { roles: '890651', record: ['168', '123', '345'], seat: '4' };
     every(s, (t, w) => { expect(shares(t, '50'), `${w} ${t}`).toBeLessThan(2); });
-    expect(send(s, { ...TABLES.機器人桌, respondLead: 63 - 32 })).toBe('450');
+    expect(send(s, { ...TABLES.機器人桌, respondLead: 47 - 32 })).toBe('450');
   });
   it('成功的隊加自己：第三個人也派得出來（5678、1578 之後 9 家 → 5789）', () => {
     every({ roles: '234106', record: ['157', '246', '390', '460', '578', 'ooo', '5678', '1578', '2578'], seat: '9' }, (t, w) => { expect(t, w).toBe('5789'); });
@@ -231,7 +231,7 @@ describe('梅林', () => {
   });
 });
 
-describe('1-1：把其他座位切成差不多大的區間', () => {
+describe('1-1：把其他座位切成差不多大的區間（位元 16，預設關）', () => {
   it('忠臣 1 的隊比關掉時分得平均，也不會每次都一樣', () => {
     // 每一隊最大的區間減最小的區間，40 次開局的平均；關掉位元 16 當對照。
     const spread = (t: string): number => {
@@ -275,7 +275,8 @@ describe('範圍', () => {
     for (const s of spots) for (const t of Object.values(TABLES)) expect(send(s, t)).toBe(send(s, { ...t, respondLead: 0 }));
   });
   it('開關解析', () => {
-    expect(parseTuningFlag('respondLead')).toEqual({ respondLead: 63 });
+    expect(parseTuningFlag('respondLead')).toEqual({ respondLead: 47 });
+    expect(DEFAULT_AGENT_TUNING.respondLead).toBe(47);
     expect(parseTuningFlag('respondLead=5')).toEqual({ respondLead: 5 });
     expect(() => parseTuningFlag('respondLead=64')).toThrow();
   });
