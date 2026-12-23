@@ -52,7 +52,7 @@ export default function ForceUpdateButton({ className, compact = false }: ForceU
 
   const label = t('home.forceUpdate', { defaultValue: '更新版本重新登入' });
   const confirmText = t('home.forceUpdateConfirm', {
-    defaultValue: '確定要清除快取並重新登入嗎？',
+    defaultValue: '確定要清掉暫存並重新登入嗎？',
   });
 
   const handleClick = async (): Promise<void> => {

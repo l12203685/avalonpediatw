@@ -34,7 +34,7 @@ describe('discovery text', () => {
 
   it('notes: strongly correlated with S, and the difference within S tiers', () => {
     expect(findingNotes(finding({ corrWithS: 0.83, withinS: -5.2 }))).toEqual([
-      '這個維度跟桌上 S 高度相關（r = 0.83）', '在 S 三分層裡各自比，平均差 −5pp']);
+      '這一項跟整桌的強度（S）很有關（相關係數 0.83）', '只拿 S 差不多的桌子互比：前者平均少 5 個百分點']);
     expect(findingNotes(finding({ corrWithS: 0.2 }))).toEqual([]);
   });
 
@@ -74,7 +74,7 @@ describe('discovery text for the new data (two reds, decisive votes, all votes)'
   it('a pair is written with both names; clusters and the within-role difference are noted', () => {
     expect(findingSentence(twoRed)).toBe('隊長分組是「強者」時，兩紅後第 4 局最多一紅 83%；「新手」時 67%');
     expect(findingClusters(twoRed)).toBe('強者 145 局 14 人、新手 170 局 24 人（同一局、同一人的相關已算進檢定）');
-    expect(findingNotes(twoRed)).toEqual(['在同一個角色裡比，平均差 +15pp']);
+    expect(findingNotes(twoRed)).toEqual(['只拿同一個角色互比：前者平均多 15 個百分點']);
     expect(findingClusters(finding({}))).toBeNull();
   });
 

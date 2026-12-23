@@ -741,7 +741,7 @@ export default function ProfilePage(): JSX.Element {
                         }`}
                       >
                         {isFollowingUser ? <UserMinus size={12} /> : <UserPlus size={12} />}
-                        {followLoading ? t('profile:follow.loading') : isFollowingUser ? t('profile:unfollow') : t('profile:follow')}
+                        {followLoading ? t('profile:follow.loading') : isFollowingUser ? t('profile:unfollow') : t('profile:follow.follow')}
                       </button>
                     )}
                   </div>
@@ -1156,7 +1156,7 @@ export default function ProfilePage(): JSX.Element {
                   </div>
                   <p className="text-xs text-gray-500 mb-3">
                     {t('common:settings.advanced.clearWarning', {
-                      defaultValue: '此動作會清除本機儲存的登入狀態與快取，完成後需重新登入',
+                      defaultValue: '會清掉這個瀏覽器存的登入狀態和暫存資料，之後要重新登入。',
                     })}
                   </p>
                   <button

@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import {
   Area, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts';
-import { riverSeries, type RiverPoint, type StrengthReport } from '@avalon/shared/stats';
+import { RIVER_HALF, riverSeries, type RiverPoint, type StrengthReport } from '@avalon/shared/stats';
 import { OUTCOME_COLORS, InfoTip, Takeaway } from '../ui';
 import { useMediaQuery } from '../overview/useMediaQuery';
 import { strengthTrendGlance } from '../core/glance';
@@ -67,7 +67,7 @@ export default function StrengthTrend({ report }: { report: StrengthReport }): J
   const [mode, setMode] = useState<Mode>(hasElo ? 'elo' : 'pr');
   const wide = useMediaQuery('(min-width: 640px)');
   const data: Datum[] = useMemo(
-    () => riverSeries(report.points, mode, 30, wide ? 240 : 120).map((p) => ({ ...p, outer: [p.min, p.max], inner: [p.q1, p.q3] })),
+    () => riverSeries(report.points, mode, RIVER_HALF, wide ? 240 : 120).map((p) => ({ ...p, outer: [p.min, p.max], inner: [p.q1, p.q3] })),
     [report.points, mode, wide],
   );
   const xDomain: [number, number] = data.length ? [data[0].t, data[data.length - 1].t] : [0, 1];
@@ -108,10 +108,8 @@ export default function StrengthTrend({ report }: { report: StrengthReport }): J
             {m === 'elo' ? '賽前 Elo' : 'PR（S）'}
           </button>
         ))}
-        <InfoTip title="陣容強度的河流圖">
-          橫軸是日期。每一點取前後各 30 局：淺色帶是桌上最低到最高、深色帶是桌上中間一半的座位（第 1 到第 3 四分位）、白線是桌上
-          中位數、黃虛線是桌上平均（PR 版的平均就是 S），都是這 61 局的中位數，所以是「那段時間典型的一桌」。下面的細條是同一段時間
-          三種結果的比例。PR 是開打前在「生涯已 ≥30 場」玩家池裡的百分等級，暫定玩家最高算 50。
+        <InfoTip title="陣容強度的走勢圖" help="help-strength-river">
+          每一點把前後各 30 局合起來看，畫出那段時間典型的一桌：色帶是最弱到最強的人，白線是中位數。
         </InfoTip>
         <span className="ml-auto flex flex-wrap gap-2 text-[11px] text-zinc-400">
           <span className="inline-flex items-center gap-1"><span className="inline-block h-2.5 w-3 rounded-sm bg-blue-400/20" />最低～最高</span>

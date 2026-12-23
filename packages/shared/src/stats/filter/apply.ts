@@ -364,6 +364,9 @@ export function hasDateRange(clauses: readonly Clause[]): boolean {
   return clauses.some((c) => c.kind === 'date' && !c.not && Boolean(c.from || c.to));
 }
 
+/** 期間模式：各角色的場數、刺殺次數＝每人場數中位數的幾成；忠臣另計（說明頁的數字也讀這一份）。 */
+export const PERIOD_SHARE = { role: 0.1, loyal: 0.4 } as const;
+
 /**
  * 期間模式的排行門檻：不看近期出賽、位置理論等看整個期間、不要求角色窗打滿；場數門檻 = 期間內每人場數的中位數
  * （不超過原本的預設），角色窗與角色王、刺殺次數照比例縮（忠臣 4 成、其他角色與刺殺 1 成，至少 1）。
@@ -382,8 +385,8 @@ export function periodLeaderboardDefaults(
   const median = sorted.length ? sorted[Math.floor((sorted.length - 1) / 2)] : 1;
   const m = Math.max(1, median);
   const cap = (key: string, v: number): number => Math.max(1, Math.min(cfg[key] ?? v, Math.round(v)));
-  const role = (key: string): number => cap(key, m * 0.1);
-  const loyal = (key: string): number => cap(key, m * 0.4);
+  const role = (key: string): number => cap(key, m * PERIOD_SHARE.role);
+  const loyal = (key: string): number => cap(key, m * PERIOD_SHARE.loyal);
   return {
     medianGames: m,
     overrides: {
