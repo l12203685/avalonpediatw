@@ -19,7 +19,12 @@ import { LOYAL_FLOW_RED_OPPOSE, LOYAL_FLOW_VIEW, loyalFlowLogs, percivalConsiste
 import { setIronProviderRB } from './consensus/ironInterface';
 import { explainSnapshot, explainTeamVote } from './explain';
 import { overridesForTable } from './humanProfile';
-import { intervalBoldSide, loyalIntervalKeeps, loyalIntervalPick, loyalIntervalPlain, loyalIntervalTeam, loyalIntervalVote, loyalIntervalVotePlain, loyalIntervalVoteRead } from './LoyalInterval';
+import { ironTeamBreach } from './IronGate';
+import { ironViewNow } from './IronRead';
+import {
+  intervalBoldSide, intervalOverallClean, LOYAL_INTERVAL_BOLD, LOYAL_INTERVAL_VOTE_FAR, loyalIntervalKeeps, loyalIntervalPick, loyalIntervalPlain, loyalIntervalTeam, loyalIntervalVote, loyalIntervalVotePlain, loyalIntervalVoteRead,
+} from './LoyalInterval';
+import { provenRedBar } from './ProvenRed';
 import { buildScenario, observationOf } from './scenarios/scenarioSuite';
 import type { PlayerObservation } from './types';
 
@@ -36,6 +41,17 @@ const popc = (x: number): number => { let c = 0; for (let y = x; y; y &= y - 1) 
 /** roles = 刺 娜 德 奧 派 梅 的座位（`scenarioSuite` 的記法）；ask = 誰的觀察。 */
 function scenario(roles: string, record: string[], ask = '5'): PlayerObservation {
   const built = buildScenario({ id: 'interval', cls: 'x', title: '', source: '', roles, record, ask: { kind: 'team', seat: ask }, expect: [] } as never);
+  const obs = observationOf(built);
+  return { ...obs, seatTeam: obs.myTeam };
+}
+/** 從 `from` 挑 `size` 個人的所有組合。 */
+function combos(from: readonly string[], size: number): string[][] {
+  if (size === 0) return [[]];
+  return from.flatMap((id, i) => combos(from.slice(i + 1), size - 1).map((rest) => [id, ...rest]));
+}
+/** 同一種記法、問的是 `seat` 對 `team` 這一隊的票。 */
+function voteScenario(roles: string, record: string[], seat: string, team: string): PlayerObservation {
+  const built = buildScenario({ id: 'interval', cls: 'x', title: '', source: '', roles, record, ask: { kind: 'vote', seat, team }, expect: [] } as never);
   const obs = observationOf(built);
   return { ...obs, seatTeam: obs.myTeam };
 }
@@ -175,6 +191,69 @@ describe('區間判斷法：忠臣視角（Spot 3 的 5 家當忠臣）', () => 
     }
     expect(offTeam).toBeGreaterThan(50);
     expect(nulls).toBeGreaterThan(0);
+  });
+
+  it('投票（#623）：提的隊帶到確定的紅、或違反鐵邏輯（`provenRedBar`／`ironTeamBreach`）→ `breach`：不算守得住、讀法不會同意', () => {
+    // Spot 3 的紀錄接到第 3 局：第 2 局 1258 全成功，0 家（忠臣）拿湖；第 3 局 9 家當隊長，問 0 家的票。
+    const R = [...SPOT3, '1235', '1256', '1270', '1258 03+', 'oooo'];
+    const tun = tuningOf();
+    const read = (lake: string, team: string) => {
+      const obs = voteScenario('764953', [...R, lake], '0', team);
+      return { obs, team: obs.proposedTeam!, r: loyalIntervalVoteRead(tun, obs)! };
+    };
+    // (1) 0 家湖到 6 是紅：帶 6 的隊帶到確定的紅 → 反對，在不在隊上都一樣。
+    for (const team of ['9156', '9160']) {
+      const red = read('0>6 x', team);
+      expect(provenRedBar(tun, red.obs)).toEqual(['P6']);
+      expect(red.r.onTeam).toBe(team === '9160');
+      expect(red.r.breach).toBe(true);
+      expect(red.r.safe).toBe(false);
+      expect(red.r.approvable).toBe(false);
+      expect(red.r.vote).toBe(false);
+    }
+    // (2) 0 家湖到 2 是藍：1580 帶了持湖的 0、沒帶他驗好的 2（鐵邏輯：鐵藍必選）。只看區間這隊守得住兩條路、和最好的隊差不多，
+    // 沒有 `breach` 這道門就會同意；有了就不算守得住、不同意（讀法不給票，照原本的票）。
+    const iron = read('0>2 o', '1580');
+    expect(provenRedBar(tun, iron.obs)).toEqual([]);
+    expect(ironTeamBreach(iron.obs, iron.team).length).toBeGreaterThan(0);
+    expect(iron.r.view.safe(iron.team)).toBe(true);
+    expect(iron.r.clean).toBeGreaterThanOrEqual(iron.r.best * 0.85);
+    expect(iron.r.onTeam).toBe(true);
+    expect(iron.r.breach).toBe(true);
+    expect(iron.r.safe).toBe(false);
+    expect(iron.r.approvable).toBe(false);
+    expect(iron.r.vote).toBeNull();
+    // 對照：同一個湖的結果、帶了 2 的 1280 沒有違反 → 守得住、同意。
+    const ok = read('0>2 o', '1280');
+    expect(ironTeamBreach(ok.obs, ok.team)).toEqual([]);
+    expect(ok.r.breach).toBe(false);
+    expect(ok.r.safe).toBe(true);
+    expect(ok.r.vote).toBe(true);
+  });
+  it('投票（#623 第 2 點）：沒有守得住的隊時退回的基準，只看不違反鐵邏輯的隊；違規的隊看起來再乾淨也不拿來比', () => {
+    // 第 1 局 035 出一張失敗、第 2 局 5103 全成功，0 家湖 2 說是好人；第 3 局 1 家派 1560，問 2 家（忠臣）的票。
+    const obs = voteScenario('890714', ['410 29+', '206 5+', '641 9+', '035 2784+', 'oox', '5103 274+', 'oooo', '0>2 o'], '2', '1560');
+    const r = loyalIntervalVoteRead(tuningOf(), obs)!;
+    const iron = ironViewNow(obs);
+    const all = combos(obs.allPlayerIds, 4);
+    const legal = all.filter((t) => ironTeamBreach(obs, t, iron).length === 0);
+    expect(provenRedBar(tuningOf(), obs)).toEqual([]);
+    expect(legal.length).toBeGreaterThan(0);
+    expect(legal.length).toBeLessThan(all.length);
+    expect(legal.some((t) => r.view.safe(t))).toBe(false);
+    // 基準 = 比較重的那條路上最乾淨的隊（有守得住的隊時只看守得住的）。
+    const baseline = (teams: readonly string[][]): number => {
+      const safe = teams.filter((t) => r.view.safe(t));
+      return Math.max(0, ...(safe.length > 0 ? safe : teams).map((t) => r.view.cleanIn(t)[r.side === 'low' ? 0 : 1]));
+    };
+    expect(baseline(legal)).toBeGreaterThan(0);
+    expect(r.best).toBeCloseTo(baseline(legal), 9);
+    // 所有的隊一起算的話，基準會高很多（有違規的隊看起來守得住兩條路）。
+    expect(baseline(all)).toBeGreaterThan(baseline(legal) * 1.2);
+    // 1560 自己違反鐵邏輯：不會同意；和最好的合規隊比也沒有差到一半 → 不給票，照原本的票。
+    expect(r.breach).toBe(true);
+    expect(r.clean).toBeGreaterThanOrEqual(r.best * LOYAL_INTERVAL_VOTE_FAR);
+    expect(r.vote).toBeNull();
   });
 });
 
@@ -339,6 +418,24 @@ describe('S7 份量照實說：一部分來自同一個動作被讀好幾次時�
     expect(plain).not.toContain('另一條路還稍微重一點');
   });
 
+  it('走「最多 k 壞」那條路時（#619）：`once` 是「至少 k＋1 壞」那條路的份量，要反過來看——兩個方向對稱', () => {
+    // 白話看的是「走的那條路」每個動作只算一次的份量：還夠重 = 和沒有重複讀時同一句；不到一半 = 要照實寫。這裡不釘句子，只釘方向。
+    const plainOf = (tun: AgentTuning, once: number | null): { side: 'low' | 'high'; plain: string } => {
+      const q = withSeededRandom('pick', () => percivalFlowPick(tun, S3(), { params: { commit: 1 } }))!;
+      return { side: q.interval!.result!.side, plain: percivalFlowPlain(S3(), { ...q, interval: { ...q.interval!, once } }).plain };
+    };
+    const sides: string[] = [];
+    // 預設（51）指定 6 梅走「149 最多一壞」，舊的讀法（19）走「149 至少二壞」：兩個方向各一個。
+    for (const tun of [tuningOf({}), tuningOf({ loyalFlowView: 19 })]) {
+      const none = plainOf(tun, null);
+      sides.push(none.side);
+      const walkedStillHeavy = none.side === 'high' ? 0.8 : 0.2;
+      expect(plainOf(tun, walkedStillHeavy).plain).toBe(none.plain);
+      expect(plainOf(tun, 1 - walkedStillHeavy).plain).not.toBe(none.plain);
+    }
+    expect(sides).toEqual(['low', 'high']);
+  });
+
   it('S7once 預設（51，2026-12-17 起）: 已經每個動作只算一次時不另外算、白話不提重複；份量不到一半以上很多時不說「比較可能」', () => {
     const tun = tuningOf({});
     expect(tun.loyalFlowView).toBe(51);
@@ -429,11 +526,14 @@ describe('intervalPick（S8）', () => {
   });
 });
 
-describe('容錯的例外：只在一條路上一定有壞人、兩條路一起看可靠得多的隊（LOYAL_INTERVAL_BOLD，2026-12-17）', () => {
+describe('容錯的例外：只在一條路上沒守住（一定或幾乎一定有壞人）、兩條路一起看可靠得多的隊（LOYAL_INTERVAL_BOLD，2026-12-17）', () => {
   // 第 1 局 578 全成功；第 2 局第 1 次是 6 家（忠臣）派 4 人。1 家派過 1-1 的 157，照「157 有幾壞」分兩條路：
   // 5678 只在「157 至少二壞」那條路上一定有壞人；守住兩條路的 6780 要帶 0（比 5 可疑得多；2026-12-18 跨層只算一次之前是 6789、帶 9）。
   const R2 = ['175', '216', '316', '469', '578', 'ooo'];
   const L = (): PlayerObservation => scenario('501832', R2, '6');
+  /** 帶自己、守得住兩條路的 4 人隊。 */
+  const safeTeams = (p: { view: IntervalView }, obs: PlayerObservation): string[][] =>
+    combos(obs.allPlayerIds.filter((id) => id !== obs.myPlayerId), 3).map((t) => [obs.myPlayerId, ...t]).filter((t) => p.view.safe(t));
   it('忠臣留著成功的隊（5678），不拆成 6780；白話寫出守住兩條路的隊和為什麼不派它', () => {
     const obs = L();
     expect(obs.myRole).toBe('loyal');
@@ -448,6 +548,26 @@ describe('容錯的例外：只在一條路上一定有壞人、兩條路一起�
     // 原本的隊照方法也說得通就不換（兩條路一起看差不多可靠、不帶要避開的人）。
     expect(loyalIntervalKeeps(p, ids('5678'))).toBe(true);
     expect(loyalIntervalKeeps(p, ids('6780'))).toBe(false);
+    // 守得住兩條路的隊裡兩條路一起看最可靠的那一隊，也不到 5678 的一半（`LOYAL_INTERVAL_BOLD` 註解的例子）。
+    const safeBest = Math.max(...safeTeams(p, obs).map((t) => intervalOverallClean(p.view, t)));
+    expect(safeBest).toBeGreaterThan(0);
+    expect(safeBest).toBeLessThan(0.5 * intervalOverallClean(p.view, p.team));
+  });
+  it('例外的基準是守得住兩條路的隊裡最可靠的那一隊，不是方法挑的那一隊（#623 第 1 點）', () => {
+    // 5 家（忠臣）在 2-1 當隊長：方法挑 5678（守得住）；守得住的隊裡兩條路一起看最可靠的是 1258。
+    // 1578 只在一條路上沒守住：比 5678 可靠 1.5 倍以上，但比 1258 不到 1.5 倍 → 不用例外，照方法派 5678。
+    const obs = scenario('796380', ['107 52+', '281 60+', '325 0+', '439 026+', 'oox'], '5');
+    expect(obs.myRole).toBe('loyal');
+    const p = loyalIntervalPick(tuningOf(), obs)!;
+    const overall = (d: string): number => intervalOverallClean(p.view, ids(d));
+    const safe = safeTeams(p, obs);
+    expect(seats(p.result.pick.team)).toBe('5678');
+    expect(seats(safe.reduce((m, t) => (intervalOverallClean(p.view, t) > intervalOverallClean(p.view, m) ? t : m)))).toBe('1258');
+    expect(intervalBoldSide(p.view, ids('1578'))).not.toBeNull();
+    expect(overall('1578')).toBeGreaterThan(LOYAL_INTERVAL_BOLD * overall('5678'));
+    expect(overall('1578')).toBeLessThan(LOYAL_INTERVAL_BOLD * overall('1258'));
+    expect(p.bold).toBeUndefined();
+    expect(seats(p.team)).toBe('5678');
   });
   it('投票和當隊長同一條（Gemini 審查 2026-12-18）：6 家自己派的 5678 輪到投票時同意，不會被「沒守住」反對；白話寫一定有壞人的那條路', () => {
     const obs = { ...L(), proposedTeam: ids('5678'), currentLeader: 'P6' };

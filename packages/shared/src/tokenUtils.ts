@@ -46,7 +46,7 @@ declare const Buffer: {
  * with a valid base64url-encoded JSON payload. Safe to call in both browser
  * (uses `atob`) and Node (uses `Buffer`) environments.
  */
-function decodeJwtPayload(token: string): Record<string, unknown> | null {
+export function decodeJwtPayload(token: string): Record<string, unknown> | null {
   if (typeof token !== 'string' || token.length === 0) return null;
   const parts = token.split('.');
   if (parts.length !== 3) return null;
