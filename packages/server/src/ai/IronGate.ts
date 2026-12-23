@@ -170,8 +170,13 @@ export function ironFixTeam(obs: PlayerObservation, team: readonly string[]): st
   if (view.worlds.length === 0 || ironTeamBreach(obs, team, view).length === 0) return [...team];
   const me = obs.myPlayerId;
   const good = campOf(obs) === 'good';
-  const keepSeen = team.some((id) => obs.knownEvils.includes(id));
   const round = obs.currentRound ?? 1;
+  // 梅林原本的隊帶著看得到的紅：第 1、2 局注定被否決的提議（掩護）換隊時可以照樣帶；其他時候帶他是因為照派成功的隊，
+  // 隊一換就不是照派了，先找不帶看得到的紅的隊，找不到才照原本可以帶（鐵邏輯優先）。
+  const seen = (t: readonly string[]): boolean => t.some((id) => obs.knownEvils.includes(id));
+  const merlin = good && obs.myRole === 'merlin';
+  const cover = round <= 2 && (obs.failCount ?? 0) < 4;
+  const keepSeen = seen(team);
   const withMe = team.includes(me);
   const orig = new Set(team);
   const knownRedsIn = (t: readonly string[]): number => t.filter((id) => id === me || obs.knownEvils.includes(id)).length;
@@ -181,7 +186,7 @@ export function ironFixTeam(obs: PlayerObservation, team: readonly string[]): st
     let best: { t: string[]; s: number; h: number } | null = null;
     for (const t of combos(obs.allPlayerIds, team.length)) {
       if (withMe && !t.includes(me)) continue;
-      if (good && obs.myRole === 'merlin' && !keepSeen && t.some((id) => obs.knownEvils.includes(id))) continue;
+      if (merlin && !keepSeen && seen(t)) continue;
       if (keep && !keep(t)) continue;
       if (!ok(t)) continue;
       // 紅方：盡量保留原本帶的紅（同分時）。
@@ -193,7 +198,8 @@ export function ironFixTeam(obs: PlayerObservation, team: readonly string[]): st
   };
   // 派西第 1 局的姆指規則先守（依序放寬）；沒有任何一隊守得住才只看鐵邏輯（鐵邏輯優先）。
   let best: { t: string[]; s: number; h: number } | null = null;
-  for (const keep of [...percivalR1ThumbFilters(obs, team), null]) {
+  const unseen = merlin && keepSeen && !cover ? [(t: readonly string[]): boolean => !seen(t)] : [];
+  for (const keep of [...unseen, ...percivalR1ThumbFilters(obs, team), null]) {
     best = search(keep);
     if (best) break;
   }
