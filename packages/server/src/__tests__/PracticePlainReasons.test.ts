@@ -646,6 +646,16 @@ describe('白話理由第二批（#596、#600）', () => {
     expect(replayRule(explainSnapshot(o, agentFor('s1'))!, agentFor('s1'), a)?.mismatch).toBe(false);
   });
 
+  it('前兩局的票被模仿層換掉也認得出來（那條路寫死成沒有換過）：說是模仿、引擎本來投什麼', () => {
+    const o = obs({});
+    const knight = Object.assign(agentFor('s1'), { residualPolicy: {} });
+    expect(knight.act(o)).toEqual({ type: 'team_vote', vote: false });
+    const c = explainTeamVote(explainSnapshot(o, knight)!, true, knight).plain!.choice;
+    expect(c).toMatch(/^這手是模仿那位真人玩家的習慣【經驗】：它投贊成/);
+    expect(c).toContain('引擎本來會投反對');
+    expect(explainTeamVote(explainSnapshot(o, knight)!, false, knight).plain!.choice).not.toContain('這手是模仿');
+  });
+
   it('湖：三張失敗的隊照實際張數說，不寫成「兩張」（#600 第 2 點）', () => {
     const eligible = IDS.filter((id) => id !== 's10');
     const r1 = { round: 1, team: ['s5', 's6', 's7'], result: 'fail', failCount: 1 };
