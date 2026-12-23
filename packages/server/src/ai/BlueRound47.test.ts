@@ -8,13 +8,13 @@ import { DEFAULT_AGENT_TUNING, LEGACY_AGENT_TUNING, parseTuningFlag } from './Ag
 import { bayesOptionsOf, bayesTeamClean, bayesTeamRedsBelow } from './belief/BayesBelief';
 import { goodCleanLeadTeam } from './GoodRound5';
 import {
-  currentLakeHolder, lakePlanValue47, overlay47, publicFeatures47, teamRedsBelow47, weightedWorlds47, W47,
+  currentLakeHolder, overlay47, publicFeatures47, teamRedsBelow47, weightedWorlds47, W47,
 } from './BlueRound47';
 
 const IDS = Array.from({ length: 10 }, (_, i) => `P${i + 1}`);
 // `r4MatchPoint` (R4 1:2 objective, default on) off: these tests compare the round-47 switches against the old objective.
 const T = (over: Partial<AgentTuning> = {}): AgentTuning => ({ ...DEFAULT_AGENT_TUNING, r4MatchPoint: 0, ...over });
-const KEYS = ['missedOpp47', 'standing47', 'respectRead47', 'r1SuccessTrust47', 'lakePlanLead47', 'goodCleanLeadR4Fix47'] as const;
+const KEYS = ['missedOpp47', 'standing47', 'respectRead47', 'r1SuccessTrust47', 'goodCleanLeadR4Fix47'] as const;
 
 // Loyal P3. R1: P1..P4 talk, P5 forced team P5 P6 P7 succeeded; R2: P6..P9 talk, P10 forced team P10 P8 P9 P2 failed (1 fail).
 function obsAt(round: number, over: Partial<PlayerObservation> = {}): PlayerObservation {
@@ -41,7 +41,6 @@ describe('flags', () => {
   it('exist, are off in the legacy and default tables, and parse', () => {
     for (const k of KEYS) { expect(LEGACY_AGENT_TUNING[k]).toBe(0); expect(DEFAULT_AGENT_TUNING[k]).toBe(0); }
     expect(parseTuningFlag('standing47')).toEqual({ standing47: 1 });
-    expect(parseTuningFlag('lakePlanLead47')).toEqual({ lakePlanLead47: 0.02 });
     expect(parseTuningFlag('goodCleanLeadR4Fix47')).toEqual({ goodCleanLeadR4Fix47: 1 });
     expect(() => parseTuningFlag('standing47=6')).toThrow();
     expect(() => parseTuningFlag('goodCleanLeadR4Fix47=2')).toThrow();
@@ -102,17 +101,5 @@ describe('goodCleanLead with the round-47 switches', () => {
     // R3 needs one fail: the fix changes nothing
     const r3 = goodCleanLeadTeam(T({ goodCleanLeadR4Fix47: 1 }), obsAt(3), { type: 'team_select', teamIds: ['P3', 'P1', 'P4', 'P6'] });
     expect(r3).toEqual(goodCleanLeadTeam(T(), obsAt(3), { type: 'team_select', teamIds: ['P3', 'P1', 'P4', 'P6'] }));
-  });
-  it('lake plan: only when this leader holds the lake; the pick stays within ε of the cleanest', () => {
-    const o = obsAt(3, { lakeHistory: [{ round: 3, holderId: 'P2', targetId: 'P3', declaredClaim: 'good' }] });
-    expect(currentLakeHolder(o)).toBe('P3');
-    expect(currentLakeHolder(obsAt(3))).toBe('P10'); // no lake yet: the seat before the first leader P1
-    const opts = bayesOptionsOf(T());
-    const a = goodCleanLeadTeam(T({ lakePlanLead47: 0.05 }), o, { type: 'team_select', teamIds: ['P3', 'P1', 'P4', 'P6'] });
-    const b = goodCleanLeadTeam(T(), o, { type: 'team_select', teamIds: ['P3', 'P1', 'P4', 'P6'] });
-    if (a.type !== 'team_select' || b.type !== 'team_select') throw new Error('team');
-    expect(bayesTeamClean(o, a.teamIds, opts)!).toBeGreaterThanOrEqual(bayesTeamClean(o, b.teamIds, opts)! - 0.05 - 1e-9);
-    const ww = weightedWorlds47(o, opts, new Map())!;
-    expect(lakePlanValue47(ww, o, a.teamIds)).toBeGreaterThanOrEqual(lakePlanValue47(ww, o, b.teamIds) - 1e-12);
   });
 });

@@ -261,6 +261,7 @@ describe('AgentTuning — flags', () => {
       'knightExactCopy95=1',
       'knightRideGuard94=1',
       'lakeNoTwoFailTeam=1', // 站長 2026-12-14
+      'lakeValue=3', // 站長 2026-12-23（百科 wiki-147、wiki-206）
       'leaderOppVote51=1',
       'leaderOppVote51Delta=0.05',
       'leaderReads=127',

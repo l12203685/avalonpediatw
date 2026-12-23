@@ -194,7 +194,8 @@ describe('Round 91 (Phase D): Depth-Limited Lookahead & Terminal Value Estimator
   });
 
   it('Spot 3 (lake 2-ply lookahead): preserves INV-PL2 for Percival and A0 truthful claims', () => {
-    const tuning: AgentTuning = { ...DEFAULT_AGENT_TUNING, lookahead91: 1, lookahead91Scope: 7 };
+    // `lakeValue`（預設）排在前瞻湖前面；這裡驗的是前瞻湖本身。
+    const tuning: AgentTuning = { ...DEFAULT_AGENT_TUNING, lakeValue: 0, lookahead91: 1, lookahead91Scope: 7 };
     const baseLakeObs = makeObs({
       myPlayerId: 'p10',
       myRole: 'percival',
