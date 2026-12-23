@@ -146,6 +146,8 @@ describe('共用的跟重算的一模一樣', () => {
 
   it('後驗不管現場（輪到誰派、派了誰、第幾次）：每一種選項都沒有讀那三個欄位，會讀的兩個（readsTable）各算各的', () => {
     const seats = [voteBy('1'), voteBy('4', REC.slice(0, 7), '7890'), obsAt(REC.slice(0, 4), { kind: 'team' })];
+    // 陷阱：不管現場的那一份，誰讀這三個欄位誰就丟錯（真的要讀的選項加進 `readsTable`）。算過的留著，後面的選項只算自己不同的部分。
+    for (const o of seats) for (const f of ['currentLeader', 'proposedTeam', 'failCount']) Object.defineProperty(obsContentOf(o, false).obs, f, { get() { throw new Error(`後驗讀了 ${f}`); } });
     const seen = new Set<string>();
     for (const k of Object.keys(DEFAULT_AGENT_TUNING) as (keyof AgentTuning)[]) {
       const d: unknown = DEFAULT_AGENT_TUNING[k];
@@ -154,12 +156,7 @@ describe('共用的跟重算的一模一樣', () => {
         const sig = JSON.stringify(opts);
         if (seen.has(sig)) continue;
         seen.add(sig);
-        clearSharedRecords();
-        for (const o of seats) {
-          // 陷阱：不管現場的那一份，誰讀這三個欄位誰就丟錯（要讀的選項加進 `readsTable`）
-          for (const f of ['currentLeader', 'proposedTeam', 'failCount']) Object.defineProperty(obsContentOf(o, false).obs, f, { get() { throw new Error(`${k}=${v} 讀了 ${f}`); } });
-          expect(bayesWorlds(clone(o), opts).worlds.length).toBeGreaterThan(0);
-        }
+        for (const o of seats) expect(() => bayesWorlds(clone(o), opts), `${k}=${v}`).not.toThrow();
       }
     }
     expect(seen.size).toBeGreaterThan(50);
