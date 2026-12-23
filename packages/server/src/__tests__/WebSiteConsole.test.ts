@@ -53,14 +53,16 @@ describe('站長決定 Issue', () => {
 });
 
 const TEMPLATE_DIR = join(__dirname, '../../../../.github/ISSUE_TEMPLATE');
+/** 讀 repo 裡的文字檔；Windows 的工作樹可能是 CRLF（autocrlf），一律當 LF 讀（#561）。 */
+const readText = (file: string): string => readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
 /** 表單裡某個 dropdown 的選項（不靠 yaml 套件：照我們自己寫的縮排讀）。 */
 function dropdownOptions(file: string, id: string): string[] {
-  const src = readFileSync(join(TEMPLATE_DIR, file), 'utf8');
+  const src = readText(join(TEMPLATE_DIR, file));
   const block = src.split(/\n {2}- type: /).find((b) => new RegExp(`\\n\\s+id: ${id}\\n`).test(b)) ?? '';
   const opts = block.split('options:')[1]?.split('validations:')[0] ?? '';
   return [...opts.matchAll(/^\s+- (.+)$/gm)].map((m) => m[1].trim());
 }
-const fieldIds = (file: string): string[] => [...readFileSync(join(TEMPLATE_DIR, file), 'utf8').matchAll(/^\s+id: (\S+)$/gm)].map((m) => m[1]);
+const fieldIds = (file: string): string[] => [...readText(join(TEMPLATE_DIR, file)).matchAll(/^\s+id: (\S+)$/gm)].map((m) => m[1]);
 const params = (url: string): Record<string, string> => Object.fromEntries(new URL(url).searchParams.entries());
 
 describe('意見改用 GitHub', () => {
@@ -119,7 +121,7 @@ describe('意見改用 GitHub', () => {
     expect(areas).toEqual(expect.arrayContaining(['網站', 'AI騎士', '觀念卡']));
     expect(params(feedbackIssue('好用').url).area).toBe('網站');
     expect(areas).toContain(params(conceptFeedbackIssue('c1', { 情境: 'a', 觀念: 'b', 應用: 'c' }, { 情境: 'a', 觀念: 'B', 應用: 'c' }).url).area);
-    expect(readFileSync(join(TEMPLATE_DIR, 'config.yml'), 'utf8')).toMatch(/^blank_issues_enabled: true$/m);
+    expect(readText(join(TEMPLATE_DIR, 'config.yml'))).toMatch(/^blank_issues_enabled: true$/m);
   });
 
   it('觀念卡與一般意見的新 Issue', () => {
@@ -173,7 +175,7 @@ describe('三步驟加入：網站即時讀 docs/JOIN_PROMPT.md 的那段話', (
     expect(extractJoinPrompt('沒有區塊')).toBeNull();
   });
   it('repo 裡的 JOIN_PROMPT.md 拿得到，內容提到 repo 與站長裁定', () => {
-    const p = extractJoinPrompt(readFileSync(join(__dirname, '../../../../docs/JOIN_PROMPT.md'), 'utf8'));
+    const p = extractJoinPrompt(readText(join(__dirname, '../../../../docs/JOIN_PROMPT.md')));
     expect(p).toContain('github.com/l12203685/avalonpediatw');
     expect(p).toContain('站長裁定');
     expect(p).not.toContain('```');

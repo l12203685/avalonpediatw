@@ -333,6 +333,11 @@ describe('GET /api/daily-quiz', () => {
       const res2 = await fetch(`http://127.0.0.1:${port}/api/daily-quiz`);
       expect(res2.headers.get('cache-control')).toBe('no-store');
       expect(((await res2.json()) as { threads: unknown }).threads).toEqual({ today: null, yesterday: null, pending: true });
+      // 昨天的答案還在讀：今天的題目照給，但不快取（#569）
+      __setThreadsQuizForTests(async () => ({ today, yesterday: null, pending: false, yesterdayPending: true }));
+      const res3 = await fetch(`http://127.0.0.1:${port}/api/daily-quiz`);
+      expect(res3.headers.get('cache-control')).toBe('no-store');
+      expect(((await res3.json()) as { threads: unknown }).threads).toEqual({ today, yesterday: null, pending: false, yesterdayPending: true });
     } finally {
       __setSimForTests({ engine: null });
       __setThreadsQuizForTests(null);
@@ -350,7 +355,11 @@ describe('Threads quiz on the site (站長 2026-12-14: the daily question lives 
     );
     expect(q.today).toEqual({ date: '2026-12-14', question: '派誰？', exerciseId: 'K7Q2M-3-5', seatLabel: '0家', roleLabel: '梅林', recordUrl: null, threadsUrl: 'https://www.threads.com/@x/post/1', detail: null });
     expect(q.yesterday).toMatchObject({ date: '2026-12-13', seatLabel: '4家', roleLabel: '刺客', lines: ['真人：刺 3家'] });
-    expect(threadsQuizOf({ kind: 'none', date: '2026-12-14' }, { kind: 'loading' })).toEqual({ today: null, yesterday: null, pending: false });
+    // 昨天的答案還在讀／讀不到：另外標出來（#569：回應不快取、網站補讀）；讀完了、昨天沒有題目就沒有這一欄
+    expect(threadsQuizOf({ kind: 'none', date: '2026-12-14' }, { kind: 'loading' })).toEqual({ today: null, yesterday: null, pending: false, yesterdayPending: true });
+    expect(threadsQuizOf({ kind: 'none', date: '2026-12-14' }, { kind: 'unavailable' }).yesterdayPending).toBe(true);
+    expect(threadsQuizOf({ kind: 'none', date: '2026-12-14' }, { kind: 'none', date: '2026-12-13' })).toEqual({ today: null, yesterday: null, pending: false });
+    expect('yesterdayPending' in q).toBe(false);
     // 還在讀／讀不到 ≠ 今天沒有題目
     expect(threadsQuizOf({ kind: 'loading' }, { kind: 'loading' }).pending).toBe(true);
     expect(threadsQuizOf({ kind: 'unavailable' }, { kind: 'none', date: 'd' }).pending).toBe(true);

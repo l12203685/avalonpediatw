@@ -343,7 +343,8 @@ export default function ReplayPage(): JSX.Element {
 
                 {/* 2026-12-13 起伺服器每局記整局牌譜：用全站共用的牌譜圖（同牌譜紀錄、每日一題），逐輪顯示。舊的局只有票數，照舊逐局卡片。 */}
                 {record ? (
-                  <RecordSheet game={recordUpToRound(record, safeStep + 1)} toggles result text />
+                  // 角色到最後一步才給（recordUpToRound），「顯示角色」也到那時才出現
+                  <RecordSheet game={recordUpToRound(record, safeStep + 1)} toggles={!canNext} result text />
                 ) : (
                   <div className="space-y-3">
                     {scoresheet.map((slot, idx) => (
