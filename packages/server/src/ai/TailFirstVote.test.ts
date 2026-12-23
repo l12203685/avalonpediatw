@@ -85,6 +85,12 @@ const PASSED_TWICE: Row[] = [[1, 1, '158', '234', '', 2], [2, 1, '2367', '145', 
 /** 1:2，第 1 局 145、第 2 局 6789 都兩張失敗，0 家湖 1 家是好人 → 4、5 家一定是紅；4-3 是 3 家派，後面只剩 4 家和尾家 5 家。 */
 const ONLY_REDS_LEFT: Row[] = [[1, 5, '451', '', '', 2], [2, 1, '6123'], [2, 2, '6789', '', '', 2], [3, 1, '8123'], [3, 2, '9123'], [3, 3, '1230', '', '', 0], [4, 1, '12367'], [4, 2, '21389'], [4, 3, '31267']];
 
+/** 2:2，第 5 局第 4 次提議（隊長 4 家），尾家 5 家在湖鏈上（0 湖 5、5 湖 1、1 湖 2 都是好人）；8 家兩次都在失敗的隊上。 */
+const TRUST_TAIL = (team: string): Row[] => [[1, 1, '123'], [1, 2, '234'], [1, 3, '345'], [1, 4, '456'], [1, 5, '512', '', '', 0], [2, 1, '6712'], [2, 2, '7123'], [2, 3, '8123'], [2, 4, '9123'], [2, 5, '0678', '', '', 1],
+  [3, 1, '1235'], [3, 2, '2135'], [3, 3, '3125'], [3, 4, '4125'], [3, 5, '5123', '', '', 0], [4, 1, '61235'], [4, 2, '71235'], [4, 3, '81235'], [4, 4, '91235'], [4, 5, '01689', '', '', 2],
+  [5, 1, '12390'], [5, 2, '21370'], [5, 3, '31250'], [5, 4, team]];
+const CHAIN: Seat['lakes'] = [[2, '0', '5', 'good'], [3, '5', '1', 'good'], [4, '1', '2', 'good']];
+
 /** `r3on`：第 3 局在隊上，要開位元 4 才歸這裡管。 */
 interface Spot { name: string; rows: readonly Row[]; seat: Seat; vote: boolean; why: TailFirstWhy; r3on?: true }
 const tun = (s: Spot): Partial<AgentTuning> => (s.r3on ? R3_ON : {});
@@ -124,6 +130,20 @@ describe('投票先看尾家：百科的四種情況', () => {
       const { choice } = explainTeamVote(o, true, agent(o, table)).plain!;
       expect(choice).toContain('洗尾');
       expect(choice).not.toMatch(/%|機率|偏壞|門檻|估計/);
+    });
+
+  it.each([['弱', 'weakHuman', false], ['中', 'avgHuman', false], ['強', 'strongHuman', false], ['練習房', 'avgHuman', true]] as const)(
+    '2:2、尾家可信（%s桌）：派西信不過這隊就內黑留給尾家，不因為預測尾家也會派錯而放行；同隊的忠臣、梅林也內黑', (_n, type, practice) => {
+      const table = overridesForTable(type, { practice });
+      const seat: Seat = { me: '1', role: 'percival', thumbs: '36', lakes: CHAIN };
+      for (const team of ['41238', '41235', '41256', '41279']) expect(vote(game(TRUST_TAIL(team), seat), table), team).toBe(false);
+      const o = game(TRUST_TAIL('41238'), seat);
+      expect(tailFirstVote({ ...DEFAULT_AGENT_TUNING, ...table }, o)).toMatchObject({ vote: false, why: 'trustTail' });
+      const { choice } = explainTeamVote(o, false, agent(o, table)).plain!;
+      expect(choice).toContain('保尾');
+      expect(choice).not.toMatch(/%|機率|機會|偏壞|門檻|估計/);
+      expect(vote(game(TRUST_TAIL('41238'), { me: '2', lakes: CHAIN }), table)).toBe(false);
+      expect(vote(game(TRUST_TAIL('41238'), { me: '3', role: 'merlin', sees: '678', lakes: CHAIN }), table)).toBe(false);
     });
 
   it('換座位號碼，票不變', () => {
@@ -180,6 +200,13 @@ describe('投票先看尾家：自己的派票、梅林、範圍', () => {
     const r = read(0.85, 0.35, [['s5', 0.65, 0.35]]);
     const seat = { myRole: 'percival', knownWizards: ['s5', 's8'] } as const;
     expect([why(seat, r), why(seat, { ...r, key: true })]).toEqual(['thumbTail', 'wash']);
+  });
+
+  it('紅方兩勝、尾家可信、這隊比我叫得出來最乾淨的隊差很多 → 內黑；少一樣都照正常票', () => {
+    const at = (go: number, red: number, best: number, over: Partial<TailFirstRead> = {}, tail = 's5'): TailFirstRead => read(go, 0, [['s4', 0.5, 0], [tail, red, 0]], { best, key: true, ...over });
+    expect(why(ON, at(0.05, 0.01, 0.45))).toBe('trustTail');
+    const others = [at(0.05, 0.4, 0.45), at(0.4, 0.01, 0.45), at(0.95, 0.01, 0.95), at(0.05, 0.01, 0.45, { key: false }), at(0.05, 0, 0.09, {}, 's1')];
+    expect(others.map((r) => why(ON, r))).toEqual(others.map(() => 'normalOn'));
   });
 
   it('先算票：這票改變不了結果時，要差得更明顯才內黑', () => {

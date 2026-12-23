@@ -1704,7 +1704,7 @@ export class ForwardAgent implements AvalonAgent {
         // holding a red he sees: merlinKeyApprove41Now checks that).
         const keyAlone = keyApprove && ((this.baseline.tuning.merlinKeyApprove42 ?? 0) & 8) !== 0;
         // `tailFirstVote`: while red has fewer than two wins a failed mission does not end the game (R4 at 2:1 leads to 2:2). On the team he follows the
-        // loyal vote even with two reds he sees on it — an inner black no loyal of his seat casts would name him.
+        // loyal approve even with two reds he sees on it — an inner black no loyal of his seat casts would name him.
         const fatal = merlinVoteFatal(obs, this.baseline.tuning) && !(tailFirst && obs.questResults.filter((r) => r === 'fail').length < 2);
         // Owner 2026-11-12: on the team he may approve now and then (場內偶爾投白); off the team never a team holding a red he sees (不能開外白).
         const vote = (asLoyal.action.vote || keyAlone) && (!fatal || keyApprove)

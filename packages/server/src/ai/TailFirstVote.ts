@@ -5,7 +5,8 @@
  * 不是拿「這隊乾不乾淨」去跟一個固定門檻比。
  *
  * 百科（〈尾家與強制局〉wiki-206「決策順序」）：1. 尾家是誰、可不可信；2. 眼前的組合比尾家可能會派的組合好還是差；3. 洗掉之後的代價。四種情況：
- *   - 尾家可信、這隊可疑 → 保尾：外黑照投，隊內內黑，把任務留給尾家；
+ *   - 尾家可信、這隊可疑 → 保尾：外黑照投，隊內內黑，把任務留給尾家。紅方兩勝時，就算照現在的紀錄他派的隊也不見得好，這隊明顯可疑就內黑：
+ *     放行輸了當場結束，否決之後他看得到這些黑球、還能換人（wiki-90「兩紅、尾派是鐵好 ⇒ 內黑防守」、wiki-207 決勝局）；
  *   - 尾家可疑、這隊夠好 → 洗尾：開外白讓組合先過。否決就只剩可疑的尾家時，「夠好」也是比出來的：接近自己叫得出來最乾淨的隊、比尾家的隊可靠很多
  *     就洗（〈線上實戰賽 S1〉決賽 3-4：場外的忠臣沒開這顆外白是關鍵失誤）；
  *   - 都可信 → 正常票；都可疑 → 正常外黑（紅方兩勝、後面都可疑時，眼前最乾淨的隊就是最後的機會）。
@@ -20,7 +21,8 @@
  *
  * 三個角色同一個函式，能力只加在上面：紅方還沒兩勝時，派西、梅林的異常票要坐在同一個位置、只看公開紀錄的忠臣也會投才投（站長 11/04「忠臣做得到
  * 梅林跟派西維爾才能做」）；紅方兩勝時任務比隱藏重要，照自己看到的投。派西用自己的後驗（含拇指）；梅林的票在 ForwardAgent 的 `merlinNormalVote`：
- * 紅方還沒兩勝時在隊上照忠臣投（第 4 局隊上有兩個他看得到的紅也一樣，輸了還有第 5 局），不在隊上只多一條：有他看得到的紅的隊不開外白。
+ * 紅方還沒兩勝時，他在隊上不會單獨內黑：忠臣贊成他就贊成（第 4 局隊上有兩個他看得到的紅也一樣，輸了還有第 5 局）；忠臣要內黑、他自己看得出湊不到兩個紅時，
+ * 照正常票贊成（`tailFirstMerlinKeeps`）。不在隊上只多一條：有他看得到的紅的隊不開外白。
  * 第 3 局在隊上（位元 4）預設關：自我對打裡好人的內黑少了，尾家強制局就讀不出誰是藍，三藍明顯變少（量測在 #686）。只有【邏輯】後面的隊長確定都是紅、等下去就是輸的時候照樣管。
  * 只用這個座位看得到的資訊。比較用的是同一份後驗的兩個值，後驗整體偏悲觀時兩邊一起偏。
  */
@@ -49,7 +51,7 @@ export const TAIL_FIRST = {
   good: 0.5,
   /** 最後機會、只剩可疑的尾家：這隊要接近我叫得出來最乾淨的隊。 */
   near: 0.75,
-  /** 只剩可疑的尾家：這隊比他的隊可靠很多＝至少兩倍（後驗整體偏悲觀時兩邊一起縮小，差距也縮小，倍數不變）。 */
+  /** 可靠很多＝至少兩倍（後驗整體偏悲觀時兩邊一起縮小，差距也縮小，倍數不變）：洗尾時這隊比尾家的隊；保尾時我叫得出來最乾淨的隊比這隊。 */
   times: 2,
   /** 尾家可信＝紅的機會不到場上平均的一半；可疑＝不低於平均。 */
   trust: 0.5,
@@ -191,7 +193,7 @@ export function tailFirstRead(tuning: Readonly<AgentTuning>, obs: PlayerObservat
 
 /** 哪一條原則決定的（推理紀錄、白話和測試用）。 */
 export type TailFirstWhy =
-  | 'provFail' | 'asLoyal' | 'normalOn' | 'idleOn' | 'calmOn' | 'keepOwn' | 'keepTail' | 'suspect'
+  | 'provFail' | 'asLoyal' | 'normalOn' | 'idleOn' | 'calmOn' | 'keepOwn' | 'keepTail' | 'trustTail' | 'suspect'
   | 'vouch' | 'clear' | 'wash' | 'washBest' | 'better' | 'lastChance' | 'ownTurn' | 'thumbTail' | 'ownTail' | 'keepOut' | 'notGood' | 'normalOut';
 
 export interface TailFirstVerdict {
@@ -238,17 +240,24 @@ export function tailFirstDecide(obs: PlayerObservation, r: TailFirstRead): Verdi
   return (obs.proposedTeam ?? []).includes(obs.myPlayerId) ? onTeam(obs, r) : offTeam(obs, r);
 }
 
+const trusted = (r: TailFirstRead, l: LaterLeader): boolean => l.red <= TAIL_FIRST.trust * r.base;
 /** 尾家可信，而且他派的隊會比這隊可靠。 */
-const tailTrusted = (r: TailFirstRead, tail: LaterLeader): boolean => tail.red <= TAIL_FIRST.trust * r.base && tail.safe > r.go;
+const tailTrusted = (r: TailFirstRead, tail: LaterLeader): boolean => trusted(r, tail) && tail.safe > r.go;
 
-/** 在隊上：預設贊成；等下去明顯比較可靠才內黑。 */
+/** 在隊上：預設贊成；等下去明顯比較可靠，或紅方兩勝、尾家可信而這隊明顯可疑，才內黑。 */
 function onTeam(obs: PlayerObservation, r: TailFirstRead): Verdict {
   const gain = r.wait - r.go - 1e-9;
-  if (gain < TAIL_FIRST.edgeKey || r.go >= TAIL_FIRST.clear) return { vote: true, why: 'normalOn' };
+  const tail = r.later[r.later.length - 1];
+  if (r.go >= TAIL_FIRST.clear) return { vote: true, why: 'normalOn' };
+  if (gain < TAIL_FIRST.edgeKey) {
+    // 「等下去」只算尾家照現在的紀錄會派的那一隊；他看到這一輪的黑球還能換人，所以信得過他、信不過這隊時不拿那一隊當理由放行。
+    const doubtful = r.go * TAIL_FIRST.times <= r.best;
+    return r.key && tail.id !== obs.myPlayerId && trusted(r, tail) && doubtful ? { vote: false, why: 'trustTail' } : { vote: true, why: 'normalOn' };
+  }
   if (!r.key && gain < TAIL_FIRST.edge) return { vote: true, why: 'calmOn' };
   if (!r.decides && gain < TAIL_FIRST.edgeIdle) return { vote: true, why: 'idleOn' };
   if (r.later.some((l) => l.id === obs.myPlayerId && l.safe > r.go)) return { vote: false, why: 'keepOwn' };
-  return { vote: false, why: tailTrusted(r, r.later[r.later.length - 1]) ? 'keepTail' : 'suspect' };
+  return { vote: false, why: tailTrusted(r, tail) ? 'keepTail' : 'suspect' };
 }
 
 /** 不在隊上：預設反對；看不出會失敗、夠好又明顯比等下去可靠、比可疑的尾家可靠很多、最後機會才外白（wiki-38 的三種好效益）。 */
