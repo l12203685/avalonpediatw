@@ -292,6 +292,8 @@ describe('goodReuseExact (round 24, loyal / Percival; Edward 2026-11-03 practice
     expect(goodReuseExactTeam({ ...on(2), practiceFix1129: 1 }, hidden, pipe)).toBe(pipe);
     expect(isGoodReuseExact({ ...on(2), goodProvenRedBar: false }, red, S)).toBe(false);
     expect(isGoodReuseExact(on(2), o, ['P10', 'P9', 'P2', 'P2'])).toBe(false);
+    // 被證明的紅換成不在場的人：不算照派的隊。
+    expect(isGoodReuseExact(on(2), red, ['P10', 'P8', 'P2', 'P11'])).toBe(false);
   });
 });
 

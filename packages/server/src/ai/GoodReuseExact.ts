@@ -73,7 +73,7 @@ function reuseAccepts(tuning: Readonly<AgentTuning>, obs: PlayerObservation, tea
  */
 export function isGoodReuseExact(tuning: Readonly<AgentTuning>, obs: PlayerObservation, team: readonly string[]): boolean {
   const target = reuseTarget(tuning, obs, team.length);
-  if (!target || new Set(team).size !== team.length || proposedThisRound(obs, team)) return false;
+  if (!target || new Set(team).size !== team.length || !team.every((id) => obs.allPlayerIds.includes(id)) || proposedThisRound(obs, team)) return false;
   const proven = provenRedBar(tuning, obs);
   if (team.some((id) => proven.includes(id)) || !target.every((id) => proven.includes(id) || team.includes(id))) return false;
   return !hidesRed1129(tuning, obs, team) && reuseAccepts(tuning, obs, team);

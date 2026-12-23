@@ -1016,7 +1016,8 @@ export class ForwardAgent implements AvalonAgent {
 
   /**
    * The loyal's team Merlin sends this decision (`merlinLoyalBase`: the whole loyal pipeline of his seat, `exactPick53` included), where that
-   * pipeline may put a seat ahead of the public record on the team (`exactPick53=3` and its scope). null = not this case.
+   * pipeline may put a seat ahead of the public record on the team: wherever `exactPick53` applies to that loyal (3 by default; the script-only
+   * modes 1 and 2 too). null = not this case (always with `exactPick53=0`).
    */
   private merlinLoyalTeamNow(obs: PlayerObservation): readonly string[] | null {
     const mb = this.merlinLoyalBaseLast;
