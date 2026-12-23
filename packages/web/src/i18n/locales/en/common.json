@@ -46,9 +46,9 @@
       "seatCol": "Seat",
       "note": "All = every seat together, then each seat below. Roles on the same team share the same total; the differences show up by seat.",
       "loyalNote": "There are several Loyal Servants per game, so n counts each one.",
-      "source": "Same statistics as the Analytics page (all games), updated daily.",
-      "sourceFiltered": "Same statistics as the Analytics page, with the Analytics page's filter applied.",
-      "openStats": "Open Analytics"
+      "source": "Same statistics as the Analysis page (all games), updated daily.",
+      "sourceFiltered": "Same statistics as the Analysis page, with that page's filter applied.",
+      "openStats": "Open Analysis"
     },
     "category": {
       "rules": "Rules & Terms",
@@ -875,7 +875,7 @@
               "Selection bias: rejecting all the way to P5 is itself the result of a game already tilting evil (good cannot control the table); P5 is a symptom of a bad position, not the cause, and not evidence of evil cover.",
               "The numbers are recomputed from the game log every day and do not follow the stats page filter."
             ],
-            "baselineNow": "The {{baseline}}% baseline is the 3-red rate over all games; the Analytics page currently shows {{currentThreeRed}}%. If they differ, one of them is not updated yet."
+            "baselineNow": "The {{baseline}}% baseline is the 3-red rate over all games; the Analysis page currently shows {{currentThreeRed}}%. If they differ, one of them is not updated yet."
           }
         }
       },

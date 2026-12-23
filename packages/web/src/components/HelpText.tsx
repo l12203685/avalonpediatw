@@ -15,7 +15,7 @@ export function HelpBody({ k, vars }: { k: HelpKey; vars?: Record<string, string
   const body: unknown = t(`${k}.body`, { ...vars, returnObjects: true });
   return (
     <div className="space-y-2">
-      {(Array.isArray(body) ? body : []).map((p: string) => <p key={p}>{p}</p>)}
+      {(Array.isArray(body) ? body : []).map((p: string, i) => <p key={i}>{p}</p>)}
     </div>
   );
 }

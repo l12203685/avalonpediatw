@@ -26,10 +26,13 @@ const flat = (tree, prefix = '', out = {}) => {
 /** 句子裡的變數；xxxEn 是同一個值的英文寫法。 */
 const vars = (s) => [...new Set([...s.matchAll(/\{\{\s*(\w+)/g)].map((m) => m[1].replace(/En$/, '')))].sort();
 const bundle = (lang, ns) => flat(i18n.getResourceBundle(lang, ns));
-const LOCALES = ['common', 'game', 'leaderboard', 'profile'];
+// 每一頁自己的文字（i18n/*.ts）也要載入，才看得到全部的 namespace
+for (const f of readdirSync(`${SRC}i18n`)) if (/\.ts$/.test(f)) await import(`../src/i18n/${f}`);
+const NAMESPACES = Object.keys(i18n.store.data['zh-TW']);
 
 test('中英文的 key 一樣，每一句帶的變數也一樣', () => {
-  for (const ns of [...LOCALES, HELP_NS]) {
+  assert.ok(NAMESPACES.length > 8, `只載入 ${NAMESPACES.length} 個 namespace`);
+  for (const ns of NAMESPACES) {
     const zh = bundle('zh-TW', ns);
     const en = bundle('en', ns);
     assert.deepEqual(Object.keys(en).sort(), Object.keys(zh).sort(), ns);
@@ -38,9 +41,8 @@ test('中英文的 key 一樣，每一句帶的變數也一樣', () => {
   }
 });
 
-test('程式裡寫到的 key 都有文字（沒有的話，畫面會直接印出 key）', async () => {
-  for (const f of readdirSync(`${SRC}i18n`)) if (/\.ts$/.test(f)) await import(`../src/i18n/${f}`);
-  const known = new Set(Object.keys(i18n.store.data['zh-TW']).flatMap((ns) => Object.keys(bundle('zh-TW', ns))));
+test('程式裡寫到的 key 都有文字（沒有的話，畫面會直接印出 key）', () => {
+  const known = new Set(NAMESPACES.flatMap((ns) => Object.keys(bundle('zh-TW', ns))));
   // const K = 'analytics.cohort' 再接 `${K}.note`：這個檔自己的常數，或別的檔 export 的
   const constants = (text, start) => {
     const out = {};
@@ -94,11 +96,12 @@ test('說明區的門檻數字都從程式帶進來，沒有漏帶的變數', ()
 test('畫面上的字：沒有內部代號、檔案路徑；太長的移到說明區', () => {
   const INTERNAL = /\bL1[34]\d\b|generate_cache|compute_|\bdocs\/|\.py\b|狀態 ok|split-half|signed EV|\bk = /;
   for (const lang of ['zh-TW', 'en']) {
-    for (const ns of LOCALES) {
+    for (const ns of NAMESPACES) {
+      if (ns === 'collab') continue; // 整段貼給 AI 的提示詞，本來就有檔案路徑
       for (const [key, text] of Object.entries(bundle(lang, ns))) {
         assert.doesNotMatch(text, INTERNAL, `${lang} ${ns}:${key}`);
-        // 名詞表和完整研究是說明本身，不限
-        if (lang !== 'zh-TW' || key.startsWith('statTerms.') || key.includes('.tabsa.study.')) continue;
+        // 說明區、名詞表和完整研究是說明本身，不限
+        if (lang !== 'zh-TW' || ns === HELP_NS || key.startsWith('statTerms.') || key.includes('.tabsa.study.')) continue;
         const length = [...text.replace(/\{\{[^}]*\}\}/g, '')].length;
         assert.ok(length <= 100, `${ns}:${key} 有 ${length} 個字，畫面上留一句，細節放 i18n/help.ts`);
       }

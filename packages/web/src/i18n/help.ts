@@ -23,7 +23,7 @@ const zhTW = {
       ],
     },
     'help-fourth-mission': {
-      title: '第 4 個任務為什麼要兩張失敗票？',
+      title: '第 4 個任務要兩張失敗票，表上怎麼算？',
       body: [
         '7 人以上的局，第 4 個任務要兩張失敗票才算失敗，其他任務一張就失敗。所以第 4 個任務只開出一張失敗票時，任務還是成功。',
         '隊上剛好一個紅方的第 4 局一定成功，所以投它贊成或反對都不算對錯，表上寫「中性」。只有「異常票」照樣把這種隊算成隊上有紅方。',
@@ -203,7 +203,7 @@ const en: typeof zhTW = {
       ],
     },
     'help-fourth-mission': {
-      title: 'Why does mission 4 need two fail cards?',
+      title: 'Mission 4 needs two fail cards: how do the tables count it?',
       body: [
         'With 7 or more players, mission 4 fails only on two fail cards; every other mission fails on one. So a mission 4 with a single fail card still succeeds.',
         'A round-4 team with exactly one Red always succeeds, so approving or rejecting it is neither right nor wrong and tables call it "neutral". Only "Unusual votes" still counts it as a team with a Red on it.',
