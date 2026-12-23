@@ -4,14 +4,15 @@
  * 百科〈湖中女神〉（wiki-147）十～十四、〈尾家〉（wiki-206）2-5 之後的湖中推理表：
  *  1. 湖是為了下一隊。先想「他是好人，下一局最穩的是哪一隊；他是壞人，又是哪一隊」，知道答案之後下一隊變穩最多的人先湖。
  *     沒人會派的人、自己已經當成紅的人，湖了什麼都不會改變。
- *  2. 湖到好人，下一湖才在好人手上：之後還有湖的時候，把「下一湖的用處 × 他是好人的機率」加進來。一比一一定還有下一湖，
- *     所以多湖像好人的；紅方兩勝時下一局沒過就輸，下一湖要打折，先看下一隊（和百科的總表一樣）。
- *  3. 差不多有用 → 湖比較像好人的；一樣像好人 → 湖答案還說出最多別人好壞的（「湖原組合的資訊多很多」）；
- *     再一樣 → 下一局的尾家、隊長順序。不照座位號碼（站長 11/10「湖誰跟座位相鄰無關」）。
+ *  2. 湖到好人，下一湖才在好人手上：紅方還沒兩勝、之後還有湖的時候，把「下一湖的用處 × 他是好人的機率」加進來；差不多有用時也先湖比較像好人的。
+ *     **紅方已兩勝、最後一湖：這兩件事都不算**（站長 10/13「兩紅時湖中不一定要湖好人」；11/12 更正：權重 0，也不用好壞排同分）。
+ *     差不多有用時先湖前面的隊長比較常派的人（11/12 的同分順序；wiki-207「下一局組合的核心人選」）。
+ *  3. 再一樣 → 湖答案還說出最多別人好壞的（「湖原組合的資訊多很多」）→ 前面的隊長比較常派的 → 紀錄裡比較早被派的；
+ *     紀錄全都一樣才照下一局的尾家、隊長順序。不照座位號碼（站長 11/10「湖誰跟座位相鄰無關」）。
  *  4. 派西（wiki-147 十六）：差不多有用時先湖不是拇指的人——湖拇指說好，刺殺時會被讀成梅林。
  *     真的要湖拇指、兩根都能湖時，湖哪一根都會知道兩根，只湖比較像梅林的那根，不把下一湖交給莫甘娜。
  *     **派西預設不走這裡**（位元 4 關）：真人重播變差，wiki-176 範例一的鐵咬失敗也湖不到 3／5（docs/ai/wiki_coverage/batches.md 有反例）。
- *  5. 派完自己拿湖的隊長（2-5 的 0 家）：派隊和湖是同一個決定（`lakePlanTeam`）。
+ *  5. 派完自己拿湖的尾家（強制局，2-5 的 0 家）：派隊和湖是同一個決定（`lakePlanTeam`）。
  *
  * 怎麼算：和派隊、投票同一份後驗（`bayesWorlds`，下一局第一次提議的局面）。下一隊照全場看得到的挑（坐在這個位置的忠臣），
  * 派西評那一隊時多用一件事：兩根拇指恰好一紅。梅林照忠臣的算法挑，看得到的紅由呼叫端先拿掉。紅方假裝成好人湖（`publicLoyalView`）不走這裡。
@@ -26,7 +27,7 @@ import { ironTeamBreach } from './IronGate';
 import { ironViewNow } from './IronRead';
 import { provenRedBar } from './ProvenRed';
 import { noTwoFailTeamTargets } from './LakeTwoFail';
-import { consensusTierGuard } from './consensus/ConsensusTeam';
+import { leadSwapGuard } from './Round53';
 
 export const LAKE_PICK = 1;
 export const LAKE_PLAN = 2;
@@ -83,7 +84,8 @@ function pictureOf(tuning: Readonly<Partial<AgentTuning>>, view: PlayerObservati
 }
 
 function pictures(tuning: Readonly<Partial<AgentTuning>>, view: PlayerObservation): Pictures | null {
-  const bare = { ...view, knownEvils: [], allEvilIds: undefined, allEvilRoles: undefined };
+  // `goLikeOwnViewFc: 4`＝不加自己的先驗（`ownView`：照名字雜湊、開局時抽亂數）——湖誰不能看名字，也不能多抽亂數。
+  const bare = { ...view, knownEvils: [], allEvilIds: undefined, allEvilRoles: undefined, goLikeOwnViewFc: 4 } satisfies PlayerObservation;
   const seen = pictureOf(tuning, { ...bare, myRole: 'loyal', knownWizards: undefined });
   // 看的是「手上有沒有兩根拇指」，不是角色名：帶著同樣兩根拇指的忠臣要湖同一個人（INV-PL2）。
   const own = (view.knownWizards ?? []).length === 2 ? pictureOf(tuning, { ...bare, myRole: 'percival' }) : seen;
@@ -123,8 +125,10 @@ interface NextRound { size: number; need: number; lakeAgain: boolean }
 /** 下一局最穩的隊（座位位元）、自己眼裡它會過的機率。 */
 export interface NextTeam { team: number; chance: number }
 
-/** 全場眼裡最穩的隊；一樣穩時挑自己眼裡比較好的。 */
-function nextTeam({ seen, own }: Pictures, n: number, { size, need }: NextRound): NextTeam {
+/** 全場眼裡最穩的隊；一樣穩時挑自己眼裡比較好的；再一樣，人離下一局第一個隊長（位置 `first`）近的（只影響理由說哪一隊，不照座位號碼）。 */
+function nextTeam({ seen, own }: Pictures, n: number, { size, need }: NextRound, first: number): NextTeam {
+  const full = (1 << n) - 1;
+  const from = (m: number): number => ((m >> first) | (m << (n - first))) & full;
   const cs = chanceOf(seen, n);
   const co = seen === own ? cs : chanceOf(own, n);
   let best = { team: 0, seen: -1, chance: -1 };
@@ -132,7 +136,7 @@ function nextTeam({ seen, own }: Pictures, n: number, { size, need }: NextRound)
     const x = cs(team, need);
     if (x < best.seen - 1e-12) continue;
     const chance = co === cs ? x : co(team, need);
-    if (x > best.seen + 1e-12 || chance > best.chance + 1e-12) best = { team, seen: Math.max(x, best.seen), chance };
+    if (x > best.seen + 1e-12 || chance > best.chance + 1e-12 || (chance > best.chance - 1e-12 && from(team) < from(best.team))) best = { team, seen: Math.max(x, best.seen), chance };
   }
   return { team: best.team, chance: best.chance };
 }
@@ -167,26 +171,27 @@ export interface LakeSeat {
 }
 
 /** 湖每一個人選的用處。`score`：藍、紅方已經拿了幾局。 */
-function lakeSeats(pic: Pictures, ids: readonly string[], candidates: readonly string[], next: NextRound, wins: number, fails: number): { seats: LakeSeat[]; now: NextTeam } {
+function lakeSeats(pic: Pictures, ids: readonly string[], candidates: readonly string[], next: NextRound, first: number, wins: number, fails: number): { trust: boolean; seats: LakeSeat[]; now: NextTeam } {
   const n = ids.length;
   const all = total(pic.own);
-  const now = nextTeam(pic, n, next);
+  const now = nextTeam(pic, n, next, first);
   const raw = candidates.map((id) => {
     const at = ids.indexOf(id);
     const [good, bad] = [given(pic, 1 << at, false), given(pic, 1 << at, true)];
     const pRed = bad ? total(bad.own) / all : 0;
-    const ifGood = good && nextTeam(good, n, next);
-    const ifBad = bad && nextTeam(bad, n, next);
+    const ifGood = good && nextTeam(good, n, next, first);
+    const ifBad = bad && nextTeam(bad, n, next, first);
     return {
       id, pRed, ifGood, ifBad,
       gain: (1 - pRed) * (ifGood?.chance ?? 0) + pRed * (ifBad?.chance ?? 0) - now.chance,
       tells: unsure(pic.own, n, at) - (good ? (1 - pRed) * unsure(good.own, n, at) : 0) - (bad ? pRed * unsure(bad.own, n, at) : 0),
     };
   });
-  // 下一湖：下一局打完遊戲還沒結束的機率 × 這一湖最多能有的用處。
-  const again = next.lakeAgain ? (wins < 2 ? now.chance : 0) + (fails < 2 ? 1 - now.chance : 0) : 0;
+  // 下一湖：下一局打完遊戲還沒結束的機率 × 這一湖最多能有的用處。紅方已兩勝、最後一湖 = 0（站長 10/13、11/12）。
+  const trust = next.lakeAgain && fails < 2;
+  const again = trust ? (wins < 2 ? now.chance : 0) + 1 - now.chance : 0;
   const top = Math.max(0, ...raw.map((s) => s.gain));
-  return { now, seats: raw.map((s) => ({ ...s, score: s.gain + again * (1 - s.pRed) * top })) };
+  return { now, trust, seats: raw.map((s) => ({ ...s, score: s.gain + again * (1 - s.pRed) * top })) };
 }
 
 /** 第 `round` 局的人數（房間自己的設定優先）和失敗張數；打完之後還有湖 = 後面還有一局。 */
@@ -199,20 +204,30 @@ function roundOf(obs: PlayerObservation, round: number): NextRound | null {
 /** 湖誰，和「差不多有用、但沒湖他」的人各輸在哪一條（理由照這個說，不另外算一次）。 */
 export interface LakeRank {
   pick: LakeSeat;
+  /** 差不多有用時先看誰像好人；紅方已兩勝、最後一湖 = false：不看好壞，先看誰被前面的隊長派得多。 */
+  looks: boolean;
   /** 派西：差不多有用、但有別人可以湖，先不湖的拇指。 */
   thumbs: LakeSeat[];
-  /** 比較不像好人。 */
+  /** 差不多有用，但比較不像好人（`looks`）／前面的隊長比較少派他（不看好壞時）。 */
   less: LakeSeat[];
-  /** 一樣像好人，但他的答案說出比較少別人的事。 */
+  /** 上一條一樣，但他的答案說出比較少別人的事。 */
   quiet: LakeSeat[];
-  /** 分不出高下，只差在下一局誰先當隊長。 */
+  /** 他的答案能說的也一樣多，只差在被別人派過幾次、誰先被派、下一局誰先當隊長。 */
   twins: LakeSeat[];
+  /** 和 `twins` 分出先後靠的是哪一件事。 */
+  by: 'picked' | 'early' | 'turn';
   /** 派西：兩根拇指都能湖時，比較像莫甘娜、先拿掉的那根。 */
   off: LakeSeat | null;
 }
 
-/** 有用 → （派西）不是拇指 → 像好人 → 說出最多別人的好壞 → 下一局的尾家、隊長順序。 */
-function bestSeat(seats: readonly LakeSeat[], obs: PlayerObservation, first: number): LakeRank {
+/** 被別人派過幾次、第一次被派是第幾次提議（沒有 = 很大）：同分時的公開紀錄順序（第 41 回合；站長 11/11「不用亂數、不用座位號碼」）。 */
+function pickedBy(obs: PlayerObservation, id: string): [times: number, at: number] {
+  const on = obs.voteHistory.flatMap((v, k) => (v.team.includes(id) ? [{ k, other: v.leader !== id }] : []));
+  return [on.filter((x) => x.other).length, on[0]?.k ?? Number.MAX_SAFE_INTEGER];
+}
+
+/** 有用 → （派西）不是拇指 → 像好人（`looks`；不看好壞時：被別人派過最多次）→ 說出最多別人的好壞 → 被別人派過最多次 → 最早被派 → 下一局的尾家、隊長順序。 */
+function bestSeat(seats: readonly LakeSeat[], obs: PlayerObservation, first: number, looks: boolean): LakeRank {
   const ids = obs.allPlayerIds;
   const turn = (id: string): number => { const k = (ids.indexOf(id) - first + ids.length) % ids.length; return k === 4 ? -1 : k; };
   const isThumb = (s: LakeSeat): boolean => obs.knownWizards?.includes(s.id) ?? false;
@@ -223,11 +238,16 @@ function bestSeat(seats: readonly LakeSeat[], obs: PlayerObservation, first: num
   const close = pool.filter((s) => s.score >= top - LAKE_SAME);
   const others = close.filter((s) => !isThumb(s));
   const near = others.length > 0 ? others : close;
+  const shown = new Map(near.map((s) => [s.id, pickedBy(obs, s.id)]));
+  const times = (s: LakeSeat): number => shown.get(s.id)![0];
+  const at = (s: LakeSeat): number => shown.get(s.id)![1];
   const look = Math.min(...near.map((s) => s.pRed)) + LOOK_SAME;
-  const like = near.filter((s) => s.pRed <= look);
+  const most = Math.max(...near.map(times));
+  const like = near.filter((s) => (looks ? s.pRed <= look : times(s) === most));
   const says = Math.max(...like.map((s) => s.tells)) - 1e-9;
-  const [pick, ...twins] = like.filter((s) => s.tells >= says).sort((x, y) => turn(x.id) - turn(y.id));
-  return { pick, thumbs: close.filter((s) => !near.includes(s)), less: near.filter((s) => s.pRed > look), quiet: like.filter((s) => s.tells < says), twins, off };
+  const [pick, ...twins] = like.filter((s) => s.tells >= says).sort((x, y) => times(y) - times(x) || at(x) - at(y) || turn(x.id) - turn(y.id));
+  const by = twins.length === 0 || times(pick) > times(twins[0]) ? 'picked' : at(pick) < at(twins[0]) ? 'early' : 'turn';
+  return { pick, looks, by, thumbs: close.filter((s) => !near.includes(s)), less: near.filter((s) => !like.includes(s)), quiet: like.filter((s) => s.tells < says), twins, off };
 }
 
 /** 一隊（座位位元）→ 座位。 */
@@ -249,8 +269,8 @@ export function lakeValueChoice(tuning: Readonly<Partial<AgentTuning>>, obs: Pla
   const pic = candidates.length > 0 && next ? pictures(tuning, view) : null;
   if (!pic || !next) return null;
   const won = obs.questResults.filter((r) => r === 'success').length;
-  const r = lakeSeats(pic, ids, candidates, next, won, obs.questResults.length - won);
-  return { ...r, ...bestSeat(r.seats, obs, first), tail: ids[(first + 4) % ids.length] };
+  const { trust, ...r } = lakeSeats(pic, ids, candidates, next, first, won, obs.questResults.length - won);
+  return { ...r, ...bestSeat(r.seats, obs, first, trust), tail: ids[(first + 4) % ids.length] };
 }
 
 /**
@@ -300,8 +320,8 @@ export function lakePlanner(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerO
       const quest = { round, team: [...team], result: won ? 'success' : 'fail', failCount: f } as PlayerObservation['questHistory'][number];
       const cands = noTwoFailTeamTargets({ ...obs, questHistory: [...(obs.questHistory ?? []), quest] }, free, tuning.lakeNoTwoFailTeam ?? 0);
       const seen = pic.seen === pic.own ? own : then(pic.seen);
-      const r = lakeSeats({ seen: total(seen) > 0 ? seen : own, own }, ids, cands, next, w, x);
-      const pick = r.seats.length > 0 ? bestSeat(r.seats, obs, first).pick : null;
+      const r = lakeSeats({ seen: total(seen) > 0 ? seen : own, own }, ids, cands, next, first, w, x);
+      const pick = r.seats.length > 0 ? bestSeat(r.seats, obs, first, r.trust).pick : null;
       after.push({ fails: f, p, pick, value: r.now.chance + (pick?.gain ?? 0) });
     }
     return { team, after, value: after.reduce((s, a) => s + a.p * a.value, 0) };
@@ -310,8 +330,9 @@ export function lakePlanner(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerO
 }
 
 /**
- * 位元 2：派完自己拿湖的忠臣、派西隊長，連湖一起想。隊伍本身會不會過先看：只在和原本的隊差不多穩（自己和全場眼裡都差不到 `LAKE_SAME`）
- * 的隊裡，換成湖完之後下一局最會過的那一隊。鐵邏輯、確定的紅照擋，五格的組成不能變差（`consensusTierGuard`）；派西不為了湖改變拇指的帶法。
+ * 位元 2：派完自己拿湖的尾家（忠臣、派西），連湖一起想。隊伍本身會不會過先看：只在和原本的隊差不多穩（自己和全場眼裡都差不到 `LAKE_SAME`）
+ * 的隊裡，換成湖完之後下一局最會過的那一隊。鐵邏輯、確定的紅照擋；一般換隊要守的也都守（`leadSwapGuard`：五格的組成、自己湖過說過的話、
+ * 派隊閘門、自己的票、照派的規則）；派西不為了湖改變拇指的帶法。
  */
 export function lakePlanTeam(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, action: AgentAction): AgentAction {
   if (action.type !== 'team_select' || !lakePlanNow(tuning, obs)) return action;
@@ -319,10 +340,13 @@ export function lakePlanTeam(tuning: Readonly<Partial<AgentTuning>>, obs: Player
   return swap ? { ...action, teamIds: [...swap.to.team] } : action;
 }
 
-/** 這一手要不要連湖一起想：忠臣、派西當隊長，這一局打完湖在他手上。 */
+/**
+ * 這一手要不要連湖一起想：忠臣、派西派強制局（第 5 次提議，一定出任務），這一局打完湖在他手上。
+ * 百科說的是尾家（〈尾家〉藍方 2-5「派隊和湖中要合起來想」）；前 4 次提議還要表決，`seen` 說的是會不會過、不是大家會不會讓它出去，不在這裡。
+ */
 export function lakePlanNow(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation): boolean {
   return lakeValueOn(tuning, obs, LAKE_PLAN) && (obs.myRole === 'loyal' || obs.myRole === 'percival') && obs.gamePhase === 'team_select'
-    && obs.currentLeader === obs.myPlayerId && lakeAfterThisRound(obs) && currentLakeHolder(obs) === obs.myPlayerId;
+    && obs.failCount >= 4 && obs.currentLeader === obs.myPlayerId && lakeAfterThisRound(obs) && currentLakeHolder(obs) === obs.myPlayerId;
 }
 
 /** 為了湖換隊：原本的隊、換成的隊各自的打算；不換 = null。 */
@@ -337,15 +361,18 @@ export function lakePlanSwap(tuning: Readonly<Partial<AgentTuning>>, obs: Player
   const at = obs.allPlayerIds.indexOf(me);
   const others = [...obs.allPlayerIds.slice(at + 1), ...obs.allPlayerIds.slice(0, at)].filter((id) => !bar.has(id) && !thumbs.includes(id));
   const iron = ironViewNow(obs);
-  const tiers = consensusTierGuard(tuning as AgentTuning, obs, base);
+  const guard = leadSwapGuard(tuning, obs, base);
+  if (!guard) return null;
   const near: string[][] = [];
   const teams = choose(others, base.length - fixed.length)
     .map((t) => [...fixed, ...t])
     .filter((t) => !t.every((id) => base.includes(id)) && p.own(t) >= p.own(base) - LAKE_SAME && p.seen(t) >= p.seen(base) - LAKE_SAME)
-    .sort((x, y) => p.own(y) - p.own(x));
-  for (const t of teams) {
+    // 小數最後幾位會跟著座位的排法變：差不到那麼多算一樣，留著上面的順序。
+    .map((t) => ({ t, p: Math.round(p.own(t) * 1e9) }))
+    .sort((x, y) => y.p - x.p);
+  for (const { t } of teams) {
     if (near.length === LAKE_PLAN_TEAMS) break;
-    if ((!tiers || tiers(t)) && ironTeamBreach(obs, t, iron).length === 0) near.push(t);
+    if (guard.allowed(t) && ironTeamBreach(obs, t, iron).length === 0 && guard.fits(t)) near.push(t);
   }
   if (near.length === 0) return null;
   const to = near.map((t) => p.plan(t)).reduce((b, x) => (x.value > b.value + 1e-12 ? x : b));

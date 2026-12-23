@@ -163,9 +163,9 @@ function exactPickLoyal(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObser
   const me = obs.myPlayerId;
   const size = action.teamIds.length;
   if (size < 1 || size > obs.allPlayerIds.length || !obs.allPlayerIds.includes(me)) return action;
-  const full = tuning as Readonly<AgentTuning>;
   const opts = bayesOptionsOf(tuning);
-  if (r4KeepGuard(full, obs, action.teamIds, opts, 0) || isGoodReuseExact(full, obs, action.teamIds)) return action;
+  const guard = leadSwapGuard(tuning, obs, action.teamIds);
+  if (!guard) return action;
   const post = bayesWorlds(obs, opts);
   if (post.worlds.length === 0 || post.wts.length !== post.worlds.length) return action;
   const clean = (team: readonly string[]): number => {
@@ -174,46 +174,55 @@ function exactPickLoyal(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObser
     post.worlds.forEach((w, i) => { if ((w & mask) === 0) p += post.wts[i]; });
     return p;
   };
-  const core = r1Split85Applies(full, obs) ? r1SplitCore85(obs, tuning.r1Split85Scope ?? 0) : null;
-  const split = core !== null && !core.every((id) => action.teamIds.includes(id));
-  const vouch = tuning.goodVouchFollowUp ? goodVouchTeamConstraint(obs) : null;
-  const gates = gateOptionsFrom(full);
-  const round = obs.currentRound ?? 1;
-  const tierOk = consensusTierGuard(full, obs, action.teamIds);
-  const gateOk = (t: readonly string[]): boolean => !(anyGate(gates) && teamGateBreach(obs, certaintyFor(obs), t, round, gates) !== null);
-  const allowed = (t: readonly string[]): boolean => (tierOk === null || tierOk(t)) && !(split && core!.every((id) => t.includes(id)))
-    && !(vouch && (vouch.banned.some((id) => t.includes(id)) || vouch.required.some((id) => !t.includes(id)))) && gateOk(t);
   // 最乾淨的在前；同分照候選的順序（座位順序）。
-  const scored = teamsWithMe(tuning, obs, size).filter(allowed).map((team) => ({ team, p: clean(team) }))
+  const scored = teamsWithMe(tuning, obs, size).filter(guard.allowed).map((team) => ({ team, p: clean(team) }))
     .sort((x, y) => y.p - x.p);
   // 原本的隊：在候選裡用候選的分數，差不多乾淨就留；不在（沒有自己、帶確定的紅、過不了上面的關）照它自己的 P(沒有紅) 算、有更乾淨的就換；
   // 壞掉的隊（重複或不在場的人）一定換。
-  const valid = new Set(action.teamIds).size === size && action.teamIds.every((id) => obs.allPlayerIds.includes(id));
+  const valid = validTeam(obs, action.teamIds);
   const mine = valid ? scored.find((x) => key(x.team) === key(action.teamIds)) : undefined;
   const mineP = mine ? mine.p : valid ? clean(action.teamIds) : -1;
   const cleaner = (p: number): boolean => p > 0 && p > mineP + TIE && !(mine && mineP >= p * (1 - EXACT_PICK_NEAR) - 1e-12);
-  let ownGate: boolean | null = null;
-  const fits = (t: readonly string[]): boolean => {
-    if (ownGate === null) ownGate = valid && !ownVoteRejects(full, obs, action.teamIds);
-    return !ownGate || !ownVoteRejects(full, obs, t);
-  };
-  const bar = provenRedBar(full, obs);
-  // 換上的隊自己的票也會反對時，別的隊一樣不看自己的票：不然整桌都偏髒的時候每一隊都會被自己反對，照派的隊就變成「沒有別的隊可以換」。
-  const copyOk = (t: readonly string[]): boolean => {
-    let own: boolean | null = null;
-    const voteOk = (x: readonly string[]): boolean => { own ??= !ownVoteRejects(full, obs, t); return !own || !ownVoteRejects(full, obs, x); };
-    return copyRulesKeep(full, obs, t, (x) => gateOk(x) && !x.some((id) => bar.includes(id)) && voteOk(x));
-  };
   let h = 0x811c9dc5;
-  for (const ch of `${me}|${round}|${obs.failCount ?? 0}|${(obs.voteHistory ?? []).length}|exact53`) h = Math.imul(h ^ ch.charCodeAt(0), 0x01000193) >>> 0;
+  for (const ch of `${me}|${obs.currentRound ?? 1}|${obs.failCount ?? 0}|${(obs.voteHistory ?? []).length}|exact53`) h = Math.imul(h ^ ch.charCodeAt(0), 0x01000193) >>> 0;
   for (let i = 0; i < scored.length;) {
     const top = scored[i].p;
     if (!cleaner(top)) break;
     let j = i;
     while (j < scored.length && scored[j].p >= top - TIE && scored[j].p > 0) j++;
-    const ok = scored.slice(i, j).filter((x) => fits(x.team) && copyOk(x.team));
+    const ok = scored.slice(i, j).filter((x) => guard.fits(x.team));
     if (ok.length > 0) return { type: 'team_select', teamIds: ok[h % ok.length].team };
     i = j;
   }
   return action;
+}
+
+const validTeam = (obs: PlayerObservation, team: readonly string[]): boolean => new Set(team).size === team.length && team.every((id) => obs.allPlayerIds.includes(id));
+
+/**
+ * 好人隊長把 `base` 換成別隊時要守的事（上面 `exactPickLoyal` 的那幾條；為了湖換隊的 `lakePlanSwap` 用同一份）。原本的隊照留、不能換 = null。
+ * `allowed`：五格、拆車、自己湖過說過的話、派隊閘門。`fits`：自己的票、少照派（比較貴，最後才問）。鐵邏輯、確定的紅由挑候選的那一邊擋。
+ */
+export function leadSwapGuard(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, base: readonly string[]): { allowed: (t: readonly string[]) => boolean; fits: (t: readonly string[]) => boolean } | null {
+  const full = tuning as Readonly<AgentTuning>;
+  if (r4KeepGuard(full, obs, base, bayesOptionsOf(tuning), 0) || isGoodReuseExact(full, obs, base)) return null;
+  const core = r1Split85Applies(full, obs) ? r1SplitCore85(obs, tuning.r1Split85Scope ?? 0) : null;
+  const split = core !== null && !core.every((id) => base.includes(id));
+  const vouch = tuning.goodVouchFollowUp ? goodVouchTeamConstraint(obs) : null;
+  const gates = gateOptionsFrom(full);
+  const tierOk = consensusTierGuard(full, obs, base);
+  const gateOk = (t: readonly string[]): boolean => !(anyGate(gates) && teamGateBreach(obs, certaintyFor(obs), t, obs.currentRound ?? 1, gates) !== null);
+  const allowed = (t: readonly string[]): boolean => (tierOk === null || tierOk(t)) && !(split && core!.every((id) => t.includes(id)))
+    && !(vouch && (vouch.banned.some((id) => t.includes(id)) || vouch.required.some((id) => !t.includes(id)))) && gateOk(t);
+  let baseOk: boolean | null = null;
+  const bar = provenRedBar(full, obs);
+  const fits = (t: readonly string[]): boolean => {
+    baseOk ??= validTeam(obs, base) && !ownVoteRejects(full, obs, base);
+    let own: boolean | null = null;
+    const votesFor = (): boolean => (own ??= !ownVoteRejects(full, obs, t));
+    if (baseOk && !votesFor()) return false;
+    // 換上的隊自己的票也會反對時，別的隊一樣不看自己的票：不然整桌都偏髒的時候每一隊都會被自己反對，照派的隊就變成「沒有別的隊可以換」。
+    return copyRulesKeep(full, obs, t, (x) => gateOk(x) && !x.some((id) => bar.includes(id)) && (!votesFor() || !ownVoteRejects(full, obs, x)));
+  };
+  return { allowed, fits };
 }

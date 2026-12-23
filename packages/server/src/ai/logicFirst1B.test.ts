@@ -51,6 +51,10 @@ describe('S1-9b / S1-9c — lake records in the observation', () => {
     expect(lakeStartOf({ ...on, ladyOfTheLakeHolder: 'P6', ladyOfTheLakeHistory: [declared, skipped] })).toBe('P10');
     expect(lakeStartOf({ ladyOfTheLakeEnabled: false, ladyOfTheLakeHistory: [] })).toBeNull();
     expect(lakeStartOf({ ladyOfTheLakeHistory: [] })).toBeUndefined();
+    // 開了湖、持湖者還沒指定（舊資料可能是 null）：不當成沒開湖。
+    expect(lakeStartOf({ ladyOfTheLakeEnabled: true, ladyOfTheLakeHolder: null as unknown as undefined, ladyOfTheLakeHistory: [] })).toBeUndefined();
+    // 首湖逾時沒湖：沒有紀錄，持湖者還是原本那一家。
+    expect(lakeStartOf({ ladyOfTheLakeEnabled: true, ladyOfTheLakeHolder: 'P4', ladyOfTheLakeHistory: [] })).toBe('P4');
   });
 
   it('an undeclared lake still counts for legality (its target cannot be laked again)', () => {

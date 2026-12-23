@@ -144,7 +144,8 @@ export function failsRequired47(obs: PlayerObservation): number {
 /** 開局時湖在誰手上（給 `PlayerObservation.lakeStart`）；沒開湖 = null；房間沒說 = undefined（照慣例算）。 */
 export function lakeStartOf(room: Pick<Room, 'ladyOfTheLakeEnabled' | 'ladyOfTheLakeHolder' | 'ladyOfTheLakeHistory'>): string | null | undefined {
   if (room.ladyOfTheLakeEnabled === false) return null;
-  return room.ladyOfTheLakeHistory?.[0]?.holderId ?? room.ladyOfTheLakeHolder;
+  // 逾時沒湖不會留紀錄、湖也不會換手，所以第一筆紀錄的持湖者就是首湖；開局還沒指定（空的）= 房間沒說，不是沒開湖。
+  return room.ladyOfTheLakeHistory?.[0]?.holderId ?? room.ladyOfTheLakeHolder ?? undefined;
 }
 
 /** 現在的持湖者：最後一湖的被驗者；還沒湖過 = 房間說的首湖（`lakeStart`），房間沒說就照慣例算第一個隊長的前一位。沒開湖 = null。 */

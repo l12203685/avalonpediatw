@@ -140,12 +140,21 @@ export function goodLakeAvoidSet(
   return avoidSet;
 }
 
+/** `lakeValue` 位元 1 的結果；`skipped` = 梅林的例外拿掉的人（莫德雷德可能是他們）。 */
+export type GoodLakeChoice = LakeChoice & { skipped: string[] };
+
 /**
  * `lakeValue` 位元 1：好人持湖者在 `candidates`（已經拿掉不湖的人）裡湖誰，連同理由要用的內容；沒開或讀不出局面 = null。
- * 梅林先用自己的鐵邏輯篩一次（莫德雷德一定在哪一隊），剩下的人照公開的讀法挑。
+ * 梅林先用自己的鐵邏輯篩一次（莫德雷德一定在哪一隊），剩下的人照公開的讀法挑；剩下的人照紀錄好壞全都確定了（湖了沒有資訊）時，
+ * 照同一把尺挑回那一隊——不留給共識層，它同分時照名字雜湊。
  */
-export function goodLakeChoice(tuning: AgentTuning, obs: PlayerObservation, candidates: readonly string[]): LakeChoice | null {
-  return lakeValueOn(tuning, obs, LAKE_PICK) ? lakeValueChoice(tuning, obs, lakeOffIron(tuning, obs, offMordredSeats(obs, candidates))) : null;
+export function goodLakeChoice(tuning: AgentTuning, obs: PlayerObservation, candidates: readonly string[]): GoodLakeChoice | null {
+  if (!lakeValueOn(tuning, obs, LAKE_PICK)) return null;
+  const open = offMordredSeats(obs, candidates);
+  const unsettled = lakeOffIron(tuning, obs, candidates);
+  const pool = open.filter((id) => unsettled.includes(id));
+  const choice = lakeValueChoice(tuning, obs, pool.length > 0 ? pool : unsettled);
+  return choice && { ...choice, skipped: pool.length > 0 ? candidates.filter((id) => !open.includes(id)) : [] };
 }
 
 /**
