@@ -265,6 +265,29 @@ describe('one per group per day', () => {
     expect(d.text).toBe(a.text);
   });
 
+  it('sends nothing while the state file cannot be read (it may already have been sent today)', async () => {
+    const backend = new MemoryBackend();
+    const now = { t: taipei('2026-11-18T06:05:00') };
+    const store1 = new ConceptStateStore(backend, { warn: () => undefined });
+    const [a] = await new ConceptDailyService({ store: store1, bank: async () => null, now: () => now.t, logger: { warn: () => undefined } }).handle(msg());
+    a.delivered('line-msg-1');
+    await store1.update(() => undefined);
+    const load = backend.load.bind(backend);
+    let offline = true;
+    backend.load = async () => { if (offline) throw new Error('state GET 503'); return load(); };
+    const svc2 = service(backend, now);
+    expect(await svc2.handle(msg())).toEqual([]);
+    expect(await svc2.handle(msg({ platform: 'discord', chatId: DC_CHANNEL }))).toEqual([]);
+    offline = false;
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 31_000);
+    try {
+      expect(await svc2.handle(msg())).toEqual([]); // 今天發過了
+      expect((await svc2.handle(msg({ platform: 'discord', chatId: DC_CHANNEL })))[0]?.kind).toBe('daily');
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   it('sends the same card on LINE and Discord the same day', async () => {
     const now = { t: taipei('2026-11-18T08:00:00') };
     const svc = service(new MemoryBackend(), now);

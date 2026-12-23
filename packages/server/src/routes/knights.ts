@@ -38,6 +38,7 @@ import { DEFAULT_AGENT_TUNING } from '../ai/AgentTuning';
 import { ARENA_KNOBS } from '../arena/knobs';
 import { DEFAULT_KNIGHT_ID, listKnights, type Knight } from '../arena/knights';
 import { createHttpRateLimit } from '../middleware/rateLimit';
+import { requireStores } from '../middleware/requireStores';
 import {
   resolveAuthenticatedKnightUser,
   resolveKnightAdminEmail,
@@ -245,6 +246,8 @@ export function createKnightsRouter(deps: KnightsRouterDeps = {}): IRouter {
   const getFidelity = (q: string): KnightFidelitySummary | null => (deps.findFidelity ?? findKnightFidelity)(q);
   const getClaimAlert = (): KnightClaimAlert => deps.claimAlert ?? getKnightClaimAlert();
   const claimLog = deps.claimLogger ?? { error: (m: string): void => console.error(m) };
+  const needKnights = requireStores(getStore);
+  const needAvatars = requireStores(getAvatars);
 
   const publicLimiter = deps.disableRateLimit
     ? (_req: Request, _res: Response, next: () => void): void => next()
@@ -292,9 +295,8 @@ export function createKnightsRouter(deps: KnightsRouterDeps = {}): IRouter {
   // ── GET /api/knights/public ─────────────────────────────────────────
   // 公開資料：只含已核准騎士的白名單開關、必要公開資訊與官方騎士清單摘要。
   // 絕不洩漏 uid / ownerUid / email / note / feedback / history / pending 或 rejected 認領。
-  router.get('/public', publicLimiter, async (_req: Request, res: Response) => {
+  router.get('/public', publicLimiter, needKnights, async (_req: Request, res: Response) => {
     const store = getStore();
-    await store.ready();
     const pub = store.getPublicPayload();
     const official = officialKnightOptions(getKnights()).map((k) => ({
       id: k.id,
@@ -335,12 +337,14 @@ export function createKnightsRouter(deps: KnightsRouterDeps = {}): IRouter {
     res.json({ fidelity });
   });
 
+  // 以下都要用騎士庫。
+  router.use(needKnights);
+
   // ── GET /api/knights/me ─────────────────────────────────────────────
   router.get('/me', publicLimiter, async (req: Request, res: Response) => {
     const user = await requireUser(req, res);
     if (!user) return;
     const store = getStore();
-    await store.ready();
     await getAvatars().ready();
 
     const adminEmail = await resolveKnightAdminEmail(user, deps.auth);
@@ -455,9 +459,7 @@ export function createKnightsRouter(deps: KnightsRouterDeps = {}): IRouter {
     const body = (req.body ?? {}) as { adjust?: unknown };
     const candidate = body.adjust !== undefined ? body.adjust : req.body;
     const result = validatePlayerKnightAdjust(candidate);
-    const store = getStore();
-    await store.ready();
-    const owned = store.getApprovedKnightByUid(user.uid);
+    const owned = getStore().getApprovedKnightByUid(user.uid);
     const diffSummary = result.ok && result.adjust
       ? summarizeAdjustDiff(owned?.adjust, result.adjust)
       : null;
@@ -530,7 +532,6 @@ export function createKnightsRouter(deps: KnightsRouterDeps = {}): IRouter {
     const user = await requireUser(req, res);
     if (!user) return;
     const store = getStore();
-    await store.ready();
     const { start } = startPracticeRefit(user.uid, { ...deps.practice, store });
     if (!start.ok) {
       const status = start.code === 'not_approved' ? 403
@@ -559,12 +560,10 @@ export function createKnightsRouter(deps: KnightsRouterDeps = {}): IRouter {
   });
 
   // ── PUT /api/knights/me/avatar ──────────────────────────────────────
-  router.put('/me/avatar', writeLimiter, async (req: Request, res: Response) => {
+  router.put('/me/avatar', writeLimiter, needAvatars, async (req: Request, res: Response) => {
     const user = await requireUser(req, res);
     if (!user) return;
-    const store = getStore();
-    await store.ready();
-    const owned = store.getApprovedKnightByUid(user.uid);
+    const owned = getStore().getApprovedKnightByUid(user.uid);
     if (!owned) {
       res.status(403).json({ error: '請先完成玩家 ID 認領並由站長核准，才能設定自己騎士的頭貼', code: 'not_approved' });
       return;
@@ -584,12 +583,10 @@ export function createKnightsRouter(deps: KnightsRouterDeps = {}): IRouter {
   });
 
   // ── DELETE /api/knights/me/avatar ───────────────────────────────────
-  router.delete('/me/avatar', writeLimiter, async (req: Request, res: Response) => {
+  router.delete('/me/avatar', writeLimiter, needAvatars, async (req: Request, res: Response) => {
     const user = await requireUser(req, res);
     if (!user) return;
-    const store = getStore();
-    await store.ready();
-    const owned = store.getApprovedKnightByUid(user.uid);
+    const owned = getStore().getApprovedKnightByUid(user.uid);
     if (!owned) {
       res.status(403).json({ error: '這個帳號沒有已核准的騎士', code: 'not_approved' });
       return;
@@ -599,10 +596,8 @@ export function createKnightsRouter(deps: KnightsRouterDeps = {}): IRouter {
   });
 
   // ── GET /api/knights/avatars ────────────────────────────────────────
-  router.get('/avatars', publicLimiter, async (_req: Request, res: Response) => {
+  router.get('/avatars', publicLimiter, needAvatars, async (_req: Request, res: Response) => {
     const store = getStore();
-    await store.ready();
-    await getAvatars().ready();
     const avatars = getAvatars().list()
       .filter(({ entry }) => store.getKnightByPlayerId(entry.playerId)?.ownerUid === entry.ownerUid)
       .map(({ entry }) => ({ playerId: entry.playerId, v: entry.updatedAt }))
@@ -612,12 +607,9 @@ export function createKnightsRouter(deps: KnightsRouterDeps = {}): IRouter {
   });
 
   // ── GET /api/knights/avatar/:playerId ───────────────────────────────
-  router.get('/avatar/:playerId', imageLimiter, async (req: Request, res: Response) => {
-    const store = getStore();
-    await store.ready();
-    await getAvatars().ready();
+  router.get('/avatar/:playerId', imageLimiter, needAvatars, async (req: Request, res: Response) => {
     const entry = getAvatars().get(String(req.params.playerId ?? ''));
-    if (!entry || store.getKnightByPlayerId(entry.playerId)?.ownerUid !== entry.ownerUid || !entry.jpegBase64) {
+    if (!entry || getStore().getKnightByPlayerId(entry.playerId)?.ownerUid !== entry.ownerUid || !entry.jpegBase64) {
       res.status(404).json({ error: '沒有頭貼', code: 'not_found' });
       return;
     }
@@ -631,11 +623,10 @@ export function createKnightsRouter(deps: KnightsRouterDeps = {}): IRouter {
   });
 
   // ── DELETE /api/knights/admin/avatar/:playerId ──────────────────────
-  router.delete('/admin/avatar/:playerId', writeLimiter, async (req: Request, res: Response) => {
+  router.delete('/admin/avatar/:playerId', writeLimiter, needAvatars, async (req: Request, res: Response) => {
     const admin = await requireAdmin(req, res);
     if (!admin) return;
     const avatars = getAvatars();
-    await avatars.ready();
     const entry = avatars.get(String(req.params.playerId ?? ''));
     if (!entry) {
       res.status(404).json({ error: '這位騎士沒有頭貼', code: 'not_found' });
@@ -650,7 +641,6 @@ export function createKnightsRouter(deps: KnightsRouterDeps = {}): IRouter {
   router.get('/me/self-games', publicLimiter, async (req: Request, res: Response) => {
     const user = await requireUser(req, res);
     if (!user) return;
-    await getStore().ready();
     try {
       res.json(await myKnightSelfStatus(user.uid, selfDeps()));
     } catch (err) {
@@ -664,7 +654,6 @@ export function createKnightsRouter(deps: KnightsRouterDeps = {}): IRouter {
   router.post('/me/self-games', writeLimiter, async (req: Request, res: Response) => {
     const user = await requireUser(req, res);
     if (!user) return;
-    await getStore().ready();
     try {
       const start = await startMyKnightSelfBatch(user.uid, selfDeps());
       if (!start.ok) {
@@ -742,7 +731,6 @@ export function createKnightsRouter(deps: KnightsRouterDeps = {}): IRouter {
   router.get('/me/own-practice', publicLimiter, async (req: Request, res: Response) => {
     const user = await requireUser(req, res);
     if (!user) return;
-    await getStore().ready();
     try {
       res.json(await listOwnPractice(user.uid, selfDeps()));
     } catch (err) {
@@ -755,7 +743,6 @@ export function createKnightsRouter(deps: KnightsRouterDeps = {}): IRouter {
   router.post('/me/own-practice/:gameId/compare', writeLimiter, async (req: Request, res: Response) => {
     const user = await requireUser(req, res);
     if (!user) return;
-    await getStore().ready();
     try {
       const start = await startOwnCompare(user.uid, req.params.gameId, selfDeps());
       if (!start.ok) {
@@ -813,9 +800,7 @@ export function createKnightsRouter(deps: KnightsRouterDeps = {}): IRouter {
   router.get('/admin/claims', publicLimiter, async (req: Request, res: Response) => {
     const admin = await requireAdmin(req, res);
     if (!admin) return;
-    const store = getStore();
-    await store.ready();
-    const claims = store.getAllClaims().map((c) => ({
+    const claims = getStore().getAllClaims().map((c) => ({
       id: c.id,
       uid: c.uid,
       displayName: c.displayName,
@@ -859,7 +844,8 @@ export function createKnightsRouter(deps: KnightsRouterDeps = {}): IRouter {
   });
 
   // ── POST /api/knights/admin/claims/:claimId/revoke ──────────────────
-  router.post('/admin/claims/:claimId/revoke', writeLimiter, async (req: Request, res: Response) => {
+  // 頭貼檔讀不到就先不撤銷：不然認領撤了、頭貼卻留著。
+  router.post('/admin/claims/:claimId/revoke', writeLimiter, needAvatars, async (req: Request, res: Response) => {
     const admin = await requireAdmin(req, res);
     if (!admin) return;
     const body = (req.body ?? {}) as { reason?: unknown };
@@ -875,7 +861,6 @@ export function createKnightsRouter(deps: KnightsRouterDeps = {}): IRouter {
     }
     // 被撤銷的帳號上傳的頭貼一起拿掉（同一個帳號之後重新核准也不會再冒出來）。
     const avatars = getAvatars();
-    await avatars.ready();
     if (avatars.get(result.data.playerId)?.ownerUid === result.data.uid) await avatars.remove(result.data.playerId, result.data.uid);
     res.json({ claim: result.data });
   });

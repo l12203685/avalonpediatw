@@ -9,6 +9,7 @@
 
 import { Router, type IRouter, type Request, type Response } from 'express';
 import { createHttpRateLimit } from '../middleware/rateLimit';
+import { requireStores } from '../middleware/requireStores';
 import {
   resolveAuthenticatedKnightUser,
   resolveKnightAdminEmail,
@@ -48,6 +49,8 @@ export function createReplayQuizRouter(deps: ReplayQuizRouterDeps = {}): IRouter
     ? (_req: Request, _res: Response, next: () => void): void => next()
     : createHttpRateLimit(60 * 1000, 30);
 
+  router.use(requireStores(getKnightsStore, () => getService().store));
+
   async function requireAdmin(
     req: Request,
     res: Response,
@@ -71,9 +74,7 @@ export function createReplayQuizRouter(deps: ReplayQuizRouterDeps = {}): IRouter
       if (!checked.ok) return { ok: false, error: checked.error };
       return { ok: true, playerId: checked.playerId };
     }
-    const knightsStore = getKnightsStore();
-    await knightsStore.ready();
-    const owned = knightsStore.getApprovedKnightByUid(uid);
+    const owned = getKnightsStore().getApprovedKnightByUid(uid);
     return { ok: true, playerId: owned?.playerId || REPLAY_QUIZ_DEFAULT_PLAYER_ID };
   }
 
