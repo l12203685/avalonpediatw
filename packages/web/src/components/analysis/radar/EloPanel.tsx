@@ -13,7 +13,7 @@ import {
   type PlayerRatingData,
   type TheoryTrendGames,
 } from '../../../services/api';
-import { DEFAULT_TREND_VIEW, dayNumber, gamePoints, niceTicks, rollingMean, trendWindow, type TrendView } from './trendSeries';
+import { DEFAULT_TREND_VIEW, RATING_DEFAULTS, dayNumber, gamePoints, niceTicks, rollingMean, trendWindow, type TrendView } from './trendSeries';
 import HelpLink from '../../HelpLink';
 import { Takeaway } from '../ui';
 import { eloGlance } from '../core/glance';
@@ -95,7 +95,7 @@ export default function EloPanel({
   }
 
   const { player, config } = data;
-  const provisionalGames = typeof config.provisionalGames === 'number' ? config.provisionalGames : 30;
+  const provisionalGames = typeof config.provisionalGames === 'number' ? config.provisionalGames : RATING_DEFAULTS.provisionalGames;
   // (2026-11-25 站長「一目瞭然」，第四批) 一句話：現在多少、排第幾、最高到過多少（跟下面的圖同一份 series）
   const lead = sentenceText(t, eloGlance(player.elo, player.rank, data.series, player.name));
   return (
@@ -170,8 +170,8 @@ function EloChart({ data, view, perGame }: { data: PlayerRatingData; view: Trend
   const innerH = HEIGHT - PAD.top - PAD.bottom;
   const t0 = points[0].t;
   const t1 = Math.max(points[points.length - 1].t, t0 + (byGames ? 1 : 86_400_000));
-  const lo = Math.min(1500, ...points.map(p => p.elo - p.sigma)) - 4;
-  const hi = Math.max(1500, ...points.map(p => p.elo + p.sigma)) + 4;
+  const lo = Math.min(RATING_DEFAULTS.eloBase, ...points.map(p => p.elo - p.sigma)) - 4;
+  const hi = Math.max(RATING_DEFAULTS.eloBase, ...points.map(p => p.elo + p.sigma)) + 4;
   const x = (v: number): number => PAD.left + ((v - t0) / (t1 - t0)) * innerW;
   const y = (v: number): number => PAD.top + (1 - (v - lo) / (hi - lo)) * innerH;
   const played = points.filter(p => !p.current);
@@ -223,7 +223,7 @@ function EloChart({ data, view, perGame }: { data: PlayerRatingData; view: Trend
         {xTicks.map(tk => (
           <text key={tk.t} x={x(tk.t)} y={HEIGHT - 6} textAnchor="middle" fontSize={10} fill="#a1a1aa">{tk.label}</text>
         ))}
-        <line x1={PAD.left} x2={w - PAD.right} y1={y(1500)} y2={y(1500)} stroke="#a1a1aa" strokeWidth={1} strokeDasharray="4 4" />
+        <line x1={PAD.left} x2={w - PAD.right} y1={y(RATING_DEFAULTS.eloBase)} y2={y(RATING_DEFAULTS.eloBase)} stroke="#a1a1aa" strokeWidth={1} strokeDasharray="4 4" />
         <path d={band} fill={BAND} stroke="none" />
         <path
           d={line} fill="none" stroke={LINE} strokeWidth={smoothLine ? 1 : 2} strokeOpacity={smoothLine ? 0.35 : 1}

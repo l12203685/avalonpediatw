@@ -215,7 +215,7 @@ def build_playstyle(cache: Mapping[str, Any], games: Iterable[Any]) -> Dict[str,
             "r3RejectRedLabel":      "舊版紅方 R3+ 反對率（停止展示）",
             "r3RejectBlueLabel":     "舊版藍方 R3+ 反對率（停止展示）",
             "assassinTargetLabel":   "刺客目標座位偏好",
-            "captainStickinessLabel": "隊長 stickiness",
+            "captainStickinessLabel": "同隊重提比",
         },
     }
 

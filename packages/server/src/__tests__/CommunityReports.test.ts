@@ -175,7 +175,7 @@ describe('編號與訊息格式', () => {
     const dc = formatClaimMessage('C1234567', c, 'web', 'discord');
     const lines = dc.split('\n');
     expect(lines[0]).toBe('【ID認領】#C1234567 星野路 ← 小路、Kip\\_Lune');
-    expect(lines).toContain('核准：管理者在這則訊息按 ✅；合併好會在這則加註已合併。');
+    expect(lines).toContain('核准：站長在這則訊息按 ✅；合併好會在這則加註已合併。');
     expect(lines[lines.length - 1]).toBe('CLAIM:{"main":"星野路","others":["小路","Kip_Lune"]}');
     // 備註裡假冒的 CLAIM 行被引用，不會成為一行開頭。
     expect(lines.filter((l) => l.startsWith(CLAIM_LINE_PREFIX))).toHaveLength(1);
@@ -496,7 +496,7 @@ describe('每日例行作業的列表（mock ✅）與標記', () => {
 
   function dcWithMessages() {
     const claim = (id: string, main: string, others: string[], extra = ''): string =>
-      `【ID認領】#${id} ${main} ← ${others.join('、')}\n（來自網站）\n核准：管理者在這則訊息按 ✅；合併好會在這則加註已合併。${extra}\nCLAIM:${JSON.stringify({ main, others })}`;
+      `【ID認領】#${id} ${main} ← ${others.join('、')}\n（來自網站）\n核准：站長在這則訊息按 ✅；合併好會在這則加註已合併。${extra}\nCLAIM:${JSON.stringify({ main, others })}`;
     const messages = [
       { id: REPLY, author: { id: BOT, bot: true }, content: '#R0000002 已處理，謝謝', message_reference: { message_id: R2 } },
       { id: R3, author: { id: BOT }, content: '【百科回報・錯誤】#R0000003 排行頁很慢\n（來自DC）\n【處理・已修正】加了快取｜<https://github.com/example/repo/pull/7>（已處理）' },

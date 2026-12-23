@@ -187,7 +187,7 @@ function Body({ data, scope, onScope, view, viewTabs }: { data: DecisiveCohortDa
         <>
           <StatTable columns={columns} rows={rows} rowKey={(r) => r.tier} highlightRow={(r) => r.tier === 'all'} />
           <p className="text-[11px] text-zinc-500">
-            {t(`${K}.unratedVotes`, { n: nonNeutral(sumDecisive(decisiveGridOf(grid.rows.unrated))) })}
+            {t(`${K}.unratedNonNeutral`, { n: nonNeutral(sumDecisive(decisiveGridOf(grid.rows.unrated))) })}
           </p>
           <CohortGrid
             grid={grid}

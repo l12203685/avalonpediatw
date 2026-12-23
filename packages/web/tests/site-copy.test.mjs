@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { DEFAULT_COHORT_CUTS } from '@avalon/shared/stats';
 import i18n from '../src/i18n/index.ts';
 import { HELP_NS, STAT_TOPIC_IDS } from '../src/i18n/help.ts';
+import { RATING_DEFAULTS } from '../src/components/analysis/radar/trendSeries.ts';
 
 // 網站文字（#553）：畫面上只放短句，長說明在說明區；中英文的 key 和變數要一致，每個「說明」連結都要有那一條。
 
@@ -66,6 +67,57 @@ test('程式裡寫到的 key 都有文字（沒有的話，畫面會直接印出
   assert.ok(checked > 1000, `只檢查到 ${checked} 個 key`);
 });
 
+test('每個 key 都有人用（不用了就中英文一起刪）', () => {
+  const CHAR = '[\\p{L}\\p{N}_.:-]';
+  const PART = '[\\p{L}\\p{N}_-]*';
+  const LITERAL = new RegExp(`'(${CHAR}+)'|"(${CHAR}+)"|\`((?:${CHAR}|\\$\\{[^{}\`]*\\})+)\``, 'gu');
+  const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const constants = (text, start) => {
+    const out = {};
+    const found = text.matchAll(new RegExp(`${start}const (\\w+)(?:: [^=]+)? = (?:'(${CHAR}+)'|\`((?:${CHAR}|\\$\\{[^{}\`]*\\})+)\`)`, 'gu'));
+    for (const [, name, plain, template] of found) (out[name] ??= []).push(plain ?? template);
+    return out;
+  };
+  const shared = {};
+  for (const { text } of sources) for (const [name, list] of Object.entries(constants(text, 'export '))) (shared[name] ??= []).push(...list);
+  // `${K}.a.${x}` → 正規式：常數換成它的值，條件式拆成兩個，其他 ${…} 當一段；最後一段接在點後面時可以再往下
+  const fill = (code, bases, depth) => {
+    if (bases[code] && depth < 4) return bases[code].flatMap((v) => expand(v, bases, depth + 1));
+    const arms = code.split(/\s\?\s|\s:\s/).slice(1).map((s) => /^'([^']*)'$/.exec(s.trim())?.[1]);
+    return arms.length ? arms.map((s) => (s === undefined ? PART : escape(s))) : [PART];
+  };
+  const expand = (s, bases, depth = 0) => s.split(/(\$\{[^}]*\})/).filter(Boolean)
+    .reduce((acc, part) => acc.flatMap((head) => (part.startsWith('${') ? fill(part.slice(2, -1), bases, depth) : [escape(part)]).map((v) => head + v)), ['']);
+
+  const exact = new Set();
+  const patterns = [];
+  const tails = [];
+  const opened = new Set();
+  for (const { f, text } of sources) {
+    if (f.startsWith('i18n/')) continue;
+    const bases = { ...shared, ...constants(text, '') };
+    // 沒帶前綴的 key 屬於這個檔打開的 namespace；自己不開 namespace 的檔（組 key 的工具）算給全部
+    const own = [...text.matchAll(/useTranslation\(\[?\s*(?:'(\w+)'|(\w+_NS)\b)?/g)].map(([, name, constant]) => name ?? shared[constant]?.[0] ?? 'common');
+    own.forEach((ns) => opened.add(ns));
+    for (const [, a, b, c] of text.matchAll(LITERAL)) for (const v of expand(a ?? b ?? c, bases)) {
+      const named = NAMESPACES.find((ns) => v.startsWith(`${ns}:`));
+      if (named) opened.add(named);
+      const use = { ns: named ? [named] : own.length ? own : NAMESPACES, v: named ? v.slice(named.length + 1) : v };
+      if (use.v.startsWith(PART)) tails.push({ ...use, re: new RegExp(`^(.+\\..+)${use.v.slice(PART.length)}$`, 'u') });
+      else if (use.v.includes(PART)) patterns.push({ ...use, re: new RegExp(`^${use.v.endsWith(`\\.${PART}`) ? `${use.v.slice(0, -PART.length)}${CHAR}+` : use.v}$`, 'u') });
+      else for (const ns of use.ns) exact.add(`${ns}:${use.v.replace(/\\(.)/g, '$1')}`);
+    }
+  }
+  const direct = (ns, key) => exact.has(`${ns}:${key}`) || patterns.some((p) => p.ns.includes(ns) && p.re.test(key));
+  // `${k}.title`：前半段要是別處寫到的
+  const viaTail = (ns, key) => tails.some((p) => { const head = p.ns.includes(ns) && p.re.exec(key)?.[1]; return head && head !== key && direct(ns, head); });
+  const unused = NAMESPACES.flatMap((ns) => Object.keys(bundle('zh-TW', ns)).filter((key) => {
+    // 陣列（一段一段的說明，key 是 body.0、body.1…）整個拿出來用，去掉號碼再找一次
+    return !opened.has(ns) || ![key, key.replace(/\.\d+$/, '')].some((k) => direct(ns, k) || viaTail(ns, k));
+  }).map((key) => `${ns}:${key}`));
+  assert.deepEqual(unused, []);
+});
+
 test('每個「說明」連結、ⓘ 的「完整說明」都指到說明頁裡有的那一條', () => {
   const helpPage = read('pages/HelpPage.tsx');
   const faq = Object.keys(i18n.getResourceBundle('zh-TW', HELP_NS).faq);
@@ -91,10 +143,38 @@ test('說明區的門檻數字都從程式帶進來，沒有漏帶的變數', ()
     const allowed = /^topics\.[\w-]+\.body\./.test(key);
     for (const v of vars(text)) assert.ok(allowed && (v in DEFAULT_COHORT_CUTS || new RegExp(`\\b${v}\\b`).test(given)), `${key} 的 {{${v}}} 沒有帶`);
   }
+  // 「至少 10 票」「未滿 30 場」「3 個百分點以上」這種寫法只能用變數；遊戲規則（7 人以上的局）和公式（局數 ÷ 10，最多 100）不算
+  const TYPED = {
+    'zh-TW': /(?:至少|不到|不足|未滿|滿|少於|超過|最高只算|前後各|[≥≤<>])要?\s*\d|最多\s*\d+\s*%|\d+\s*(?:%|局|場|張|票|次|位|分|個\S{1,4}?)?\s*以上/,
+    en: /\b(?:at least|under|fewer than|less than|more than|over|below|counts? at most(?: PR)?)\s+\d|[≥≤<>]\s*\d|\b\d+\+|\b\d+ or more\b(?! players)|\b\d+% [\w ]*at most/i,
+  };
+  for (const [lang, typed] of Object.entries(TYPED)) for (const [key, text] of Object.entries(bundle(lang, HELP_NS))) assert.doesNotMatch(text, typed, `${lang} ${key}`);
+});
+
+test('說明用的 Elo 設定跟 generate_cache.py 的 RATING_CONFIG 一樣', () => {
+  const python = readFileSync(new URL('../../server/generate_cache.py', import.meta.url), 'utf8');
+  const config = python.slice(python.indexOf('RATING_CONFIG: dict')).split(/^\}/m)[0];
+  for (const [name, value] of Object.entries(RATING_DEFAULTS)) assert.equal(new RegExp(`"${name}": (\\d+)`).exec(config)?.[1], String(value), name);
+});
+
+test('認領的審核人一律叫「站長」（網站、LINE／DC 的回覆、文件）', () => {
+  const root = fileURLToPath(new URL('../../../', import.meta.url));
+  const files = [
+    ...sources.filter(({ f }) => /claim/i.test(f)).map(({ f }) => `packages/web/src/${f}`), 'packages/web/src/pages/HelpPage.tsx',
+    'packages/server/src/services/communityReports.ts', 'packages/server/src/bots/reports/commands.ts', 'packages/server/src/bots/help.ts', 'docs/BOT_SETUP.md', 'docs/BOTS.md',
+  ];
+  const isClaim = (line) => /認領|核准|主 ID/.test(line);
+  let approver = 0;
+  for (const f of files) for (const line of readFileSync(`${root}${f}`, 'utf8').split('\n').filter(isClaim)) {
+    approver += Number(line.includes('站長'));
+    assert.doesNotMatch(line, /管理者|管理員(?!頻道)/, `${f}：${line.trim().slice(0, 80)}`);
+  }
+  for (const ns of NAMESPACES) for (const [key, text] of Object.entries(bundle('zh-TW', ns))) if (isClaim(text)) assert.doesNotMatch(text, /管理者|管理員(?!頻道)/, `${ns}:${key}`);
+  assert.ok(approver > 5, `只找到 ${approver} 行`);
 });
 
 test('畫面上的字：沒有內部代號、檔案路徑；太長的移到說明區', () => {
-  const INTERNAL = /\bL1[34]\d\b|generate_cache|compute_|\bdocs\/|\.py\b|狀態 ok|split-half|signed EV|\bk = /;
+  const INTERNAL = /\bL1[34]\d\b|generate_cache|compute_|\bdocs\/|\.py\b|狀態 ok|split-half|signed EV|\bk = |快取|\bcaches?\b|stickiness/i;
   for (const lang of ['zh-TW', 'en']) {
     for (const ns of NAMESPACES) {
       if (ns === 'collab') continue; // 整段貼給 AI 的提示詞，本來就有檔案路徑
@@ -107,4 +187,6 @@ test('畫面上的字：沒有內部代號、檔案路徑；太長的移到說�
       }
     }
   }
+  // 直接寫在元件裡的中文（行尾的註解不算）
+  for (const { f, text } of sources) for (const line of text.split(/\r?\n/)) assert.doesNotMatch(line.replace(/\/\/ .*$/, ''), /快取/, `${f}：${line.trim().slice(0, 80)}`);
 });

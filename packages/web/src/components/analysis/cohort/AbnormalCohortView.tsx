@@ -157,7 +157,7 @@ function Body({ data, viewTabs }: { data: AbnormalCohortData; viewTabs: ReactNod
         caption={<span className="text-[11px] text-zinc-500">{t(`${C}.tableCaption`, { mode: t(`${C}.mode.${mode}`), role: roleLabel(role) })}</span>}
       />
       <p className="text-[11px] text-zinc-500" data-testid="abnormal-cohort-unrated">
-        {t(`${C}.dropped`, { situation: situationLabel(situation), n: data.inconsistent[situation] })} {t(`${K}.unratedVotes`, { n: unrated })}
+        {t(`${C}.dropped`, { situation: situationLabel(situation), n: data.inconsistent[situation] })} {t(`${K}.unratedMeasure`, { measure: measureLabel(measure), n: unrated })}
       </p>
       <CohortGrid
         grid={grid}

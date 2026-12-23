@@ -23,9 +23,9 @@ import { knightClaimFailureText } from '../utils/knightClaimView';
  *
  * 選主 ID（正式名字）＋其他 ID；每個 ID 顯示場數、日期範圍，可展開看那個 ID 的對局（認得出是不是自己）。
  * 送出 → POST /api/feedback/claim → 貼到 LINE 群組和 DC #同步閒聊（「【ID認領】#編號 主ID ← 其他ID…」，公開；2026-11-09 起，
- * 同 LINE／DC 的 /認領 指令）；管理者在 DC 那則按 ✅ 核准後由每日例行作業
+ * 同 LINE／DC 的 /認領 指令）；站長在 DC 那則按 ✅ 核准後由每日例行作業
  * 寫進 player_aliases.json，下一次每日資料更新生效。資料 = 數據分析已在用的每局資料集（Worker），載入不到時
- * 仍可手打 ID 送出（沒有場數，管理者自己核對）。
+ * 仍可手打 ID 送出（沒有場數，站長自己核對）。
  */
 
 const MAX_OTHERS = 10;

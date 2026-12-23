@@ -1,6 +1,7 @@
 /** 對戰風格：牌譜每日重算投票；刺座與同隊重提比仍沿用既有資料。 */
 import { useEffect, useState } from 'react';
 import { Loader, AlertCircle } from 'lucide-react';
+import { VOTING_MIN_VOTES } from '@avalon/shared/stats';
 import {
   fetchPlayerPlaystyle,
   getErrorMessage,
@@ -85,7 +86,7 @@ export default function PlaystyleSnapshot({ playerName }: PlaystyleSnapshotProps
   }
   if (d.captainStickiness !== null) {
     rows.push({
-      label: labels.captainStickinessLabel,
+      label: '同隊重提比',
       value: `${d.captainStickiness.toFixed(1)}%`,
       pctile: d.captainStickinessPercentile,
       sub: '把同一局前一次的隊原封不動再派一次的比例',
@@ -98,7 +99,7 @@ export default function PlaystyleSnapshot({ playerName }: PlaystyleSnapshotProps
 
       {!voting && <p className="text-sm text-gray-400">第 3 局後反對率：下次每日更新後提供</p>}
       <p className="text-xs text-gray-400 leading-relaxed">
-        每項至少 {voting?.minVotes ?? 10} 票才顯示。隊伍好壞用賽後的真實身分算，看的是習慣，不是實力。 <HelpLink anchor="help-playstyle" />
+        每項至少 {voting?.minVotes ?? VOTING_MIN_VOTES} 票才顯示。隊伍好壞用賽後的真實身分算，看的是習慣，不是實力。 <HelpLink anchor="help-playstyle" />
       </p>
       <div className="space-y-2">
         {rows.map(r => (

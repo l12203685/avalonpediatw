@@ -659,7 +659,7 @@ export default function SettingsPage(): JSX.Element {
             </h2>
             <p className="text-sm text-zinc-400 mb-3">
               {t('settings.advanced.clearWarning', {
-                defaultValue: '此動作會清除本機儲存的登入狀態與快取，完成後需重新登入',
+                defaultValue: '會清掉這個瀏覽器存的登入狀態和暫存資料，之後要重新登入。',
               })}
             </p>
             <button

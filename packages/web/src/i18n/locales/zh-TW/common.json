@@ -26,7 +26,6 @@
     "settings": "系統設定",
     "binding": "登入綁定",
     "personalStats": "個人戰績",
-    "siteRecords": "牌譜紀錄",
     "admin": "管理"
   },
   "wiki": {
@@ -80,11 +79,6 @@
     "oauthUnavailable": "目前未開放",
     "viewPlayerStats": "看 {{name}} 的戰績（玩家雷達）"
   },
-  "badge": {
-    "guest": "訪客",
-    "guestHint": "訪客模式 · 點大廳按鈕綁定保留戰績",
-    "primaryProvider": "以 {{provider}} 為主"
-  },
   "auth": {
     "guest": "訪客"
   },
@@ -97,7 +91,7 @@
     "faq": "FAQ",
     "installApp": "加到手機桌面",
     "forceUpdate": "更新版本重新登入",
-    "forceUpdateConfirm": "確定要清除快取並重新登入嗎？",
+    "forceUpdateConfirm": "確定要清掉暫存並重新登入嗎？",
     "installIosTitle": "加到手機桌面",
     "installIosSubtitle": "在 Safari 中依下列步驟加入主畫面，使用體驗等同原生 App",
     "installIosStep1Pre": "點擊底部",
@@ -145,7 +139,7 @@
     "advanced": {
       "title": "進階",
       "clearLocalAndReload": "清除本機資料並重新載入",
-      "clearWarning": "此動作會清除本機儲存的登入狀態與快取，完成後需重新登入"
+      "clearWarning": "會清掉這個瀏覽器存的登入狀態和暫存資料，之後要重新登入。"
     },
     "unlinkConfirm": "確定要解除 {{provider}} 的綁定？",
     "unlinkSuccess": "已解除綁定",
@@ -262,7 +256,7 @@
           "killed": "刺中",
           "survived": "存活",
           "rule": "任務結算：三紅 = 紅、三藍 = 藍 → 刺殺結算：三藍局是否刺中梅林 → 最終：藍方要贏必須三藍且梅林活，三紅或三藍死都算紅勝",
-          "derived": "舊快取：由三種結果分布現場算"
+          "derived": "由三種結局的局數算出來的"
         },
         "careerGames": "生涯 {{count}} 場"
       },
@@ -364,12 +358,7 @@
       "empty": "目前沒有符合條件的玩家（近 {{days}} 天內有出賽、生涯至少 {{games}} 場）",
       "precisionTitle": "精算榜（8 項指標）",
       "col": {
-        "rank": "名次",
-        "name": "玩家",
-        "roleTheory": "角色理論",
-        "positionTheory": "位置理論",
-        "finalWinRate": "最終勝率",
-        "games": "場數"
+        "name": "玩家"
       },
       "theory": {
         "title": "理論勝率",
@@ -404,13 +393,6 @@
         "career": "生涯全部場次",
         "atLeast": "至少 {{count}} 場",
         "noMin": "不限",
-        "minGamesShort": "角色／位置 ≥ {{count}} 場",
-        "roleWindowsShort": "角色窗 {{k}}/{{kl}} 打滿",
-        "roleWindowsOffShort": "角色窗不必打滿",
-        "overallShort": "整體理論 ≥ {{count}} 場",
-        "titleAutoShort": "角色王自動",
-        "titleFixedShort": "角色王 {{other}}/{{loyal}} 場",
-        "assassinShort": "刺殺 ≥ {{count}} 次",
         "activeDays": "近期出賽",
         "mainGames": "位置理論・勝率看",
         "theoryMinGames": "角色／位置最低場數",
@@ -419,7 +401,6 @@
         "requireRoleWindows": "角色窗打滿才列",
         "requireOn": "要打滿",
         "requireOff": "不必（沒滿變淡）",
-        "overallMinGames": "整體理論生涯場數",
         "roleTitles": "角色王場數",
         "titleAuto": "自動：{{full}}→{{fallback}}・忠臣 {{loyal}}→{{loyalFallback}}",
         "titleAutoDefault": "自動：{{full}}→{{fallback}}・忠臣 {{loyal}}→{{loyalFallback}}",
@@ -637,7 +618,7 @@
           "final": "遊戲結果",
           "finalRule": "紅勝 ÷ 局數",
           "finalTitle": "遊戲結果：紅方最終獲勝（三紅＋三藍死）的比率，分母是這組的局數",
-          "lowSample": "淡色＝分母少於 {{min}} 局（與理論勝率的補值門檻相同）。"
+          "lowSample": "淡色＝樣本少於 {{min}} 局。"
         },
         "missions": {
           "tabs": {
@@ -690,7 +671,6 @@
           "seatCaption": "梅林、刺客坐在各位置時的刺中率（只算三藍局）",
           "merlinSeat": "梅林坐這裡",
           "assassinSeat": "刺客坐這裡",
-          "seatRule": "三藍死 ÷ 三藍局",
           "merlinSeatTitle": "梅林坐在這個位置、打到三藍的局裡，梅林被刺中的比率；樣本＝這些三藍局數",
           "assassinSeatTitle": "刺客坐在這個位置、打到三藍的局裡，刺中梅林的比率；樣本＝這些三藍局數",
           "seatMissing": "各位置的角色結果下次每日更新後提供。"
@@ -900,7 +880,7 @@
           "finalHint": "遊戲結果：（三紅＋三藍死）÷ 這組全部場次；藍方勝率＝三藍活 ÷ 全部",
           "note": "從紅方看；藍方＝100% 減同一格。",
           "lowSample": "淡色＝樣本少於 {{min}} 場。",
-          "pendingNote": "這份快取沒有三種結果的局數：任務結果暫用舊欄位，刺殺與遊戲結果下次每日更新後提供。"
+          "pendingNote": "這份資料還沒有三種結局的局數：先只列任務結果，刺殺和遊戲結果等下次每日更新。"
         },
         "captain": {
           "intro": "隊長＝每個任務實際出發那一隊的隊長（文字紀錄的席位對應到角色），共 {{count}} 局。紅方隊長越到後面越少；同樣是任務失敗，隊長是哪一方，整局結果也不一樣。",
@@ -1194,7 +1174,7 @@
       "copied": "已複製連結",
       "copyFailed": "無法自動複製，請手動複製網址列",
       "computing": "計算中…",
-      "none": "目前沒有篩選：顯示全部 {{total}} 局（每日更新的快取）。",
+      "none": "目前沒有篩選：顯示全部 {{total}} 局（每天更新）。",
       "summary": "篩選後 {{games}}／{{total}} 局",
       "afterClauses": "（局條件後 {{games}} 局）",
       "dropped": "排除 {{count}} 人參加的局",
@@ -1209,7 +1189,6 @@
       "notFiltered": "此區塊不隨篩選變動（仍是全部對局）。",
       "chemistryFiltered": "篩選時只列重算過的三結果配對，另外四張舊表先藏起來。",
       "pending": "有尚未套用的變更",
-      "clauseCount": "{{count}} 個條件",
       "remove": "移除",
       "invert": "反轉",
       "sections": {
@@ -1937,6 +1916,8 @@
         "tip": "跟習慣反著投的藍方票：在隊上卻反對（內黑）、不在隊上卻贊成（外白）。"
       },
       "unratedVotes": "沒有 PR 的 {{n}} 張票只算在全體，不在九宮格裡。",
+      "unratedNonNeutral": "沒有 PR 的 {{n}} 張票（中性票不算）只算在全體，不在九宮格裡。",
+      "unratedMeasure": "「{{measure}}」算到的票裡，沒有 PR 的 {{n}} 張只算在全體，不在九宮格裡。",
       "tip": {
         "grid": "列＝玩家當時的實力，欄＝那一桌的平均實力；每格是比率、樣本數和人數。",
         "cells": "同樣的八格，照投票的人當時的實力分組，合起來看；組的數字比個人穩。"
@@ -2276,7 +2257,6 @@
           "offYes": "不在隊上、投贊成（外白）",
           "offNo": "不在隊上、投反對"
         },
-        "usual": "常見",
         "unusual": "反著投",
         "votes": "共 {{n}} 張",
         "refLine": "長條上的白線＝全體投對的比例。",

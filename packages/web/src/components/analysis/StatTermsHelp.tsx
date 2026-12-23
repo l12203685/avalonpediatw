@@ -2,7 +2,9 @@ import { useIsEn } from '../../hooks/useIsEn';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BarChart3, ChevronDown } from 'lucide-react';
-import { DECISIVE_MIN_N, DEFAULT_COHORT_CUTS, STRATEGY_MIN_DIFF } from '@avalon/shared/stats';
+import {
+  DECISIVE_MIN_N, DECISIVE_SHRINK_K, DEFAULT_COHORT_CUTS, DISCOVERY_DEFAULTS, PERIOD_SHARE, RIVER_HALF, STRATEGY_MIN_DIFF, VOTING_MIN_VOTES,
+} from '@avalon/shared/stats';
 import {
   fetchAnalysisLeaderboard, isTheoryBoard, theorySettings,
   type AnalysisLeaderboardData,
@@ -14,6 +16,8 @@ import { HelpBody, HelpTitle } from '../HelpText';
 import { STAT_TERMS, Term, TermRows } from './ui';
 import BoardInfo, { boardText } from './BoardInfo';
 import { COHORT_MIN_N, SHADE_FULL } from './cohort/cohortFormat';
+import { CROSSTAB_MIN_GAMES, CROSSTAB_SHADE_PP } from './crosstab/crosstabLink';
+import { RATING_DEFAULTS } from './radar/trendSeries';
 import { DECISIVE_MIN_FILTERED } from './decisive/decisiveLayout';
 import { ABNORMAL_PLAYER_MIN_N } from './radar/AbnormalPlayerLine';
 import { roleWindowSizes } from './radar/radarModel';
@@ -105,12 +109,18 @@ export default function StatTermsHelp(): JSX.Element {
     .map(x => x.b);
   const N = 'N';
   const tab = (key: string): string => t(`analytics.analysis.tabs.${key}`);
+  const pct = (share: number): number => Math.round(100 * share);
   // 說明裡的門檻一律從程式的常數帶，改了門檻文字跟著變
   const topicVars = {
     special, loyal, position: settings.positionGames, overall: settings.overallMinGames,
-    ...DEFAULT_COHORT_CUTS, cellMin: COHORT_MIN_N, shadeFull: Math.round(SHADE_FULL * 100),
+    ...DEFAULT_COHORT_CUTS, cellMin: COHORT_MIN_N, shadeFull: pct(SHADE_FULL),
     decisiveMin: DECISIVE_MIN_N, decisiveMinFiltered: DECISIVE_MIN_FILTERED,
-    playerMin: ABNORMAL_PLAYER_MIN_N, twoRedMin: TWO_RED_MIN_N, strategyMin: STRATEGY_MIN_DIFF,
+    keep100: pct(100 / (100 + DECISIVE_SHRINK_K)), keepMin: pct(DECISIVE_MIN_N / (DECISIVE_MIN_N + DECISIVE_SHRINK_K)),
+    playerMin: ABNORMAL_PLAYER_MIN_N, twoRedMin: TWO_RED_MIN_N, strategyMin: STRATEGY_MIN_DIFF, votingMin: VOTING_MIN_VOTES,
+    findUnits: DISCOVERY_DEFAULTS.minUnits, findFdr: pct(DISCOVERY_DEFAULTS.fdr), findGames: DISCOVERY_DEFAULTS.minGames, findPlayers: DISCOVERY_DEFAULTS.minPlayers,
+    eloBase: RATING_DEFAULTS.eloBase, prGames: RATING_DEFAULTS.lineupMinGames, prCap: RATING_DEFAULTS.lineupProvisionalCap,
+    riverHalf: RIVER_HALF, riverSpan: 2 * RIVER_HALF + 1, periodRole: pct(PERIOD_SHARE.role), periodLoyal: pct(PERIOD_SHARE.loyal),
+    crosstabPp: CROSSTAB_SHADE_PP, crosstabMin: CROSSTAB_MIN_GAMES,
     asOf: arenaSnapshot.asOf,
     botGames: arenaSnapshot.overview.bot.games.toLocaleString(),
     humanGames: arenaSnapshot.overview.human.games.toLocaleString(),

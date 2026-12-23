@@ -18,7 +18,7 @@ const zhTW = {
       body: [
         '一局有三種結局。三紅：三個任務失敗，紅方贏。三藍死：藍方做完三個任務，但梅林被刺中，紅方贏。三藍活：藍方做完三個任務，梅林也沒被刺中，藍方贏。',
         '任務結果＝三紅佔全部局的比例。刺殺結果＝打到三藍的局裡，梅林被刺中的比例；三紅的局沒有刺殺，不算。遊戲結果＝紅方最後贏的比例，也就是三紅加三藍死。',
-        '比較「哪一種局」的表都從紅方看，藍方＝100% 減同一格，樣本數一樣。比較玩家、角色或座位的表寫的是自己那一方：紅方看紅方贏，藍方看藍方贏（任務結果看三藍，刺殺和遊戲結果看三藍活）。',
+        '表旁的 ⓘ 會寫從哪一方看。「從紅方看」的表，每一列都是紅方的比例，藍方＝100% 減同一格，樣本數一樣；湖中女神的持湖角色、被湖角色也是，梅林那一列一樣看紅方。「自己陣營的勝率」的表，紅方的格子看紅方贏，藍方的格子看藍方贏（任務結果看三藍，刺殺和遊戲結果看三藍活）。刺殺的座位表兩欄都是刺中率。',
         '樣本數就是分母：任務結果和遊戲結果是這一組的全部局，刺殺結果只有打到三藍的局。樣本不夠的格子會變淡，先當參考。',
       ],
     },
@@ -26,7 +26,7 @@ const zhTW = {
       title: '第 4 個任務要兩張失敗票，表上怎麼算？',
       body: [
         '7 人以上的局，第 4 個任務要兩張失敗票才算失敗，其他任務一張就失敗。所以第 4 個任務只開出一張失敗票時，任務還是成功。',
-        '隊上剛好一個紅方的第 4 局一定成功，所以投它贊成或反對都不算對錯，表上寫「中性」。只有「異常票」照樣把這種隊算成隊上有紅方。',
+        '隊上剛好一個紅方的第 4 局一定成功，所以投它贊成或反對都不算對錯，表上寫「中性」。只看「隊上有沒有紅方」的數字，例如「異常票」和「有紅方的隊反對率」，還是把這種隊算成有紅方。',
         '「任務結果 → 三種結局」那張表只分有沒有失敗票，所以第 4 個任務寫「0 張失敗票／有失敗票」，最上面那句結論也不算它。第 5 個任務的結果直接決定三紅或三藍，所以不列。',
       ],
     },
@@ -37,7 +37,7 @@ const zhTW = {
         '投對＝放行全好的隊，或擋下會失敗的隊。全好＝沒有紅方（莫德雷德也算紅方）；會失敗＝第 4 局有兩個以上紅方，其他局有一個以上。第 4 局剛好一個紅方算中性，不列入正確率。',
         '八格＝在不在隊上 × 投贊成或反對 × 投對或投錯。場內黑（內黑）和場外白（外白）跟一般習慣相反，最能看出判斷，所以加了底色。「關鍵外白」「關鍵內黑」是另一種算法，看「異常票」那一條。',
         '範圍「兩紅之後」＝紅方剛好贏了兩個任務，這時每個人手上的資訊最多；「第 3～5 局」＝不管比分。第 1～2 局不排名：那時一律投反對就會比平均準。',
-        '名次用調整後的正確率：票越少，越往全體平均靠（100 張時留下自己四成的差距，30 張時不到兩成）。沒有篩選時預設至少 {{decisiveMin}} 張、有篩選時 {{decisiveMinFiltered}} 張（中性票不算），是為了把大部分的票算進來，不是因為 {{decisiveMin}} 張就準。',
+        '名次用調整後的正確率：票越少，越往全體平均靠（100 張時留下自己 {{keep100}}% 的差距，{{decisiveMin}} 張時 {{keepMin}}%）。沒有篩選時預設至少 {{decisiveMin}} 張、有篩選時 {{decisiveMinFiltered}} 張（中性票不算），是為了把大部分的票算進來，不是因為 {{decisiveMin}} 張就準。',
         '個人名次多半是運氣：把每個人的局隨機分成兩半互相比，{{decisiveMin}} 張以上的常客，兩半的正確率對不起來。分組表的「全部投票」把每一張藍方票都算進去，對錯的算法一樣，數字穩得多。',
         '有時候一律贊成、一律反對，或照習慣投（在隊上贊成、不在隊上反對），不一定比全體差。遇到這種範圍，ⓘ 裡會寫出來，名次要保守看。',
         '依角色看有三種：對率＝每個角色投對多少。份額＝每一格的票是誰投的；忠臣有四位，本來就佔三分之二的投票機會，要跟「投票機會」那一列比。每次機會＝一位藍方玩家在一次提議投出這種票的機率，人數不同的角色也能直接比。',
@@ -48,11 +48,11 @@ const zhTW = {
     'help-groups': {
       title: '強者／新手、高端／歡樂怎麼分？',
       body: [
-        'PR＝那一局開打前，他的 Elo 贏過百分之幾的老玩家（生涯滿 30 場的人）。每天用全部的局算好，不隨篩選改變。預設 {{prHi}} 以上是強者、不到 {{prLo}} 是新手，中間是一般人。',
-        'S＝10 個座位開打前 PR 的平均；生涯未滿 30 場或沒寫名字的座位，最高只算 50。預設 {{sHi}} 以上是高端桌、不到 {{sLo}} 是歡樂桌，中間是普通桌，跟「陣容強度」用的分界一樣。',
+        'PR＝那一局開打前，他的 Elo 贏過百分之幾的老玩家（生涯滿 {{prGames}} 場的人）。每天用全部的局算好，不隨篩選改變。預設 {{prHi}} 以上是強者、不到 {{prLo}} 是新手，中間是一般人。',
+        'S＝10 個座位開打前 PR 的平均；生涯未滿 {{prGames}} 場或沒寫名字的座位，最高只算 {{prCap}}。預設 {{sHi}} 以上是高端桌、不到 {{sLo}} 是歡樂桌，中間是普通桌，跟「陣容強度」用的分界一樣。',
         '九宮格的列是玩家、欄是桌。大字是比率，小字是樣本數和人數；同一個人在不同時期可能落在不同組。樣本不到 {{cellMin}} 的格子變淡；樣本數就是這個指標的分母，例如「外白率（全好的隊）」是全好的隊上的場外票數。',
         '底色跟右下角的全體比：偏黃＝比較高，偏藍＝比較低，差 {{shadeFull}} 個百分點以上最深。樣本少的格子先往全體拉近再比，才不會因為運氣就最深。',
-        '「沒有 PR」是開打時生涯未滿 30 場、沒寫名字，或那一局沒評分的座位，只算在合計，不在格子裡。每個人的前 30 場都在這裡，不是另一群人。',
+        '「沒有 PR」是開打時生涯未滿 {{prGames}} 場、沒寫名字，或那一局沒評分的座位，只算在合計，不在格子裡。每個人的前 {{prGames}} 場都在這裡，不是另一群人。',
         '為什麼要合起來看？一位玩家在每一格常常只有幾次，合成一組數字才穩。不過 PR 有一部分來自勝負，所以這裡說的是「強的人這樣做」，不能證明這樣做會變強。',
         '四個切點都能改。改了只影響怎麼分組，不改任何人的數字；會記在這個瀏覽器裡，也會寫進分享連結。打開別人的連結時先用他的切點，只有這一次，不會蓋掉你的。',
       ],
@@ -95,10 +95,10 @@ const zhTW = {
     'help-discovery': {
       title: '「自動發現」怎麼挑？',
       body: [
-        '電腦用各種分法（座位、角色、年份、桌的強度、局勢……）把資料拆成兩組，再比每一個數字：結果、派隊、投票、任務、湖、失誤。數值的分法比最高和最低的三分之一，其他的比「這一類」和「其他」。',
-        '每組至少要 30 個樣本，所以篩選得越窄，列出來的越少。一次比的項目很多，光靠運氣也會冒出一些差距，所以標準訂得比較嚴：列出來的項目裡，大約最多 5% 是碰巧。差得越明顯排越前面。',
+        '電腦用各種分法（座位、角色、年份、桌的強度、局勢……）把資料拆成兩組，再比每一個數字：結果、派隊、投票、任務、湖、失誤。數值的分法比最高和最低的三分之一；強者直接比新手，高端桌直接比歡樂桌；其他的比「這一類」和「其他」。',
+        '每組至少要 {{findUnits}} 個樣本，所以篩選得越窄，列出來的越少。一次比的項目很多，光靠運氣也會冒出一些差距，所以標準訂得比較嚴：列出來的項目裡，大約最多 {{findFdr}}% 是碰巧。差得越明顯排越前面。',
         '規則和局勢本來就會造成的差距（例如第幾局、比分）預設不列，可以打開。定義上一定相關的不比，例如「隊長是紅方」和「隊上有紅方」。',
-        '兩紅之後的派隊、決定性票和全部投票只看第 3～5 局。同一個人會投很多票，所以另外要求每組至少 20 局、10 位有寫名字的玩家。',
+        '兩紅之後的派隊、決定性票和全部投票只看第 3～5 局。同一個人會投很多票，所以另外要求每組至少 {{findGames}} 局、{{findPlayers}} 位有寫名字的玩家。',
         '「可能的策略」只是假設，寫的是一組人，不是某一位玩家。差距不到 {{strategyMin}} 個百分點、在同一個角色裡比就沒差，或沒辦法在同一個角色裡比的，不會寫。',
         '這些都是相關，不是因果。強的玩家常常一起打，所以有些差距其實來自整桌的強度；卡片會標出哪些跟桌的強度高度相關。',
       ],
@@ -106,7 +106,7 @@ const zhTW = {
     'help-trends': {
       title: 'Elo 走勢、理論勝率走勢怎麼看？',
       body: [
-        'Elo 走勢：線＝每個出賽日結束時的 Elo，淺色帶＝估計誤差（±1σ），灰色虛線＝平均老手（1500）。最後一段虛線是他沒出賽的期間：別人的局也會讓他目前的 Elo 稍微移動。',
+        'Elo 走勢：線＝每個出賽日結束時的 Elo，淺色帶＝估計誤差（±1σ），灰色虛線＝平均老手（{{eloBase}}）。最後一段虛線是他沒出賽的期間：別人的局也會讓他目前的 Elo 稍微移動。',
         '理論勝率走勢：每個出賽日的點只用到那天為止的局，算法跟排行榜一樣；場數不夠時用來補的全體勝率，也只算到那天。最後一段細虛線是他沒出賽的期間：別人的局會讓全體勝率變動，他目前的值也跟著移動。',
         '其他虛線＝場數還沒滿：角色理論要各角色近 {{special}} 場、忠臣近 {{loyal}} 場；位置理論要生涯 {{position}} 場；整體理論要生涯 {{overall}} 場，沒滿時排行榜不列。',
       ],
@@ -114,9 +114,9 @@ const zhTW = {
     'help-strength-river': {
       title: '陣容強度的走勢圖怎麼看？',
       body: [
-        '每一點把前後各 30 局合起來看（共 61 局），畫出那段時間典型的一桌：淺色帶是桌上最低到最高的人，深色帶是中間一半的座位，白線是中位數，黃虛線是平均。',
+        '每一點把前後各 {{riverHalf}} 局合起來看（共 {{riverSpan}} 局），畫出那段時間典型的一桌：淺色帶是桌上最低到最高的人，深色帶是中間一半的座位，白線是中位數，黃虛線是平均。',
         '下面的細條是同一段時間三種結局的比例。',
-        '選 PR 時，黃虛線就是 S（10 個座位的平均 PR）。生涯未滿 30 場的玩家，PR 最高只算 50。',
+        '選 PR 時，黃虛線就是 S（10 個座位的平均 PR）。生涯未滿 {{prGames}} 場的玩家，PR 最高只算 {{prCap}}。',
       ],
     },
     'help-filter': {
@@ -132,7 +132,7 @@ const zhTW = {
       title: '選了日期，上榜門檻怎麼變？',
       body: [
         '選一段日期時，排行只看那段期間，門檻自動放寬：不看近期有沒有出賽，也不要求每個角色都打滿。',
-        '最低場數＝那段期間每人場數的中位數，不會比原本的門檻高。各角色的場數和刺殺次數大約是它的一成、忠臣四成，至少 1。只查一天時，大概就是那晚每人打的場數。',
+        '最低場數＝那段期間每人場數的中位數，不會比原本的門檻高。各角色的場數和刺殺次數大約是它的 {{periodRole}}%、忠臣 {{periodLoyal}}%，再少也要一次。只查一天時，大概就是那晚每人打的場數。',
         '按「調整」可以改成自己要的條件。',
       ],
     },
@@ -140,7 +140,7 @@ const zhTW = {
       title: '1-1 派法交叉表怎麼看？',
       body: [
         '忠臣坐 1家，第 1 局第一次派 3 個人。列＝派不派自己、派了幾個 2～4家；欄＝派了幾個 6～9家；剩下的位子就是 5家和 0家。四張表分別是 5家、0家各是藍方或紅方。',
-        '每一格從上到下：藍方做完三個任務的比例、藍方最後贏的比例（粗體）、局數。底色跟標題旁的「預設」比：藍底＝高 3 個百分點以上，紅底＝低 3 個百分點以上。淡色的格子不到 30 局，不能比。',
+        '每一格從上到下：藍方做完三個任務的比例、藍方最後贏的比例（粗體）、局數。底色跟標題旁的「預設」比：藍底＝高 {{crosstabPp}} 個百分點以上，紅底＝低 {{crosstabPp}} 個百分點以上。淡色的格子不到 {{crosstabMin}} 局，不能比。',
         '自我對打：從 120 種三人隊隨機挑一種，跟同一手牌照原本派法打的那一局比。「對預設」是藍方最後贏的比例差多少（± 是 95% 誤差）；只量到差距，沒有推論原因。',
         '真人局：牌譜總庫裡可以用的局。每格的局數少，滑鼠移到格子上看 95% 區間。',
       ],
@@ -148,8 +148,8 @@ const zhTW = {
     'help-playstyle': {
       title: '對戰風格怎麼算？',
       body: [
-        '第 3 局後＝第 3～5 局。第 5 次提議強制出發、沒有投票，不算。每項至少 10 票才顯示。',
-        '標「忠臣」的那一項只算他當忠臣的局，不含梅林和派西維爾；其他投票項目，他當每個角色的局都算。PR＝這項數字比百分之幾的玩家高。',
+        '第 3 局後＝第 3～5 局。第 5 次提議強制出發、沒有投票，不算。每項至少 {{votingMin}} 票才顯示。',
+        '標「忠臣」的那一項只算他當忠臣的局，不含梅林和派西維爾；標「紅方」的那一項只算他當紅方的局；看隊上有沒有紅方的那四項，他當每個角色的局都算。PR＝這項數字比百分之幾的玩家高。',
         '隊伍有沒有紅方用賽後的真實身分算，所以看的是投票習慣，不是他當時知道多少，也不是實力排名。',
         '同隊重提比＝輪到他當隊長時，把同一局前一次提議的隊原封不動再派一次的比例。這一項和刺客常刺的座位是較早算好的，不會每天更新。',
       ],
@@ -198,7 +198,7 @@ const en: typeof zhTW = {
       body: [
         'A game ends in one of three ways. 3-Red: three missions fail and Red wins. 3-Blue, Merlin killed: Blue completes three missions but Merlin is assassinated, so Red wins. 3-Blue, Merlin alive: Blue completes three missions, Merlin survives and Blue wins.',
         'Mission result = share of all games that end 3-Red. Assassination result = how often Merlin is killed in games that reach 3-Blue; 3-Red games have no assassination and are left out. Game result = how often Red wins in the end, i.e. 3-Red plus 3-Blue with Merlin killed.',
-        'Tables that compare kinds of games are read from Red\'s side; Blue = 100% minus the same cell, with the same sample. Tables that compare players, roles or seats show their own side: Red wins for Red, Blue wins for Blue (3-Blue for missions, Merlin alive for the assassination and the game).',
+        'The ⓘ next to each table says whose side it is read from. "From Red\'s side": every row is Red\'s share, and Blue = 100% minus the same cell, with the same sample. The Lady of the Lake tables by holder and by target role work this way too, including the Merlin row. "That side\'s own win rate": cells for Red show Red wins, cells for Blue show Blue wins (3-Blue for missions, Merlin alive for the assassination and the game). Both columns of the assassination seat table are hit rates.',
         'The sample size is the denominator: every game in the group for mission and game results, only 3-Blue games for assassination. Cells with too few games are dimmed; treat them as a hint.',
       ],
     },
@@ -206,7 +206,7 @@ const en: typeof zhTW = {
       title: 'Mission 4 needs two fail cards: how do the tables count it?',
       body: [
         'With 7 or more players, mission 4 fails only on two fail cards; every other mission fails on one. So a mission 4 with a single fail card still succeeds.',
-        'A round-4 team with exactly one Red always succeeds, so approving or rejecting it is neither right nor wrong and tables call it "neutral". Only "Unusual votes" still counts it as a team with a Red on it.',
+        'A round-4 team with exactly one Red always succeeds, so approving or rejecting it is neither right nor wrong and tables call it "neutral". Numbers that only ask whether the team has a Red, such as "Unusual votes" and the reject rate on teams with a Red, still count it as having one.',
         'The table "Mission result → three endings" only separates missions with and without fail cards. Mission 4 therefore reads "0 fail cards / some fail cards" and is left out of the one-line summary. Mission 5 is not listed because its result decides 3-Red or 3-Blue by itself.',
       ],
     },
@@ -217,7 +217,7 @@ const en: typeof zhTW = {
         'Right = letting an all-good team go, or stopping a team that would fail. All-good = no Red (Mordred is a Red). Would fail = two or more Reds in round 4, one or more in any other round. A round-4 team with exactly one Red is neutral and is left out of the accuracy.',
         'Eight cells = on or off the team × approve or reject × right or wrong. On-team rejects and off-team approves go against habit and show judgement best, so they are shaded. "Key outside approve" and "key inside reject" are counted differently; see "Unusual votes".',
         'The scope "After red\'s 2 wins" = Red has won exactly two missions, when everyone knows the most; "Rounds 3–5" = any score. Rounds 1–2 are not ranked: always rejecting beats the average there.',
-        'Ranks use the adjusted accuracy: the fewer the votes, the closer it is pulled to everyone\'s average (100 votes keep 40% of a player\'s own gap, 30 votes less than 20%). The default minimum is {{decisiveMin}} votes without a filter and {{decisiveMinFiltered}} with one (neutral votes left out). It is set to include most of the votes, not because {{decisiveMin}} votes are reliable.',
+        'Ranks use the adjusted accuracy: the fewer the votes, the closer it is pulled to everyone\'s average (100 votes keep {{keep100}}% of a player\'s own gap, {{decisiveMin}} votes {{keepMin}}%). The default minimum is {{decisiveMin}} votes without a filter and {{decisiveMinFiltered}} with one (neutral votes left out). It is set to include most of the votes, not because {{decisiveMin}} votes are reliable.',
         'Individual ranks are mostly luck: split each player\'s games into two random halves, and the two accuracies of regulars with {{decisiveMin}}+ votes do not agree. "All votes" in the group table counts every blue vote with the same right/wrong rule and is much steadier.',
         'Sometimes always approving, always rejecting or voting by habit (approve on the team, reject off it) does no worse than everyone. When that is the case for the current scope, the ⓘ says so; read the ranks with caution.',
         'By role there are three views. Accuracy = how often each role was right. Share = who cast each cell\'s votes; there are four Loyal Servants with two thirds of the voting chances, so compare with the "Voting chances" row. Per chance = how likely one blue player is to cast this vote on one proposal, comparable across roles.',
@@ -228,11 +228,11 @@ const en: typeof zhTW = {
     'help-groups': {
       title: 'How are the groups split (strong / newer, high-end / casual)?',
       body: [
-        'PR = the share of experienced players (30+ career games) whose Elo was below theirs just before that game. It is worked out daily on all games and does not change with the filter. By default {{prHi}} and up is strong, below {{prLo}} is newer, and regular is in between.',
-        'S = the average pre-game PR of the 10 seats; a seat with under 30 career games or without a name counts at most 50. By default {{sHi}} and up is a high-end table, below {{sLo}} is casual, and normal is in between: the same boundaries as Lineup strength.',
+        'PR = the share of experienced players ({{prGames}}+ career games) whose Elo was below theirs just before that game. It is worked out daily on all games and does not change with the filter. By default {{prHi}} and up is strong, below {{prLo}} is newer, and regular is in between.',
+        'S = the average pre-game PR of the 10 seats; a seat with under {{prGames}} career games or without a name counts at most {{prCap}}. By default {{sHi}} and up is a high-end table, below {{sLo}} is casual, and normal is in between: the same boundaries as Lineup strength.',
         'In the grid, rows are players and columns are tables. The large figure is the share; the small ones are the sample size and the number of players. One player can fall in different groups at different times. Cells with fewer than {{cellMin}} are dimmed; the sample size is the denominator of the chosen measure, e.g. for "Approve rate (all-good teams)" the off-team votes on all-good teams.',
         'The background compares each cell with everyone (bottom-right corner): yellow = higher, blue = lower, darkest at {{shadeFull}} or more percentage points. Small samples are first pulled toward the overall rate, so luck alone cannot make a cell darkest.',
-        '"No PR" means the seat\'s player had under 30 career games at the time, the seat has no name, or the game is unrated. These only count in the totals, not in the grid. Everyone\'s first 30 games land here, so it is not a separate group of people.',
+        '"No PR" means the seat\'s player had under {{prGames}} career games at the time, the seat has no name, or the game is unrated. These only count in the totals, not in the grid. Everyone\'s first {{prGames}} games land here, so it is not a separate group of people.',
         'Why pool players? One player often has only a few per cell, while a group\'s numbers are steady. But PR partly comes from winning, so this shows what stronger players do; it does not prove that doing it makes you stronger.',
         'All four cut points can be changed. That only changes the grouping, never anyone\'s numbers. They are remembered in this browser and written into share links. Opening someone else\'s link uses their cut points for that visit only and keeps yours.',
       ],
@@ -258,7 +258,7 @@ const en: typeof zhTW = {
         'Situations use the score at the time of the proposal (blue:red). After red\'s 2 wins = round 3 at 0:2, round 4 at 1:2 and round 5 at 2:2 together; round 3 at 1:1 is listed separately. Round 3 at 2:0 and round 4 at 2:1 are not counted.',
         'This differs from decisive votes, where flipping the vote would change the result. When a team goes with 7 approvals, an off-team approval is a key outside approve but not a decisive vote.',
         'Proposals whose votes contradict the result are not counted, e.g. exactly 5 approvals yet the mission went. Almost always only the team\'s own votes were recorded.',
-        'On the player radar, each of your numbers is followed by the comparison group\'s. The group leaves out your own votes and sorts every vote by the PR in that game; your number is dimmed when its denominator is under {{playerMin}} votes. The versions by situation, group and "key" are under Analysis › Teams & votes › "Decisive outside-approve / inside-reject", tab "Unusual votes".',
+        'On the player radar, each of your numbers is followed by the comparison group\'s. The group leaves out your own votes and sorts every vote by the PR in that game; your number is dimmed when its denominator is under {{playerMin}} votes. The versions by situation, group and "key" are under Analysis › Teams & votes › "Decisive votes", view "Unusual votes".',
       ],
     },
     'help-two-red': {
@@ -275,10 +275,10 @@ const en: typeof zhTW = {
     'help-discovery': {
       title: 'How does "automatic findings" choose?',
       body: [
-        'The computer splits the data in two in many ways (seat, role, year, table strength, situation…) and compares every number: results, teams, votes, missions, Lady of the Lake, mistakes. Numeric splits compare the top and bottom thirds; the others compare one kind with all the rest.',
-        'Each group needs at least 30 samples, so a narrower filter lists fewer items. With this many comparisons, luck alone would produce some gaps, so the bar is set higher: about 5% of the listed items at most are chance. Clearer gaps come first.',
+        'The computer splits the data in two in many ways (seat, role, year, table strength, situation…) and compares every number: results, teams, votes, missions, Lady of the Lake, mistakes. Numeric splits compare the top and bottom thirds; strong players are compared with newer ones, and high-end tables with casual ones; the others compare one kind with all the rest.',
+        'Each group needs at least {{findUnits}} samples, so a narrower filter lists fewer items. With this many comparisons, luck alone would produce some gaps, so the bar is set higher: about {{findFdr}}% of the listed items at most are chance. Clearer gaps come first.',
         'Gaps that the rules or the situation create anyway (e.g. the round or the score) are hidden by default; you can turn them on. Pairs related by definition are not compared, e.g. "Red leader" and "Red on the team".',
-        'Teams after two reds, decisive votes and all votes only use rounds 3–5. One person casts many votes, so each group also needs at least 20 games and 10 named players.',
+        'Teams after two reds, decisive votes and all votes only use rounds 3–5. One person casts many votes, so each group also needs at least {{findGames}} games and {{findPlayers}} named players.',
         '"Possible strategy" is only a hypothesis about a group, never about one player. It is left out when the gap is under {{strategyMin}} points, disappears within the same role, or cannot be compared within a role.',
         'All of this is correlation, not cause. Strong players often play together, so some gaps really come from the strength of the whole table; cards mark the ones closely tied to it.',
       ],
@@ -286,7 +286,7 @@ const en: typeof zhTW = {
     'help-trends': {
       title: 'How do I read the Elo and theory win-rate trends?',
       body: [
-        'Elo trend: line = Elo at the end of each day played, light band = estimation error (±1σ), grey dashes = the average veteran (1500). The last dashed part covers days the player sat out: other people\'s games also move their current Elo a little.',
+        'Elo trend: line = Elo at the end of each day played, light band = estimation error (±1σ), grey dashes = the average veteran ({{eloBase}}). The last dashed part covers days the player sat out: other people\'s games also move their current Elo a little.',
         'Theory trend: each day\'s point uses only the games up to that day, worked out like the leaderboard. The overall win rates used to fill in missing games also stop at that day. The thin dashes at the end cover days the player sat out: other people\'s games change the overall win rates, and so the current value.',
         'Other dashes = not enough games yet: role theory needs the last {{special}} games in each role ({{loyal}} as Loyal Servant), position theory {{position}} career games, and overall theory {{overall}} career games (not listed on the leaderboard before that).',
       ],
@@ -294,9 +294,9 @@ const en: typeof zhTW = {
     'help-strength-river': {
       title: 'How do I read the lineup strength trend?',
       body: [
-        'Each point pools 30 games before and after it (61 in all) and shows a typical table of that time: light band = weakest to strongest player, dark band = the middle half of the seats, white line = median, yellow dashes = average.',
+        'Each point pools {{riverHalf}} games before and after it ({{riverSpan}} in all) and shows a typical table of that time: light band = weakest to strongest player, dark band = the middle half of the seats, white line = median, yellow dashes = average.',
         'The thin strip below shows the share of the three endings over the same games.',
-        'In the PR view the yellow dashes are S (the average PR of the 10 seats). Players with under 30 career games count at most PR 50.',
+        'In the PR view the yellow dashes are S (the average PR of the 10 seats). Players with under {{prGames}} career games count at most PR {{prCap}}.',
       ],
     },
     'help-filter': {
@@ -312,7 +312,7 @@ const en: typeof zhTW = {
       title: 'How do listing rules change when I pick dates?',
       body: [
         'With a date range, rankings use only that period and the rules relax by themselves: no recent-activity check, and roles need not have full windows.',
-        'The minimum number of games = the median games per player in that period, never above the normal minimum. Each role and assassinations need about 10% of it, Loyal Servant 40%, at least 1. For a single day it is roughly the games each person played that night.',
+        'The minimum number of games = the median games per player in that period, never above the normal minimum. Each role and assassinations need about {{periodRole}}% of it, Loyal Servant {{periodLoyal}}%, but always at least one. For a single day it is roughly the games each person played that night.',
         'Press "Adjust" to set your own rules.',
       ],
     },
@@ -320,7 +320,7 @@ const en: typeof zhTW = {
       title: 'How do I read the 1-1 team crosstab?',
       body: [
         'A Loyal Servant in seat 1 proposes 3 people on the first try of round 1. Rows = whether they pick themselves and how many of seats 2–4; columns = how many of seats 6–9; the rest are seats 5 and 0. The four tables are seats 5 and 0 each being Blue or Red.',
-        'Each cell from top to bottom: how often Blue completes three missions, how often Blue wins in the end (bold), games. The background compares with the "預設" (default) line next to the title: blue = 3 or more points higher, red = 3 or more points lower. Faded cells have fewer than 30 games and cannot be compared.',
+        'Each cell from top to bottom: how often Blue completes three missions, how often Blue wins in the end (bold), games. The background compares with the "預設" (default) line next to the title: blue = {{crosstabPp}} or more points higher, red = {{crosstabPp}} or more points lower. Faded cells have fewer than {{crosstabMin}} games and cannot be compared.',
         'Self-play: one of the 120 three-person teams is picked at random and compared with the same deal played the usual way. "對預設" (vs the default) is the gap in how often Blue wins (± is the 95% error); it is only a measured gap, with no reason inferred.',
         'Human games: the usable games in the record archive. Cells have few games; hover one for its 95% interval.',
       ],
@@ -328,8 +328,8 @@ const en: typeof zhTW = {
     'help-playstyle': {
       title: 'How is the playing style worked out?',
       body: [
-        'From round 3 = rounds 3–5. The 5th proposal is forced and has no vote, so it is left out. Each item needs at least 10 votes to be shown.',
-        'The item marked "Loyal Servant" counts only games in that role, not Merlin or Percival; the other voting items count the player\'s games in every role. PR = the share of players this number is higher than.',
+        'From round 3 = rounds 3–5. The 5th proposal is forced and has no vote, so it is left out. Each item needs at least {{votingMin}} votes to be shown.',
+        'The item marked "Loyal Servant" counts only games in that role, not Merlin or Percival; the one marked "Red" counts only games as Red; the four items about teams with or without a Red count the player\'s games in every role. PR = the share of players this number is higher than.',
         'Whether a team had a Red uses the real roles after the game, so it shows voting habits, not what they knew at the time or how strong they are.',
         'Same-team ratio = as leader, how often they propose exactly the previous team of that round again. This and the assassin\'s favourite seats come from an earlier calculation and are not updated daily.',
       ],

@@ -196,7 +196,7 @@ router.post('/', feedbackLimit, async (req: Request, res: Response) => {
 });
 
 // POST /api/feedback/claim — 網站「ID 認領」（Edward 2026-11-03）：玩家說「這幾個 ID 是我」，不用登入。
-// 2026-11-09 起貼到 DC 同步閒聊＋LINE 群組（「【ID認領】#編號 主ID ← 其他ID…」，同 /認領 指令）；管理者在 DC 那則按 ✅
+// 2026-11-09 起貼到 DC 同步閒聊＋LINE 群組（「【ID認領】#編號 主ID ← 其他ID…」，同 /認領 指令）；站長在 DC 那則按 ✅
 // 核准後，每日例行作業寫進 player_aliases.json。這裡只驗證格式與發文，不改任何資料；記錄只寫狀態碼。
 router.post('/claim', claimLimit, async (req: Request, res: Response) => {
   const parsed = parseIdClaim(req.body);

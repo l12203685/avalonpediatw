@@ -26,7 +26,6 @@
     "settings": "System Settings",
     "binding": "Account Binding",
     "personalStats": "Personal Stats",
-    "siteRecords": "Records",
     "admin": "Admin"
   },
   "wiki": {
@@ -80,11 +79,6 @@
     "oauthUnavailable": "Not available right now",
     "viewPlayerStats": "View {{name}}'s stats (player radar)"
   },
-  "badge": {
-    "guest": "Guest",
-    "guestHint": "Guest mode · tap a lobby button to bind and keep your stats",
-    "primaryProvider": "Primary: {{provider}}"
-  },
   "auth": {
     "guest": "Guest"
   },
@@ -97,7 +91,7 @@
     "faq": "FAQ",
     "installApp": "Add to Home Screen",
     "forceUpdate": "Update & Re-login",
-    "forceUpdateConfirm": "Clear cache and re-login?",
+    "forceUpdateConfirm": "Clear saved data and sign in again?",
     "installIosTitle": "Add to Home Screen",
     "installIosSubtitle": "Follow these steps in Safari to install the app on your home screen.",
     "installIosStep1Pre": "Tap the",
@@ -145,7 +139,7 @@
     "advanced": {
       "title": "Advanced",
       "clearLocalAndReload": "Clear local data and reload",
-      "clearWarning": "This clears local login state and caches — you'll need to sign in again"
+      "clearWarning": "This clears the sign-in and saved data in this browser; you will need to sign in again."
     },
     "unlinkConfirm": "Unlink {{provider}}?",
     "unlinkSuccess": "Unlinked",
@@ -262,7 +256,7 @@
           "killed": "Killed",
           "survived": "Survived",
           "rule": "Mission stage: 3-Red = red, 3-Blue = blue → Assassination stage: was Merlin killed in 3-Blue games → Final: blue only wins with 3-Blue and Merlin alive; 3-Red or 3-Blue-killed is a red win",
-          "derived": "Legacy cache: derived from the outcome breakdown"
+          "derived": "Worked out from the three-outcome counts"
         },
         "careerGames": "{{count}} career games"
       },
@@ -364,12 +358,7 @@
       "empty": "Nobody qualifies yet (a game in the last {{days}} days and at least {{games}} career games)",
       "precisionTitle": "Precision Board (8 metrics)",
       "col": {
-        "rank": "#",
-        "name": "Player",
-        "roleTheory": "Role theory",
-        "positionTheory": "Position theory",
-        "finalWinRate": "Final WR",
-        "games": "Games"
+        "name": "Player"
       },
       "theory": {
         "title": "Theory win rates",
@@ -404,13 +393,6 @@
         "career": "Whole career",
         "atLeast": "At least {{count}}",
         "noMin": "No minimum",
-        "minGamesShort": "role / position ≥ {{count}} games",
-        "roleWindowsShort": "role windows {{k}}/{{kl}} full",
-        "roleWindowsOffShort": "role windows need not be full",
-        "overallShort": "overall theory ≥ {{count}} games",
-        "titleAutoShort": "role champions: auto",
-        "titleFixedShort": "role champions {{other}}/{{loyal}} games",
-        "assassinShort": "≥ {{count}} assassinations",
         "activeDays": "Recent activity",
         "mainGames": "Position theory / rates over",
         "theoryMinGames": "Role / position min. games",
@@ -419,7 +401,6 @@
         "requireRoleWindows": "Full role windows to list",
         "requireOn": "Required",
         "requireOff": "Not required (dimmed)",
-        "overallMinGames": "Overall theory career games",
         "roleTitles": "Role champion games",
         "titleAuto": "Auto: {{full}}→{{fallback}}, Loyal {{loyal}}→{{loyalFallback}}",
         "titleAutoDefault": "Auto: {{full}}→{{fallback}}, Loyal {{loyal}}→{{loyalFallback}}",
@@ -637,7 +618,7 @@
           "final": "Game result",
           "finalRule": "evil wins ÷ games",
           "finalTitle": "Game result: share of games evil finally won (3-red + 3-blue dead); denominator = the group's games",
-          "lowSample": "Faded = denominator under {{min}} games (the same threshold as the theory top-up)."
+          "lowSample": "Faded = fewer than {{min}} games."
         },
         "missions": {
           "tabs": {
@@ -690,7 +671,6 @@
           "seatCaption": "Hit rate when Merlin / the Assassin sits in each seat (3-blue games only)",
           "merlinSeat": "Merlin here",
           "assassinSeat": "Assassin here",
-          "seatRule": "3-blue dead ÷ 3-blue games",
           "merlinSeatTitle": "Games with Merlin in this seat that reached 3-blue: share where Merlin was shot; n = those 3-blue games",
           "assassinSeatTitle": "Games with the Assassin in this seat that reached 3-blue: share where the Assassin hit Merlin; n = those 3-blue games",
           "seatMissing": "Role results by seat arrive with the next daily update."
@@ -900,7 +880,7 @@
           "finalHint": "Game result: (3-Red + 3-Blue dead) ÷ all of this group's games; blue win rate = 3-Blue alive ÷ all",
           "note": "From Red's side; Blue = 100% minus the same cell.",
           "lowSample": "Faded = fewer than {{min}} games.",
-          "pendingNote": "This cache has no three-outcome counts: Missions uses the legacy field for now, Assassination and Game result arrive after the next daily update."
+          "pendingNote": "This data has no three-outcome counts yet: only Missions is listed for now; Assassination and Game result come with the next daily update."
         },
         "captain": {
           "intro": "Captain = the leader of the team that actually went on each mission (seat from the text record mapped to the role), {{count}} games. Red captains get rarer in later missions, and the same failed mission ends differently depending on whose captain it was.",
@@ -939,7 +919,7 @@
           "pathCaption": "Full mission paths",
           "path": "Path",
           "pathAria": "Mission path {{path}}",
-          "pathNote": "Path squares: red = mission failed, blue = mission passed; sorted by games (the cache keeps the {{count}} most common)."
+          "pathNote": "Path squares: red = mission failed, blue = mission passed; sorted by games, the {{count}} most common."
         }
       },
       "boards": {
@@ -1194,7 +1174,7 @@
       "copied": "Link copied",
       "copyFailed": "Could not copy automatically; copy the address bar instead",
       "computing": "Computing…",
-      "none": "No filter: showing all {{total}} games (the daily cache).",
+      "none": "No filter: showing all {{total}} games (updated daily).",
       "summary": "{{games}} of {{total}} games after filtering",
       "afterClauses": " ({{games}} after the game conditions)",
       "dropped": "games of {{count}} players dropped",
@@ -1209,7 +1189,6 @@
       "notFiltered": "This block does not follow the filter (all games).",
       "chemistryFiltered": "With a filter, only the recomputed three-ending pairs are shown; the four older tables are hidden.",
       "pending": "Changes not applied yet",
-      "clauseCount": "{{count}} conditions",
       "remove": "Remove",
       "invert": "Invert",
       "sections": {
@@ -1938,6 +1917,8 @@
         "tip": "Blue votes against habit: rejecting while on the team (inside reject) or approving while off it (outside approve)."
       },
       "unratedVotes": "{{n}} votes without a PR count only in All, not in the grid.",
+      "unratedNonNeutral": "{{n}} votes without a PR (neutral ones left out) count only in All, not in the grid.",
+      "unratedMeasure": "Of the votes counted in \"{{measure}}\", the {{n}} without a PR count only in All, not in the grid.",
       "tip": {
         "grid": "Rows = the player's strength at the time, columns = the table's average strength; each cell shows the share, sample size and players.",
         "cells": "The same eight cells, pooled by how strong the voter was at the time; group numbers are steadier than individual ones."
@@ -2277,7 +2258,6 @@
           "offYes": "Off the team, approve",
           "offNo": "Off the team, reject"
         },
-        "usual": "usual",
         "unusual": "against habit",
         "votes": "{{n}} votes",
         "refLine": "The white line on each bar = everyone's rate.",

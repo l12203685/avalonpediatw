@@ -471,7 +471,7 @@ export default function HelpPage(): JSX.Element {
           </div>
           <div className="bg-zinc-900/60 border border-zinc-800 rounded-xl p-5 md:p-6 space-y-4">
             <p className="text-zinc-300 text-sm md:text-[15px] leading-relaxed">
-              畫面異常、按鈕沒反應、資料怪怪的，可能是瀏覽器還在用舊版網頁。按下面的按鈕會清掉本機快取並重新載入，之後要重新登入。
+              畫面異常、按鈕沒反應、資料怪怪的，可能是瀏覽器還在用舊版網頁。按下面的按鈕會清掉暫存資料並重新載入，之後要重新登入。
             </p>
             <button
               type="button"
@@ -480,7 +480,7 @@ export default function HelpPage(): JSX.Element {
               className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-amber-700 hover:bg-amber-600 text-amber-50 text-sm font-semibold transition-colors"
             >
               <RefreshCcw size={14} />
-              強制更新（清本機快取並重新載入）
+              強制更新（清掉暫存並重新載入）
             </button>
           </div>
         </motion.section>

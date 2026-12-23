@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import crosstab from '../../../data/opening11Crosstab.json';
 import HelpLink from '../../HelpLink';
-import { CROSSTAB_ANCHOR_ID } from './crosstabLink';
+import { CROSSTAB_ANCHOR_ID, CROSSTAB_MIN_GAMES, CROSSTAB_SHADE_PP } from './crosstabLink';
 
 /**
  * 1-1 派法交叉表（數據分析 › 派隊與投票 › 1-1 派法交叉表；網址 #crosstab）。原本在百科主控台（2026-12-02 主控台搬到 GitHub；
@@ -11,7 +11,7 @@ import { CROSSTAB_ANCHOR_ID } from './crosstabLink';
  */
 
 
-type CtRow = { self: string; a: number; b: number; n: number; n50?: number; missionRate?: number; winRate?: number; winDiffVsDefault?: number; winDiffCI95?: number; winCI?: number[]; small?: boolean };
+type CtRow = { self: string; a: number; b: number; n: number; n50?: number; missionRate?: number; winRate?: number; winDiffVsDefault?: number; winDiffCI95?: number; winCI?: number[] };
 type CtDefault = { n: number; missionRate: number; winRate: number };
 type CtSource = 'selfplay' | 'real' | 'realLoyal1';
 const CT = crosstab as unknown as Record<CtSource, Record<string, CtRow[]>> & { defaults: Record<CtSource, Record<string, CtDefault>>; sources: Record<CtSource, string> };
@@ -62,7 +62,7 @@ export default function OpeningCrosstab(): JSX.Element {
                         const r = rows.find((x) => x.self === self && x.a === a && x.b === b);
                         if (!r || !r.n) return <td key={b} className="px-2 py-1.5 text-zinc-600">·</td>;
                         const diff = def && r.winRate != null ? r.winRate - def.winRate : 0;
-                        const cls = r.small ? 'opacity-50' : diff >= 3 ? 'bg-sky-500/15' : diff <= -3 ? 'bg-rose-500/15' : '';
+                        const cls = r.n < CROSSTAB_MIN_GAMES ? 'opacity-50' : diff >= CROSSTAB_SHADE_PP ? 'bg-sky-500/15' : diff <= -CROSSTAB_SHADE_PP ? 'bg-rose-500/15' : '';
                         return (
                           <td key={b} className={`px-2 py-1.5 ${cls}`} title={r.winCI ? `三藍活 95%：${r.winCI[0]}–${r.winCI[1]}%` : undefined}>
                             <span className="block text-zinc-300">{pct(r.missionRate)}</span>

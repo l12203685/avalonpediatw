@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import {
   Area, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts';
-import { riverSeries, type RiverPoint, type StrengthReport } from '@avalon/shared/stats';
+import { RIVER_HALF, riverSeries, type RiverPoint, type StrengthReport } from '@avalon/shared/stats';
 import { OUTCOME_COLORS, InfoTip, Takeaway } from '../ui';
 import { useMediaQuery } from '../overview/useMediaQuery';
 import { strengthTrendGlance } from '../core/glance';
@@ -67,7 +67,7 @@ export default function StrengthTrend({ report }: { report: StrengthReport }): J
   const [mode, setMode] = useState<Mode>(hasElo ? 'elo' : 'pr');
   const wide = useMediaQuery('(min-width: 640px)');
   const data: Datum[] = useMemo(
-    () => riverSeries(report.points, mode, 30, wide ? 240 : 120).map((p) => ({ ...p, outer: [p.min, p.max], inner: [p.q1, p.q3] })),
+    () => riverSeries(report.points, mode, RIVER_HALF, wide ? 240 : 120).map((p) => ({ ...p, outer: [p.min, p.max], inner: [p.q1, p.q3] })),
     [report.points, mode, wide],
   );
   const xDomain: [number, number] = data.length ? [data[0].t, data[data.length - 1].t] : [0, 1];

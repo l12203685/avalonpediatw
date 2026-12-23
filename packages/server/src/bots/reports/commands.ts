@@ -183,7 +183,7 @@ export function reportUsageText(platform: ReportPlatform): string {
 
 export function claimUsageText(platform: ReportPlatform): string {
   const example = platform === 'line' ? '/認領 星野路 小路 「Kip Lune」' : '/認領 主id:星野路 其他id:小路 Kip_Lune';
-  return `用法：${CLAIM_USAGE[platform]}，例如 ${example}。第一個是你要留的主 ID，後面是同一個人用過的其他 ID（最多 ${CLAIM_MAX_OTHERS} 個；名字有空白用「」包起來）。會公開貼到 DC 同步閒聊和 LINE 群組，管理者核准後在下一次每日資料更新生效。`;
+  return `用法：${CLAIM_USAGE[platform]}，例如 ${example}。第一個是你要留的主 ID，後面是同一個人用過的其他 ID（最多 ${CLAIM_MAX_OTHERS} 個；名字有空白用「」包起來）。會公開貼到 DC 同步閒聊和 LINE 群組，站長核准後在下一次每日資料更新生效。`;
 }
 
 /** parseIdClaim 的錯誤 → 中文。 */

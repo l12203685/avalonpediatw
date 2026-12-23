@@ -671,12 +671,15 @@ export interface RiverPoint extends SeatSpread {
   blueAlive: number;
 }
 
+/** 河流圖每一點取前後各幾局（說明頁的數字也讀這一份）。 */
+export const RIVER_HALF = 30;
+
 /**
  * 河流圖的資料（Edward 2026-10-31「ELO 最低／最高／中位／平均可以同時呈現在圖上吧？變成有點像河流區間那樣」）：
  * 依日期排好的局，每點取前後各 half 局的視窗，桌上分布的每一項（最低、第 1 四分位、中位、平均、第 3 四分位、最高）
  * 取視窗內的中位數，另附視窗的 S 中位數與三種結果比例。最多 maxPoints 點（等距抽樣），圖不會太密。
  */
-export function riverSeries(points: readonly StrengthPoint[], key: 'elo' | 'pr', half = 30, maxPoints = 240): RiverPoint[] {
+export function riverSeries(points: readonly StrengthPoint[], key: 'elo' | 'pr', half = RIVER_HALF, maxPoints = 240): RiverPoint[] {
   const usable = points.filter((p) => (key === 'elo' ? p.elo : p.pr));
   const step = Math.max(1, Math.ceil(usable.length / maxPoints));
   const out: RiverPoint[] = [];
