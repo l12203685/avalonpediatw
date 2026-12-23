@@ -27,7 +27,8 @@ import { AVALON_CONFIG, type Role } from '@avalon/shared';
 import type { PlayerObservation } from '../types';
 import type { BayesOptions } from '../belief/BayesBelief';
 import { missionFailed } from '../missionFacts';
-import { bitOf, flowOfObs, maskOf, popcount, questsBefore, type Flow } from './flow';
+import { dropWithGame } from '../sharedObs';
+import { bitOf, flowOfObs, maskOf, popcount, questsBefore, sameFactsBefore, type Flow } from './flow';
 import { FEATURE_NAMES, FlowFeatures, N_BASE, N_EXTRA, ROLE_CLASSES, type RoleClass } from './voteFeatures';
 import { P_CLIP, readerFor, type PolicyModel } from './policyModel';
 import { sigmoid } from './logistic';
@@ -223,8 +224,23 @@ function logSumExp(xs: Float64Array, n: number): number {
 
 /** log P(觀察到的隊 | 類別, w)。 */
 export function proposalLogProb(beta: Float64Array, c: ProposalCandidates, w: number, cls: ProposalClass, scratch: Float64Array, mordredBit = 0, thumbMask = 0): number {
-  const x = new Float64Array(N_PROP);
   const n = c.teams.length;
+  if (cls === 'blue' || cls === 'oberon' || cls === 'evil') {
+    // 讀派隊的三類（每個世界都要算一次）：和下面同一條式子，只是跳過值是 0 的欄，加的順序一樣。
+    const { teams, logClean, selfOn, reuse, leaderBit, failsRequired } = c;
+    for (let t = 0; t < n; t++) {
+      let z = beta[0] * logClean[t] + beta[1] * selfOn[t] + beta[2] * reuse[t];
+      if (cls === 'evil') {
+        const reds = w & teams[t];
+        const allies = popcount(reds & ~leaderBit);
+        if (allies === 1) z += beta[3]; else if (allies >= 2) z += beta[4];
+        if (popcount(reds) >= failsRequired) z += beta[5];
+      }
+      scratch[t] = z;
+    }
+    return scratch[c.chosen] - logSumExp(scratch, n);
+  }
+  const x = new Float64Array(N_PROP);
   for (let t = 0; t < n; t++) {
     proposalFeatures(c, t, w, cls, x, mordredBit, thumbMask);
     let z = 0;
@@ -236,21 +252,24 @@ export function proposalLogProb(beta: Float64Array, c: ProposalCandidates, w: nu
 
 export interface ProposalModel { beta: Record<ProposalClass, Float64Array> }
 
-/** 一局資訊流上的派隊讀法（快取在 (提議, 隊長的湖結果) 與 (提議, w)）。 */
+/** 一次提議的快取：候選隊照隊長湖到的結果放，概似照（類別, 湖結果或世界）放，`read` = 每個世界讀進去的那一項。 */
+interface ProposalCache { cands: Map<number, ProposalCandidates | null>; logs: Map<string, number>; read: Map<number, number | null> }
+
+/** 一局資訊流上的派隊讀法（快取在 (提議, 隊長的湖結果) 與 (提議, w)，跟誰在看無關）。 */
 export class RecursiveProposalReader {
-  private readonly cands = new Map<string, ProposalCandidates | null>();
-  private readonly fixed = new Map<string, number>();
-  private readonly byWorld = new Map<string, number>();
+  private readonly caches: ProposalCache[];
   private scratch = new Float64Array(256);
 
-  constructor(readonly model: ProposalModel, readonly features: FlowFeatures) {}
+  /** `from`：前 `upTo` 次提議完全一樣（含那幾局之前的任務與湖）的讀者，那幾次的快取兩邊共用。 */
+  constructor(readonly model: ProposalModel, readonly features: FlowFeatures, from?: { reader: RecursiveProposalReader; upTo: number }) {
+    this.caches = features.flow.votes.map((_, i) => (from && i < from.upTo ? from.reader.caches[i] : { cands: new Map(), logs: new Map(), read: new Map() }));
+  }
 
   private candidates(i: number, w: number): ProposalCandidates | null {
-    const v = this.features.flow.votes[i];
-    const key = `${i}|${this.features.lakeKey(i, v.leader, w)}`;
-    if (this.cands.has(key)) return this.cands.get(key)!;
-    const c = proposalCandidates(this.features, i, w);
-    this.cands.set(key, c);
+    const { cands } = this.caches[i];
+    const key = this.features.lakeKey(i, this.features.flow.votes[i].leader, w);
+    let c = cands.get(key);
+    if (c === undefined) { c = proposalCandidates(this.features, i, w); cands.set(key, c); }
     return c;
   }
 
@@ -259,38 +278,43 @@ export class RecursiveProposalReader {
     const c = this.candidates(i, w);
     if (!c) return null;
     if (this.scratch.length < c.teams.length) this.scratch = new Float64Array(c.teams.length);
-    const v = this.features.flow.votes[i];
-    const key = cls === 'evil' ? `${i}|${w}` : `${i}|${cls}|${this.features.lakeKey(i, v.leader, w)}`;
-    const store = cls === 'evil' ? this.byWorld : this.fixed;
-    let lp = store.get(key);
+    const { logs } = this.caches[i];
+    const key = `${cls}|${cls === 'evil' ? w : this.features.lakeKey(i, this.features.flow.votes[i].leader, w)}`;
+    let lp = logs.get(key);
     if (lp === undefined) {
       lp = proposalLogProb(this.model.beta[cls], c, w, cls, this.scratch);
-      store.set(key, lp);
+      logs.set(key, lp);
     }
     return lp;
   }
 
   /**
-   * 世界 w 裡，前 `upTo` 次提議（觀察者自己的、`skip` 的隊長的不讀）的派隊概似（log）。紅方隊長：3/4 知道隊友（刺客、莫甘娜、莫德雷德）、
-   * 1/4 奧伯倫（標準 10 人局四紅一個奧伯倫；逐次混合，不和投票的角色排列綁在一起）。
+   * 世界 w 裡第 i 次提議那一項。紅方隊長：3/4 知道隊友（刺客、莫甘娜、莫德雷德）、1/4 奧伯倫（標準 10 人局四紅一個奧伯倫；
+   * 逐次混合，不和投票的角色排列綁在一起）。null = 讀不到。
    */
-  worldLog(viewer: string, upTo: number, w: number, skip: (leader: string) => boolean): number {
+  private read(i: number, w: number): number | null {
+    const { read } = this.caches[i];
+    let x = read.get(w);
+    if (x !== undefined) return x;
     const flow = this.features.flow;
-    let lp = 0;
-    for (let i = 0; i < upTo; i++) {
-      const v = flow.votes[i];
-      if (v.leader === viewer || skip(v.leader)) continue;
-      const red = (w & bitOf(flow, v.leader)) !== 0;
-      if (!red) {
-        const b = this.logProb(i, w, 'blue');
-        if (b !== null) lp += b;
-        continue;
-      }
+    if ((w & bitOf(flow, flow.votes[i].leader)) === 0) x = this.logProb(i, w, 'blue');
+    else {
       const e = this.logProb(i, w, 'evil');
       const o = this.logProb(i, w, 'oberon');
-      if (e === null || o === null) continue;
-      const mx = Math.max(e, o);
-      lp += mx + Math.log(0.75 * Math.exp(e - mx) + 0.25 * Math.exp(o - mx));
+      const mx = e === null || o === null ? 0 : Math.max(e, o);
+      x = e === null || o === null ? null : mx + Math.log(0.75 * Math.exp(e - mx) + 0.25 * Math.exp(o - mx));
+    }
+    read.set(w, x);
+    return x;
+  }
+
+  /** 世界 w 裡，前 `upTo` 次提議（觀察者自己的、`skip` 的隊長的不讀）的派隊概似（log）。 */
+  worldLog(viewer: string, upTo: number, w: number, skip: (leader: string) => boolean): number {
+    const { votes } = this.features.flow;
+    let lp = 0;
+    for (let i = 0; i < upTo; i++) {
+      if (votes[i].leader === viewer || skip(votes[i].leader)) continue;
+      lp += this.read(i, w) ?? 0;
     }
     return lp;
   }
@@ -596,12 +620,18 @@ export function mixModels(): MixModel {
 /** 派隊讀法的快取跟著資訊流特徵走（同一局的每個觀察者共用）。 */
 const propReaders = new WeakMap<FlowFeatures, RecursiveProposalReader>();
 const mixReaders = new WeakMap<FlowFeatures, RoleMixtureReader>();
-/** 第 35 回合：每份資訊流特徵是從哪一份較短的接手的（角色混合讀法的增量快取跟著接手）。 */
+/** 第 35 回合：每份資訊流特徵是從哪一份較短的接手的（讀法的增量快取跟著接手）。只留上一份，不然整局的每一份都放不掉。 */
 const ffParent = new WeakMap<FlowFeatures, { parent: FlowFeatures; upTo: number }>();
+/** 讀票、讀派隊的快取能不能接手：前 `upTo` 次提議一樣（`featuresOf` 比過），還要那幾局之前的任務與湖也一樣。 */
+function shorterOf(ff: FlowFeatures): { parent: FlowFeatures; upTo: number } | null {
+  const from = ffParent.get(ff);
+  return from && sameFactsBefore(ff.flow, from.parent.flow, ff.flow.votes[from.upTo - 1].round) ? from : null;
+}
 const mixFlowReaders = new WeakMap<FlowFeatures, RoleMixtureReader>();
 
 interface Entry { key: string; sigs: string[]; ff: FlowFeatures; quests: number; lakes: number }
 const recent: Entry[] = [];
+dropWithGame({ clear: () => { recent.length = 0; } });
 const MAX_ENTRIES = 24;
 const voteSig = (v: PlayerObservation['voteHistory'][number]): string =>
   `${v.round}|${v.attempt}|${v.leader}|${v.team.join(',')}|${Object.keys(v.votes).sort().map((k) => `${k}${v.votes[k] ? '+' : '-'}`).join('')}`;
@@ -621,7 +651,7 @@ function featuresOf(obs: PlayerObservation, level0: Readonly<BayesOptions>): Flo
   }
   if (best && bestLen === sigs.length && best.sigs.length === sigs.length && best.quests === flow.quests.length && best.lakes === flow.lakes.length) return best.ff;
   const ff = new FlowFeatures(flow, { useBayesView: true, bayesViewOptions: level0 });
-  if (best && bestLen > 0) { ff.adoptFrom(best.ff, bestLen); ffParent.set(ff, { parent: best.ff, upTo: bestLen }); }
+  if (best && bestLen > 0) { ff.adoptFrom(best.ff, bestLen); ffParent.set(ff, { parent: best.ff, upTo: bestLen }); ffParent.delete(best.ff); }
   recent.unshift({ key, sigs, ff, quests: flow.quests.length, lakes: flow.lakes.length });
   if (recent.length > MAX_ENTRIES) recent.length = MAX_ENTRIES;
   return ff;
@@ -700,14 +730,19 @@ export function recursiveLogs(
   const me = obs.myPlayerId;
   let votes: ((w: number) => number) | null = null;
   if (mode !== 3 && obs.voteHistory.some((v) => v.attempt < 5)) {
-    const reader = readerFor(m.vote, ff);
+    const reader = readerFor(m.vote, ff, shorterOf);
     const sees = obs.myRole === 'merlin' ? maskOf(ff.flow, obs.knownEvils) : null;
     votes = (w: number) => reader.worldLog(me, n, w, sees);
   }
   let proposals: ((w: number) => number) | null = null;
   if (mode !== 2) {
     let reader = propReaders.get(ff);
-    if (!reader) { reader = new RecursiveProposalReader(m.proposal, ff); propReaders.set(ff, reader); }
+    if (!reader) {
+      const from = shorterOf(ff);
+      const shorter = from ? propReaders.get(from.parent) : undefined;
+      reader = new RecursiveProposalReader(m.proposal, ff, from && shorter ? { reader: shorter, upTo: from.upTo } : undefined);
+      propReaders.set(ff, reader);
+    }
     const r = reader;
     proposals = (w: number) => r.worldLog(me, n, w, skipLeader);
   }

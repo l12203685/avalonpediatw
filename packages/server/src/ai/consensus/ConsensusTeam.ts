@@ -75,10 +75,18 @@ function kindOf(mode: number, obs: PlayerObservation): Kind | null {
   return null;
 }
 
+const optsKeys = new WeakMap<Readonly<AgentTuning>, string>();
+/** 調參的識別字串：四百多個鍵走一遍，一份調參只做一次。 */
+function optsKeyOf(tuning: Readonly<AgentTuning>): string {
+  let k = optsKeys.get(tuning);
+  if (k === undefined) { k = describeAgentTuning(tuning); optsKeys.set(tuning, k); }
+  return k;
+}
+
 /** 這個角色做決策用的五格（忠臣、派西：自己的視角；梅林、紅方：公開視角）。 */
 export function machineOf(tuning: Readonly<AgentTuning>, obs: PlayerObservation, kind: Kind): MachineState {
   const opts = bayesOptionsOf(tuning);
-  const optsKey = describeAgentTuning(tuning);
+  const optsKey = optsKeyOf(tuning);
   if (kind === 'loyal') return spectrumMachine(obs, opts, optsKey);
   if (kind === 'percival') return spectrumMachine(obs, opts, optsKey, obs.knownWizards ?? []);
   return spectrumMachine(publicView93(obs), opts, optsKey);

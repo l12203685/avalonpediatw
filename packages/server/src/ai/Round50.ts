@@ -32,6 +32,7 @@ import { bayesOptionsOf, bayesWorlds, type BayesOptions } from './belief/BayesBe
 import { analyzeGoodLake } from './GoodLakeInfo';
 import { returnLakeOptions } from './belief/Certainty';
 import { successfulTeamReuse } from './assassin/VisibleRedProposals';
+import { dropWithGame, publicRecordOf, type PublicRecord } from './sharedObs';
 
 /** 每一次提議的不合理度上限（nats；含確定紅的隊在後驗下幾乎是 0）。 */
 export const D_CAP = 4;
@@ -171,7 +172,7 @@ export interface LakeRead50 {
   d: number;
 }
 
-const cache = new Map<string, ProposalRead50 | LakeRead50 | null>();
+const cache = dropWithGame(new Map<string, ProposalRead50 | LakeRead50 | null>());
 const CACHE_MAX = 60000;
 function remember<T extends ProposalRead50 | LakeRead50 | null>(key: string, value: T): T {
   if (cache.size >= CACHE_MAX) cache.clear();
@@ -242,16 +243,28 @@ function lakeRead(obs: PlayerObservation, li: number, key: string): LakeRead50 |
   return remember(key, { holder: l.holderId, target: l.targetId, scores, d });
 }
 
+/** 同一份公開紀錄的讀法只查一次（一個決定裡每一個後驗、每一個座位都會再問）。 */
+interface RecordReads { keys: ReturnType<typeof prefixKeys>; props?: readonly (ProposalRead50 | null)[]; lakes?: readonly (LakeRead50 | null)[]; features?: ReadonlyMap<string, Rationality50> }
+let readsByRecord = new WeakMap<PublicRecord, RecordReads>();
+function readsOf(obs: PlayerObservation): RecordReads {
+  const rec = publicRecordOf(obs);
+  let r = readsByRecord.get(rec);
+  if (!r) { r = { keys: prefixKeys(obs) }; readsByRecord.set(rec, r); }
+  return r;
+}
+
 /** 這個觀察看得到的每一次提議的公開視角評分（強制局也算）。 */
-export function proposalReads50(obs: PlayerObservation): (ProposalRead50 | null)[] {
-  const keys = prefixKeys(obs);
-  return obs.voteHistory.map((_, i) => proposalRead(obs, i, keys.props[i]));
+export function proposalReads50(obs: PlayerObservation): readonly (ProposalRead50 | null)[] {
+  const r = readsOf(obs);
+  r.props ??= obs.voteHistory.map((_, i) => proposalRead(obs, i, r.keys.props[i]));
+  return r.props;
 }
 
 /** 這個觀察看得到的每一個湖的公開視角評分。 */
-export function lakeReads50(obs: PlayerObservation): (LakeRead50 | null)[] {
-  const keys = prefixKeys(obs);
-  return (obs.lakeHistory ?? []).map((_, i) => lakeRead(obs, i, keys.lakes[i]));
+export function lakeReads50(obs: PlayerObservation): readonly (LakeRead50 | null)[] {
+  const r = readsOf(obs);
+  r.lakes ??= (obs.lakeHistory ?? []).map((_, i) => lakeRead(obs, i, r.keys.lakes[i]));
+  return r.lakes;
 }
 
 // ── 1. loyalRationality50 ───────────────────────────────────────
@@ -259,21 +272,25 @@ export function lakeReads50(obs: PlayerObservation): (LakeRead50 | null)[] {
 export interface Rationality50 { prop: number; tail: number; lake: number }
 
 /** 每個座位的不合理度加總（非強制提議、強制局、湖的目標）。 */
-export function rationalityFeatures50(obs: PlayerObservation): Map<string, Rationality50> {
+export function rationalityFeatures50(obs: PlayerObservation): ReadonlyMap<string, Rationality50> {
+  const all = readsOf(obs);
+  if (all.features) return all.features;
   const out = new Map<string, Rationality50>(obs.allPlayerIds.map((id) => [id, { prop: 0, tail: 0, lake: 0 }]));
-  const keys = prefixKeys(obs);
+  const props = proposalReads50(obs);
+  const lakes = lakeReads50(obs);
   obs.voteHistory.forEach((v, i) => {
-    const r = proposalRead(obs, i, keys.props[i]);
+    const r = props[i];
     if (!r) return;
     const f = out.get(v.leader);
     if (!f) return;
     if (r.forced) f.tail += r.d; else f.prop += r.d;
   });
   (obs.lakeHistory ?? []).forEach((l, i) => {
-    const r = lakeRead(obs, i, keys.lakes[i]);
+    const r = lakes[i];
     const f = out.get(l.holderId);
     if (r && f) f.lake += r.d;
   });
+  all.features = out;
   return out;
 }
 
@@ -308,12 +325,12 @@ export interface LakePickTerm50 { hb: number; tb: number; valid: number; pL: num
  */
 export function lakePickTerms50(obs: PlayerObservation, bit: (id: string) => number): LakePickTerm50[] {
   const lakes = obs.lakeHistory ?? [];
-  const keys = prefixKeys(obs);
+  const reads = lakeReads50(obs);
   const out: LakePickTerm50[] = [];
   const me = obs.myPlayerId;
   lakes.forEach((l, i) => {
     if (l.declaredClaim === 'none' || l.holderId === me) return;
-    const r = lakeRead(obs, i, keys.lakes[i]);
+    const r = reads[i];
     if (!r) return;
     const pol = loyalLakePolicy50(r);
     let valid = 0;
@@ -403,4 +420,4 @@ export function redLakeDisguiseNow(tuning: Readonly<AgentTuning>, obs: PlayerObs
 }
 
 /** 測試用：清掉前綴快取。 */
-export function clearRound50Cache(): void { cache.clear(); }
+export function clearRound50Cache(): void { cache.clear(); readsByRecord = new WeakMap(); }
