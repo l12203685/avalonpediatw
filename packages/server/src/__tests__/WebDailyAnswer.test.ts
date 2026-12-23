@@ -5,8 +5,9 @@
  * 確認：今天那一題要畫的東西（精簡牌譜、你是誰、要選幾家、可以選哪幾家）跟模擬瓦開題一樣、不含真人那一步；
  * 一個帳號一天一次；存檔合併留第一次的答案、只留 3 天、寫入衝突會重讀合併；POST /answer 的登入、題號、座位檢查；
  * /me 給我今天、昨天的答案，昨天的附真人那一步；作答也寫進「模擬瓦作答紀錄」（來源 web、雜湊帳號）；網站的解析與作答區的純函式。
+ * #572／#569：/me 隔一陣子重讀存檔（別台剛收的答案）；登入權杖過期先請他登入；伺服器還在讀就補讀；今天那一題的連結。
  */
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import express from 'express';
 import type { AddressInfo } from 'net';
 import { questionDetailOf, realChoiceOf, validAnswerSeats } from '../bots/dailyQuestion/detail';
@@ -18,8 +19,8 @@ import type { DailyQuestion, DailyQuestionLoad, YesterdayLoad } from '../bots/da
 import { TEAM_SIZES, isRed } from '../bots/simulation/scenario';
 import type { SimChoiceRow } from '../bots/simulation/session';
 import type { Role } from '@avalon/shared';
-import { parseDailyQuizBoard, parseMyDailyAnswers } from '../../../web/src/services/dailyQuiz';
-import { canSend, dailyAnswerView, sameSeats, seatsText, toggleSeat } from '../../../web/src/utils/dailyAnswer';
+import { fetchMyDailyAnswers, parseDailyQuizBoard, parseMyDailyAnswers, threadsStillLoading } from '../../../web/src/services/dailyQuiz';
+import { canSend, dailyAnswerView, dailyQuizLinks, sameSeats, seatsText, toggleSeat } from '../../../web/src/utils/dailyAnswer';
 import { parseRecordText } from '../../../web/src/utils/recordParse';
 import { fixtureBankWithMid } from './fixtures/simGames';
 
@@ -182,6 +183,51 @@ describe('DailyWebAnswers: one answer per account per day, saved', () => {
     expect(await new DailyWebAnswers(null).sync()).toBe(true);
   });
 
+  it('ready(wait, maxAge) re-reads once the last read is that old: an answer another server just took shows up (#572)', async () => {
+    const backend = fakeBackend();
+    let reads = 0;
+    const counted: WebAnswersBackend = { read: () => { reads += 1; return backend.read(); }, write: (json, v) => backend.write(json, v) };
+    let now = 1_000;
+    const a = new DailyWebAnswers(backend, { now: () => 10 });
+    const b = new DailyWebAnswers(counted, { now: () => now });
+    await a.ready();
+    await b.ready(); // b 讀過了（還是空的）
+    expect(reads).toBe(1);
+    a.submit('2026-12-14', 'X', 'k1', [1, 2, 3]);
+    await a.flush();
+    // 沒給期限、或還在期限內：不重讀
+    await b.ready();
+    await b.ready(1_000, 30_000);
+    expect(reads).toBe(1);
+    expect(b.get('2026-12-14', 'X', 'k1')).toBeNull();
+    // 過了期限：重讀一次，看得到別台收的；期限內不再讀
+    now += 30_000;
+    await b.ready(1_000, 30_000);
+    expect(reads).toBe(2);
+    expect(b.get('2026-12-14', 'X', 'k1')).toEqual({ seats: [1, 2, 3], at: 10 });
+    await b.ready(1_000, 30_000);
+    expect(reads).toBe(2);
+    // 重讀失敗：照記憶體，1 分鐘內不再試
+    now += 30_000;
+    backend.failReads = 1;
+    await b.ready(1_000, 30_000);
+    await b.ready(1_000, 30_000);
+    expect(reads).toBe(3);
+    expect(b.get('2026-12-14', 'X', 'k1')).not.toBeNull();
+    now += 60_000;
+    await b.ready(1_000, 30_000);
+    expect(reads).toBe(4);
+    // 讀失敗之後、別的地方又讀到了（作答前的重讀）：不用再等那 1 分鐘
+    now += 30_000;
+    backend.failReads = 1;
+    await b.ready(1_000, 30_000);
+    expect(await b.sync()).toBe(true);
+    expect(reads).toBe(6);
+    now += 30_000;
+    await b.ready(1_000, 30_000);
+    expect(reads).toBe(7);
+  });
+
   it('a failed read does not block answering; the next write still merges what was saved', async () => {
     const backend = fakeBackend();
     const first = new DailyWebAnswers(backend);
@@ -325,6 +371,25 @@ describe('/api/daily-quiz answering on the site', () => {
     expect(parseMyDailyAnswers({ ok: true, ...after })?.today?.answer).toEqual({ seats, at: 77 });
   });
 
+  it('/me re-reads the saved answers when the last read is over 30 s old (#572)', async () => {
+    const backend = fakeBackend();
+    let now = 1_000;
+    const { url } = await start({ store: new DailyWebAnswers(backend, { now: () => now }) });
+    const mine = async (): Promise<unknown> => {
+      const res = await fetch(`${url}/me`, { headers: { Authorization: 'Bearer u:alice' } });
+      return ((await res.json()) as { today: { answer: unknown } }).today.answer;
+    };
+    expect(await mine()).toBeNull(); // 這一台讀過存檔了
+    // 另一台收了同一個帳號的答案
+    const other = new DailyWebAnswers(backend, { now: () => 500 });
+    await other.ready();
+    other.submit('2026-12-14', question.exerciseId, webAnswerKey('alice'), [1, 2, 3]);
+    await other.flush();
+    expect(await mine()).toBeNull(); // 30 秒內不重讀
+    now += 30_000;
+    expect(await mine()).toEqual({ seats: [1, 2, 3], at: 500 });
+  });
+
   it('rate limit: at most 10 answers a minute from one IP', async () => {
     const { url } = await start();
     const statuses: number[] = [];
@@ -380,5 +445,38 @@ describe('web: parsers and the answer box helpers', () => {
     expect(dailyAnswerView('email:1', { exerciseId: 'X', answer: null }, 'X')).toBe('open');
     expect(dailyAnswerView('email:1', { exerciseId: 'X', answer: { seats: [1] } }, 'X')).toBe('answered');
     expect(dailyAnswerView('email:1', { exerciseId: 'OLD', answer: { seats: [1] } }, 'X')).toBe('open');
+  });
+
+  it('/me 401 (login token expired) → \'login\', so the answer box asks to log in first; other failures → null (#572)', async () => {
+    const reply = (status: number, body: unknown): void => { vi.stubGlobal('fetch', async () => new Response(JSON.stringify(body), { status })); };
+    try {
+      reply(401, { ok: false, code: 'unauthorized' });
+      expect(await fetchMyDailyAnswers('expired')).toBe('login');
+      reply(500, { ok: false });
+      expect(await fetchMyDailyAnswers('t')).toBeNull();
+      reply(200, { ok: true, today: { date: 'd', exerciseId: 'X', answer: { seats: [3], at: 1 } }, yesterday: null });
+      expect(await fetchMyDailyAnswers('t')).toEqual({ today: { date: 'd', exerciseId: 'X', answer: { seats: [3], at: 1 } }, yesterday: null });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('threadsStillLoading: re-read soon while the server is still reading today\'s question or yesterday\'s answer (#569)', () => {
+    const threads = (extra: Record<string, unknown>): ReturnType<typeof parseDailyQuizBoard> => parseDailyQuizBoard({ ok: true, threads: { today: null, yesterday: null, ...extra } });
+    expect(threadsStillLoading(threads({ pending: true })?.threads)).toBe(true);
+    expect(threadsStillLoading(threads({ pending: false, yesterdayPending: true })?.threads)).toBe(true);
+    expect(threadsStillLoading(threads({ pending: false })?.threads)).toBe(false);
+    expect(threadsStillLoading(threads({ pending: false, yesterdayPending: 'yes' })?.threads)).toBe(false);
+    expect(threadsStillLoading(null)).toBe(false);
+  });
+
+  it('dailyQuizLinks: no record link once the cut record is drawn on the page; no link without an address (#572, #569)', () => {
+    const site = { threads: 'https://www.threads.com/@x', ig: 'https://www.instagram.com/x/' };
+    const q = { recordUrl: 'https://example.test/#records=1&upto=7', threadsUrl: 'https://www.threads.com/@x/post/1' };
+    expect(dailyQuizLinks(q, true, site)).toEqual([{ key: 'threads', href: q.threadsUrl }, { key: 'ig', href: site.ig }]);
+    // 沒有畫牌譜（舊伺服器、題庫讀不到那一局）：照舊給牌譜連結
+    expect(dailyQuizLinks(q, false, site).map((l) => l.key)).toEqual(['record', 'threads', 'ig']);
+    expect(dailyQuizLinks({ recordUrl: null, threadsUrl: null }, false, site)).toEqual([{ key: 'threads', href: site.threads }, { key: 'ig', href: site.ig }]);
+    expect(dailyQuizLinks({ recordUrl: null, threadsUrl: null }, false, { threads: '', ig: '' })).toEqual([]);
   });
 });
