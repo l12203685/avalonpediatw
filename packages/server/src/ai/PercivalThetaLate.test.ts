@@ -42,9 +42,9 @@ vi.mock('./forward/RoleStrategy', async (orig) => {
 });
 
 const T = (late: number, over: Partial<AgentTuning> = {}): AgentTuning => ({ ...DEFAULT_AGENT_TUNING, percivalFlowLate: late, ...over });
-/** 全開（這個 PR 的預設）。 */
+/** 全開（預設關著：量測見 #669）。 */
 const NEW = T(31);
-/** #601 當時的預設：只有第 3 局照兩個世界。 */
+/** 預設：只有第 3 局照兩個世界。 */
 const OLD = T(1);
 const id = (c: string): string => (c === '0' ? 'P10' : `P${c}`);
 const ids = (t: string): string[] => [...t].map(id);
