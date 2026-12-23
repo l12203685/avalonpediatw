@@ -136,9 +136,9 @@ describe('percivalFlowLate: the flag', () => {
     });
     for (const [q, thumbs, out, why] of [
       // 第 3 局 2:0，拇指 8、9：9 家比較像梅林，沒有現成的理由帶他。
-      [['success', 'success'], ['P8', 'P9'], 'P9', '兩根姆指裡9家比較像梅林'],
+      [['success', 'success'], ['P8', 'P9'], 'P9', '兩根拇指裡9家比較像梅林'],
       // 第 4 局 2:1，拇指 1、2：比較相信 1 家是莫甘娜。
-      [['fail', 'success', 'success'], ['P1', 'P2'], 'P1', '我比較相信1家是莫甘娜'],
+      [['fail', 'success', 'success'], ['P1', 'P2'], 'P1', '兩根拇指裡1家比較像莫甘娜'],
     ] as [Q[], [string, string], string, string][]) {
       const o = obsQ(q, 'P3', thumbs);
       const old = run(o, T({ percivalFlowLate: 1 }));

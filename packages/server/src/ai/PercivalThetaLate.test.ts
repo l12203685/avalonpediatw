@@ -15,7 +15,7 @@ import { withSeededRandom } from './benchmark/agreement';
 import { bayesOptionsOf, bayesTeamRedsBelow, flowReadFired } from './belief/BayesBelief';
 import { percivalRead39, percivalThumbPlan39 } from './BlueRound39Percival';
 import {
-  PERCIVAL_DECIDING_NEAR, PERCIVAL_FLOW_MERLIN_SLOT, PERCIVAL_FLOW_ROBUST_TOL, PERCIVAL_LATE_ALWAYS, PERCIVAL_LATE_UNSURE, percivalFlowLeadApplies, percivalFlowLeadRoute, percivalFlowLeadStats, percivalFlowLeadTeam, percivalFlowPick,
+  PERCIVAL_DECIDING_NEAR, PERCIVAL_DECIDING_SAME, PERCIVAL_FLOW_MERLIN_SLOT, PERCIVAL_FLOW_ROBUST_TOL, PERCIVAL_LATE_ALWAYS, PERCIVAL_LATE_UNSURE, percivalFlowLeadApplies, percivalFlowLeadRoute, percivalFlowLeadStats, percivalFlowLeadTeam, percivalFlowPick,
   percivalFlowPlain, percivalThumbSeatApplies, percivalThumbSeatCheck, percivalThumbSeatPlain,
 } from './PercivalFlowLead';
 import { PERCIVAL_LATE_THETA, percivalThetaLate } from './PercivalThumbs';
@@ -190,7 +190,7 @@ function checkSeats(o: PlayerObservation) {
       expect(c!.asClean, seats(base)).toBe(same);
       if (same) seen.asClean++;
       expect(txt!.plain).toContain(`換成${ch(c!.swapIn)}家${same ? '這隊一樣穩' : '比較沒把握，但比讓刺客看出梅林划算'}`);
-      expect(txt!.plain.includes('兩根姆指我還分不出來')).toBe(even);
+      expect(txt!.plain.includes('兩根拇指還分不出來')).toBe(even);
     }
   }
   return seen;
@@ -570,6 +570,8 @@ describe('R5 2:2 (both sides on match point; wiki-207 三): two worlds, commit, 
     expect(teamOf(act(o, OLD))).toContain('1');
     const txt = percivalFlowPlain(o, percivalFlowPick(NEW, o, { loyalView: true })!).plain;
     expect(txt).toContain('已經分出來');
+    expect(txt).toContain('不帶他的隊沒有這隊穩');
+    expect(txt).not.toContain('這隊還是最好');
     expect(txt).not.toMatch(PROB_WORDS);
   });
 });
@@ -630,7 +632,7 @@ describe('R5 2:2: a red mission loses for certain, so only teams about as clean 
       const clean = (t: readonly string[]): number => p.scoreOf(t)!.clean[k];
       const max = Math.max(...legalTeams(o, p).map(clean));
       expect(max > 1 - 1e-9).toBe(proven);
-      expect(clean(p.team)).toBeGreaterThanOrEqual((proven ? 1 : max * PERCIVAL_DECIDING_NEAR) - 1e-9);
+      expect(clean(p.team)).toBeGreaterThanOrEqual((proven ? 1 - PERCIVAL_DECIDING_SAME : max * PERCIVAL_DECIDING_NEAR) - 1e-9);
       // 85% 也要在兩個世界合起來時成立（#669 第 2 輪審查）。
       const whole = (t: readonly string[]): number => p.scoreOf(t)!.whole;
       expect(whole(p.team)).toBeGreaterThanOrEqual(Math.max(...legalTeams(o, p).map(whole)) * PERCIVAL_DECIDING_NEAR - 1e-9);
@@ -639,6 +641,46 @@ describe('R5 2:2: a red mission loses for certain, so only teams about as clean 
       expect(txt).toContain('先求開藍');
       expect(txt.includes('照派他上過、沒有失敗牌的隊')).toBe(repeats);
       expect(txt).not.toMatch(PROB_WORDS);
+    });
+  }
+});
+
+describe('R5 2:2: inside the chosen world, a team without Merlin that is as safe as a certain one goes first (θ decides; #669 review round 3)', () => {
+  /** 0 家派西，拇指 2（梅林）、9（莫甘娜，派過 2）：1、3、4、6 靠兩支全成功的隊和三次湖幾乎確定全好。 */
+  const N04: Sc = { roles: '897502', record: ['138', '246 0+', '136 2+ 4+ 0+', 'ooo', '1347 2+ 6+', 'ooox', '0>6 o', '5789', '1346 2+ 0+', 'oooo', '6>1 o', '13678 5+ 9+', 'oooxx', '1>4 o', '45789', '23469 7+ 8+'] };
+  /** 自對戰：0 家派西，拇指 2（梅林）、8；3、4、7、9、0 剛剛五張成功。 */
+  const G3341: Sc = { roles: '685102', record: ['169', '245', '349', '467', '539', 'oox', '6148', '7146', '8146', '9146', '0168', 'ooxx', '0>3 o', '1356 3-', '2347 1+ 3- 4-', '3470 1+ 4-', '4370 1+ 2+ 9+', 'oooo', '3>5 x', '56812 2-', '23468 1+ 2- 3- 4-', '73490 1+ 2+', 'ooooo', '5>2 o', '83470 3- 4- 5+ 6+ 7- 0-', '92370 3- 4+ 7- 9- 0-'] };
+  const tables: [string, AgentTuning][] = [['bot table', NEW], ['average-human table', tuningForOpponent('avgHuman', NEW)], ['strong-human table', tuningForOpponent('strongHuman', NEW)]];
+  // G3341 只有機器人桌：真人桌的讀法裡 3、4、7、9、0 比帶梅林的隊差 3% 以上，見下一題。
+  for (const [name, sc, want, on] of [['N04', N04, '13460', tables], ['G3341', G3341, '34790', tables.slice(0, 1)]] as [string, Sc, string, typeof tables][]) {
+    for (const [table, tuning] of on) {
+      it(`${name}, ${table}: Merlin stays off`, () => {
+        const o = obsOf(sc, { kind: 'team', seat: '0' });
+        const p = percivalFlowPick(tuning, o, { loyalView: true })!;
+        expect(p.deciding).toBe(true);
+        expect(seats(p.team)).toBe(want);
+        const k = p.committed!;
+        const clean = (t: readonly string[]): number => p.scoreOf(t)!.clean[k];
+        expect(clean(p.team)).toBeGreaterThanOrEqual(Math.max(...legalTeams(o, p).map(clean)) - PERCIVAL_DECIDING_SAME - 1e-9);
+        expect(teamOf(act(o, tuning))).toBe(want);
+        const txt = percivalFlowPlain(o, p).plain;
+        expect(txt).toContain('不派2家本人');
+        expect(txt).not.toMatch(PROB_WORDS);
+      });
+    }
+  }
+
+  for (const [table, tuning] of tables.slice(1)) {
+    it(`G3341, ${table}: the team without Merlin is clearly less clean there, so he rides and the reason says it is for winning the mission`, () => {
+      const o = obsOf(G3341, { kind: 'team', seat: '0' });
+      const p = percivalFlowPick(tuning, o, { loyalView: true })!;
+      const k = p.committed!;
+      expect(p.scoreOf(ids('34790'))!.clean[k]).toBeLessThan(p.scoreOf(p.team)!.clean[k] - 5 * PERCIVAL_DECIDING_SAME);
+      expect(seats(p.team)).toBe('23470');
+      expect(p.paidForClean).toBe(true);
+      const txt = percivalFlowPlain(o, p).plain;
+      expect(txt).toContain('不帶他的隊沒有這隊穩');
+      expect(txt).not.toContain('這隊還是最好');
     });
   }
 });
@@ -698,7 +740,7 @@ describe('R3 1:1, the two worlds weigh the same: no blind pick (wiki-176「分�
   });
 });
 
-describe('Percival never votes against the team he has just proposed (hard rule leaderSelfApprove; wiki-148【邏輯】; #669 review round 1)', () => {
+describe('Percival never votes against the team he has just proposed (`rules488` bit 4, #671; the teams this flag picks included)', () => {
   const cases: [string, Sc, string][] = [
     ['R3 1:1', S11, '5'], ['R3 2:0', S20, '5'], ['R4 2:1', S21, '7'], ['R4 1:2', BRR, '8'],
     ['R4 1:2, no thumb on the team', { roles: '326480', record: ['179', '257', '342', '456', '527', 'oox', '6103', '7139', '8670', '9147', '0678', 'ooox', '0>7 o', '1790 7- 9-', '2379 7- 9-', '3179 1- 7- 9-', '4568 5- 8-', '5789', 'oooo', '7>6 x', '62314 1-', '71589 8- 0+'] }, '8'],
@@ -712,12 +754,12 @@ describe('Percival never votes against the team he has just proposed (hard rule 
     expect(o.currentLeader).toBe(o.myPlayerId);
     return (act(o, tuning) as { vote: boolean }).vote;
   };
-  it('proposes, then approves — also where the consensus layer used to turn his vote black', () => {
+  it('proposes, then approves — also where the consensus layer alone would turn his vote black', () => {
     let flipped = 0;
     for (const [name, sc, seat] of cases) {
       const team = teamOf(act(obsOf(sc, { kind: 'team', seat }), NEW));
       expect(ownVote(sc, seat, team, NEW), `${name} ${team}`).toBe(true);
-      if (!ownVote(sc, seat, team, OLD)) flipped++;
+      if (!ownVote(sc, seat, team, T(31, { rules488: (NEW.rules488 ?? 0) & ~4 }))) flipped++;
     }
     expect(flipped).toBeGreaterThan(0);
   });

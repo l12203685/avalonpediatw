@@ -12,9 +12,8 @@
  *   守門不變：鐵邏輯 `ironOk97`（梅林不放看得見的紅、派西第 1 局不放拇指）優先；組成一樣的隊裡優先挑引擎允許的（湖禁區、拇指計畫）；
  *   都不行就不動並記下來（`ruleBlocked`）。
  * 投票（`consensusVoteRB`）：隊上有鐵紅或偏紅 → 反對；有鐵藍沒被放、隊上卻有可以換掉的非鐵藍隊員（隊長除外）→ 反對。
- *   例外：尾家外白成立時不強制反對（站長 2026-12-10「尾家外白優先」；見 `consensusActRB`）。
- *   例外：派西第 3 局起在自己派的隊上（自己當隊長、或照派自己這一局派過的隊）不強制反對（`percivalFlowLate` 位元 16；#669 第 1 輪審查）：硬約束 `leaderSelfApprove`
- *   「隊長不自派自黑」（wiki-148【邏輯】反對這個組合，指派時就不應該指派這些玩家）。派隊照兩個世界挑，投票不能換一套標準。必敗的隊引擎自己會先擋。
+ *   例外（見 `consensusActRB`）：尾家外白成立（站長 2026-12-10「尾家外白優先」）；自己派、自己也在上面的隊（`rules488` 位元 4，自派自黑）；
+ *   第 1、2 局派西維爾在隊上、同座位忠臣的格子不反對（`rules488` 位元 8）。
  *   其他情況照引擎原本的票（規則只會強迫反對，不會強迫贊成）。強制局沒有投票。第 4 次提議一樣照規則（否決之後是下一家的強制局）。
  * 湖（`consensusLakeRB`）：站長 12/05 裁定（轉述）：「鐵藍必選」只用在派票，湖中照好人資訊最大化。五格的必選、排除都不套；
  *   引擎原本的湖（`goodLakeInfoMax`，預設開）就是資訊最大化，照它。只有它挑到五格裡的鐵藍或鐵紅（湖了沒有資訊）時才換：
@@ -45,9 +44,8 @@ import { loyalTailWhiteFires, mpTailWhiteFires } from '../TailWhiteFires';
 import { dirtyIn, type Post } from './ConsensusLayer';
 import { avoids, spectrumMachine, type MachineState, type SeatState } from './SpectrumMachine';
 import { r4KeepGuard } from '../R4MatchPoint';
-import { leaderSelfApproveReason } from '../GoodLeadConsistent';
-import { percivalThetaLate } from '../PercivalThumbs';
 import { R4_MATCH_POINT_EPS } from '../GoodRound5';
+import { keepOwnTeamApprove488 } from '../GoodLeadConsistent';
 
 type Allowed = (team: readonly string[]) => boolean;
 type Kind = 'loyal' | 'percival' | 'merlin' | 'red';
@@ -261,7 +259,6 @@ export function consensusActRB(tuning: Readonly<AgentTuning>, obs: PlayerObserva
     const last = obs.voteHistory[obs.voteHistory.length - 1];
     const attempt = (obs.failCount ?? 0) + 1;
     if (attempt >= 5) return action;
-    if (percivalThetaLate(tuning, obs) && leaderSelfApproveReason(tuning, obs) !== null) return action;
     consensusStats.vote.seen++;
     const m = machineOf(tuning, obs, kind);
     const leader = obs.currentLeader ?? last?.leader ?? '';
@@ -273,6 +270,12 @@ export function consensusActRB(tuning: Readonly<AgentTuning>, obs: PlayerObserva
       // 兩套「只看公開紀錄的忠臣」說法原本互相打架：尾家外白說忠臣會贊成，共識層的公開格子說要反對（遊戲 B 梅林 7 家對 01579 的內黑）。
       const tailWhite = kind === 'loyal' ? loyalTailWhiteFires(tuning, obs) : mpTailWhiteFires(tuning, obs);
       if (tailWhite) { consensusStats.vote.tailWhiteKept++; return action; }
+      // `rules488` 位元 4（Issue #488 C）：自己派、自己也在上面的隊不改成反對（自派自黑）。
+      if (keepOwnTeamApprove488(tuning, obs)) return action;
+      // 位元 8：第 1、2 局派西維爾的內黑，要坐在同一個位置、不看拇指的忠臣的格子也反對才投（站長 2026-11-04 D3 第二階段
+      // 「忠臣做得到 梅林跟派西維爾才能做」；wiki-148 4.5：派西內黑會被讀成有能力，也間接告訴紅方另一根拇指是梅林）。
+      if (((tuning.rules488 ?? 0) & 8) !== 0 && kind === 'percival' && team.includes(obs.myPlayerId) && (obs.currentRound ?? 1) <= 2
+        && !teamViolates(machineOf(tuning, { ...obs, myRole: 'loyal', knownWizards: undefined }, 'loyal'), team, leader, obs.myPlayerId)) return action;
       consensusStats.vote.forcedReject++;
       return { type: 'team_vote', vote: false };
     }
