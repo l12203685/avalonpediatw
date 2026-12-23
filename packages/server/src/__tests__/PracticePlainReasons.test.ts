@@ -489,6 +489,11 @@ describe('白話理由：忠臣與派西的湖、紅方兩勝的第 4 局（純�
     expect(s.steps.join('；')).toContain('換掉 4家');
     expect(s.logic).toBe(true);
     expect(s.unknown).toBe(0);
+    // 純邏輯的派法一定說得到，後面還有別的步驟也一樣；不講這一局的目標。
+    const t = plainScored(obs({}), { type: 'team_select', teamIds: ['s1', 's2', 's3', 's5', 's7'] }, { candidatesEvaluated: 126, purposes: { threeBlueWins: 1 },
+      summary: 'team_select → team [s1,s2,s3,s4,s5] (score=0.447) → consensus layer → red-blue-red: not the R2 team whole (wiki gap 2; out s4) → not a repeat of an earlier team this round' });
+    expect(t).toMatch(/^它先把可能的隊伍逐一比過，挑最符合這一局目標的一隊，最後不整隊照派第 2 局的隊，換掉 4家：.*；再避開這一局已經提議過的隊$/);
+    expect(t).not.toContain('共識');
   });
 });
 

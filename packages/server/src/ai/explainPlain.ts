@@ -665,27 +665,28 @@ export function unknownTeamSteps(summary: string): string[] {
 }
 
 /**
- * 派隊評分之後的調整步驟（白話；認不得的步驟數另外回報）。\`obs\` 給的時候，要說座位的步驟（紅藍紅換掉誰）會寫出座位。
- * \`logic\`：有一步是純邏輯的派法（紅方兩勝的第 4 局、紅藍紅），白話就不講評分與目標權重。
+ * 派隊評分之後的調整步驟（白話；認不得的步驟數另外回報）。`obs` 給的時候，要說座位的步驟（紅藍紅換掉誰）會寫出座位。
+ * `logic`：有一步是純邏輯的派法（紅方兩勝的第 4 局、紅藍紅），白話就不講這一局的目標。
+ * `main`：理由要說的——最後決定人選的那一步；有純邏輯的派法時從那一步說到最後。
  */
-export function plainTeamSteps(summary: string, obs?: PlayerObservation): { steps: string[]; unknown: number; logic: boolean } {
+export function plainTeamSteps(summary: string, obs?: PlayerObservation): { steps: string[]; main: string[]; unknown: number; logic: boolean } {
   // `team_select → team [P1,P2,P3] (score=…) → 調整步驟…`：前兩段是決策類型和評分最高的隊，後面才是調整步驟。
   const labels = teamStepLabels(summary);
   const steps: string[] = [];
   let unknown = 0;
-  let logic = false;
+  let logic: string | null = null;
   for (const l of labels) {
     const hit = TEAM_STEPS.find(([re]) => re.test(l));
     if (hit) {
       const m = l.match(hit[0]) as RegExpMatchArray;
       const txt = typeof hit[1] === 'string' ? hit[1] : hit[1](m, obs);
-      // 同一句出現兩次時留後面那一次（`plainScored` 要說的是最後決定人選的那一步）。
+      // 同一句出現兩次時留後面那一次。
       if (steps.includes(txt)) steps.splice(steps.indexOf(txt), 1);
       steps.push(txt);
-      if (LOGIC_STEPS.test(l)) logic = true;
+      if (logic === null && LOGIC_STEPS.test(l)) logic = txt;
     } else unknown += 1;
   }
-  return { steps, unknown, logic };
+  return { steps, main: steps.slice(logic === null ? -1 : steps.indexOf(logic)), unknown, logic: logic !== null };
 }
 
 /**
@@ -707,8 +708,8 @@ const WHOLE_SWAPS: ReadonlyArray<[RegExp, string]> = [
 
 /**
  * 前向推理一般路徑（沒有特定規則、照評分取最高）的白話：派隊是「把可能的隊逐一比過」，投票／任務牌是「比較兩個選項」，
- * 加上這一局的目標（只講先後）。之後的調整步驟只說最後那一步：前面的步驟換過的人選常常又被後面的換掉，照著全部唸會跟實際派的隊對不上
- * （全部的步驟依序收在細節）。不講分數、幾成（#596）：誰可疑、為什麼，在「它怎麼看」和後面的比較裡。
+ * 加上這一局的目標（只講先後）。之後的調整步驟只說最後那一步（`plainTeamSteps` 的 `main`）：前面的步驟換過的人選常常又被後面的換掉，
+ * 照著全部唸會跟實際派的隊對不上（全部的步驟依序收在細節）。不講分數、幾成（#596）：誰可疑、為什麼，在「它怎麼看」和後面的比較裡。
  */
 export function plainScored(
   obs: PlayerObservation,
@@ -718,18 +719,12 @@ export function plainScored(
   const purposes = plainPurposes(trace.purposes, obs.myTeam === 'evil');
   const aim = purposes ? `（最看重${purposes}）` : '';
   if (action.type === 'team_select') {
-    const { steps, unknown, logic } = plainTeamSteps(trace.summary ?? '', obs);
-    if (logic) {
-      // 紅方兩勝的第 4 局、紅藍紅：隊伍照局面的邏輯定，不講評分與權重（站長 2026-12-10：純邏輯）。
-      const parts = [`它先列出可能的隊伍，再${steps.join('；再')}`];
-      if (unknown > 0) parts.push(`另外還有 ${unknown} 條調整規則改過人選（規則原文在細節裡）`);
-      return parts.join('。');
-    }
+    const { steps, main, unknown, logic } = plainTeamSteps(trace.summary ?? '', obs);
     const swap = WHOLE_SWAPS.find(([re]) => re.test(teamStepLabels(trace.summary ?? '')[0] ?? ''));
-    const last = steps.length > (swap ? 1 : 0) ? steps[steps.length - 1] : null;
-    const pick = swap ? swap[1] : `最符合這一局目標的一隊${aim}`;
-    const parts = [last !== null
-      ? `它先${swap ? '' : '把可能的隊伍逐一比過，'}挑${pick}，最後${last}`
+    // 紅方兩勝的第 4 局、紅藍紅：隊伍照局面的邏輯定，不講目標（站長 2026-12-10：純邏輯）。
+    const pick = swap ? swap[1] : `最符合這一局目標的一隊${logic ? '' : aim}`;
+    const parts = [steps.length > (swap ? 1 : 0)
+      ? `它先${swap ? '' : '把可能的隊伍逐一比過，'}挑${pick}，最後${main.join('；再')}`
       : swap ? `這是${pick}` : `它把可能的隊伍逐一比過，這是${pick}`];
     if (unknown > 0) parts.push(`另外還有 ${unknown} 條調整規則改過人選（規則原文在細節裡）`);
     return parts.join('。');

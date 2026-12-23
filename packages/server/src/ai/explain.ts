@@ -54,7 +54,7 @@ import {
   voteKindTxt,
 } from './explainPlain';
 import { BayesEvidence, certaintyDrivers, eventZh, type EvidenceEvent } from './explainEvidence';
-import { flowReadsFor, flowTailZh, type SeatLean } from './explainFlow';
+import { flowReadFor, flowTailZh, type SeatLean } from './explainFlow';
 import { offTeamR5NoWhite, onTeamRedsRead, onTeamRuleVote, r1Appearances } from './BlueRound33';
 import { teamSafeMinReds } from './GoodCleanVote';
 import { bayesOptionsOf, shareOwnViewOffsets, type BayesOptions } from './belief/BayesBelief';
@@ -888,8 +888,8 @@ function flowTail(obs: PlayerObservation, ev: BayesEvidence, e: EvidenceEvent, i
   if (!v) return '';
   const lean = leanOf(ev);
   for (const id of ids) {
-    const reads = flowReadsFor(obs, ev.opts, v, e.kind === 'ballot' ? e.voter : undefined, id, up, 1, lean);
-    if (reads.length > 0) return flowTailZh(reads, subject);
+    const read = flowReadFor(obs, ev.opts, v, e.kind === 'ballot' ? e.voter : undefined, id, up, lean);
+    if (read) return flowTailZh(read, subject);
   }
   return '';
 }
@@ -978,8 +978,15 @@ function whyZh(obs: PlayerObservation, ev: BayesEvidence, e: EvidenceEvent, ids:
   if (e.kind === 'proposal' || e.kind === 'ballot') return `${fact}${flowTail(obs, ev, e, ids, up, about === undefined ? undefined : plainSeat(obs, about))}`;
   if (e.kind === 'quest') {
     const q = obs.questHistory.find((x) => x.round === e.round);
-    const reds = about !== undefined && !up && q && failCards(q) > 0 && q.team.includes(about) ? blamedFor(obs, ev, q, about) : [];
-    return q && reds.length > 0 ? `出過第 ${q.round} 局失敗的任務，不過那 ${failCards(q)} 張失敗它算在 ${plainSeats(obs, reds)} 頭上` : fact;
+    if (!q) return fact;
+    const on = ids.filter((id) => q.team.includes(id));
+    const dirty = failCards(q) > 0;
+    const reds = dirty && !up && on.length > 0 ? blamedFor(obs, ev, q, on[0]) : [];
+    if (reds.length > 0) return `${about === undefined ? fact : `出過第 ${q.round} 局有失敗牌的任務`}，不過那 ${failCards(q)} 張失敗它算在 ${plainSeats(obs, reds)} 頭上`;
+    if (about !== undefined || (dirty && on.length > 0)) return fact;
+    // 講一整隊：說出那次任務跟這隊的關係，不然看不出為什麼。
+    if (dirty) return `${fact}，${q.team.includes(obs.myPlayerId) ? '那一隊的其他人這隊都沒帶' : '這隊一個都沒帶'}`;
+    return up ? `${fact}，紅方多半在隊外，這隊有 ${plainSeats(obs, ids.filter((id) => !on.includes(id)))}` : `${fact}，這隊有 ${plainSeats(obs, on)}`;
   }
   const l = lakeRead(obs, e.index);
   if (!l || l.targetId === obs.myPlayerId) return fact;

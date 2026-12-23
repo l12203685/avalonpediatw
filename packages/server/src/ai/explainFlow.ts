@@ -43,7 +43,8 @@ const NOT_PLAIN = /[A-Za-z]{2,}|\d\.\d|權重|%/;
  * 一項讀法 → 白話；`rat`（隊長合理度的數字）、`pushedFail`（「衝失敗的隊」，那件事本身已經寫了）和換不乾淨的 = null。
  * `k` = 強度 × 權重（正負號決定「一紅一藍」還是「同一邊」）。
  * 例：「2-1 P3 不認 P1、抄 P5,P6（權重 0.83）」→「不認 1家、抄 5、6家」；「1-4 P4 外灑、不帶我（…洗掉我的尾派）（權重 0.40）」→「外灑、不帶它（…洗掉它的尾派）」。
- * `mate`：只講兩個人關係的讀法裡，另一位是誰、它怎麼看他（「兩人打對立，而它比較相信 1家」）——少了這句，看不出為什麼這件事讓這一家更可疑（更放心）。
+ * `mate`：只講兩個人關係的讀法（不認、反對、帶回、延伸）裡，另一位是誰、它怎麼看他（「兩人打對立，而它比較相信 1家」）——少了這句，
+ * 看不出為什麼這件事讓這一家更可疑（更放心）。
  */
 export function flowItemZh(obs: PlayerObservation, x: LoyalFlowItem, k = 1, mate?: { id: string; lean: number }): FlowRead | null {
   if (x.term === 'rat' || x.term === 'pushedFail') return null;
@@ -62,12 +63,10 @@ export function flowItemZh(obs: PlayerObservation, x: LoyalFlowItem, k = 1, mate
     .replace(/我/g, '它')
     .trim();
   if (text.length === 0 || NOT_PLAIN.test(text)) return null;
-  // 只講兩個人關係的讀法（不認、反對、帶回、延伸）：把結論補上，不然只是把那件事再說一次。
-  if (x.mode === 'xor') {
-    const stand = mate ? `而它${mate.lean > 0 ? '懷疑' : '比較相信'} ${seatDigit(obs, mate.id)}家` : '';
-    if (/（打對立）$/.test(text)) text = stand ? text.replace(/）$/, `，${stand}）`) : text;
-    else if (/一紅一藍/.test(text)) text += stand ? `（${stand.replace(/^而/, '')}）` : '';
-    else text += `（${k < 0 ? '兩人比較像同一邊' : '兩人打對立'}${stand ? `，${stand}` : k < 0 ? '' : '，比較像一紅一藍'}）`;
+  if (x.mode === 'xor' && mate) {
+    const stand = `它${mate.lean > 0 ? '懷疑' : '比較相信'} ${seatDigit(obs, mate.id)}家`;
+    if (/（打對立）$/.test(text)) text = text.replace(/）$/, `，而${stand}）`);
+    else text += /一紅一藍/.test(text) ? `（${stand}）` : `（${k < 0 ? '兩人比較像同一邊' : '兩人打對立'}，而${stand}）`;
   }
   // 抄隊、疊人的連坐：被抄的人跟著可疑。
   if (x.term === 'copy') text += '（連坐：被抄的人跟著可疑）';
@@ -79,11 +78,10 @@ export type SeatLean = (id: string) => number;
 
 /**
  * 這一項說得出「為什麼 `id` 更可疑（`up`）／更放心」嗎。牽涉到兩個人的讀法要看另一位的立場：打對立的那一位它相信，這一位才更可疑；
- * 「1家 如果是紅方，2家 比較像好人」要它懷疑 1家才算數。沒有給立場（`lean`）時兩邊都收。（export 給測試用。）
+ * 「1家 如果是紅方，2家 比較像好人」要它懷疑 1家才算數。（export 給測試用。）
  */
-export function explainsSeat(x: LoyalFlowItem, id: string, up: boolean, k: number, lean?: SeatLean): boolean {
+export function explainsSeat(x: LoyalFlowItem, id: string, up: boolean, k: number, lean: SeatLean): boolean {
   if (pushOf(x, id, k) === (up ? -1 : 1)) return false;
-  if (!lean) return true;
   const mate = x.a === id ? x.b : x.a;
   const l = mate === undefined ? 0 : Math.sign(lean(mate));
   if (x.mode === 'xor') return l === (up === k > 0 ? -1 : 1);
@@ -127,22 +125,21 @@ function itemsFor(obs: PlayerObservation, opts: Readonly<BayesOptions>): LoyalFl
 }
 
 /**
- * 資訊流對一個動作的讀法裡，跟 `id` 有關、而且說得出為什麼的（`explainsSeat`；`up` = 找讓他更可疑的），最重的排前面，最多 `max` 條。
+ * 資訊流對一個動作的讀法裡，跟 `id` 有關、而且說得出為什麼的（`explainsSeat`；`up` = 找讓他更可疑的）最重的那一條；沒有 = null。
  * `voter` 有給 = 只看那一張票的讀法；沒給 = 那一次提議整個（隊長的派法和那一輪的外白，跟 `explainEvidence` 的「一次派隊」同一個範圍）。
  */
-export function flowReadsFor(
+export function flowReadFor(
   obs: PlayerObservation,
   opts: Readonly<BayesOptions>,
   v: Pick<VoteRecord, 'round' | 'attempt'>,
   voter: string | undefined,
   id: string,
   up: boolean,
-  max = 2,
-  lean?: SeatLean,
-): FlowRead[] {
+  lean: SeatLean,
+): FlowRead | null {
   const cfg = opts.loyalFlow;
   const items = itemsFor(obs, opts);
-  if (!cfg || items.length === 0) return [];
+  if (!cfg || items.length === 0) return null;
   const st = cfg.strengths ?? loyalFlowStrengthsOf(cfg.phases);
   const tag = `${v.round}-${v.attempt}:`;
   const hits = items
@@ -150,24 +147,19 @@ export function flowReadsFor(
     .map((x) => ({ x, k: (st[x.term] ?? 0) * x.w }))
     .filter(({ x, k }) => k !== 0 && Number.isFinite(k) && explainsSeat(x, id, up, k, lean))
     .sort((p, q) => Math.abs(q.k) - Math.abs(p.k));
-  const out: FlowRead[] = [];
   for (const { x, k } of hits) {
     // 抄隊、疊人的隊長自己（連坐那一項講的是被抄的人）：用那一次提議「不認誰、抄誰」「疊誰」的寫法，一次講完。
     const own = x.term === 'copy' && x.a === id ? items.find((y) => y.act === x.act && y.a === id && (y.term === 'recip' || y.term === 'stack')) ?? x : x;
     const mate = x.a === id ? x.b : x.a;
-    const r = flowItemZh(obs, own, k, lean && mate !== undefined ? { id: mate, lean: lean(mate) } : undefined);
-    if (!r || out.some((o) => o.actor === r.actor && o.text === r.text)) continue;
-    out.push(r);
-    if (out.length >= max) break;
+    const r = flowItemZh(obs, own, k, mate === undefined ? undefined : { id: mate, lean: lean(mate) });
+    if (r) return r;
   }
-  return out;
+  return null;
 }
 
 /** 接在那件事後面的句子（「——外灑、不帶它…」）；`subject`（「4家」）自己的動作不重複主詞（前面已經講到別人就要寫）。沒有讀法 = ''。 */
-export function flowTailZh(reads: readonly FlowRead[], subject?: string): string {
-  if (reads.length === 0) return '';
+export function flowTailZh(r: FlowRead | null, subject?: string): string {
+  if (!r) return '';
   // 「的白對 0家 有敵意」這種接著主詞寫的，主詞不能省。
-  const other = reads.findIndex((r) => r.whole !== undefined || r.actor !== subject);
-  const one = (r: FlowRead, i: number): string => (r.text.startsWith('的') ? `${r.actor}${r.text}` : other < 0 || i < other ? r.text : `${r.actor} ${r.text}`);
-  return `——${reads.map((r, i) => r.whole ?? one(r, i)).join('，')}`;
+  return `——${r.whole ?? (r.text.startsWith('的') ? `${r.actor}${r.text}` : r.actor === subject ? r.text : `${r.actor} ${r.text}`)}`;
 }

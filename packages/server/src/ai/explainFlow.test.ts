@@ -34,13 +34,7 @@ describe('flowItemZh：資訊流的一項讀法 → 白話', () => {
       .toBe('9家｜外白，等於同意 4家 的區間，所以 1家 和 9家 一紅一藍');
   });
 
-  it('只講兩個人關係的讀法補上結論：打對立（一紅一藍）或同一邊；已經寫了就不重複', () => {
-    expect(text({ term: 'snub', a: 'P4', b: 'P6', mode: 'xor', why: '2-2 P6 整隊不認 P4（權重 0.50）' })).toBe('6家｜整隊不認 4家（兩人打對立，比較像一紅一藍）');
-    expect(text({ term: 'keep', a: 'P4', b: 'P6', mode: 'xor', w: -0.5, why: '2-2 P6 帶回 P4 的人（權重 0.50）' }, -1)).toBe('6家｜帶回 4家 的人（兩人比較像同一邊）');
-    expect(text({ term: 'contra', a: 'P4', b: 'P7', mode: 'xor', why: '2-3 P7 帶 P4 單獨空下的 P2（打對立；權重 0.40）' })).toBe('7家｜帶 4家 單獨空下的 2家（打對立）');
-  });
-
-  it('說了它怎麼看另一位，兩個人的關係才接得到這一家', () => {
+  it('只講兩個人關係的讀法：補上結論（打對立或同一邊，已經寫了就不重複）和它怎麼看另一位，才接得到這一家', () => {
     const say = (over: Parameters<typeof text>[0], k: number, id: string, lean: number): string | undefined => flowItemZh(obs, item(over), k, { id, lean })?.text;
     expect(say({ term: 'snub', a: 'P4', b: 'P6', mode: 'xor', why: '2-2 P6 整隊不認 P4（權重 0.50）' }, 1, 'P4', -1)).toBe('整隊不認 4家（兩人打對立，而它比較相信 4家）');
     expect(say({ term: 'keep', a: 'P4', b: 'P6', mode: 'xor', w: -0.5, why: '2-2 P6 帶回 P4 的人（權重 0.50）' }, -1, 'P4', 1)).toBe('帶回 4家 的人（兩人比較像同一邊，而它懷疑 4家）');
@@ -113,15 +107,12 @@ describe('explainsSeat：牽涉到兩個人的讀法要看另一位的立場', (
 
 describe('flowTailZh：接在那件事後面的句子', () => {
   it('沒有讀法 = 空字串；主詞和前一句相同就不重複', () => {
-    expect(flowTailZh([])).toBe('');
-    expect(flowTailZh([{ actor: '4家', text: '外灑、不帶它' }], '4家')).toBe('——外灑、不帶它');
-    expect(flowTailZh([{ actor: '4家', text: '外灑、不帶它' }])).toBe('——4家 外灑、不帶它');
-    expect(flowTailZh([{ actor: '4家', text: '外灑、不帶它' }, { actor: '9家', text: '突然跟著外白' }], '4家')).toBe('——外灑、不帶它，9家 突然跟著外白');
-    // 前面講到別人之後，回到主詞自己的動作要再報一次（不然看起來是別人做的）。
-    expect(flowTailZh([{ actor: '3家', text: '不認 4家' }, { actor: '4家', text: '外白，等於同意 3家 的隊' }], '4家')).toBe('——3家 不認 4家，4家 外白，等於同意 3家 的隊');
-    expect(flowTailZh([{ actor: '4家', text: '外灑' }, { actor: '4家', text: '不帶它' }], '4家')).toBe('——外灑，不帶它');
-    expect(flowTailZh([{ actor: '3家', text: 'x', whole: '3家是梅林的世界裡，……' }], '3家')).toBe('——3家是梅林的世界裡，……');
+    expect(flowTailZh(null)).toBe('');
+    expect(flowTailZh({ actor: '4家', text: '外灑、不帶它' }, '4家')).toBe('——外灑、不帶它');
+    expect(flowTailZh({ actor: '4家', text: '外灑、不帶它' })).toBe('——4家 外灑、不帶它');
+    expect(flowTailZh({ actor: '9家', text: '突然跟著外白' }, '4家')).toBe('——9家 突然跟著外白');
+    expect(flowTailZh({ actor: '3家', text: 'x', whole: '3家是梅林的世界裡，……' }, '3家')).toBe('——3家是梅林的世界裡，……');
     // 接著主詞寫的（「的白對…」）主詞不省。
-    expect(flowTailZh([{ actor: '3家', text: '的白對 0家 有敵意' }], '3家')).toBe('——3家的白對 0家 有敵意');
+    expect(flowTailZh({ actor: '3家', text: '的白對 0家 有敵意' }, '3家')).toBe('——3家的白對 0家 有敵意');
   });
 });
