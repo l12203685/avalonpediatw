@@ -268,11 +268,12 @@ describe('review: Percival\'s lake — INV-PL2 and the practice review', () => {
     expect(L.tallies.get('INV-PL2')).toMatchObject({ opportunities: 1, violations: 0 });
   });
 
-  it('a lake on a thumb is explained with the info-max model, never as "a seat it already knows"', () => {
+  it('a lake on a thumb is explained with the model of the pick, never as "a seat it already knows"', () => {
     for (const thumb of ['P2', 'P5']) {
       const ex = explainLakeTarget(o, thumb, eligible, ON);
-      expect(ex.rule).toBe('好人湖：共同資訊極大化');
+      expect(ex.rule).toMatch(/^好人湖/);
       expect(ex.reason).not.toContain('自己已知身分');
+      expect(explainLakeTarget(o, thumb, eligible, { ...ON, lakeValue: 0 }).rule).toBe('好人湖：共同資訊極大化');
     }
     // With the blue lake off (legacy), the thumbs are avoided and called known.
     const legacy = explainLakeTarget(o, 'P2', eligible, { ...ON, percivalBlueLake: false });

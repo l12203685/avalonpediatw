@@ -119,7 +119,7 @@ describe('GameServer bot lake — agent decides target and claim', () => {
     // 「信任鏈的湖中選擇對於一紅一藍時幾乎成立」); p3 / p8 / p9 tie → seat order.
     expect(target).toBe('p3');
     // The old production rule (`goodLakeTargetMostSuspicious`) inspects the failed R1 mission.
-    const mostSuspicious = { ...PRODUCTION, goodLakeTargetMostSuspicious: true, goodLakeInfoMax: false };
+    const mostSuspicious = { ...PRODUCTION, lakeValue: 0, goodLakeTargetMostSuspicious: true, goodLakeInfoMax: false };
     server.botAgents.set('p7', new HeuristicAgent('p7', undefined, undefined, mostSuspicious));
     expect(['p2', 'p5', 'p6']).toContain(server.pickBotLakeTarget(room, 'p7', eligible, ENGINE));
     const claimRoom = { ...room, ladyOfTheLakeResult: 'evil' } as Room;

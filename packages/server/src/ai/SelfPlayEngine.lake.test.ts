@@ -134,7 +134,7 @@ describe('SelfPlayEngine — pickLadyTarget (smart path)', () => {
     // good-lake rule the production default carries): the most suspicious
     // unknown-camp seat instead — P2 (two failed quests).
     // 表壞認定規則（2026-11-30）：P2 公開確定是紅（R3 A1 乾淨隊 P1、P4、P7 → R1 的紅只能是 P2），湖他沒有任何理由——規則關掉才是舊的 P2。
-    const mostSuspicious = { ...PRODUCTION, goodLakeTargetMostSuspicious: true, goodLakeInfoMax: false, showBadRules: 0 };
+    const mostSuspicious = { ...PRODUCTION, lakeValue: 0, goodLakeTargetMostSuspicious: true, goodLakeInfoMax: false, showBadRules: 0 };
     expect(engine.pickLadyTarget('good', obs, validTargets, mostSuspicious)).toBe('P2');
     expect(engine.pickLadyTarget('good', obs, validTargets, { ...mostSuspicious, showBadRules: 1 })).not.toBe('P2');
     // 2026-10-13 `goodLakeInfoMax` (GoodLakeInfo.ts, takes precedence):
