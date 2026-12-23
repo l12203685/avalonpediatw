@@ -825,32 +825,31 @@ function ownViewOffsetsOf(obs: PlayerObservation, cfg: { sigma: number; keep: nu
 type Asked = Map<string, Posterior>;
 /** 內容一樣的觀察共用的那一份（`sharedObs.ts`：複製出來的視角、別的座位推想同一個人、下一次再問）。 */
 const askedByContent = new WeakMap<ObsContent, Asked>();
-/**
- * 每一份觀察：`shared` = 照內容共用的、`own` = 只給這一份觀察的（挑隊時自己的先驗 `ownView`：第一次派隊的雜訊是照觀察物件抽的亂數，
- * 解釋端也會讓複本借別份的抽樣）。紀錄在這份觀察手上又長了（正式機給的是房間裡會變長的陣列）→ 底下照觀察物件記的快取還是舊的，之後都不共用。
- */
-const askedOf = new WeakMap<PlayerObservation, { nv: number; nq: number; nl: number; shared: Asked; own: Asked }>();
+/** 每一份觀察問過的（`mine`），和第一次問時照內容認到的那一份（`content`）、那時紀錄有多長。 */
+const askedOf = new WeakMap<PlayerObservation, { mine: Asked; content: Asked; nv: number; nq: number; nl: number }>();
 
 function posterior(obs: PlayerObservation, opts: Readonly<BayesOptions>): Posterior {
-  const nv = obs.voteHistory.length;
-  const nq = obs.questHistory.length;
-  const nl = obs.lakeHistory?.length ?? 0;
   let a = askedOf.get(obs);
-  if (!a || a.nv !== nv || a.nq !== nq || a.nl !== nl) {
-    const own: Asked = new Map();
-    let shared = own;
-    if (!a) {
-      const content = obsContentOf(obs);
-      shared = askedByContent.get(content) ?? new Map();
-      askedByContent.set(content, shared);
-    }
-    a = { nv, nq, nl, shared, own };
+  if (!a) {
+    const c = obsContentOf(obs);
+    const content = askedByContent.get(c) ?? new Map<string, Posterior>();
+    askedByContent.set(c, content);
+    a = { mine: new Map(), content, nv: obs.voteHistory.length, nq: obs.questHistory.length, nl: obs.lakeHistory?.length ?? 0 };
     askedOf.set(obs, a);
   }
-  const asked = opts.ownView && ownViewStrength(obs, 2) > 0 ? a.own : a.shared;
   const sig = level0Signature(opts);
-  let out = asked.get(sig);
-  if (!out) { out = layeredPosterior(obs, opts); asked.set(sig, out); }
+  let out = a.mine.get(sig);
+  if (out) return out;
+  // 只給這一份觀察、不共用的：挑隊時自己的先驗（`ownView`：第一次派隊的雜訊是照觀察物件抽的亂數，解釋端也會讓複本借別份的抽樣），
+  // 還有第一次問過之後紀錄又長了的觀察（正式機給的是房間裡會變長的陣列；底下照觀察物件記的快取還是舊的）。
+  const alone = (opts.ownView !== undefined && ownViewStrength(obs, 2) > 0)
+    || a.nv !== obs.voteHistory.length || a.nq !== obs.questHistory.length || a.nl !== (obs.lakeHistory?.length ?? 0);
+  if (!alone) out = a.content.get(sig);
+  if (!out) {
+    out = layeredPosterior(obs, opts);
+    if (!alone) a.content.set(sig, out);
+  }
+  a.mine.set(sig, out);
   return out;
 }
 
@@ -918,7 +917,7 @@ function layeredPosterior(obs: PlayerObservation, opts: Readonly<BayesOptions>):
     ? { sigma: ov0.sigma, keep: ov0.keep, scope: ov0.scope, maxRound: opts.loyalFlow && loyalFlowOwnViewApplies(opts.loyalFlow, obs) ? ov0.loyalMaxRound : (ov0.maxRound ?? 0) }
     : ov0;
   if (ov && ownViewStrength(obs, ov.scope, ov.maxRound ?? 0) > 0) {
-    // `base` 是照內容共用的：加上自己先驗的結果只記在這一份觀察（`posterior` 的 `own`），不掛在 `base` 上。
+    // `base` 是照內容共用的：加上自己先驗的結果只記在這一份觀察（`posterior` 的 `mine`），不掛在 `base` 上。
     const base = posterior(obs, under(opts, 'ownView', { ownView: undefined }));
     const off = ownViewOffsets(obs, ov);
     let out = base;
