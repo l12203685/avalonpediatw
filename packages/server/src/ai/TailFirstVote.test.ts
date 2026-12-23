@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_AGENT_TUNING, parseTuningFlag, type AgentTuning } from './AgentTuning';
 import { explainTeamVote } from './explain';
 import { HeuristicAgent } from './HeuristicAgent';
-import { TAIL_FIRST, tailFirstApplies, tailFirstEdge, tailFirstRead, tailFirstVote, type TailFirstVerdict, type TailFirstWhy } from './TailFirstVote';
+import { TAIL_FIRST, tailFirstApplies, tailFirstRead, tailFirstVote, type TailFirstWhy } from './TailFirstVote';
 import type { PlayerObservation } from './types';
 
 /** 一次提議：局、第幾次、隊伍（座位號，10 號位寫 0）、場外開白、場內開黑、任務失敗張數（沒寫＝沒出任務）。最後一筆是現在要投的。 */
@@ -152,21 +152,12 @@ describe('投票先看尾家：自己的派票、梅林、範圍', () => {
     expect(vote(game(rows, { me: '9', role: 'merlin', sees: '456' }))).toBe(false); // 6 家在隊上
   });
 
-  it('0:2 第 3 局在隊上：前面的提議要兩顆外白才過、常夾著紅方的票，不比等下去可靠就內黑；只剩尾家時差一點照正常票', () => {
-    const all = (leader: string, rows: (team: string) => Row[]): TailFirstVerdict[] => {
-      const rest = [...'123456789'].filter((x) => x !== leader);
-      return rest.flatMap((a, i) => rest.slice(i + 1).map((b) => tailFirstVote(DEFAULT_AGENT_TUNING, game(rows(`${leader}${a}${b}0`), { me: '0', lakes: [[2, '0', '5', 'good']] }))!)).filter((v) => v.read !== null && v.read.go < 0.9);
-    };
-    const rush = (t: string): Row[] => [...KEEP(t).slice(0, -3), [3, 2, t]];
-    for (const [leader, rows, edge] of [['2', rush, 0], ['4', KEEP, TAIL_FIRST.edgeKey]] as const) {
-      const votes = all(leader, rows);
-      expect(votes.length).toBeGreaterThan(10);
-      for (const v of votes) expect([tailFirstEdge(v.read!), v.vote], v.why).toEqual([edge, v.read!.wait - v.read!.go < edge + 1e-9]);
-    }
-    // 8 人局的 4 人隊只要一顆外白；紅方還沒兩勝時差得多才內黑。
-    const eight: Row[] = [[1, 1, '123', '', '', 1], [2, 1, '2345', '', '', 1], [3, 1, '3456'], [3, 2, '4567']];
-    expect(tailFirstEdge(tailFirstRead(DEFAULT_AGENT_TUNING, game(eight, { me: '5' }, 0, 8))!)).toBe(TAIL_FIRST.edgeKey);
-    expect(tailFirstEdge(tailFirstRead(DEFAULT_AGENT_TUNING, game([...EVEN, [3, 2, '2368']], { me: '3' }))!)).toBe(TAIL_FIRST.edge);
+  it('紅方兩勝時在隊上：同一個隊長、同一個可信的尾家，這隊差他派的隊一截才內黑，差不多照正常票', () => {
+    const rest = [...'12356789'];
+    const votes = rest.flatMap((a, i) => rest.slice(i + 1).map((b) => tailFirstVote(DEFAULT_AGENT_TUNING, game(KEEP(`4${a}${b}0`), { me: '0', lakes: [[2, '0', '5', 'good']] }))!))
+      .filter((v) => v.read !== null && v.read.go < TAIL_FIRST.clear);
+    expect(new Set(votes.map((v) => v.vote)).size).toBe(2);
+    for (const v of votes) expect(v.vote, v.why).toBe(v.read!.wait - v.read!.go < TAIL_FIRST.edgeKey);
   });
 
   it('第 4 局 7 人以上要兩個紅，6 人以下一個就會失敗', () => {

@@ -89,8 +89,6 @@ export interface TailFirstRead {
   only: boolean;
   /** 這票可能決定過不過。 */
   decides: boolean;
-  /** 隊上全白，還要幾顆場外的白球才過。 */
-  outer: number;
   /** 場上別人是紅的平均機會。 */
   base: number;
 }
@@ -161,7 +159,6 @@ export function tailFirstRead(tuning: Readonly<AgentTuning>, obs: PlayerObservat
     only: key && go - wait > 1e-9 && later.every((l) => l.red > 1 - 1e-9),
     best: team.includes(me) ? Math.max(go, mine) : Math.max(go, bestOf(others, k, 0, safe)),
     decides: k + extra >= majority - 1,
-    outer: Math.max(0, majority - k),
     base: (obs.evilCount ?? evilCountFor(ids.length)) / Math.max(1, ids.length - 1),
   };
 }
@@ -212,21 +209,11 @@ type Verdict = Pick<TailFirstVerdict, 'vote' | 'why'>;
 /** 尾家可信，而且他派的隊會比這隊可靠。 */
 const tailTrusted = (r: TailFirstRead, tail: LaterLeader): boolean => tail.red <= TAIL_FIRST.trust * r.base && tail.safe > r.go;
 
-/**
- * 在隊上，等下去要比放行好多少才內黑。紅方兩勝的第 3 局（10 人局）要兩顆外白才過，尾家之前就過的隊常常夾著紅方衝刺的票
- * （wiki-206「決策順序」2）：這時不比等下去好就不放行。
- */
-export function tailFirstEdge(r: TailFirstRead): number {
-  if (!r.key) return TAIL_FIRST.edge;
-  return r.outer >= 2 && r.later.length > 1 ? 0 : TAIL_FIRST.edgeKey;
-}
-
 /** 在隊上：預設贊成；等下去明顯比較可靠才內黑。 */
 function onTeam(obs: PlayerObservation, r: TailFirstRead): Verdict {
   const gain = r.wait - r.go - 1e-9;
-  const edge = tailFirstEdge(r);
-  if (gain < Math.min(edge, TAIL_FIRST.edgeKey) || r.go >= TAIL_FIRST.clear) return { vote: true, why: 'normalOn' };
-  if (gain < edge) return { vote: true, why: 'calmOn' };
+  if (gain < TAIL_FIRST.edgeKey || r.go >= TAIL_FIRST.clear) return { vote: true, why: 'normalOn' };
+  if (!r.key && gain < TAIL_FIRST.edge) return { vote: true, why: 'calmOn' };
   if (!r.decides) return { vote: true, why: 'idleOn' };
   if (r.later.some((l) => l.id === obs.myPlayerId && l.safe > r.go)) return { vote: false, why: 'keepOwn' };
   return { vote: false, why: tailTrusted(r, r.later[r.later.length - 1]) ? 'keepTail' : 'suspect' };
