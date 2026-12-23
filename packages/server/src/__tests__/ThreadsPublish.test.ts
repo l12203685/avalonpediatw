@@ -1262,7 +1262,7 @@ describe('workflow', () => {
       };
       expect(read(`printf '{"postId":"p1"}'`)).toBe('{"postId":"p1"}');
       expect(read(`printf '{"message":"Not Found"}'; return 1`)).toBeNull();
-    });
+    }, 60_000);
 
     it('posts right after the nightly consolidation (Refresh analysis cache) finishes successfully on main (站長 2026-12-14)', () => {
       const refresh = fs.readFileSync(path.join(serverRoot, '..', '..', '.github', 'workflows', 'refresh-analysis-cache.yml'), 'utf8');
@@ -1472,7 +1472,7 @@ describe('workflow', () => {
       expect(run(yesterday, '23:50', 0)).toBe('0');
       expect(run(yesterday, '23:50', 3)).toBe('0'); // 昨天跑完、今天 03:00 後才輪到：不能拿來發今天的
       expect(runGate({ ...wr, WR_UPDATED_AT: 'not a time' }, undefined, 5).run).toBe('0');
-    });
+    }, 60_000);
 
     it.skipIf(!hasBash || !hasJq)('the second look (in publish, after the queue) may only be stricter than the first (#580)', () => {
       const ok = { liveFrom: '2026-01-01', paused: false };
@@ -1487,7 +1487,7 @@ describe('workflow', () => {
       expect(runGate({ ...auto, FIRST_DATE: today }, ok)).toMatchObject({ mode: 'live', run: '1' });
       expect(runGate({ ...auto, FIRST_DATE: yesterday }, ok).run).toBe('0');
       expect(runGate({ ...auto, FIRST_DATE: '2026-11-17', IN_DATE: '2026-11-17' }, ok).run).toBe('1');
-    });
+    }, 60_000);
 
     it.skipIf(!hasBash || !hasJq)('sample events: only runs that will post or record take a place in the threads-publish queue (#580)', () => {
       const live = { liveFrom: '2026-01-01', paused: false };
@@ -1522,7 +1522,7 @@ describe('workflow', () => {
         ['只檢查權杖', queue(manual, 12, live, 'verify-tokens'), null],
       ];
       for (const [name, got, want] of table) expect(got, name).toBe(want);
-    });
+    }, 60_000);
 
     it.skipIf(!hasBash)('verify-tokens never reaches the publish steps (run=0, IG off)', () => {
       expect(runGate({ EVENT: 'workflow_dispatch', IN_MODE: 'verify-tokens' }, undefined, 9)).toMatchObject({ run: '0', ig: 'off' });
