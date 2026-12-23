@@ -39,7 +39,7 @@ import { claimPossibleForGoodHolder, returnLakeOptions } from './belief/Certaint
 import { redLakeDisguiseNow } from './Round50';
 import { redLakePlan92 } from './Round92';
 import { ironFixDeclare, ironLakeTargets } from './IronGate';
-import { lakeTwoFailFilter } from './LakeTwoFail';
+import { lakeTwoFailFilter, offMordredSeats } from './LakeTwoFail';
 import { merlinLakeMix82Now } from './Round82';
 import { consensusLakeRB, lakeOffIron } from './consensus/ConsensusTeam';
 import { LAKE_PICK, lakeValueChoice, lakeValueOn, type LakeChoice } from './LakeValue';
@@ -140,9 +140,12 @@ export function goodLakeAvoidSet(
   return avoidSet;
 }
 
-/** `lakeValue` 位元 1：好人持湖者在 `candidates`（已經拿掉不湖的人）裡湖誰，連同理由要用的內容；沒開或讀不出局面 = null。 */
+/**
+ * `lakeValue` 位元 1：好人持湖者在 `candidates`（已經拿掉不湖的人）裡湖誰，連同理由要用的內容；沒開或讀不出局面 = null。
+ * 梅林先用自己的鐵邏輯篩一次（莫德雷德一定在哪一隊），剩下的人照公開的讀法挑。
+ */
 export function goodLakeChoice(tuning: AgentTuning, obs: PlayerObservation, candidates: readonly string[]): LakeChoice | null {
-  return lakeValueOn(tuning, obs, LAKE_PICK) ? lakeValueChoice(tuning, obs, lakeOffIron(tuning, obs, candidates)) : null;
+  return lakeValueOn(tuning, obs, LAKE_PICK) ? lakeValueChoice(tuning, obs, lakeOffIron(tuning, obs, offMordredSeats(obs, candidates))) : null;
 }
 
 /**

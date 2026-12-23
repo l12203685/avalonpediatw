@@ -31,8 +31,8 @@ import { estimateMerlinLikenessFromHistory, estimateSuspicionFromHistory, goodLa
 import { claimPossibleForGoodHolder, returnLakeOptions } from './belief/Certainty';
 import { anyGate, certaintyFor, gateOptionsFrom, teamGateBreach } from './LogicGates';
 import { analyzeGoodLake } from './GoodLakeInfo';
-import { LAKE_PICK, lakePlanNow, lakePlanSwap, teamIdsOf, type LakeChoice, type LakeSeat, type NextTeam } from './LakeValue';
-import { lakeTwoFailFilter, type TwoFailTeam } from './LakeTwoFail';
+import { LAKE_PLAN, LAKE_SAME, lakePlanNow, lakePlanSwap, teamIdsOf, type LakeChoice, type LakeSeat, type NextTeam } from './LakeValue';
+import { lakeTwoFailFilter, offMordredSeats, type TwoFailTeam } from './LakeTwoFail';
 import { getDefaultAgentTuning, type AgentTuning } from './AgentTuning';
 import { redR1TeamPlanDraws, replayBothDraws, visibleTeammatesOn } from './RedR1Teammate';
 import { percivalNoThumbsR1Active, percivalR1ThumbException } from './PercivalThumbs';
@@ -403,7 +403,7 @@ export function replayRule(
 /** 派隊和湖一起想、真的換了隊時的理由；沒換、或重算出來不是這一隊 = null（照原本的理由說）。 */
 function explainLakePlan(obs: PlayerObservation, tuning: AgentTuning, real: AgentAction): ReplayResult | null {
   if (real.type !== 'team_select' || !lakePlanNow(tuning, obs)) return null;
-  const base = new HeuristicAgent(obs.myPlayerId, undefined, undefined, { ...tuning, lakeValue: tuning.lakeValue & LAKE_PICK }).act(obs);
+  const base = new HeuristicAgent(obs.myPlayerId, undefined, undefined, { ...tuning, lakeValue: tuning.lakeValue & ~LAKE_PLAN }).act(obs);
   const swap = base.type === 'team_select' ? lakePlanSwap(tuning, obs, base.teamIds) : null;
   if (!swap || !sameAction({ ...real, teamIds: [...swap.to.team] }, real)) return null;
   // 打完遊戲還沒結束、而且真的有湖的那幾種結果；最多說兩種。
@@ -1128,11 +1128,16 @@ export function explainQuestCard(obs: PlayerObservation, card: 'success' | 'fail
 }
 
 /** 逐隊說為什麼不往兩張失敗隊湖。 */
-const twoFailText = (obs: PlayerObservation) => (t: TwoFailTeam): string => (t.mine
-  ? `${plainSeats(obs, t.others)} 和它一起出過兩張失敗的任務：它自己是好人，那兩張失敗就是他們裡至少兩個紅，不往那隊湖`
-  : `${plainSeats(obs, t.others)} 出過兩張失敗、人數又少的任務：那隊最多一個好人，不往那隊湖`);
+const twoFailText = (obs: PlayerObservation) => (t: TwoFailTeam): string => {
+  const n = ['零', '一', '兩', '三', '四'][t.fails] ?? String(t.fails);
+  return t.mine
+    ? `${plainSeats(obs, t.others)} 和它一起出過${n}張失敗的任務：它自己是好人，那${n}張失敗就是他們裡至少${n}個紅，不往那隊湖`
+    : `${plainSeats(obs, t.others)} 出過${n}張失敗、人數又少的任務：那隊最多一個好人，不往那隊湖`;
+};
 
 interface GoodLakeModel {
+  /** `lakeValue`：湖的是引擎挑的人，而且他的答案真的會改變下一隊（規則那一行照這個說）。 */
+  moves?: boolean;
   parts: string[];
   redRanked: Ranked[];
   /** 白話：純邏輯（湖是找好人、為什麼是他、之後還有沒有湖）；數字只留在 `parts`（細節）。 */
@@ -1143,7 +1148,7 @@ interface GoodLakeModel {
  * `lakeValue`（LakeValue.ts）的理由：他是好人、是壞人，下一局各是哪一隊最穩。`choice` = 引擎照這條算出來的；實際湖的人不是第一名時
  * （騎士自己的風格換過）只說湖他會知道什麼，不說他最有用。白話不寫機率，數字留在 `parts`（細節）。
  */
-function explainLakeValue(obs: PlayerObservation, targetId: string, choice: LakeChoice, twoFail: readonly TwoFailTeam[]): GoodLakeModel | null {
+function explainLakeValue(obs: PlayerObservation, targetId: string, choice: LakeChoice, twoFail: readonly TwoFailTeam[], mordred: readonly string[]): GoodLakeModel | null {
   const me = choice.seats.find((s) => s.id === targetId);
   if (!me) return null;
   const pct = (v: number): string => `${(v * 100).toFixed(1)}%`;
@@ -1158,15 +1163,17 @@ function explainLakeValue(obs: PlayerObservation, targetId: string, choice: Lake
   const next = obs.questResults.length + 1;
   const { ifGood, ifBad } = me;
   const team = (t: NextTeam): string => plainSeats(obs, teamIdsOf(obs.allPlayerIds, t.team));
-  const moves = ifGood !== null && ifBad !== null && ifGood.team !== ifBad.team;
+  // 最穩的隊換了、但知道答案之後下一隊差不多一樣穩（下一隊本來就幾乎確定會過）= 沒有改變什麼。
+  const moves = ifGood !== null && ifBad !== null && ifGood.team !== ifBad.team && me.gain >= LAKE_SAME;
   const first = choice.pick.id === targetId;
   const names = (l: readonly LakeSeat[]): string => plainSeats(obs, l.map((s) => s.id));
   const thumbs = obs.knownWizards ?? [];
   const plain = [
     first && moves ? '湖答案會改變下一隊的人（〈湖中女神〉）' : '湖中是用來找好人（〈湖中女神〉）',
     ...twoFail.map(twoFailText(obs)),
+    mordred.length > 0 ? `${plainSeats(obs, mordred)} 那邊開出的失敗比它看得到的紅還多，莫德雷德就在他們裡面，這一湖不往那裡湖` : '',
     ifGood && ifBad
-      ? moves ? `${x} 是好人，第 ${next} 局最穩的是 ${team(ifGood)}；是壞人，就換成 ${team(ifBad)}` : `${x} 是好是壞，第 ${next} 局最穩的都是 ${team(ifGood)}`
+      ? moves ? `${x} 是好人，第 ${next} 局最穩的是 ${team(ifGood)}；是壞人，就換成 ${team(ifBad)}` : `${x} 是好是壞，第 ${next} 局都派 ${team(choice.now)} 就好`
       : `${x} 的好壞照紀錄已經很清楚`,
     first && choice.thumbs.length > 0 ? `湖拇指 ${names(choice.thumbs)} 也差不多有用，但湖他說好，刺殺時會被讀成梅林，先湖別人` : '',
     first && choice.less.length > 0 ? `湖 ${names(choice.less)} 也差不多有用，${x} 比較像好人` : '',
@@ -1175,10 +1182,10 @@ function explainLakeValue(obs: PlayerObservation, targetId: string, choice: Lake
     thumbs.length === 2 && thumbs.includes(targetId) ? `兩根拇指恰好一紅，湖一根就知道兩根${first && choice.off && next < 5 ? '；另一根比較像莫甘娜，不把下一湖交給他' : ''}` : '',
     targetId === choice.tail ? `他是第 ${next} 局的尾家，前面的隊都沒過就由他派` : '',
     obs.questResults.filter((r) => r === 'fail').length >= 2
-      ? `紅方已經兩勝，第 ${next} 局沒過就輸，先定這一局的人`
+      ? moves ? `紅方已經兩勝，第 ${next} 局沒過就輸，先定這一局的人` : ''
       : next < 5 ? '湖到好人，下一湖就交到好人手上' : '',
   ].filter(Boolean).join('；');
-  return { parts, redRanked, plain };
+  return { parts, redRanked, plain, moves: first && moves };
 }
 
 /**
@@ -1295,13 +1302,16 @@ export function explainLakeTarget(
     // `lakeNoTwoFailTeam`（LakeTwoFail.ts）：忠臣、派西持湖不往自己坐過的兩張失敗隊湖——說出拿掉了誰，模型也只比剩下的人。
     const two = lakeTwoFailFilter(tuning, obs, candidates.filter((id) => !avoid.has(id)));
     const choice = goodLakeChoice(tuning, obs, two.kept);
-    const model = choice ? explainLakeValue(obs, targetId, choice, two.teams) : tuning.goodLakeInfoMax ? explainGoodLakeInfo(obs, targetId, two.kept, two.teams) : null;
+    // 梅林的例外（`offMordredSeats`）真的拿掉的人。
+    const open = offMordredSeats(obs, two.kept);
+    const mordred = two.kept.filter((id) => !open.includes(id));
+    const model = choice ? explainLakeValue(obs, targetId, choice, two.teams, mordred) : tuning.goodLakeInfoMax ? explainGoodLakeInfo(obs, targetId, two.kept, two.teams) : null;
     // 照紀錄已經確定的人（`lakeOffIron`）不在 `choice` 裡：不拿別的模型的數字當理由，走下面的一般說法。
-    settled = choice !== null && !model && two.kept.includes(targetId);
+    settled = choice !== null && !model && open.includes(targetId);
     if (model) {
       return {
         reason: `湖 ${seatTxt(obs, targetId)}：${[...parts, ...model.parts].join('；')}。`,
-        rule: !choice ? '好人湖：共同資訊極大化' : choice.pick.id === targetId ? '好人湖：答案會改變下一隊的人' : '好人湖',
+        rule: !choice ? '好人湖：共同資訊極大化' : model.moves ? '好人湖：答案會改變下一隊的人' : '好人湖',
         knowledge: describeKnowledge(obs),
         suspects: toSuspects(obs, model.redRanked),
         suspectsLabel: '紅方機率（持湖者看法）',

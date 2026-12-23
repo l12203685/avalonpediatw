@@ -73,11 +73,11 @@ describe('practiceFix1129 bit 2 — Percival lakes the thumb he reads as Merlin 
     expect(base.pickLakeTarget(obs, valid)).toBe('P1');
   });
 
-  it('off: the old common-information pick was 7; `lakeValue` alone already lakes 1', () => {
+  it('off: the old common-information pick was 7; `lakeValue` with its Percival bit alone already lakes 1', () => {
     const { obs, base } = setup(record, { kind: 'lakeTarget' }, { ...OFF, lakeValue: 0 });
     expect(percivalThumbLake1129(OFF, obs, valid)).toBeNull();
     expect(base.pickLakeTarget(obs, valid)).toBe('P7');
-    expect(setup(record, { kind: 'lakeTarget' }, OFF).base.pickLakeTarget(obs, valid)).toBe('P1');
+    expect(setup(record, { kind: 'lakeTarget' }, { ...OFF, lakeValue: 7 }).base.pickLakeTarget(obs, valid)).toBe('P1');
   });
 
   it('measured, not blanket: no failed mission / a thumb not offered / reads too close → no rule', () => {

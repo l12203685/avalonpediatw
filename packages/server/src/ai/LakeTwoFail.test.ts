@@ -9,6 +9,7 @@ import type { PlayerObservation } from './types';
 import { DEFAULT_AGENT_TUNING, LEGACY_AGENT_TUNING, parseTuningFlag } from './AgentTuning';
 import { deriveValidLakeTargets, pickLakeTarget } from './LakePolicy';
 import { lakeTwoFailFilter, noTwoFailTeamTargets, twoFailTeamSeats } from './LakeTwoFail';
+import { explainLakeTarget } from './explain';
 
 const IDS = Array.from({ length: 10 }, (_, i) => `P${i + 1}`);
 const T = (over: Partial<AgentTuning> = {}): AgentTuning => ({ ...DEFAULT_AGENT_TUNING, ...over });
@@ -71,11 +72,11 @@ describe('the filter', () => {
   });
   it('the filter reports each two-fail team it used, only for the enabled bits (the plain text explains them one by one)', () => {
     const all = deriveValidLakeTargets(lake25());
-    expect(lakeTwoFailFilter(T(), lake25(), all).teams).toEqual([{ others: MATES, mine: true }]);
+    expect(lakeTwoFailFilter(T(), lake25(), all).teams).toEqual([{ others: MATES, mine: true, fails: 2 }]);
     // bit 2 only: the holder's own team is not used, so it is not explained either
     expect(lakeTwoFailFilter(T({ lakeNoTwoFailTeam: 2 }), lake25(), all).teams).toEqual([]);
     const notOn = lake25({}, ['P6', 'P1', 'P2'], 'P6');
-    expect(lakeTwoFailFilter(T({ lakeNoTwoFailTeam: 2 }), notOn, deriveValidLakeTargets(notOn)).teams).toEqual([{ others: ['P1', 'P2', 'P6'], mine: false }]);
+    expect(lakeTwoFailFilter(T({ lakeNoTwoFailTeam: 2 }), notOn, deriveValidLakeTargets(notOn)).teams).toEqual([{ others: ['P1', 'P2', 'P6'], mine: false, fails: 2 }]);
   });
   it('every candidate filtered out: the original list', () => {
     expect(noTwoFailTeamTargets(lake25(), MATES, 1)).toEqual(MATES);
@@ -103,6 +104,12 @@ describe('the lake pick', () => {
     expect(MATES).toContain(pickLakeTarget(o, all, T({ lakeNoTwoFailTeam: 0, lakeValue: 0 })));
     expect(MATES).not.toContain(pickLakeTarget(o, all, T({ lakeNoTwoFailTeam: 0 })));
     expect(MATES).not.toContain(pickLakeTarget(o, all, T()));
+  });
+  it('the reason says how many fails there were', () => {
+    const base = lake25();
+    const o = { ...base, questHistory: [base.questHistory[0], { ...base.questHistory[1], failCount: 3 }] } as PlayerObservation;
+    const ex = explainLakeTarget(o, pickLakeTarget(o, deriveValidLakeTargets(o), T()), deriveValidLakeTargets(o), T());
+    expect(ex.plain!.choice).toContain('和它一起出過三張失敗的任務：它自己是好人，那三張失敗就是他們裡至少三個紅');
   });
   it('a Percival 0家 neither', () => {
     const o = lake25({ myRole: 'percival', knownWizards: ['P4', 'P8'] } as Partial<PlayerObservation>);

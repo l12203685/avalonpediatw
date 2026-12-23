@@ -8,7 +8,7 @@ import { DEFAULT_AGENT_TUNING, LEGACY_AGENT_TUNING, parseTuningFlag } from './Ag
 import { bayesOptionsOf, bayesTeamClean, bayesTeamRedsBelow } from './belief/BayesBelief';
 import { goodCleanLeadTeam } from './GoodRound5';
 import {
-  currentLakeHolder, lakePlanValue47, overlay47, publicFeatures47, teamRedsBelow47, weightedWorlds47, W47,
+  currentLakeHolder, overlay47, publicFeatures47, teamRedsBelow47, weightedWorlds47, W47,
 } from './BlueRound47';
 
 const IDS = Array.from({ length: 10 }, (_, i) => `P${i + 1}`);

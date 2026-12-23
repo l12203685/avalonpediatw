@@ -2192,7 +2192,8 @@ export interface AgentTuning extends ConsensusTuningRB {
    * 2026-12-23 好人的湖（`LakeValue.ts`；百科〈湖中女神〉wiki-147、〈尾家〉wiki-206 2-5 推理表；站長 12/23「忠臣 & 派西維爾的基本策略建置起來」）：
    * 湖「答案會改變下一隊」的人——他是好人、是壞人，下一局最穩的各是哪一隊；知道答案之後下一隊變穩最多的先湖，湖到好人下一湖才在好人手上也算進來。
    * 差不多時湖比較像好人的，再看誰的答案能說出最多別人的事，最後才是下一局的尾家、隊長順序，不照座位號碼。派西差不多有用時先湖不是拇指的；兩根拇指都能湖時只湖比較像梅林的那根。
-   * 位元：1 = 湖誰（忠臣、派西、梅林）；2 = 派隊和湖一起想（派完自己拿湖的忠臣、派西隊長：差不多穩的隊裡，挑湖完之後下一局最穩的）。0 = 關。
+   * 位元：1 = 湖誰（忠臣、梅林）；2 = 派隊和湖一起想（派完自己拿湖的忠臣隊長：差不多穩的隊裡，挑湖完之後下一局最穩的）；4 = 派西也照 1、2
+   * （預設關：真人重播和真人湖同一個人的比例變差，反例見 docs/ai/wiki_coverage/batches.md）。0 = 關。
    */
   lakeValue: number;
 }
@@ -3765,7 +3766,7 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   beliefRecursive: 0,
   goodOnTeamSuspectKey: 0,
   goodOnTeamSuspect: 0,
-  lakeValue: 3, // 湖答案會改變下一隊的人；派完自己拿湖的隊長連湖一起想（wiki-147、wiki-206；站長 12/23）
+  lakeValue: 3, // 忠臣、梅林湖答案會改變下一隊的人；派完自己拿湖的忠臣隊長連湖一起想（wiki-147、wiki-206；站長 12/23）。派西（位元 4）關
 });
 
 /** 環境變數名稱（值：數字開關用數字，布林開關用 1/0/true/false）。 */
@@ -5034,8 +5035,8 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     return { loyalInterval: value };
   }
   if (name === 'lakeValue') {
-    const value = raw === undefined ? 3 : /^[0-3]$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
-    if (!Number.isInteger(value) || value < 0 || value > 3) throw new Error(`lakeValue needs 0–3 (bits: 1 = whom to lake, 2 = team and lake together), got "${raw}"`);
+    const value = raw === undefined ? 3 : /^[0-7]$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
+    if (!Number.isInteger(value) || value < 0 || value > 7) throw new Error(`lakeValue needs 0–7 (bits: 1 = whom to lake, 2 = team and lake together, 4 = Percival too), got "${raw}"`);
     return { lakeValue: value };
   }
   if (name === 'percivalR1Seats') {

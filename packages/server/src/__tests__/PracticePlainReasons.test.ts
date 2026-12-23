@@ -296,7 +296,8 @@ describe('白話理由：忠臣與派西的湖、紅方兩勝的第 4 局（純�
       expectPlain(ex);
       const txt = allPlain(o, ex);
       expect(txt).not.toMatch(PROB_WORDS);
-      expect(ex.plain!.choice).toContain('湖答案會改變下一隊的人');
+      // 派西還照原本的湖法（`lakeValue` 位元 4 關）。
+      expect(ex.plain!.choice).toContain(role === '忠臣' ? '湖答案會改變下一隊的人' : '湖中是用來找好人');
       if (role === '忠臣') expect(ex.plain!.choice).toContain('1、2、3家 和它一起出過兩張失敗的任務');
     });
 

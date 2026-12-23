@@ -113,10 +113,9 @@ describe('GameServer bot lake — agent decides target and claim', () => {
     server.botAgents.set('p7', new HeuristicAgent('p7', undefined, undefined, PRODUCTION));
     const eligible = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p8', 'p9'];
     const target = server.pickBotLakeTarget(room, 'p7', eligible, ENGINE);
-    // 1-1 and the holder went on the passed R2 mission: `goodLakeInfoMax`
-    // (GoodLakeInfo.ts, production default since 2026-10-13) lakes a fellow
-    // R2 member — most likely good, so a trusted next holder (Edward:
-    // 「信任鏈的湖中選擇對於一紅一藍時幾乎成立」); p3 / p8 / p9 tie → seat order.
+    // 1-1 and the holder went on the passed R2 mission: `lakeValue` (LakeValue.ts, production default since
+    // 2026-12-23) lakes a fellow R2 member — most likely good, so a trusted next holder (Edward:
+    // 「信任鏈的湖中選擇對於一紅一藍時幾乎成立」). Ties never go to the seat order.
     expect(target).toBe('p3');
     // The old production rule (`goodLakeTargetMostSuspicious`) inspects the failed R1 mission.
     const mostSuspicious = { ...PRODUCTION, lakeValue: 0, goodLakeTargetMostSuspicious: true, goodLakeInfoMax: false };

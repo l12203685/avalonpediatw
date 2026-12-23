@@ -158,9 +158,9 @@ export function currentLakeHolder(obs: PlayerObservation): string | null {
   return ids[(ids.indexOf(first) - 1 + ids.length) % ids.length];
 }
 
-/** 湖還會不會在這一局之後發生（第 2–4 局之後）。沒開湖的房間不會；第 3 局起，前面該有的湖沒有紀錄也當作沒開。 */
+/** 湖還會不會在這一局之後發生（第 2–4 局之後）。房間說了照房間的（逾時沒湖會少一筆紀錄，湖還在）；沒說時，前面該有的湖沒有紀錄就當作沒開。 */
 export function lakeAfterThisRound(obs: PlayerObservation): boolean {
   const r = obs.currentRound ?? 1;
-  return r >= 2 && r <= 4 && obs.playerCount >= 7 && obs.lakeStart !== null && (obs.lakeHistory ?? []).length === r - 2;
+  return r >= 2 && r <= 4 && obs.playerCount >= 7 && obs.lakeStart !== null && (obs.lakeStart !== undefined || (obs.lakeHistory ?? []).length === r - 2);
 }
 

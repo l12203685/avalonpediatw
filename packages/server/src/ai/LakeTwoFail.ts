@@ -12,11 +12,13 @@
  */
 import type { AgentTuning } from './AgentTuning';
 import type { PlayerObservation } from './types';
+import { evilCountFor } from './worlds';
 
-/** 一支要避開的兩張失敗任務隊：`others` 是自己以外的隊員，`mine` 是持湖者在不在隊上。 */
+/** 一支要避開的兩張失敗任務隊：`others` 是自己以外的隊員，`mine` 是持湖者在不在隊上，`fails` 是失敗張數。 */
 export interface TwoFailTeam {
   others: string[];
   mine: boolean;
+  fails: number;
 }
 
 /** 照位元算出的兩張失敗任務隊（一支一筆，白話逐隊說）。 */
@@ -32,7 +34,7 @@ export function twoFailTeams(obs: PlayerObservation, bits: number): TwoFailTeam[
     // 第 4 局五人隊兩張失敗時其他四人可能兩好兩壞，這條推不出來（也不是 wiki-147 十 說的局面），不擋。
     if (q.team.length - (mine ? 1 : 0) - fails > 1) continue;
     if ((mine && (bits & 1) === 0) || (!mine && (bits & 2) === 0)) continue;
-    out.push({ others: obs.allPlayerIds.filter((id) => id !== me && q.team.includes(id)), mine });
+    out.push({ others: obs.allPlayerIds.filter((id) => id !== me && q.team.includes(id)), mine, fails });
   }
   return out;
 }
@@ -41,6 +43,24 @@ export function twoFailTeams(obs: PlayerObservation, bits: number): TwoFailTeam[
 export function twoFailTeamSeats(obs: PlayerObservation, bits: number): string[] {
   const out = new Set(twoFailTeams(obs, bits).flatMap((t) => t.others));
   return obs.allPlayerIds.filter((id) => out.has(id));
+}
+
+/**
+ * 梅林持湖的例外（wiki-147 十【邏輯】「梅林持湖時例外」）：一隊開出的失敗比他在隊上看得到的紅還多，多的那一張就是莫德雷德出的——莫德雷德一定在那一隊，
+ * 隊外沒拇指的人全是好人。回傳莫德雷德可能是誰（好幾隊都這樣時取交集）；推不出來 = 空的。只用梅林自己看得到的紅和公開的失敗張數。
+ */
+export function mordredSeats(obs: PlayerObservation): string[] {
+  const seen = new Set(obs.knownEvils);
+  if (obs.myRole !== 'merlin' || (obs.evilCount ?? evilCountFor(obs.playerCount)) - seen.size !== 1) return [];
+  const teams = (obs.questHistory ?? []).filter((q) => (q.failCount ?? 0) > q.team.filter((id) => seen.has(id)).length);
+  return teams.length === 0 ? [] : obs.allPlayerIds.filter((id) => id !== obs.myPlayerId && !seen.has(id) && teams.every((q) => q.team.includes(id)));
+}
+
+/** `targets` 濾掉莫德雷德可能是的人：後面還有湖時才濾（湖到他就把下一湖交給紅方；最後一湖沒有這個代價）。全部被濾掉時照原本的名單。 */
+export function offMordredSeats(obs: PlayerObservation, targets: readonly string[]): string[] {
+  const out = new Set(obs.questResults.length < 4 ? mordredSeats(obs) : []);
+  const kept = targets.filter((id) => !out.has(id));
+  return kept.length > 0 ? kept : [...targets];
 }
 
 /** `targets` 濾掉兩張失敗隊的人（照 `bits`）；全部被濾掉時回原本的名單。 */

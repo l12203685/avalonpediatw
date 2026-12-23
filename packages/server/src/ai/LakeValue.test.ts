@@ -8,11 +8,15 @@ import { deriveValidLakeTargets, pickLakeTarget } from './LakePolicy';
 import { LAKE_SAME, lakePlanNow, lakePlanSwap, lakePlanTeam, lakePlanner, lakeValueChoice, teamIdsOf, type LakeChoice } from './LakeValue';
 import { seatId, seatOfId } from './benchmark/replayObservation';
 import { explainLakeTarget } from './explain';
+import { mordredSeats, offMordredSeats } from './LakeTwoFail';
+import { tuningForOpponent } from './humanProfile';
 import { buildScenario, observationOf, seatChar, seatsOf, type ScenarioAsk } from './scenarios/scenarioSuite';
 import type { AgentAction, PlayerObservation } from './types';
 
 const ON = DEFAULT_AGENT_TUNING;
 const OFF: AgentTuning = { ...ON, lakeValue: 0 };
+/** 派西也照這把尺（位元 4，預設關）。 */
+const WITH_PERCIVAL: AgentTuning = { ...ON, lakeValue: 7 };
 /** 一題要讀好幾份後驗；機器忙的時候慢，時限放寬。 */
 const SLOW = 60_000;
 
@@ -82,9 +86,9 @@ describe('湖答案會改變下一隊的人（百科的例子）', () => {
 
   it('wiki-147 十六：派西湖拇指有代價——差不多有用時先湖別人，明顯比較有用才湖拇指', () => {
     const blue = spot('243501', PERCIVAL_BLUE);
-    expect(lake(blue)).toBe('5');
+    expect(lake(blue, WITH_PERCIVAL)).toBe('5');
     expect(seats(values(blue).thumbs.map((s) => s.id))).toBe('1');
-    expect(explainLakeTarget(blue, seatId(5), deriveValidLakeTargets(blue), ON).plain!.choice).toContain('湖拇指 1家 也差不多有用，但湖他說好，刺殺時會被讀成梅林，先湖別人');
+    expect(explainLakeTarget(blue, seatId(5), deriveValidLakeTargets(blue), WITH_PERCIVAL).plain!.choice).toContain('湖拇指 1家 也差不多有用，但湖他說好，刺殺時會被讀成梅林，先湖別人');
     // 失敗那隊是 125 加 0 家自己：1 是拇指，湖他一次分出下一隊能不能帶他。
     const split = values(spot('263401', PERCIVAL));
     expect(split.thumbs).toEqual([]);
@@ -105,10 +109,10 @@ const SPOTS: [string, string, string][] = [
 describe('和座位號碼無關（站長 11/10）；湖的是合法的人', () => {
   it.each(SPOTS)('%s：整桌轉幾格、換掉名字，湖的都是同一個人', (_, roles, record) => {
     const obs = spot(roles, record);
-    const who = pickLakeTarget(obs, undefined, ON);
+    const who = pickLakeTarget(obs, undefined, WITH_PERCIVAL);
     expect(deriveValidLakeTargets(obs)).toContain(who);
-    for (const k of [3, 6]) expect(pickLakeTarget(turned(obs, k), undefined, ON)).toBe(who);
-    expect(pickLakeTarget(renamed(obs), undefined, ON)).toBe(who.replace('P', 'who'));
+    for (const k of [3, 6]) expect(pickLakeTarget(turned(obs, k), undefined, WITH_PERCIVAL)).toBe(who);
+    expect(pickLakeTarget(renamed(obs), undefined, WITH_PERCIVAL)).toBe(who.replace('P', 'who'));
   }, SLOW);
 });
 
@@ -142,11 +146,58 @@ describe('誰能用、誰不受影響', () => {
     expect(pick).toBe(pickLakeTarget(loyal, deriveValidLakeTargets(loyal).filter((id) => !seen.has(id)), ON));
   }, SLOW);
 
-  it('派西湖的人＝帶著同樣兩根拇指的忠臣會湖的人（INV-PL2）', () => {
+  it('派西湖的人＝帶著同樣兩根拇指的忠臣會湖的人（INV-PL2），位元 4 開著、關著都是', () => {
     const o = spot('792403', PERCIVAL);
-    const t = { ...ON, practiceFix1129: 1 };
-    expect(pickLakeTarget(o, undefined, t)).toBe(pickLakeTarget({ ...o, myRole: 'loyal' }, undefined, t));
+    for (const lakeValue of [3, 7]) {
+      const t = { ...ON, practiceFix1129: 1, lakeValue };
+      expect(pickLakeTarget(o, undefined, t)).toBe(pickLakeTarget({ ...o, myRole: 'loyal' }, undefined, t));
+    }
   }, SLOW);
+
+  it('派西預設不走這裡：湖誰、派隊都和關掉一樣；wiki-176 範例一鐵咬 1350 失敗 → 照百科湖 3、5', () => {
+    expect(ON.lakeValue).toBe(3);
+    const bite = spot('398207', '147/260/238/478/358/oox/2360/5670 6-/3680/1349/1350/ooox');
+    expect('35').toContain(lake(bite));
+    for (const o of [bite, spot('792403', PERCIVAL), spot('243501', PERCIVAL_BLUE)]) expect(lake(o)).toBe(lake(o, OFF));
+    const lead = spot('893604', TAIL25, { kind: 'team' });
+    expect(lead.myRole).toBe('percival');
+    expect(lakePlanNow(ON, lead)).toBe(false);
+    expect(lakePlanNow(WITH_PERCIVAL, lead)).toBe(true);
+  }, SLOW);
+
+  it.each([
+    ['345 加自己', '147/258/369/470/345/ooo/3456/3457/3458/3459/3450/ooox', ['174690', '173690', '175690'], '345'],
+    ['125 加自己', PERCIVAL, ['792460', '791460', '795460'], '125'],
+    ['有人拆過組合', '123/234/345/456/125/ooo/1256/1237/1238/1239/1250/ooox', ['792460'], '125'],
+    ['wiki-50 的 1560', '368 19+/237 3-/358 1+/470/156/ooo/1560/1570/1356 8+/1569/1560/ooox', ['471250'], '156'],
+  ])('wiki-147 十【邏輯】梅林例外（%s）：失敗隊裡沒有看得到的紅，莫德雷德就在那隊 → 湖隊外沒拇指的人', (_, record, codes, team) => {
+    for (const roles of codes) {
+      const obs = spot(roles, record);
+      expect(obs.myRole).toBe('merlin');
+      expect(seats(mordredSeats(obs))).toBe(team);
+      for (const table of [ON, tuningForOpponent('avgHuman', ON)]) {
+        const who = pickLakeTarget(obs, undefined, table);
+        expect(team).not.toContain(seatChar(seatOfId(who)));
+        expect(obs.knownEvils).not.toContain(who);
+      }
+    }
+    const obs = spot(codes[0], record);
+    const why = explainLakeTarget(obs, pickLakeTarget(obs, undefined, ON), deriveValidLakeTargets(obs), ON).plain!.choice;
+    expect(why).toContain('莫德雷德就在他們裡面');
+    // 湖了被拿掉的人（騎士的風格換過）：不說他的好壞已經確定。
+    expect(explainLakeTarget(obs, seatId(seatsOf(team)[0]), deriveValidLakeTargets(obs), ON).plain!.choice).not.toContain('已經確定');
+  }, SLOW);
+
+  it('梅林例外只在推得出來、後面還有湖時才用；別的角色不知道', () => {
+    // 失敗隊上有看得到的紅 2：推不出莫德雷德在那隊。
+    expect(mordredSeats(spot('279460', PERCIVAL))).toEqual([]);
+    expect(mordredSeats(spot('792463', PERCIVAL))).toEqual([]);
+    const m = spot('792460', PERCIVAL);
+    const all = deriveValidLakeTargets(m);
+    expect(seats(offMordredSeats(m, all))).not.toMatch(/[125]/);
+    expect(offMordredSeats({ ...m, questResults: ['success', 'fail', 'success', 'fail'] }, all)).toEqual(all);
+    expect(offMordredSeats(m, [seatId(1), seatId(5)])).toEqual([seatId(1), seatId(5)]);
+  });
 
   it('七人局也算得出來；房間自己的人數優先', () => {
     const obs = {
@@ -204,6 +255,8 @@ describe('派隊和湖一起想（wiki-206：2-5 的 0 家派完自己拿湖）'
     expect(lakePlanNow(ON, { ...obs, lakeStart: seatId(3) })).toBe(false);
     // 第 3 局起，前面該有的湖沒有紀錄 = 這一桌沒有湖。
     expect(lakePlanNow(ON, { ...obs, currentRound: 3 })).toBe(false);
+    // 房間說有湖：前一湖逾時沒湖、少一筆紀錄，湖還是在。
+    expect(lakePlanNow(ON, { ...obs, currentRound: 3, lakeStart: seatId(10) })).toBe(true);
   }, SLOW);
 
   it('換隊只換到差不多穩的隊，而且湖的用處真的多；不是自己拿湖就不動', () => {
@@ -253,12 +306,24 @@ describe('理由照覆盤的寫法', () => {
   it('「不把下一湖交給莫甘娜」只在真的還有下一湖、而且兩根拇指分得出來時說', () => {
     const first = spot('792403', PERCIVAL);
     const pick = values(first).pick.id;
-    const why = (o: PlayerObservation, id: string): string => explainLakeTarget(o, id, deriveValidLakeTargets(o), { ...ON, practiceFix1129: 1 }).plain!.choice;
+    const why = (o: PlayerObservation, id: string): string => explainLakeTarget(o, id, deriveValidLakeTargets(o), { ...ON, lakeValue: 7, practiceFix1129: 1 }).plain!.choice;
     expect(values(first).off).not.toBeNull();
     if (first.knownWizards!.includes(pick)) expect(why(first, pick)).toContain('不把下一湖交給他');
     // 同一局打到第 4 局之後：最後一湖，沒有下一湖。
     const last = { ...first, questResults: ['success', 'fail', 'success', 'fail'] } as PlayerObservation;
     for (const id of first.knownWizards!) expect(why(last, id)).not.toContain('下一湖');
+  }, SLOW);
+
+  it('答案不會改變下一隊時，標題和內文都不說會', () => {
+    for (const [roles, record] of [['396824', `${TAIL25}/3690/oxxx`], ['893624', `${TAIL25}/2490/ooox`]]) {
+      const obs = spot(roles, record);
+      const c = values(obs);
+      const ex = explainLakeTarget(obs, c.pick.id, deriveValidLakeTargets(obs), ON);
+      const moves = c.pick.gain >= LAKE_SAME;
+      expect(ex.rule === '好人湖：答案會改變下一隊的人').toBe(moves);
+      expect(ex.plain!.choice.includes('湖答案會改變下一隊的人')).toBe(moves);
+      if (!moves) expect(ex.plain!.choice).not.toContain('先定這一局的人');
+    }
   }, SLOW);
 
   it('沒湖的人各輸在哪一條，照挑人的同一把尺分', () => {

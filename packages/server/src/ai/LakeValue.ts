@@ -10,6 +10,7 @@
  *     再一樣 → 下一局的尾家、隊長順序。不照座位號碼（站長 11/10「湖誰跟座位相鄰無關」）。
  *  4. 派西（wiki-147 十六）：差不多有用時先湖不是拇指的人——湖拇指說好，刺殺時會被讀成梅林。
  *     真的要湖拇指、兩根都能湖時，湖哪一根都會知道兩根，只湖比較像梅林的那根，不把下一湖交給莫甘娜。
+ *     **派西預設不走這裡**（位元 4 關）：真人重播變差，wiki-176 範例一的鐵咬失敗也湖不到 3／5（docs/ai/wiki_coverage/batches.md 有反例）。
  *  5. 派完自己拿湖的隊長（2-5 的 0 家）：派隊和湖是同一個決定（`lakePlanTeam`）。
  *
  * 怎麼算：和派隊、投票同一份後驗（`bayesWorlds`，下一局第一次提議的局面）。下一隊照全場看得到的挑（坐在這個位置的忠臣），
@@ -25,9 +26,12 @@ import { ironTeamBreach } from './IronGate';
 import { ironViewNow } from './IronRead';
 import { provenRedBar } from './ProvenRed';
 import { noTwoFailTeamTargets } from './LakeTwoFail';
+import { consensusTierGuard } from './consensus/ConsensusTeam';
 
 export const LAKE_PICK = 1;
 export const LAKE_PLAN = 2;
+/** 手上有拇指的人（派西）也照這裡；預設關。 */
+export const LAKE_THUMBS = 4;
 
 /** 差不到一個百分點，算差不多（湖誰、為了湖換隊都用這條）。 */
 export const LAKE_SAME = 0.01;
@@ -36,9 +40,10 @@ const LOOK_SAME = 0.05;
 /** 為了湖換隊時一次最多比幾隊（最乾淨的先）。 */
 const LAKE_PLAN_TEAMS = 24;
 
-/** 開關有開，而且是好人自己在決定（紅方假裝成忠臣的視角不算）。 */
+/** 開關有開，而且是好人自己在決定（紅方假裝成忠臣的視角不算）。手上有拇指時要再開位元 4：看拇指、不看角色名（INV-PL2）。 */
 export function lakeValueOn(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, bit: number): boolean {
-  return (Math.round(tuning.lakeValue ?? 0) & bit) !== 0 && (obs.seatTeam ?? obs.myTeam) === 'good' && obs.publicLoyalView !== true && obs.redLoyalView !== true;
+  const need = (obs.knownWizards ?? []).length > 0 ? bit | LAKE_THUMBS : bit;
+  return (Math.round(tuning.lakeValue ?? 0) & need) === need && (obs.seatTeam ?? obs.myTeam) === 'good' && obs.publicLoyalView !== true && obs.redLoyalView !== true;
 }
 
 /** 每一種紅方組合（座位位元）的份量。 */
@@ -306,7 +311,7 @@ export function lakePlanner(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerO
 
 /**
  * 位元 2：派完自己拿湖的忠臣、派西隊長，連湖一起想。隊伍本身會不會過先看：只在和原本的隊差不多穩（自己和全場眼裡都差不到 `LAKE_SAME`）
- * 的隊裡，換成湖完之後下一局最會過的那一隊。鐵邏輯、確定的紅照擋；派西不為了湖改變拇指的帶法。
+ * 的隊裡，換成湖完之後下一局最會過的那一隊。鐵邏輯、確定的紅照擋，五格的組成不能變差（`consensusTierGuard`）；派西不為了湖改變拇指的帶法。
  */
 export function lakePlanTeam(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, action: AgentAction): AgentAction {
   if (action.type !== 'team_select' || !lakePlanNow(tuning, obs)) return action;
@@ -332,6 +337,7 @@ export function lakePlanSwap(tuning: Readonly<Partial<AgentTuning>>, obs: Player
   const at = obs.allPlayerIds.indexOf(me);
   const others = [...obs.allPlayerIds.slice(at + 1), ...obs.allPlayerIds.slice(0, at)].filter((id) => !bar.has(id) && !thumbs.includes(id));
   const iron = ironViewNow(obs);
+  const tiers = consensusTierGuard(tuning as AgentTuning, obs, base);
   const near: string[][] = [];
   const teams = choose(others, base.length - fixed.length)
     .map((t) => [...fixed, ...t])
@@ -339,7 +345,7 @@ export function lakePlanSwap(tuning: Readonly<Partial<AgentTuning>>, obs: Player
     .sort((x, y) => p.own(y) - p.own(x));
   for (const t of teams) {
     if (near.length === LAKE_PLAN_TEAMS) break;
-    if (ironTeamBreach(obs, t, iron).length === 0) near.push(t);
+    if ((!tiers || tiers(t)) && ironTeamBreach(obs, t, iron).length === 0) near.push(t);
   }
   if (near.length === 0) return null;
   const to = near.map((t) => p.plan(t)).reduce((b, x) => (x.value > b.value + 1e-12 ? x : b));
