@@ -356,15 +356,6 @@ describe('production path (ForwardAgent) · R1–R2 anomaly votes only where the
     /** 坐在同一個位置、不看拇指／看得到的紅的忠臣，共識層的格子也說這一隊要反對（只在共識層的內黑上算）。 */
     seatLoyalRejects: boolean | null;
   }
-  /**
-   * `rules488` 位元 4、8 開著（預設）時共識層內黑的範圍（Issue #488 C 的規則面）：不對自己派的隊投反對（百科 wiki-148〈自派自黑？〉）；
-   * 派西維爾的內黑要同座位的忠臣的格子也反對（站長 2026-11-04「忠臣做得到 梅林跟派西維爾才能做」）。
-   */
-  function allowedStrict(a: Anomaly): boolean {
-    if (!allowed(a)) return false;
-    if (a.rule !== CONSENSUS) return true;
-    return !a.ownTeam && (a.role !== 'percival' || a.seatLoyalRejects === true);
-  }
   /** The documented exceptions, by the rule the vote came from (the decision trace of a shadow replay). */
   function allowed(a: Anomaly): boolean {
     // 派西 1-1 外灑：隊長對自己的隊投贊成（Edward 2026-12-10「當然是全套用」）。
@@ -374,7 +365,9 @@ describe('production path (ForwardAgent) · R1–R2 anomaly votes only where the
     }
     if (a.rule.includes('D3 stage 1')) return a.role === 'loyal' && a.kind === 'outer white';
     if (a.rule.includes('D3 stage 2')) return (a.role === 'merlin' || a.role === 'percival') && a.kind === 'outer white';
-    if (a.rule === CONSENSUS) return a.players === 10 && a.kind === 'inner black' && ['loyal', 'percival', 'merlin'].includes(a.role);
+    // 共識層的內黑（`rules488` 位元 4、8，Issue #488 C 的規則面）：不對自己派的隊投（百科 wiki-148〈自派自黑？〉）；派西維爾的要同座位的忠臣的格子也反對
+    // （站長 2026-11-04「忠臣做得到 梅林跟派西維爾才能做」）。位元關著時會犯、開著時不犯的局面，逐格固定在 consensus/ConsensusLayer.test.ts。
+    if (a.rule === CONSENSUS) return a.players === 10 && a.kind === 'inner black' && !a.ownTeam && (['loyal', 'merlin'].includes(a.role) || (a.role === 'percival' && a.seatLoyalRejects === true));
     return a.rule.includes(IRON_TRACE) || a.rule.includes('表壞認定規則');
   }
   /** 第 3 局起（非強制）的每一張票：`rule()` = 投出這一張的規則（影子重播）。 */
@@ -442,7 +435,7 @@ describe('production path (ForwardAgent) · R1–R2 anomaly votes only where the
     expect(isForwardRoutingActive()).toBe(true);
     const { votes, anomalies } = await scan(players, games);
     expect(votes).toBeGreaterThan(games * players * 2);
-    const bad = anomalies.filter((a) => !allowedStrict(a));
+    const bad = anomalies.filter((a) => !allowed(a));
     const show = bad.slice(0, 8).map((a) => `game ${a.game} R${a.round}-P${a.attempt} ${a.role} ${a.kind}${a.ownTeam ? ' (own team)' : ''}: ${a.rule}`).join('\n');
     expect(bad.length, `${bad.length} R1–R2 anomaly vote(s) outside the documented exceptions (${players} players):\n${show}`).toBe(0);
     // 第 1 局沒有任何公開資訊可以支持異常票：這批固定種子裡一張都不該有（梅林的 R1 外白就是 Issue #488 B）。
@@ -450,42 +443,35 @@ describe('production path (ForwardAgent) · R1–R2 anomaly votes only where the
     expect(anomalies.filter((a) => a.round === 1 && (a.role === 'merlin' || a.role === 'percival') && !(a.players === 10 && a.spillLeader))).toEqual([]);
   }, 600_000);
 
-  // `rules488` 位元 4、8（只有 10 人局有共識層）：開著時，第 1、2 局沒有人對自己派的隊投反對，派西維爾的內黑都在同座位忠臣也會投的範圍內。
-  // 位元關著時，種子 0–63 裡有這兩種票的就是這三局：第 1、61 局忠臣對自己派的隊投反對，第 56 局派西維爾只憑拇指投內黑。逐格的局面固定在 consensus/ConsensusLayer.test.ts。
-  it('10 players, rules488 bits 4 + 8: nobody rejects a team of his own, Percival\'s inner black only where the loyal of his seat would', async () => {
-    const bad: Anomaly[] = [];
-    for (const g of [1, 56, 61]) bad.push(...(await scan(10, 1, { rules488: 15 }, g)).anomalies.filter((a) => !allowedStrict(a)));
-    const show = bad.slice(0, 8).map((a) => `game ${a.game} R${a.round}-P${a.attempt} ${a.role} ${a.kind}${a.ownTeam ? ' (own team)' : ''}: ${a.rule}`).join('\n');
-    expect(bad.length, `${bad.length} R1–R2 anomaly vote(s) outside the documented exceptions:\n${show}`).toBe(0);
-  }, 600_000);
-
   // `rules488` 位元 1、16（Issue #488 B 的規則面，第 3 局起）：梅林／派西維爾在隊外、靠只有自己看得到的資訊證明「這隊不可能失敗」而投的贊成
   // （`saveTime91` 位元 1）。位元 1 = 藍方聽牌時一張都沒有；加上位元 16 = 1:1 也沒有。紅方已經兩勝時不算（任務比隱藏重要，照舊）。
-  // 位元關著時會投、開著時不投的局面，逐格固定在 Realism91.test.ts（同樣走 `act()`）；這裡掃整局。
+  // 位元關著時會投、開著時不投的局面，逐格固定在 Realism91.test.ts（同樣走 `act()`）；這裡掃整局，先確認位元關著時兩種比分都真的投得出來。
   it('5 and 6 players, rules488 bits 1 / 16: from R3 on, no off-team save-time approve by Merlin / Percival on a proof only their own sight gives (bit 1: blue match point, bit 16: 1:1)', async () => {
     /** `seen` = 只有自己證得出來的隊外票有幾張；`cast` = 其中因為「省時間」投了贊成的。 */
     const cells = async (rules488: number): Promise<Record<'blueMatchPoint' | 'even', { seen: number; cast: number }>> => {
       const n = { blueMatchPoint: { seen: 0, cast: 0 }, even: { seen: 0, cast: 0 } };
-      // 主線在這批種子裡有這種票：5 人局 2:0（第 26、32 局）、1:1（第 8、9、11…局），6 人局 2:1（第 0、8 局）。
-      for (const [players, games, first] of [[5, 27, 8], [6, 9, 0]]) {
-        await scan(players, games, { rules488 }, first, ({ obs, vote, rule }) => {
-          const team = obs.proposedTeam ?? [];
-          if (team.includes(obs.myPlayerId) || (obs.myRole !== 'merlin' && obs.myRole !== 'percival')) return;
-          const redWins = obs.questResults.filter((r) => r === 'fail').length;
-          if (redWins >= 2) return;
-          if (!certainlyPasses(obs, buildCertainty(obs), team) || certainlyPasses(obs, buildCertainty(loyalViewOf(obs)), team)) return;
-          const cell = n[obs.questResults.length - redWins >= 2 ? 'blueMatchPoint' : 'even'];
-          cell.seen += 1;
-          if (vote && rule().includes('save time')) cell.cast += 1;
-        });
-      }
+      const late: LateVote = ({ obs, vote, rule }) => {
+        const team = obs.proposedTeam ?? [];
+        if (team.includes(obs.myPlayerId) || (obs.myRole !== 'merlin' && obs.myRole !== 'percival')) return;
+        const redWins = obs.questResults.filter((r) => r === 'fail').length;
+        if (redWins >= 2) return;
+        if (!certainlyPasses(obs, buildCertainty(obs), team) || certainlyPasses(obs, buildCertainty(loyalViewOf(obs)), team)) return;
+        const cell = n[obs.questResults.length - redWins >= 2 ? 'blueMatchPoint' : 'even'];
+        cell.seen += 1;
+        if (vote && rule().includes('save time')) cell.cast += 1;
+      };
+      await scan(6, 9, { rules488 }, 0, late); // 2:1（第 0、8 局）
+      // 5 人局：2:0 現在在第 26、32 局，1:1 在第 8、9、11…局。AI 改了、這些局不一樣了，就往後多掃，直到兩種比分都看過。
+      for (let g = 8; g < 300 && (g < 35 || n.blueMatchPoint.seen === 0 || n.even.seen === 0); g++) await scan(5, 1, { rules488 }, g, late);
+      expect(Math.min(n.blueMatchPoint.seen, n.even.seen)).toBeGreaterThan(0);
       return n;
     };
+    const off = await cells(0);
+    expect(Math.min(off.blueMatchPoint.cast, off.even.cast)).toBeGreaterThan(0);
     const one = await cells(1);
-    expect(one.blueMatchPoint.seen + one.even.seen).toBeGreaterThan(0);
     expect(one.blueMatchPoint.cast).toBe(0);
+    expect(one.even.cast).toBeGreaterThan(0);
     const both = await cells(17);
-    expect(both.blueMatchPoint.seen + both.even.seen).toBeGreaterThan(0);
     expect([both.blueMatchPoint.cast, both.even.cast]).toEqual([0, 0]);
   }, 600_000);
 });

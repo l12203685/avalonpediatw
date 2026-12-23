@@ -103,16 +103,22 @@ describe('第 1 局第 1 次提議的禁派組合 — residualTeam、心情（Is
     }
   });
 
-  it('KnightAgent.act: a residual layer (and a tilted mood) that ranks a banned combo first still submits a legal one', () => {
+  it('KnightAgent.act: a residual layer (and a tilted mood) that ranks a banned combo first still submits a legal one; bit off = the banned one goes out', () => {
     const o = obs(FIRST);
+    const banned = [key(BAN), key(['P1', 'P5', 'P10'])];
     for (const mood of [false, true]) {
-      const k = knight('P1', stubPolicy([BAN, ['P1', 'P5', 'P10'], OTHER]), { rules488: 2 });
-      if (mood) Object.assign(k as unknown as Record<string, unknown>, { chatMood: { config: { aspects: ['execution'] }, view: () => ({ level: 'tilt', intensity: 1, grudge: new Map(), trust: new Map() }) } });
-      k.onGameStart(o);
-      for (let i = 0; i < 6; i++) {
-        const a = withSeededRandom(`ban-${i}`, () => k.act(o));
-        expect(a.type === 'team_select' && [key(BAN), key(['P1', 'P5', 'P10'])].includes(key(a.teamIds))).toBe(false);
-      }
+      const sent = (rules488: number): string[] => {
+        const k = knight('P1', stubPolicy([BAN, ['P1', 'P5', 'P10'], OTHER]), { rules488 });
+        if (mood) Object.assign(k as unknown as Record<string, unknown>, { chatMood: { config: { aspects: ['execution'] }, view: () => ({ level: 'tilt', intensity: 1, grudge: new Map(), trust: new Map() }) } });
+        k.onGameStart(o);
+        return Array.from({ length: 6 }, (_, i) => {
+          const a = withSeededRandom(`ban-${i}`, () => k.act(o));
+          expect(a.type).toBe('team_select');
+          return a.type === 'team_select' ? key(a.teamIds) : '';
+        });
+      };
+      expect(sent(0).some((t) => banned.includes(t)), `bit off, mood ${mood}`).toBe(true);
+      expect(sent(2).filter((t) => banned.includes(t)), `bit on, mood ${mood}`).toEqual([]);
     }
   });
 });

@@ -186,6 +186,22 @@ describe('saveTime91 — never in R1–R2 (Issue #488: Merlin\'s private certain
     expect(saveTimeVote91(T({ saveTime91: 1, rules488: 1 }), loyal, false, () => true)).toBe(true);
   });
 
+  // 拇指也是私人資訊。10 人局 2:1、第 4 局：2345 出過三張失敗，0 家派西維爾持湖湖到 5 家（他的一根拇指）是藍的，另一根 6 家就是莫甘娜，
+  // 四個紅全找到了（2、3、4、6），15789 全好。同一座位的忠臣也湖到 5 家是藍的，但外面那一個紅是誰他不知道，證不出來。
+  it('rules488 bit 1: a proof that needs Percival\'s thumbs does not count off the team; on the team it does', () => {
+    const at = (team: string): PlayerObservation => observationOf(buildScenario({ id: 'r488p', cls: 'x', title: 'x', source: 'x', roles: '263405',
+      record: ['178 2+ 3+ 9+', 'ooo', '2345 1+ 6+', 'oxxx', '0>5 o', '1789 2+ 3+', 'oooo', '5>7 o'], ask: { kind: 'vote', seat: '0', team }, expect: [] } as ScenarioFixture));
+    for (const [team, approves] of [['15789', false], ['15780', true]] as const) {
+      const obs = at(team);
+      expect(obs.myRole).toBe('percival');
+      expect(certainlyPasses(obs, buildCertainty(obs), obs.proposedTeam ?? [])).toBe(true);
+      expect(certainlyPasses(obs, buildCertainty(loyalViewOf(obs)), obs.proposedTeam ?? [])).toBe(false);
+      expect(saveTimeVote91(T({ saveTime91: 1, rules488: 0 }), obs, false, () => true)).toBe(true);
+      expect(saveTimeVote91(T({ saveTime91: 1, rules488: 1 }), obs, false, () => true)).toBe(approves);
+      expect(saveTimeKeepsApprove91(T({ saveTime91: 1, rules488: 1 }), obs)).toBe(approves);
+    }
+  });
+
   // 正式路徑（`HeuristicAgent.act()`）：1 家梅林（4、5 家是紅）在隊外，3 家派 23，只有他證得出這一隊不可能失敗。第 1 局前四隊沒過、第 5 次強制（五人局的常態）。
   it('HeuristicAgent.act, rules488: 2:0 → bit 1 rejects; 1:1 → only bit 16 rejects; 0:2 → always approves; a team the loyal flow approves too is still approved', () => {
     const R1 = [proposal(1, 1, 'P1', ['P1', 'P3'], ['P1', 'P3']), proposal(1, 2, 'P2', ['P2', 'P4'], ['P2', 'P4']), proposal(1, 3, 'P3', ['P2', 'P3'], ['P2', 'P3']),

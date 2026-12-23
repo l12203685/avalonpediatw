@@ -434,6 +434,8 @@ describe('5p R1-P1 banned combos on the production path (Issue #488)', () => {
           if (corner32 === 0) {
             // Baseline decision of 2026-05-06 (v2 backlog #1): a blue leader never swaps in a seat his private knowledge bars.
             if (obs.myRole === 'merlin') for (const id of obs.knownEvils) expect(action.teamIds).not.toContain(id);
+            // 留在禁派組合上的只有梅林；派西維爾在同一格（合法的夥伴是他的兩根拇指）派合法的隊。
+            else expect(BANNED.has(combo), `${obs.myRole} at seat ${leader + 1} (${seats.join(',')}) proposed ${combo} in the corner`).toBe(false);
           } else {
             // 位元 32：死角裡也不犯禁——梅林派的是忠臣在這個位置會派的隊（帶到一個看得到的紅）。
             expect(BANNED.has(combo), `${obs.myRole} at seat ${leader + 1} (${seats.join(',')}) proposed ${combo} in the corner`).toBe(false);
