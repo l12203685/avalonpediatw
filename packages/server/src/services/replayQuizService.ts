@@ -41,6 +41,7 @@ import {
 import { isAssassinator } from '../game/assassinator';
 import { ENV_GAMES_DATASET } from './gamesDataset';
 import { normalizePlayerIdKey } from './playerKnightsStore';
+import { PrivateJsonStore, type JsonStateBackend, type StoreLogger } from './privateJsonStore';
 
 export const REPLAY_QUIZ_VERSION = 1;
 export const REPLAY_QUIZ_PATH = 'bot-state/replay-quiz.json';
@@ -774,11 +775,7 @@ export function replayQuizRepoConfig(env: NodeJS.ProcessEnv = process.env): Conc
   };
 }
 
-export interface ReplayQuizBackend {
-  readonly name: string;
-  load(): Promise<{ state: ReplayQuizState; version: string | null } | null>;
-  save(state: ReplayQuizState, version: string | null): Promise<{ ok: true; version: string | null } | { ok: false; conflict: boolean }>;
-}
+export type ReplayQuizBackend = JsonStateBackend<ReplayQuizState>;
 
 export class MemoryReplayQuizBackend implements ReplayQuizBackend {
   readonly name = 'memory';
@@ -821,31 +818,9 @@ export class GitHubReplayQuizBackend implements ReplayQuizBackend {
   }
 }
 
-export class ReplayQuizStore {
-  private state: ReplayQuizState = emptyReplayQuizState();
-  private version: string | null = null;
-  private loading: Promise<void> | null = null;
-  private writing: Promise<void> = Promise.resolve();
-  private dirty = false;
-
-  constructor(
-    readonly backend: ReplayQuizBackend,
-    private readonly logger: { warn: (m: string) => void } = { warn: (m) => console.warn(`[replay-quiz] ${m}`) },
-  ) {}
-
-  ready(): Promise<void> {
-    this.loading ??= (async (): Promise<void> => {
-      try {
-        const got = await this.backend.load();
-        if (got) {
-          this.state = mergeReplayQuizStates(got.state, this.state);
-          this.version = got.version;
-        }
-      } catch (err) {
-        this.logger.warn(`loading state from ${this.backend.name} failed (${err instanceof Error ? err.message.slice(0, 80) : typeof err})`);
-      }
-    })();
-    return this.loading;
+export class ReplayQuizStore extends PrivateJsonStore<ReplayQuizState> {
+  constructor(backend: ReplayQuizBackend, logger: StoreLogger = { warn: (m) => console.warn(`[replay-quiz] ${m}`) }) {
+    super(backend, emptyReplayQuizState(), mergeReplayQuizStates, logger);
   }
 
   getAnswers(playerId?: string): ReplayQuizAnswerRecord[] {
@@ -860,39 +835,6 @@ export class ReplayQuizStore {
       s.answers.push(record);
       s.updatedAt = record.answeredAt;
     });
-  }
-
-  private mutate(fn: (s: ReplayQuizState) => void): Promise<void> {
-    fn(this.state);
-    this.dirty = true;
-    this.writing = this.writing.then(() => this.flush());
-    return this.writing;
-  }
-
-  private async flush(): Promise<void> {
-    if (!this.dirty) return;
-    this.dirty = false;
-    for (let attempt = 0; attempt < 3; attempt++) {
-      try {
-        const res = await this.backend.save(this.state, this.version);
-        if (res.ok) {
-          this.version = res.version;
-          return;
-        }
-        if (!res.conflict) break;
-        const fresh = await this.backend.load();
-        if (fresh) {
-          this.state = mergeReplayQuizStates(fresh.state, this.state);
-          this.version = fresh.version;
-        } else {
-          this.version = null;
-        }
-      } catch (err) {
-        this.logger.warn(`saving state to ${this.backend.name} failed (${err instanceof Error ? err.message.slice(0, 80) : typeof err})`);
-        break;
-      }
-    }
-    this.dirty = true;
   }
 }
 

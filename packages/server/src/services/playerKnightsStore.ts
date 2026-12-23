@@ -23,6 +23,7 @@ import { describeChatMood, validateChatMood, type ChatMoodConfig } from '@avalon
 import { knobFor } from '../arena/knobs';
 import { loadOwnersFile } from '../arena/registry';
 import { normalizeKnightLines, validateKnightLines, type KnightLines } from './knightLines';
+import { PrivateJsonStore, type JsonStateBackend, type StoreLogger } from './privateJsonStore';
 import {
   ARENA_ROLES,
   STYLE_MAX,
@@ -861,11 +862,7 @@ export function playerKnightsRepoConfig(env: NodeJS.ProcessEnv = process.env): C
   };
 }
 
-export interface PlayerKnightsBackend {
-  readonly name: string;
-  load(): Promise<{ state: PlayerKnightsState; version: string | null } | null>;
-  save(state: PlayerKnightsState, version: string | null): Promise<{ ok: true; version: string | null } | { ok: false; conflict: boolean }>;
-}
+export type PlayerKnightsBackend = JsonStateBackend<PlayerKnightsState>;
 
 export class MemoryPlayerKnightsBackend implements PlayerKnightsBackend {
   readonly name = 'memory';
@@ -921,9 +918,6 @@ export class GitHubPlayerKnightsBackend implements PlayerKnightsBackend {
   }
 }
 
-/** 開機讀不到儲存以後，隔多久再讀一次。 */
-const LOAD_RETRY_MS = 30_000;
-
 /** 一隻騎士目前的綁定（玩家 ID＋綁定的認領）；練習擬合開始時記下來，寫回前核對。 */
 export function practiceBindingOf(rec: PlayerKnightRecord): string {
   return `${normalizePlayerIdKey(rec.playerId)}\u0000${rec.claimId ?? ''}`;
@@ -961,37 +955,25 @@ export function boundKnightIdsFromImage(): ReadonlySet<string> {
   return imageOwnerIds;
 }
 
-export class PlayerKnightsStore {
-  private state: PlayerKnightsState = emptyPlayerKnightsState();
-  private version: string | null = null;
-  private loading: Promise<void> | null = null;
-  private writing: Promise<void> = Promise.resolve();
-  private dirty = false;
-  /** 讀到過儲存裡的狀態（或確認還沒有檔案）。讀不到時不直接核准：空的記憶體狀態看不到既有的擁有者。 */
-  private loaded = false;
-  private loadFailedAt: number | null = null;
+export class PlayerKnightsStore extends PrivateJsonStore<PlayerKnightsState> {
   private resolveKnightId: ((playerId: string) => string | null) | null;
   readonly autoApprove: boolean;
-  /** 每次改動 +1；persistedGen＝最後一次存成功時已包含到第幾次改動（判斷「這一次改動存到了沒」）。 */
-  private gen = 0;
-  private persistedGen = 0;
   /**
    * 送出中、還沒確定存到的認領 → 送出前那個 ID 的騎士紀錄（沒有就 undefined）。這些認領不算進待審筆數、
    * 不給站長看；直接核准綁上的騎士也先不對外（對外照送出前的樣子）。
    */
   private readonly unconfirmedClaimIds = new Map<string, PlayerKnightRecord | undefined>();
-  /** 存檔撞到衝突、跟儲存合併過幾次（合併過就不收回沒存到的認領：合併可能已經動到別人的認領）。 */
-  private merges = 0;
 
   constructor(
-    readonly backend: PlayerKnightsBackend,
-    private readonly logger: { warn: (m: string) => void; info?: (m: string) => void } = {
+    backend: PlayerKnightsBackend,
+    logger: StoreLogger = {
       warn: (m) => console.warn(`[player-knights] ${m}`),
       // eslint-disable-next-line no-console
       info: (m) => console.info(`[player-knights] ${m}`),
     },
     opts: PlayerKnightsStoreOptions = {},
   ) {
+    super(backend, emptyPlayerKnightsState(), mergePlayerKnightsStates, logger);
     this.autoApprove = opts.autoApprove ?? knightClaimsAutoApprove();
     this.resolveKnightId = opts.resolveKnightId ?? null;
   }
@@ -1001,33 +983,13 @@ export class PlayerKnightsStore {
     this.resolveKnightId = fn;
   }
 
-  ready(): Promise<void> {
-    // 上一次讀不到儲存：過一段時間再讀一次（不是每個請求都等一次逾時）。
-    if (this.loading && !this.loaded && this.loadFailedAt !== null && Date.now() - this.loadFailedAt >= LOAD_RETRY_MS) {
-      this.loading = null;
+  protected async onLoaded(): Promise<void> {
+    if (!this.autoApprove) return;
+    try {
+      await this.approvePendingWithoutConflict();
+    } catch (err) {
+      this.logger.warn(`auto-approving pending claims failed (${err instanceof Error ? err.name : typeof err})`);
     }
-    this.loading ??= (async (): Promise<void> => {
-      this.loadFailedAt = null;
-      try {
-        const got = await this.backend.load();
-        if (got) {
-          this.state = mergePlayerKnightsStates(got.state, this.state);
-          this.version = got.version;
-        }
-        this.loaded = true;
-      } catch (err) {
-        this.loadFailedAt = Date.now();
-        this.logger.warn(`loading state from ${this.backend.name} failed (${err instanceof Error ? err.message.slice(0, 80) : typeof err})`);
-      }
-      if (this.autoApprove && this.loaded) {
-        try {
-          await this.approvePendingWithoutConflict();
-        } catch (err) {
-          this.logger.warn(`auto-approving pending claims failed (${err instanceof Error ? err.name : typeof err})`);
-        }
-      }
-    })();
-    return this.loading;
   }
 
   getState(): PlayerKnightsState {
@@ -1543,60 +1505,6 @@ export class PlayerKnightsStore {
       s.updatedAt = now;
     });
     return { ok: true, data: saved };
-  }
-
-  /**
-   * 改狀態並排進寫入佇列；resolve 成 true＝有一次成功的存檔已包含這次改動（自己這輪或同一批的前一輪），
-   * false＝排到的那輪沒存到。
-   */
-  private mutate(fn: (s: PlayerKnightsState) => void, onNotSaved?: (s: PlayerKnightsState) => void): Promise<boolean> {
-    fn(this.state);
-    this.dirty = true;
-    const mine = ++this.gen;
-    const mergesBefore = this.merges;
-    const result = this.writing
-      .then(() => this.flush())
-      .then(() => {
-        const ok = this.persistedGen >= mine;
-        // 在佇列裡收尾：下一輪存檔一定在這之後才拿 state。合併過就不收（合併可能因為這筆改了別人的認領，
-        // 收掉這筆也改不回去；留著讓下一輪存檔一起存）。
-        if (!ok && onNotSaved && this.merges === mergesBefore) onNotSaved(this.state);
-        return ok;
-      });
-    this.writing = result.then(() => undefined);
-    return result;
-  }
-
-  private async flush(): Promise<void> {
-    if (!this.dirty) return;
-    this.dirty = false;
-    for (let attempt = 0; attempt < 3; attempt++) {
-      try {
-        // backend.save 一開始就把 state 序列化，所以這輪存的是到 gen 為止的改動。
-        const gen = this.gen;
-        const res = await this.backend.save(this.state, this.version);
-        if (res.ok) {
-          this.version = res.version;
-          this.persistedGen = Math.max(this.persistedGen, gen);
-          this.loaded = true;
-          return;
-        }
-        if (!res.conflict) break;
-        const fresh = await this.backend.load();
-        if (fresh) {
-          this.state = mergePlayerKnightsStates(fresh.state, this.state);
-          this.merges += 1;
-          this.version = fresh.version;
-          this.loaded = true;
-        } else {
-          this.version = null;
-        }
-      } catch (err) {
-        this.logger.warn(`saving state to ${this.backend.name} failed (${err instanceof Error ? err.message.slice(0, 80) : typeof err})`);
-        break;
-      }
-    }
-    this.dirty = true;
   }
 }
 

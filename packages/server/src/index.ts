@@ -38,6 +38,7 @@ import {
   setSelfPlayActivityProbe,
 } from './ai/SelfPlayScheduler';
 import { flushLearningCorpus } from './services/aiLearningCorpus';
+import { flushPrivateStores, privateStoresHealth } from './services/privateJsonStore';
 import { ensureAdminsSeed } from './services/AdminService';
 import {
   initializeBots,
@@ -165,6 +166,7 @@ app.get('/health', (_req, res) => {
     supabase: isSupabaseReady() ? 'connected' : 'not configured',
     selfPlay: getSelfPlayStatus(),
     process: getProcessGuardStatus(),
+    stores: privateStoresHealth(),
   });
 });
 
@@ -332,6 +334,7 @@ function shutdown(signal: NodeJS.Signals): void {
     shutdownBots(),
     flushLearningCorpus(),
     flushDailyWebAnswers(),
+    flushPrivateStores(),
   ]).finally(() => process.exit(0));
 }
 process.on('SIGTERM', shutdown);

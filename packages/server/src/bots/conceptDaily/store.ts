@@ -10,6 +10,7 @@
 
 import { createHash } from 'crypto';
 import { repoWriteKey, serializeRepoWrite } from '../../services/githubRepoWrites';
+import { PrivateJsonStore, type JsonStateBackend, type StoreLogger } from '../../services/privateJsonStore';
 import type { ConceptPlatform, ConceptStateRepoConfig } from './config';
 import type { DayPlan } from './plan';
 
@@ -87,12 +88,7 @@ export function pruneState(s: ConceptDailyState): ConceptDailyState {
   return s;
 }
 
-/** 狀態放哪裡：load 讀整份（沒有就 null），save 寫整份（version = load 拿到的版本；衝突回 'conflict'）。 */
-export interface StateBackend {
-  readonly name: string;
-  load(): Promise<{ state: ConceptDailyState; version: string | null } | null>;
-  save(state: ConceptDailyState, version: string | null): Promise<{ ok: true; version: string | null } | { ok: false; conflict: boolean }>;
-}
+export type StateBackend = JsonStateBackend<ConceptDailyState>;
 
 export class MemoryBackend implements StateBackend {
   readonly name = 'memory';
@@ -114,10 +110,10 @@ type Fetch = typeof fetch;
 /**
  * GitHub Contents API 上的一個 JSON 檔（private repo）：讀回內容與 sha；寫入帶 sha（別人先寫了 → conflict）。
  * 每日小觀念（下面的 GitHubBackend）和模擬瓦進行中的題目（simulation/persist.ts）共用。log 只寫狀態碼。
- * `timeoutMs`：每個請求最久等多久（沒給 = 不設）。
+ * `timeoutMs`：每個請求最久等多久。
  */
 export class GitHubJsonFile {
-  constructor(private readonly cfg: ConceptStateRepoConfig, private readonly fetchImpl: Fetch = fetch, private readonly timeoutMs?: number) {}
+  constructor(private readonly cfg: ConceptStateRepoConfig, private readonly fetchImpl: Fetch = fetch, private readonly timeoutMs = 8_000) {}
 
   private headers(): Record<string, string> {
     return { Authorization: `Bearer ${this.cfg.token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'avalonpediatw-bot' };
@@ -128,13 +124,9 @@ export class GitHubJsonFile {
     return withRef ? `${base}?ref=${encodeURIComponent(this.cfg.branch)}` : base;
   }
 
-  private signal(): { signal?: AbortSignal } {
-    return this.timeoutMs ? { signal: AbortSignal.timeout(this.timeoutMs) } : {};
-  }
-
   /** 檔案不存在 → null；讀不到（網路、權杖）→ 丟錯（訊息只有狀態碼）。`json` 是 JSON.parse 的結果（空檔 = null）。 */
   async read(): Promise<{ json: unknown; sha: string | null } | null> {
-    const res = await this.fetchImpl(this.url(true), { headers: this.headers(), ...this.signal() });
+    const res = await this.fetchImpl(this.url(true), { headers: this.headers(), signal: AbortSignal.timeout(this.timeoutMs) });
     if (res.status === 404) return null;
     if (!res.ok) throw new Error(`state GET ${res.status}`);
     const body = (await res.json()) as { content?: string; sha?: string; encoding?: string };
@@ -154,7 +146,7 @@ export class GitHubJsonFile {
     if (sha) body.sha = sha;
     // 同一個 repo 的寫入排隊（帳號庫的註冊、改密碼也寫這個 repo；同時寫會有一個被 GitHub 拒絕）。
     const res = await serializeRepoWrite(repoWriteKey(this.cfg.repo, this.cfg.branch), () => this.fetchImpl(this.url(false), {
-      method: 'PUT', headers: { ...this.headers(), 'Content-Type': 'application/json' }, body: JSON.stringify(body), ...this.signal(),
+      method: 'PUT', headers: { ...this.headers(), 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(this.timeoutMs),
     }));
     if (res.ok) {
       const out = (await res.json().catch(() => ({}))) as { content?: { sha?: string } };
@@ -184,42 +176,10 @@ export class GitHubBackend implements StateBackend {
   }
 }
 
-/**
- * 狀態本身：開機讀一次（之後都用記憶體裡的），每次改動排隊寫回（一次只寫一個；衝突就重讀、合併、再寫一次）。
- * 讀不到（網路、權杖）就從空的開始，寫回時再合併。
- */
-export class ConceptStateStore {
-  private state: ConceptDailyState = emptyState();
-  private version: string | null = null;
-  private loading: Promise<void> | null = null;
-  private loaded = false;
-  private writing: Promise<void> = Promise.resolve();
-  private dirty = false;
-
-  constructor(
-    readonly backend: StateBackend,
-    private readonly logger: { warn: (m: string) => void } = { warn: (m) => console.warn(`[concept-daily] ${m}`) },
-  ) {}
-
-  /** 讀一次（重複呼叫等同一個）。 */
-  ready(): Promise<void> {
-    this.loading ??= (async (): Promise<void> => {
-      try {
-        const got = await this.backend.load();
-        if (got) {
-          this.state = mergeStates(got.state, this.state);
-          this.version = got.version;
-        }
-      } catch (err) {
-        this.logger.warn(`loading state from ${this.backend.name} failed (${err instanceof Error ? err.message.slice(0, 80) : typeof err})`);
-      }
-      this.loaded = true;
-    })();
-    return this.loading;
-  }
-
-  isLoaded(): boolean {
-    return this.loaded;
+/** 狀態本身（讀、寫、重試在 services/privateJsonStore.ts）。 */
+export class ConceptStateStore extends PrivateJsonStore<ConceptDailyState> {
+  constructor(backend: StateBackend, logger: StoreLogger = { warn: (m) => console.warn(`[concept-daily] ${m}`) }) {
+    super(backend, emptyState(), mergeStates, logger);
   }
 
   get(): ConceptDailyState {
@@ -227,37 +187,10 @@ export class ConceptStateStore {
   }
 
   /** 改動記憶體裡的狀態，然後排隊寫回。回傳寫完的 promise（測試等它；正式不用等）。 */
-  update(fn: (s: ConceptDailyState) => void): Promise<void> {
-    fn(this.state);
-    pruneState(this.state);
-    this.dirty = true;
-    this.writing = this.writing.then(() => this.flush());
-    return this.writing;
-  }
-
-  private async flush(): Promise<void> {
-    if (!this.dirty) return;
-    this.dirty = false;
-    for (let attempt = 0; attempt < 3; attempt++) {
-      try {
-        const res = await this.backend.save(this.state, this.version);
-        if (res.ok) {
-          this.version = res.version;
-          return;
-        }
-        if (!res.conflict) break;
-        const fresh = await this.backend.load();
-        if (fresh) {
-          this.state = mergeStates(fresh.state, this.state);
-          this.version = fresh.version;
-        } else {
-          this.version = null;
-        }
-      } catch (err) {
-        this.logger.warn(`saving state to ${this.backend.name} failed (${err instanceof Error ? err.message.slice(0, 80) : typeof err})`);
-        break;
-      }
-    }
-    this.dirty = true; // 下一次改動時再試
+  update(fn: (s: ConceptDailyState) => void): Promise<boolean> {
+    return this.mutate((s) => {
+      fn(s);
+      pruneState(s);
+    });
   }
 }

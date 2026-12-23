@@ -5,7 +5,7 @@
 import express from 'express';
 import { sign } from 'jsonwebtoken';
 import request from 'supertest';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createKnightsRouter } from '../routes/knights';
 import { AvatarStore, AVATAR_MAX_BYTES, canonicalizeAvatarJpeg, decodeAvatarBase64, MemoryAvatarBackend } from '../services/knightAvatar';
 import { MemoryPlayerKnightsBackend, PlayerKnightsStore } from '../services/playerKnightsStore';
@@ -27,9 +27,9 @@ function account(uid: string, email: string): AccountRecord {
   return { userId: uid, accountName: uid, primaryEmail: email, emails: [email], emailsVerified: [email], displayName: uid, photoUrl: null };
 }
 
-function setup() {
+function setup(avatarBackend = new MemoryAvatarBackend()) {
   const store = new PlayerKnightsStore(new MemoryPlayerKnightsBackend(), undefined, { autoApprove: false });
-  const avatarStore = new AvatarStore(new MemoryAvatarBackend());
+  const avatarStore = new AvatarStore(avatarBackend);
   const accounts: Record<string, AccountRecord> = {
     'uid-admin': account('uid-admin', 'L12203685@gmail.com'),
     'uid-alice': account('uid-alice', 'alice@example.com'),
@@ -218,6 +218,38 @@ describe('avatar routes: store, serve, remove', () => {
     const bobClaim = store.getClaimsByUid('uid-bob')[0].id;
     expect((await request(app).post(`/api/knights/admin/claims/${bobClaim}/revoke`).set(...auth('uid-admin')).send({})).status).toBe(200);
     expect(avatarStore.get('ED')?.ownerUid).toBe('uid-carol');
+  });
+
+  it('頭貼檔還讀不到時：撤銷、移除都回 503、什麼都不動（以前會撤銷成功、頭貼留著）；讀到以後撤銷連頭貼一起拿掉', async () => {
+    const backend = new MemoryAvatarBackend();
+    await new AvatarStore(backend).set('ED', 'uid-alice', canonicalizeOk());
+    const load = backend.load.bind(backend);
+    let offline = true;
+    backend.load = async () => { if (offline) throw new Error('state GET 503'); return load(); };
+    const { app, store, avatarStore } = setup(backend);
+    await claim(app, 'uid-alice', 'ED', true);
+    const claimId = store.getClaimsByUid('uid-alice')[0].id;
+    const revoke = () => request(app).post(`/api/knights/admin/claims/${claimId}/revoke`).set(...auth('uid-admin')).send({});
+    for (const res of [
+      await revoke(),
+      await request(app).delete('/api/knights/admin/avatar/ED').set(...auth('uid-admin')),
+      await request(app).delete('/api/knights/me/avatar').set(...auth('uid-alice')),
+      await request(app).put('/api/knights/me/avatar').set(...auth('uid-alice')).send({ image: b64('A') }),
+      await request(app).get('/api/knights/avatars'),
+      await request(app).get('/api/knights/avatar/ED'),
+    ]) expect([res.status, res.body.code]).toEqual([503, 'unavailable']);
+    expect(store.getKnightByPlayerId('ED')?.ownerUid).toBe('uid-alice');
+    offline = false;
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 31_000); // 離上次失敗滿 30 秒才再讀
+    try {
+      expect((await revoke()).status).toBe(200);
+    } finally {
+      clock.mockRestore();
+    }
+    expect(avatarStore.get('ED')).toBeNull();
+    const reloaded = new AvatarStore(backend);
+    await reloaded.ready();
+    expect(reloaded.get('ED')).toBeNull();
   });
 
   it('the avatar file is private-repo JSON and merges concurrent writes (newer wins, removal sticks)', async () => {
