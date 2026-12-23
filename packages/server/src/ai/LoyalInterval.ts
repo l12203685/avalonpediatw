@@ -16,6 +16,7 @@ import type { AgentTuning } from './AgentTuning';
 import type { AgentAction, PlayerObservation } from './types';
 import { bayesOptionsOf, bayesWorlds } from './belief/BayesBelief';
 import { INTERVAL_PATH, INTERVAL_SAFE_CLEAN, intervalBoundText, intervalPick, intervalPlain, intervalSeats, intervalSideText, intervalView, type IntervalCandidate, type IntervalPickResult, type IntervalView } from './belief/intervalView';
+import { keepOwnTeamApprove488 } from './GoodLeadConsistent';
 import { ironTeamBreach } from './IronGate';
 import { ironViewNow } from './IronRead';
 import { provenRedBar } from './ProvenRed';
@@ -297,6 +298,8 @@ export function loyalIntervalVote(
   if (!r) return action;
   if (record) loyalIntervalStats.votes += 1;
   if (r.vote === null || r.vote === action.vote) return action;
+  // 自己這一局派過的隊被別人再派一次：不改成反對（`rules488` 位元 4）。
+  if (!r.vote && keepOwnTeamApprove488(tuning, obs)) return action;
   if (record) { if (r.vote) loyalIntervalStats.toApprove += 1; else loyalIntervalStats.toReject += 1; }
   return { ...action, vote: r.vote };
 }

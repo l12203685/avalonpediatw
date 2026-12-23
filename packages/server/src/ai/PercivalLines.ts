@@ -25,7 +25,7 @@ import { bayesOptionsOf, bayesWorlds } from './belief/BayesBelief';
 import { anyGate, certaintyFor, gateOptionsFrom, teamGateBreach } from './LogicGates';
 import { ironTeamBreach } from './IronGate';
 import { provenReds } from './ProvenRed';
-import { ownVoteRejects } from './GoodLeadConsistent';
+import { keepOwnTeamApprove488, ownVoteRejects } from './GoodLeadConsistent';
 import { isForcedVoteRecord } from './belief/BeliefOptions';
 
 /** 診斷計數（不影響決策）。 */
@@ -241,7 +241,8 @@ export const PERCIVAL_INFORMED_VOTE_SCORE = 2;
 export const PERCIVAL_VOTE_REJECT_BELOW = 0.35;
 
 /**
- * 派西的票（`percivalLines` 且 `percivalInformedRead` > 0）：第 3 局起非強制的提議（第 1、2 局照 D3 的一般票規則不動）、自己不是隊長；
+ * 派西的票（`percivalLines` 且 `percivalInformedRead` > 0）：第 3 局起非強制的提議（第 1、2 局照 D3 的一般票規則不動）、自己不是隊長
+ * （也不是自己這一局派過的隊被別人再派一次：`rules488` 位元 4）；
  * 隊上有拇指以外「像有資訊」的人（分數 ≥ 2），而且傾斜後的後驗（分出梅林時只看梅林那一邊）說這隊成功率 < 0.35 → 反對。其他情況同一個動作。
  */
 export function percivalLinesVote(tuning: Readonly<AgentTuning>, obs: PlayerObservation, action: AgentAction): AgentAction {
@@ -251,7 +252,7 @@ export function percivalLinesVote(tuning: Readonly<AgentTuning>, obs: PlayerObse
   if ((obs.knownWizards ?? []).length !== 2 || (obs.currentRound ?? 1) < 3 || (obs.failCount ?? 0) >= 4) return action;
   if (obs.currentLeader === obs.myPlayerId) return action;
   const team = obs.proposedTeam ?? [];
-  if (team.length === 0) return action;
+  if (team.length === 0 || keepOwnTeamApprove488(tuning, obs)) return action;
   const scores = percivalInformedScores(obs);
   if (!team.some((id) => (scores.get(id) ?? 0) >= PERCIVAL_INFORMED_VOTE_SCORE)) return action;
   percivalLinesStats.votes++;
