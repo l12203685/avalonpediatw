@@ -99,6 +99,19 @@ describe('和座位號碼無關（站長 11/10）；湖的是合法的人；選�
   }, SLOW);
 });
 
+describe('大家完全一樣', () => {
+  it('沒有任何紀錄可以分 → 下一局的尾家，不是座位最前面的人', () => {
+    const ids = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P8', 'P9', 'P10'];
+    const blank = { myPlayerId: 'P3', myRole: 'loyal', myTeam: 'good', playerCount: 10, allPlayerIds: ids, knownEvils: [], currentRound: 1, currentLeader: 'P7', failCount: 0,
+      questResults: [], gamePhase: 'team_select', proposedTeam: [], voteHistory: [], questHistory: [], lakeHistory: [] } as unknown as PlayerObservation;
+    // `ownView`＝忠臣開局自己的看法，還沒有人派隊時是隨機抽的；關掉才是真的一樣。
+    const c = lakeValueChoice({ ...ON, ownView: 0 }, blank, ids.filter((id) => id !== 'P3'))!;
+    expect(c.tail).toBe('P1');
+    expect(c.pick.id).toBe('P1');
+    expect(lakeValueChoice({ ...ON, ownView: 0 }, { ...blank, currentLeader: 'P9' }, ids.filter((id) => id !== 'P3'))!.pick.id).toBe('P9'); // 尾家是自己 → 下一局第一個隊長
+  }, SLOW);
+});
+
 describe('誰能用、誰不受影響', () => {
   it('紅方持湖：開關開著、關著選的一樣（含假裝成忠臣的那一條）', () => {
     const obs = spot('803924', `${TAIL25}/2490/ooox`);

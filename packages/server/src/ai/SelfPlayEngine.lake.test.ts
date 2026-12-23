@@ -192,8 +192,8 @@ describe('SelfPlayEngine — pickLadyTarget (smart path)', () => {
   });
 
   it('good holder ascending preference is deterministic by tiebreak when scores tie', () => {
-    // Empty history → everybody is the same. Default (`lakeValue`): the tail of the next round, never the seat number (owner 11/10).
-    // The older model sorted ties by allPlayerIds order.
+    // Empty history → all candidates score 0. The older model (`lakeValue` off) sorted ties by allPlayerIds order.
+    // `lakeValue` never does (owner 11/10): LakeValue.test.ts.
     const ids = ['P1', 'P2', 'P3', 'P4', 'P5'];
     const obs = makeObs({
       myPlayerId:   'P1',
@@ -204,7 +204,6 @@ describe('SelfPlayEngine — pickLadyTarget (smart path)', () => {
       questHistory: [],
     });
     const validTargets = ['P2', 'P3', 'P4', 'P5'];
-    expect(engine.pickLadyTarget('good', obs, validTargets, PRODUCTION)).toBe('P5');
     expect(engine.pickLadyTarget('good', obs, validTargets, { ...PRODUCTION, lakeValue: 0 })).toBe('P2');
   });
 
