@@ -421,8 +421,9 @@ describe('HeuristicAgent.selectPercivalTeam (fallback path) — percivalNoThumbs
 
 describe('post-game review (explain.replayRule)', () => {
   it('names the rule for an R1 Percival team with the switch on and checks the replay', () => {
+    // 這裡只驗前向推理那一步的說明；站邊（`percivalStance`，#678）在它之後，第 1 局也會說話，見 `PercivalStance.test.ts`。
     const o = r1(['P3', 'P7'], 2);
-    const agent = new HeuristicAgent(o.myPlayerId, undefined, undefined, tuned(true));
+    const agent = new HeuristicAgent(o.myPlayerId, undefined, undefined, { ...tuned(true), percivalStance: 0 });
     const real = forwardTeam(o, true);
     const r = replayRule(o, agent, { type: 'team_select', teamIds: real }, { forwardActive: true });
     expect(r?.rule).toMatch(/^派西首局不放拇指/);

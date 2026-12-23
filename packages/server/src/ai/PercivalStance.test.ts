@@ -97,6 +97,21 @@ describe('分得出來：整隊照那個世界', () => {
   });
 });
 
+describe('紅方兩勝的第 4 局（要兩張失敗）：兩根都帶（#602 第 7 點）', () => {
+  it('4、7 已經確定是好人，別的隊都明顯比較不穩：派 13478，理由說清楚；位元 8 關著就不會', () => {
+    // 湖：3 家自己湖過 7、4，兩個都說好。
+    const o0 = spot('285931', '102, 201, 392, 450, 582, oox, 6952, 7180, 8125, 9056 123+, oooo, 0>3 o, 0596, 1058, 2961 345+, ooox, 3>4 o', '3');
+    const id = (n: number): string => o0.allPlayerIds[n - 1];
+    const o: PlayerObservation = { ...o0, lakeHistory: [{ ...o0.lakeHistory![0], holderId: id(3), targetId: id(7) }, o0.lakeHistory![1]], myLakeResults: [{ ...o0.myLakeResults![0], round: 2, targetId: id(7) }, o0.myLakeResults![0]] };
+    // 機器人桌的讀法認為 23478 也差不多穩（不到 0.85 才算明顯），所以不用兩根都帶。
+    everywhere(o, (t, n) => expect(t, n).toBe(n === 'bot' ? '23478' : '13478'));
+    const p = percivalFlowPick(tuningOf(TABLES.human), o)!;
+    expect(percivalFlowPlain(o, p).plain).toMatch(/這一局要兩張失敗才失敗，兩根拇指裡只有莫甘娜是紅.*兩根都帶也過得了/);
+    const off = sent(o, { ...TABLES.human, percivalStance: 7 });
+    expect(off.includes('1') && off.includes('8')).toBe(false);
+  });
+});
+
 describe('站邊的規則', () => {
   it('stanceOf：確定 → 拇指的動作（差距再小也選）→ 份量；其他分不出來', () => {
     expect(stanceOf(0.5, [true, false], [false, false], 0.65)).toMatchObject({ stance: 'A', why: 'certain' });

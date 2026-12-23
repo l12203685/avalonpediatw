@@ -413,7 +413,9 @@ export const PERCIVAL_THUMB_WHITE = 0.3;
 export function percivalThumbWhites(obs: PlayerObservation): number {
   const [A, B] = obs.knownWizards ?? [];
   let d = 0;
-  for (const v of flowRecords1210(obs)) { const w = outsideWhites(v); if (w.includes(A)) d += 1; if (w.includes(B)) d -= 1; }
+  // 出任務開紅的隊不算：梅林看得到隊上的紅，外白那一隊不會讓他更像梅林（真人牌譜：246 個局面，+0.02 [−0.14, +0.23]）。
+  const red = (v: VoteRecord): boolean => v.approved === true && (obs.questHistory ?? []).some((q) => q.round === v.round && (q.failCount ?? 0) > 0);
+  for (const v of flowRecords1210(obs)) { if (red(v)) continue; const w = outsideWhites(v); if (w.includes(A)) d += 1; if (w.includes(B)) d -= 1; }
   return d;
 }
 

@@ -214,6 +214,8 @@ describe('投票先看尾家：自己的派票、梅林、範圍', () => {
     const r = read(0.85, 0.35, [['s5', 0.65, 0.35]]);
     const seat = { myRole: 'percival', knownWizards: ['s5', 's8'] } as const;
     expect([why(seat, r), why(seat, { ...r, key: true })]).toEqual(['thumbTail', 'wash']);
+    // 站邊開著時問 `percivalStance`：分不出來才算，分得出來就照比較投（不再看尾家多紅）。
+    expect((['none', 'A', 'B'] as const).map((stance) => why(seat, { ...r, stance }))).toEqual(['thumbTail', 'wash', 'wash']);
   });
 
   it('紅方兩勝、尾家可信、這隊比我叫得出來最乾淨的隊差很多 → 內黑；少一樣都照正常票', () => {
