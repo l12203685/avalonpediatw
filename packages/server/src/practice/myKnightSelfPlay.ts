@@ -34,6 +34,7 @@ import {
   explainSnapshot,
   explainTeamProposal,
   explainTeamVote,
+  tuningOf,
   type DecisionExplanation,
 } from '../ai/explain';
 import { assassinatorRole } from '../game/assassinator';
@@ -165,7 +166,7 @@ type Input =
 
 /** 一步的動作、細節、理由（跟練習局 `GameServer.preparePracticeTrace` 同一套文字）。 */
 export function describeDecision(live: PlayerObservation, input: Input, agent: AvalonAgent | undefined, role: Role, team: 'good' | 'evil'): NewEntry {
-  const obs = explainSnapshot(live) ?? live;
+  const obs = explainSnapshot(live, agent) ?? live;
   const proposalsSoFar = obs.voteHistory.filter((v) => v.round === obs.currentRound).length;
   let attempt = proposalsSoFar;
   let action = '';
@@ -192,14 +193,14 @@ export function describeDecision(live: PlayerObservation, input: Input, agent: A
     case 'lake_target':
       action = `湖 ${seatLabelZh(seatOf(obs, input.targetId))}`;
       detail = { target: seatOf(obs, input.targetId) };
-      explain = (): DecisionExplanation => explainLakeTarget(obs, input.targetId, input.eligible);
+      explain = (): DecisionExplanation => explainLakeTarget(obs, input.targetId, input.eligible, tuningOf(agent));
       break;
     case 'lake_declare':
       action = input.claim === null
         ? `不公開 ${seatLabelZh(seatOf(obs, input.targetId))} 的湖中結果`
         : `宣告 ${seatLabelZh(seatOf(obs, input.targetId))} 是${input.claim === 'good' ? '好人' : '壞人'}`;
       detail = { target: seatOf(obs, input.targetId), claim: input.claim, actual: input.actual };
-      explain = (): DecisionExplanation => explainLakeClaim(obs, input.targetId, input.actual, input.claim);
+      explain = (): DecisionExplanation => explainLakeClaim(obs, input.targetId, input.actual, input.claim, tuningOf(agent));
       break;
     case 'assassinate':
       action = `刺殺 ${seatLabelZh(seatOf(obs, input.targetId))}`;

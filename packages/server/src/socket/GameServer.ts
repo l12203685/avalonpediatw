@@ -56,6 +56,7 @@ import {
   explainTeamVote,
   explainEvidenceSteps,
   explainSnapshot,
+  tuningOf,
   type DecisionExplanation,
 } from '../ai/explain';
 import { plainFallback } from '../ai/explainPlain';
@@ -5298,7 +5299,7 @@ export class GameServer implements LiveSnapshotHost {
       if (!player?.role || (player.team !== 'good' && player.team !== 'evil')) return null;
       // 理由（重算引擎、白話的「拿掉一件事重算」）很花 CPU：不在機器人出手的路上算，留到空檔（practiceExplains）。
       // 觀察跟房間共用紀錄陣列，所以先複製一份當下的；複製不了就照舊當場算。
-      const snap = explainSnapshot(obs);
+      const snap = explainSnapshot(obs, 'agent' in input ? input.agent : undefined);
       const src = snap ?? obs;
       const seatOf = (id: string): number => obs.allPlayerIds.indexOf(id) + 1;
       const seatsZh = (ids: readonly string[]): string =>
@@ -5330,14 +5331,14 @@ export class GameServer implements LiveSnapshotHost {
         case 'lake_target':
           action = `湖 ${seatLabelZh(seatOf(input.targetId))}`;
           detail = { target: seatOf(input.targetId) };
-          explain = (): DecisionExplanation => explainLakeTarget(src, input.targetId, [...input.eligible]);
+          explain = (): DecisionExplanation => explainLakeTarget(src, input.targetId, [...input.eligible], tuningOf(this.botAgents.get(botId)));
           break;
         case 'lake_declare':
           action = input.claim === null
             ? `不公開 ${seatLabelZh(seatOf(input.targetId))} 的湖中結果`
             : `宣告 ${seatLabelZh(seatOf(input.targetId))} 是${input.claim === 'good' ? '好人' : '壞人'}`;
           detail = { target: seatOf(input.targetId), claim: input.claim, actual: input.actual };
-          explain = (): DecisionExplanation => explainLakeClaim(src, input.targetId, input.actual, input.claim);
+          explain = (): DecisionExplanation => explainLakeClaim(src, input.targetId, input.actual, input.claim, tuningOf(this.botAgents.get(botId)));
           break;
         case 'assassinate':
           action = `刺殺 ${seatLabelZh(seatOf(input.targetId))}`;

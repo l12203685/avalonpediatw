@@ -85,7 +85,6 @@ export function seesAllies(obs: PlayerObservation): boolean {
   return obs.myTeam === 'evil' && !isOberon(obs);
 }
 
-
 /** 0..1 的紅方嫌疑 → wiki 的陣營光譜（鐵好 ⇔ 偏好 ⇔ 中立 ⇔ 偏壞 ⇔ 鐵壞）。 */
 export function leanTxt(p: number): string {
   if (p >= 0.99) return '鐵壞';
@@ -779,17 +778,19 @@ export function plainActionTxt(obs: PlayerObservation, action: AgentAction): str
 }
 
 /**
- * 重算出來的引擎決定和實際的動作不同時，「所以」這一段的開頭。只說實際做了什麼、引擎本來會怎麼做；引擎的理由不拿來解釋實際的動作
- * （站長 2026-12-10：玩家看到「它投反對…所以它贊成」）。
- * - 殘差層（AI騎士 模仿那位真人的習慣）換掉的：「這手是模仿那位真人玩家的習慣【經驗】：它投反對（內黑，異常票）；引擎本來會投贊成。」
- * - 其他（抽籤之類的隨機成分）：「這步有抽籤的成分：它投反對…；重算時引擎抽到的是投贊成。」
- * `engine` 不知道（重算有兩種抽法）時只說換過。
+ * 引擎的決定和實際的動作不同時，「所以」這一段的開頭。只說實際做了什麼、引擎本來會怎麼做；引擎的理由不拿來解釋實際的動作
+ * （站長 2026-12-10：玩家看到「它投反對…所以它贊成」）。`why`：
+ * - `imitated` = 殘差層（AI騎士 模仿那位真人的習慣）換掉的：「這手是模仿那位真人玩家的習慣【經驗】：它投反對（內黑，異常票）；引擎本來會投贊成。」
+ * - `drawn` = 沒有留下當時的決定、重算又抽到別的（照紀錄補算時才有）：「這步有抽籤的成分：它投反對…」；
+ * - `replaced` = 推理完之後被另一條規則換掉。
+ * `engine` = 引擎本來的動作（不確定時 null，只說換過）。
  */
-export function plainMismatch(residual: boolean, actual: string, engine: string | null): string {
-  if (residual) {
-    return `這手是模仿那位真人玩家的習慣【經驗】：${actual}${engine ? `；引擎本來會${engine}` : '；引擎本來的決定不一樣'}。引擎的理由不適用於這一手，所以不列（規則原文在細節裡）`;
+export function plainMismatch(why: 'imitated' | 'drawn' | 'replaced', actual: string, engine: string | null): string {
+  switch (why) {
+    case 'imitated': return `這手是模仿那位真人玩家的習慣【經驗】：${actual}${engine ? `；引擎本來會${engine}` : '；引擎本來的決定不一樣'}。引擎的理由不適用於這一手，所以不列（規則原文在細節裡）`;
+    case 'drawn': return `這步有抽籤的成分：${actual}。重算不一定抽到同一手，那一次的理由不適用，所以不列（規則原文在細節裡）`;
+    case 'replaced': return `${actual}：它推理完之後，這一手被另一條規則換掉${engine ? `（原本要${engine}）` : ''}。原本的理由不適用於這一手，所以不列（規則原文在細節裡）`;
   }
-  return `這步有抽籤的成分：${actual}${engine ? `；重算時引擎抽到的是${engine}` : '；重算時引擎的決定不一樣'}。重算那一次的理由不適用於這一手，所以不列（規則原文在細節裡）`;
 }
 
 export function plainFallback(): string {

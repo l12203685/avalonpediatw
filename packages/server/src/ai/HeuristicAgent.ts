@@ -756,7 +756,7 @@ function forwardReasoningEnabled(): boolean {
 function createForwardAgent(
   agentId: string,
   baseline: HeuristicAgent,
-): { act: (obs: PlayerObservation) => AgentAction } {
+): ForwardAgent {
   return new ForwardAgent(agentId, baseline);
 }
 
@@ -875,8 +875,16 @@ export class HeuristicAgent implements AvalonAgent {
     }
     // 鐵邏輯（IronGate.ts／IronRead.ts，站長 2026-12-05「從任意第三方去讀每個人的主觀視角，也必須成立」）：任何一條路徑挑出來的
     // 提議與投票，最後一步都要過。沒有開關（INV-IR-LOCK）。
-    return enforceIronRules(obs, this.act0(obs));
+    const action = enforceIronRules(obs, this.act0(obs));
+    if (this.lastForward?.obs === obs) this.lastForward.action = action;
+    return action;
   }
+
+  /**
+   * 解釋端用（決策不讀）：上一個決定拿到的觀察、走的前向推理（它的 `last` = 當時的動作和軌跡）、最後送出的動作。
+   * 理由照這一份說（explain.ts `decisionOf`），不必重算：重算會重新抽籤，講成別的分支，也多花一次決策的 CPU。
+   */
+  lastForward: { obs: PlayerObservation; forward: ForwardAgent; action: AgentAction } | null = null;
 
   /**
    * 派西的五條線（`percivalLines`，PercivalLines.ts）：派西的提議與投票在所有層之後、鐵邏輯之前再看一次（關著：同一個動作）。
@@ -922,7 +930,9 @@ export class HeuristicAgent implements AvalonAgent {
       // Round 53 `exactPick53` (Round53.ts): a loyal / Percival leader's final team → the highest P(no red) team (off by default).
       // Round 98 `overFail98c` (Round98.ts): a lone red's fail card may turn into a success when a red it cannot see may be on the team (off: unchanged).
       // `redKeepCard99` (RedKeepCard99.ts): two recognised reds on one team — the one who already played a mission keeps its card, the newcomer reads the mate's last card from the record (off: unchanged, nothing remembered).
-      return this.keptCard99(obs, loneRedCard98(this.tuning, obs, exactPick53Team(this.tuning, obs, fa.act(obs))));
+      const action = this.keptCard99(obs, loneRedCard98(this.tuning, obs, exactPick53Team(this.tuning, obs, fa.act(obs))));
+      this.lastForward = { obs, forward: fa, action };
+      return action;
     }
 
     switch (obs.gamePhase) {

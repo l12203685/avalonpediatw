@@ -57,6 +57,7 @@ import { flowReadsFor, flowTailZh } from './explainFlow';
 import { offTeamR5NoWhite, onTeamRedsRead, onTeamRuleVote, r1Appearances } from './BlueRound33';
 import { teamSafeMinReds } from './GoodCleanVote';
 import { bayesOptionsOf, shareOwnViewOffsets, type BayesOptions } from './belief/BayesBelief';
+import { ownViewParents } from './belief/ownViewLink';
 
 export type { PlainReason } from './explainPlain';
 
@@ -331,9 +332,10 @@ function questRecordTxt(obs: PlayerObservation, id: string): string {
 /**
  * 出手當下的觀察複製一份，之後拿它產生理由（觀察跟房間共用紀錄陣列，晚一點算時房間已經往下走了）。複製不了（不是純資料）回 null，呼叫端當場算。
  * 複製帶不走掛在原本觀察上的 Round 38 `ownView` 偏移（WeakMap）：接過來共用同一份，不然全場第一次派隊（沒有紀錄當種子）複本會重新抽，
- * 理由講的就不是那一手讀的後驗。練習局（GameServer）和「我的騎士」自我對打（myKnightSelfPlay）都用這一個。
+ * 理由講的就不是那一手讀的後驗。`agent` = 剛做完這個決定的 AI：它當時走的前向推理也接到複本上（`decisionOf`）。
+ * 練習局（GameServer）和「我的騎士」自我對打（myKnightSelfPlay）都用這一個。
  */
-export function explainSnapshot(obs: PlayerObservation): PlayerObservation | null {
+export function explainSnapshot(obs: PlayerObservation, agent?: AvalonAgent): PlayerObservation | null {
   let snap: PlayerObservation;
   try {
     snap = structuredClone(obs);
@@ -341,15 +343,31 @@ export function explainSnapshot(obs: PlayerObservation): PlayerObservation | nul
     return null;
   }
   shareOwnViewOffsets(obs, snap);
+  const made = decisionOf(obs, agent);
+  if (made) decisions.set(snap, made);
   return snap;
+}
+
+/** 一個決定當時真的走的前向推理（動作和軌跡在 `forward.last`）和最後送出的動作。 */
+interface MadeDecision { agent: HeuristicAgent; forward: ForwardAgent; action: AgentAction }
+const decisions = new WeakMap<PlayerObservation, MadeDecision>();
+
+/** `agent` 在 `obs`（或它的複本，`explainSnapshot`）上做的那個決定；它上一個決定不是這一手、或沒有留下來 = null（呼叫端重算）。 */
+function decisionOf(obs: PlayerObservation, agent: AvalonAgent | undefined): MadeDecision | null {
+  // 資訊核心（`entropyCore97`）的逐項拆解是重算的時候記的（`withInfo97`）：開著就照舊重算。
+  if (!(agent instanceof HeuristicAgent) || (agent.tuning.entropyCore97 ?? 0) > 0) return null;
+  const kept = decisions.get(obs);
+  if (kept) return kept.agent === agent ? kept : null;
+  const last = agent.lastForward;
+  return last?.forward.last && [last.obs, ...ownViewParents(last.obs)].includes(obs) ? { agent, forward: last.forward, action: last.action } : null;
 }
 
 interface ReplayResult {
   rule: string;
-  /** Pipeline decision whose replay differs from the real action. */
+  /** The engine's decision (kept or replayed) differs from the real action. */
   mismatch: boolean;
-  /** The replay used random draws, so a different action is another draw, not the engine's own choice. */
-  drew?: boolean;
+  /** 沒有留下當時的決定、重算又用到亂數：重算的動作只是另一次抽籤，不能說成引擎本來的決定。 */
+  drawn?: boolean;
   /** The same path in plain words (explainPlain.ts); undefined when it has none. */
   plain?: string;
   /** The replayed (engine) action; undefined when the replay has two draws (red R1 teammate). */
@@ -410,9 +428,10 @@ function topPurposes(purposes: Readonly<Record<string, number>>): string {
 }
 
 /**
- * Replay the decision through `ForwardAgent.decide` on a shadow baseline and
- * describe which path fired. Returns undefined when the agent is not a
- * HeuristicAgent, forward reasoning is off, or anything throws.
+ * Describe which path of the decision fired: read back the decision the agent
+ * kept (`decisionOf`), or — when it kept none — replay it through
+ * `ForwardAgent.decide` on a shadow baseline. Returns undefined when the agent
+ * is not a HeuristicAgent, forward reasoning is off, or anything throws.
  */
 export function replayRule(
   obs: PlayerObservation,
@@ -425,13 +444,20 @@ export function replayRule(
   if (!forwardActive) return { rule: '基準策略（HeuristicAgent；前向推理未啟用）', mismatch: false, plain: '照基本策略決定（進階推理沒有開）' };
   // The engine's own action, kept so a mismatch can say what the engine would have done (explainPlain.plainMismatch).
   const seen: { engine?: AgentAction; path?: string; summary?: string } = {};
-  const { out: res, draws } = countDraws(() => replayPath(obs, agent, real, (a, p, s) => { seen.engine = a; seen.path = p; seen.summary = s; }));
+  const made = decisionOf(obs, agent);
+  const { out: res, draws } = countDraws(() => replayPath(obs, agent, real, (a, p, s) => { seen.engine = a; seen.path = p; seen.summary = s; }, made?.forward));
   if (!res) return res;
-  const out: ReplayResult = seen.engine ? { ...res, drew: draws > 0, engine: seen.engine, path: seen.path, summary: seen.summary } : { ...res, drew: draws > 0 };
-  // 第 1 局第 2 次提議的派法是照真人比例抽的（`r12Mix94`）：重算多半抽到別種，所以照實際那一隊說抽到哪一種。
+  const engine = made?.action ?? seen.engine;
+  const out: ReplayResult = {
+    ...res,
+    mismatch: res.mismatch || (made !== null && !sameAction(made.action, real)),
+    drawn: made === null && (draws > 0 || res.drawn === true),
+    ...(engine ? { engine, path: seen.path, summary: seen.summary } : {}),
+  };
+  // 第 1 局第 2 次提議的派法是照真人比例抽的（`r12Mix94`）：照實際那一隊說抽到哪一種（重算的多半抽到別種，所以對不上也照說）。
   // 模仿層換掉的（對不上）照舊說是模仿；抽完之後別的規則又換過人選的（最後一步不是抽派法），照那條規則說。
   const first = real.type === 'team_select' ? r12MixFirst94(agent.tuning, obs) : null;
-  if (first && real.type === 'team_select' && (out.mismatch ? !hasResidualLayer(agent) : out.summary === undefined || R12_MIX_STEP.test(teamStepLabels(out.summary).pop() ?? ''))) {
+  if (first && real.type === 'team_select' && (out.mismatch ? out.drawn && !hasResidualLayer(agent) : out.summary === undefined || R12_MIX_STEP.test(teamStepLabels(out.summary).pop() ?? ''))) {
     return {
       ...out,
       mismatch: false,
@@ -461,21 +487,25 @@ function replayPath(
   agent: HeuristicAgent,
   real: AgentAction,
   seen: (engine: AgentAction, path: string, summary: string) => void,
+  made?: ForwardAgent,
 ): ReplayResult | undefined {
   try {
     const shadow = new HeuristicAgent(obs.myPlayerId, undefined, undefined, { ...agent.tuning });
-    // redR1Teammate draws whether an R1 red leader brings a teammate; replay both outcomes.
+    // redR1Teammate draws whether an R1 red leader brings a teammate: the decision itself when it is kept (`made`), else replay both outcomes.
     if (redR1TeamPlanDraws(obs, shadow.tuning)) {
-      const both = replayBothDraws(() => new ForwardAgent(obs.myPlayerId, shadow).decide(obs).action);
+      const kept = made?.last;
+      if (kept) seen(kept.action, kept.reasoningTrace.chosen.description, kept.reasoningTrace.summary);
+      const plans = kept ? [kept.action] : Object.values(replayBothDraws(() => new ForwardAgent(obs.myPlayerId, shadow).decide(obs).action));
       const brought = real.type === 'team_select' && visibleTeammatesOn(obs, real.teamIds) > 0;
       return {
         rule: `紅方首局帶隊友：R1 依真人比例抽籤決定要不要帶一位看得到的隊友（這次${brought ? '帶' : '不帶'}），其餘照前向推理評分`,
-        mismatch: !sameAction(both.withTeammate, real) && !sameAction(both.without, real),
+        mismatch: !plans.some((a) => sameAction(a, real)),
+        drawn: !kept,
         plain: `紅方第 1 局當隊長：真人紅方隊長有時帶一位認得的隊友、有時不帶，它這次${brought ? '帶了' : '沒帶'}；其餘人選照平常的挑法`,
       };
     }
-    const fa0 = new ForwardAgent(obs.myPlayerId, shadow);
-    const { action, reasoningTrace: trace } = fa0.decide(obs);
+    const fa0 = made ?? new ForwardAgent(obs.myPlayerId, shadow);
+    const { action, reasoningTrace: trace } = made?.last ?? fa0.decide(obs);
     const desc = trace.chosen.description;
     seen(action, desc, typeof trace.summary === 'string' ? trace.summary : '');
     // 2026-12-10 `percivalR1Seats`（PercivalR1Lead.ts）：派西 1-1 當隊長的隊在所有層之後換過（HeuristicAgent.act0），前向推理的軌跡看不到。
@@ -761,10 +791,9 @@ function choiceTxt(
 ): string {
   if (replay?.mismatch) {
     const actual = head || `它${plainActionTxt(obs, real)}`;
-    // 殘差層換掉的：引擎的決定是確定的，說出來。抽籤的：重算那一次只是另一次抽籤，不說抽到什麼（說了也不固定）。
-    const residual = hasResidualLayer(agent);
-    const engine = residual && replay.engine && !replay.drew ? plainActionTxt(obs, replay.engine) : null;
-    return `${joinParts([plainMismatch(residual, actual, engine), ...facts])}。`;
+    // 引擎的決定是確定的就說出來；抽籤的，重算那一次只是另一次抽籤，不說抽到什麼（說了也不固定）。
+    const why = hasResidualLayer(agent) ? 'imitated' : replay.drawn ? 'drawn' : 'replaced';
+    return `${joinParts([plainMismatch(why, actual, replay.engine && !replay.drawn ? plainActionTxt(obs, replay.engine) : null), ...facts])}。`;
   }
   return `${joinParts([head, ...engineParts, ...facts])}。`;
 }
@@ -811,7 +840,7 @@ function voteOptsToWarm(obs: PlayerObservation, tuning: Readonly<AgentTuning>): 
 }
 
 /** 這位 AI 決策用的參數（重算用的同一份）。 */
-function tuningOf(agent?: AvalonAgent): AgentTuning {
+export function tuningOf(agent?: AvalonAgent): AgentTuning {
   return agent instanceof HeuristicAgent ? agent.tuning : getDefaultAgentTuning();
 }
 

@@ -62,7 +62,7 @@ class RecAgent implements AvalonAgent {
   /** 理由在決定之後照線上的做法產生：拿出手當下的複本（`explainSnapshot`）、用自己的亂數，不動到這一局的亂數。 */
   private explain(kind: Kind, obs: PlayerObservation, run: (view: PlayerObservation) => DecisionExplanation): void {
     if (!this.take(kind)) return;
-    const ex = withSeededRandom(this.seedFor(obs, `explain-${kind}`), () => run(explainSnapshot(obs)!));
+    const ex = withSeededRandom(this.seedFor(obs, `explain-${kind}`), () => run(explainSnapshot(obs, this.inner)!));
     this.out.push({ kind, role: obs.myRole, round: obs.currentRound ?? 0, ex });
   }
 
@@ -107,8 +107,8 @@ function problems(where: string, ex: DecisionExplanation): string[] {
   return out;
 }
 
-/** 說不出理由的（重算抽到別的，「這步有抽籤的成分……不列」）：讀者看不到為什麼，要很少。 */
-const noReason = (ex: DecisionExplanation): boolean => (ex.plain?.choice ?? '').startsWith('這步有抽籤的成分');
+/** 說不出理由的（「……不適用，所以不列」：對不上當時的決定）。百科AI 的每一手都留著當時的軌跡，不應該有。 */
+const noReason = (ex: DecisionExplanation): boolean => (ex.plain?.choice ?? '').includes('所以不列');
 
 /** 白話翻不出來的規則（「規則原文在細節裡」）：規則原文收在 `rule`。 */
 function untranslated(ex: DecisionExplanation): string[] {
@@ -153,6 +153,7 @@ describe('白話理由：整段不講機率（#596）', () => {
     const kinds = (['propose', 'vote', 'card', 'lake', 'claim', 'kill'] as const).map((k) => `${k} ${byKind(k)}`).join('、');
     process.stdout.write(`白話理由抽樣：${GAMES} 局、${samples.length} 則（${kinds}）；有問題 ${bad.length} 則；說不出理由 ${blank.length} 則${blank.length > 0 ? `：${blank.join('、')}` : ''}；白話翻不出來的規則 ${raw.length} 則${raw.length > 0 ? `：${[...new Set(raw)].join(' ｜ ')}` : ''}\n`);
     expect(bad.slice(0, 20)).toEqual([]);
+    expect(blank).toEqual([]);
     // 每一種決定都抽到了。
     for (const k of ['propose', 'vote', 'card', 'lake', 'kill'] as const) expect(byKind(k), k).toBeGreaterThan(0);
     // 白話翻不出來的規則（只剩「這步由一條特定規則決定」）要很少：新的規則要在 explainPlain.ts 補白話。
@@ -182,7 +183,7 @@ describe('白話理由：整段不講機率（#596）', () => {
           return explainLakeClaim(obs, target, truth, agent.declareLake(obs, target, truth), tuning);
         }
         const a = agent.act(obs);
-        const view = explainSnapshot(obs)!;
+        const view = explainSnapshot(obs, agent)!;
         switch (a.type) {
           case 'team_select': return explainTeamProposal(view, a.teamIds, agent);
           case 'team_vote': return explainTeamVote(view, a.vote, agent);

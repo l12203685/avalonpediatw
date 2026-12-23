@@ -12,8 +12,10 @@ import {
   explainLakeClaim,
   explainLakeTarget,
   explainQuestCard,
+  explainSnapshot,
   explainTeamProposal,
   explainTeamVote,
+  replayRule,
   type DecisionExplanation,
 } from '../ai/explain';
 import { plainRuleText, plainSeat, plainSeats, plainTeamSteps, leanTxt, plainFallback, plainKnow, plainPurposes, plainReadRed, plainScored, plainTeamCompare } from '../ai/explainPlain';
@@ -574,7 +576,7 @@ describe('白話理由第二批（#596、#600）', () => {
     expect(steps.steps.join('；')).not.toMatch(SECOND_BATCH);
   });
 
-  it('紅方第 1 局第 2 次提議（派法照真人比例抽）：重算抽到別種，還是照實際那一隊說得出理由', () => {
+  it('紅方第 1 局第 2 次提議（派法照真人比例抽）：照當時真的走的那一步說，不再抽一次；沒留下決定時照實際那一隊說', () => {
     const first = ['s1', 's3', 's4'];
     const lead = (over: Partial<PlayerObservation>): PlayerObservation => obs({
       myPlayerId: 's2', currentLeader: 's2', currentRound: 1, failCount: 1, questResults: [], questHistory: [], gamePhase: 'team_select', proposedTeam: [],
@@ -588,22 +590,50 @@ describe('白話理由第二批（#596、#600）', () => {
     for (const red of reds) {
       const o = lead(red);
       for (const seed of ['a', 'b', 'c', 'd', 'e', 'f']) {
-        const a = withSeededRandom(seed, () => agentFor('s2').act(o));
+        const agent = agentFor('s2');
+        const a = withSeededRandom(seed, () => agent.act(o));
         if (a.type !== 'team_select') throw new Error('team');
         teams.add([...a.teamIds].sort().join(','));
+        // 線上的做法：出手當下的複本，接著當時的決定（`explainSnapshot`）。
+        const snap = explainSnapshot(o, agent)!;
+        const replay = replayRule(snap, agent, a);
+        expect(replay?.mismatch, seed).toBe(false);
+        expect(replay?.drawn, seed).toBe(false);
+        expect(replay?.engine, seed).toEqual(a);
+        const live = explainTeamProposal(snap, a.teamIds, agent);
+        expectPlain(live);
+        expect(live.plain!.choice).not.toContain('所以不列');
+        // 沒有留下當時的決定（別的 AI 物件）：重算會抽到別種，照實際的隊說。
         const ex = withSeededRandom(`explain|${seed}`, () => explainTeamProposal(o, a.teamIds, agentFor('s2')));
         expectPlain(ex);
+        expect(ex.plain!.choice).not.toContain('所以不列');
+        // （奧伯倫看不到隊友，重算剛好也派這一隊、又不是抽來的那一種時，照一般的說法。）
         const kept = a.teamIds.filter((id) => first.includes(id));
-        expect(ex.plain!.choice).toContain(kept.length > 0 ? `它這次留下 ${plainSeats(o, kept)}` : '它這次整隊換掉');
-        expect(ex.plain!.choice).not.toContain('抽籤的成分');
-        // 有模仿層的 AI騎士 對不上時照舊說是模仿；重算是另一次抽籤，不說「引擎本來會派＿＿」。
-        const other = ['s2', 's8', 's9'];
+        if (red.myRole === 'assassin') expect(ex.plain!.choice).toContain(kept.length > 0 ? `它這次留下 ${plainSeats(o, kept)}` : '它這次整隊換掉');
+        // 有模仿層的 AI騎士 換了隊：說是模仿；引擎當時抽到哪一隊留著就說得出來，沒留著的重算只是另一次抽籤，不說。
+        const other = IDS.filter((id) => id === 's2' || !a.teamIds.includes(id)).slice(0, 3);
         const knight = Object.assign(agentFor('s2'), { residualPolicy: {} });
-        const c = withSeededRandom(`explain|${seed}`, () => explainTeamProposal(o, other, knight)).plain!.choice;
-        if (c.includes('這手是模仿')) expect(c).not.toContain('引擎本來會派');
+        const engine = withSeededRandom(seed, () => knight.act(o));
+        expect(engine).toEqual(a);
+        const c = explainTeamProposal(explainSnapshot(o, knight)!, other, knight).plain!.choice;
+        expect(c).toMatch(/^這手是模仿那位真人玩家的習慣/);
+        expect(c).toContain(`引擎本來會派 ${plainSeats(o, a.teamIds)}`);
+        const lost = withSeededRandom(`explain|${seed}`, () => explainTeamProposal(o, other, Object.assign(agentFor('s2'), { residualPolicy: {} }))).plain!.choice;
+        if (lost.includes('這手是模仿')) expect(lost).not.toContain('引擎本來會派');
       }
     }
     expect(teams.size).toBeGreaterThan(2);
+  });
+
+  it('理由只認這一手的決定：同一位 AI 又做了別的決定之後，照複本說的還是這一手', () => {
+    const agent = agentFor('s1');
+    const o = obs({});
+    const a = agent.act(o);
+    const snap = explainSnapshot(o, agent)!;
+    agent.act(obs({ proposedTeam: ['s1', 's2', 's5', 's9'] }));
+    expect(replayRule(snap, agent, a)?.engine).toEqual(a);
+    // 別位 AI、別的觀察：不認，照舊重算。
+    expect(replayRule(explainSnapshot(o, agentFor('s1'))!, agentFor('s1'), a)?.mismatch).toBe(false);
   });
 
   it('湖：三張失敗的隊照實際張數說，不寫成「兩張」（#600 第 2 點）', () => {

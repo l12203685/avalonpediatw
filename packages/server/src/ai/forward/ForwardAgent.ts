@@ -820,9 +820,14 @@ export class ForwardAgent implements AvalonAgent {
    * when the caller wants the reasoning trace (PR3 wiring + tests).
    */
   act(obs: PlayerObservation): AgentAction {
+    const d = this.decide(obs);
+    this.last = d;
     // 共識層的投票、刺殺（consensusLayerRB；關著時回傳同一個物件）
-    return consensusActRB(this.baseline.tuning, obs, this.decide(obs).action);
+    return consensusActRB(this.baseline.tuning, obs, d.action);
   }
+
+  /** 解釋端用（決策不讀）：上一次 `act` 的決定和軌跡（`HeuristicAgent` 每個決定各開一個代理，見 `lastForward`）。 */
+  last: ForwardDecision | null = null;
 
   /**
    * Run the full forward pipeline:
