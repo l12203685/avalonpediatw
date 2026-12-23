@@ -4,7 +4,7 @@
  * 百科〈解讀前人派票〉（wiki-24）「反對＝修正…尊重＝參考…不刻意加強；不刻意對立；認同＝贊成＝延伸」、〈思考原理與大局觀〉（wiki-26）
  * 「到 1-4 之前，一位玩家最好不要拿超過三票」「不建議做完全的反邊填空」、wiki-90「無腦跟隨派一模一樣的組合（照派）」。
  * 以前這些規則散在好幾步，後一步會把前一步蓋掉；這裡是同一個候選集合，每一步都用它篩：
- *   a 不重派這一局提過的隊，也不是「上家的隊把隊長換成我」（帶著成功過的隊再加自己不算）；
+ *   a 不重派這一局提過的隊（一模一樣的沒有例外），也不是「上家的隊把隊長換成我」（帶著成功過的隊再加自己不算）；
  *   b 上家讀起來是好人 → 留他至少一個人、再帶至少一個新的人；讀不出來 → 留一個、不全留，他跳過的區間不同時拿兩個；
  *     像紅方 → 不帶他，他的人自己站得住才留一個，不然可以整組反對；
  *   c 不只拿沒有人提過的人湊滿（前面的隊長全部像紅方時才可以）；
@@ -34,9 +34,12 @@ export const RESPOND_SUPPORT = 8;
 export const RESPOND_REGIONS = 16;
 export const RESPOND_STANCE = 32;
 
-/** 紅的機率到這裡 = 讀起來像紅方；不到 `RESPOND_GOOD` = 讀起來是好人；中間 = 讀不出來（10 人局扣掉自己，一個人是紅的底是 4/9）。 */
-export const RESPOND_RED = 0.5;
-export const RESPOND_GOOD = 0.4;
+/**
+ * 上家是誰，和「這個位置現在的底」比（還沒分出來的人平均有多紅：忠臣開局 4/9，已知兩個紅之後 2/7；派西的兩根拇指自成一組，底是一半）：
+ * 紅的勝算到底的這麼多倍 = 讀起來像紅方；不到底的 `RESPOND_GOOD_ODDS` 倍 = 讀起來是好人；中間 = 讀不出來。忠臣開局正好是 .5 和 .4。
+ */
+export const RESPOND_RED_ODDS = 1.25;
+export const RESPOND_GOOD_ODDS = 1 / 1.2;
 /** 「差不多乾淨」：自己後驗的乾淨機率 ≥ 這個倍數 × 最好的。 */
 export const RESPOND_BAND = 0.8;
 /** 這一局被幾個隊長帶過就不再帶。 */
@@ -52,8 +55,6 @@ export interface RespondLeaderRead {
   /** 他隊上除了他自己和我以外的人。 */
   picks: string[];
   identity: RespondIdentity;
-  /** 他帶的人裡沒有讀起來像紅方的。 */
-  groupClean: boolean;
 }
 
 type Allowed = (team: readonly string[]) => boolean;
@@ -81,6 +82,30 @@ export const respondStats = { seen: 0, changed: 0, relaxed: 0, none: 0 };
 /** 這一次決定走哪一個位元：真人桌、練習房（第 1、2 局照會出任務挑）= 2，機器人桌 = 1。 */
 function pathBit(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation): number {
   return goLike56Applies(tuning, obs) ? RESPOND_HUMAN : RESPOND_BOT;
+}
+
+type Identify = (id: string) => RespondIdentity;
+
+/** 每個人讀起來是誰：和同一組（派西的兩根拇指一組、其他人一組）還沒分出來的人的平均比。全部的紅加起來固定，所以平均就是「剩下的紅 ÷ 剩下的位子」。 */
+export function respondIdentities(obs: PlayerObservation, share: ReadonlyMap<string, number>): Identify {
+  const me = obs.myPlayerId;
+  const thumbs = new Set(obs.myRole === 'percival' ? obs.knownWizards ?? [] : []);
+  const at = (id: string): number => share.get(id) ?? 0.5;
+  const open = (p: number): boolean => p > 1e-6 && p < 1 - 1e-6;
+  const baseOf = (ids: readonly string[]): number => {
+    const left = ids.map(at).filter(open);
+    return left.length > 0 ? left.reduce((a, p) => a + p, 0) / left.length : 0.5;
+  };
+  const seats = obs.allPlayerIds.filter((id) => id !== me);
+  const baseThumb = baseOf(seats.filter((id) => thumbs.has(id)));
+  const baseRest = baseOf(seats.filter((id) => !thumbs.has(id)));
+  const odds = (p: number): number => p / (1 - p);
+  return (id) => {
+    const p = at(id);
+    if (!open(p)) return p > 0.5 ? 'red' : 'good';
+    const r = odds(p) / odds(thumbs.has(id) ? baseThumb : baseRest);
+    return r >= RESPOND_RED_ODDS - 1e-9 ? 'red' : r <= RESPOND_GOOD_ODDS + 1e-9 ? 'good' : 'undecided';
+  };
 }
 
 /** 適用：10 人局的忠臣、派西當隊長，第 1、2 局第 1–4 次提議。 */
@@ -126,11 +151,11 @@ export function respondRead(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerO
   const me = obs.myPlayerId;
   const proven = new Set(provenReds(obs));
   const g = ((tuning.respondLead ?? 0) & RESPOND_STANCE) !== 0;
-  const red = (id: string): number => share.get(id) ?? 0.5;
+  const who = respondIdentities(obs, share);
   return earlierOf(obs).filter((v) => v.leader !== me).map((v) => {
     const picks = v.team.filter((id) => id !== me && id !== v.leader);
-    const identity: RespondIdentity = red(v.leader) >= RESPOND_RED || (g && rejectedByOwnTeam(v, proven)) ? 'red' : red(v.leader) <= RESPOND_GOOD ? 'good' : 'undecided';
-    return { leader: v.leader, team: [...v.team], picks, identity, groupClean: picks.every((id) => red(id) < RESPOND_RED) };
+    const identity: RespondIdentity = g && rejectedByOwnTeam(v, proven) ? 'red' : who(v.leader);
+    return { leader: v.leader, team: [...v.team], picks, identity };
   });
 }
 
@@ -151,7 +176,7 @@ function regionOf(obs: PlayerObservation, team: readonly string[], id: string): 
 }
 
 /** b、c 的骨架：這一隊對上家的回應說不說得通。 */
-function answerWhy(obs: PlayerObservation, reads: readonly RespondLeaderRead[], red: (id: string) => number, reachable: ReadonlySet<string>, team: readonly string[]): RespondWhy | null {
+function answerWhy(obs: PlayerObservation, reads: readonly RespondLeaderRead[], who: Identify, reachable: ReadonlySet<string>, team: readonly string[]): RespondWhy | null {
   const me = obs.myPlayerId;
   const prev = reads[reads.length - 1];
   if (!prev) return null;
@@ -159,9 +184,9 @@ function answerWhy(obs: PlayerObservation, reads: readonly RespondLeaderRead[], 
   const him = team.includes(prev.leader);
   const kept = prev.picks.filter((id) => team.includes(id));
   // 他帶的人裡留得下來的：讀起來不像紅方，而且帶得出去（派西第 1 局不帶的拇指、已經被三個人帶過的人不算）。
-  const usable = prev.picks.filter((id) => red(id) < RESPOND_RED && reachable.has(id));
+  const usable = prev.picks.filter((id) => who(id) !== 'red' && reachable.has(id));
   if (prev.identity === 'red') {
-    if (him || kept.length > 1 || kept.some((id) => red(id) > RESPOND_GOOD)) return 'oppose';
+    if (him || kept.length > 1 || kept.some((id) => who(id) !== 'good')) return 'oppose';
   } else if (prev.identity === 'good') {
     if ((usable.length > 0 || reachable.has(prev.leader)) && kept.length === 0 && !him) return 'reversed';
     if (mates.every((id) => prev.team.includes(id))) return 'extend';
@@ -172,7 +197,7 @@ function answerWhy(obs: PlayerObservation, reads: readonly RespondLeaderRead[], 
     if (new Set(regions).size < regions.length) return 'respect';
   }
   const named = new Set(reads.flatMap((r) => r.team));
-  if (reads.some((r) => r.identity !== 'red') && mates.every((id) => !named.has(id)) && [...named].some((id) => id !== me && reachable.has(id) && red(id) < RESPOND_RED)) return 'reversed';
+  if (reads.some((r) => r.identity !== 'red') && mates.every((id) => !named.has(id)) && [...named].some((id) => id !== me && reachable.has(id) && who(id) !== 'red')) return 'reversed';
   return null;
 }
 
@@ -206,8 +231,8 @@ export function respondSet(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerOb
   const evidence = evidenceWorlds(tuning, obs);
   if (evidence.worlds.length === 0) return null;
   const share = sharesOf(obs, evidence);
-  const mine = sharesOf(obs, post);
-  const red = (id: string): number => share.get(id) ?? 0.5;
+  const who = respondIdentities(obs, share);
+  const mine = respondIdentities(obs, sharesOf(obs, post));
   const reads = respondRead(tuning, obs, share);
   const earlier = earlierOf(obs);
   const cores = succeededTeams(obs);
@@ -219,8 +244,8 @@ export function respondSet(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerOb
   const used = new Set(earlier.map((v) => key(v.team)));
   const others = earlier.filter((v) => v.leader !== me);
   const swapFrom = obs.myRole === 'percival' ? others.slice(-1) : others;
-  const copied = (team: readonly string[]): boolean => !coreAndMe(team)
-    && (used.has(key(team)) || swapFrom.some((v) => isExactCopy93(team, me, v)));
+  const copied = (team: readonly string[]): boolean => used.has(key(team))
+    || (!coreAndMe(team) && swapFrom.some((v) => isExactCopy93(team, me, v)));
   const cands: Cand[] = teams.map((t) => {
     const mi = missionInfo92(round, post.worlds, post.wts, t.reduce((m, id) => m | post.bitOf(id), 0));
     const ev = missionInfo92(round, evidence.worlds, evidence.wts, t.reduce((m, id) => m | evidence.bitOf(id), 0));
@@ -242,7 +267,7 @@ export function respondSet(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerOb
     if (copied(team)) return 'copy';
     if (level >= 2) return null;
     if (level < 1 && team.some((id) => carried.has(id))) return 'carried';
-    return holds(team) ? null : answerWhy(obs, reads, red, reachable, team);
+    return holds(team) ? null : answerWhy(obs, reads, who, reachable, team);
   };
   let level: 0 | 1 | 2 = 2;
   for (const l of [0, 1] as const) {
@@ -256,15 +281,15 @@ export function respondSet(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerOb
   // e、f
   const supporters = (bits & RESPOND_SUPPORT) !== 0 ? cores.map((c) => ({ core: c, by: supportersOf(obs, c) })) : [];
   const support = (team: readonly string[]): number => (supporters.some(({ core, by }) => core.every((id) => team.includes(id))
-    && team.some((id) => id !== me && !core.includes(id)) && team.every((id) => id === me || core.includes(id) || (by.has(id) && red(id) < RESPOND_RED))) ? 1 : 0);
+    && team.some((id) => id !== me && !core.includes(id)) && team.every((id) => id === me || core.includes(id) || (by.has(id) && who(id) !== 'red'))) ? 1 : 0);
   const n = obs.allPlayerIds.length;
   const at = obs.allPlayerIds.indexOf(me);
   const ends = (bits & RESPOND_STANCE) !== 0 && (obs.failCount ?? 0) === 3 ? [obs.allPlayerIds[(at + 1) % n], obs.allPlayerIds[(at + 6) % n]] : [];
   const stance = (team: readonly string[]): number => {
     const on = ends.filter((id) => team.includes(id));
     if (on.length === 2) return cores.some((c) => on.every((id) => c.includes(id))) ? 0 : -1;
-    const p = on.length === 0 ? null : mine.get(on[0]) ?? 0.5;
-    return p === null ? 0 : p >= RESPOND_RED ? -1 : p <= RESPOND_GOOD ? 1 : 0;
+    const is = on.length === 0 ? 'undecided' : mine(on[0]);
+    return is === 'red' ? -1 : is === 'good' ? 1 : 0;
   };
   const pref = (team: readonly string[]): number => support(team) + stance(team);
   for (const c of set) c.pref = pref(c.team);

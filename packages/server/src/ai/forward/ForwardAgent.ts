@@ -51,7 +51,7 @@
  *   flag in the reasoning trace.
  */
 
-import { respondAllowed, respondApplies, respondLeadTeam } from '../RespondLead';
+import { respondAllowed, respondApplies, respondLeadTeam, respondSet } from '../RespondLead';
 import { provenRedBar, provenRedStats } from '../ProvenRed';
 import { merlinDoomedRedCover } from '../MerlinCover';
 import { mordredHideR1Card, redCleanApproveVote, redHideEarlyCard, redHideR1Card, redHideReuseCard } from '../RedRound2';
@@ -69,7 +69,8 @@ import { goodCleanLeadTeam } from '../GoodRound5';
 import { r4MatchPointNow } from '../R4MatchPoint';
 import { goodReuseExactTeam } from '../GoodReuseExact';
 import { enforceObserverRules, observerTeamBreach, observerVoteBreach } from '../ObserverRules';
-import { IRON_TRACE, enforceIronRules } from '../IronGate';
+import { IRON_TRACE, enforceIronRules, ironTeamBreach } from '../IronGate';
+import { ironViewNow } from '../IronRead';
 import { nearTieTeam91, saveTimeRedLead91, saveTimeVote91 } from '../Realism91';
 import { infoTeam92 } from '../Round92';
 import { exactCopyTeam93, ironBiteTeam93, redSpreadTeam93 } from '../Round93';
@@ -938,7 +939,7 @@ export class ForwardAgent implements AvalonAgent {
     // Round 39: the deciding seat's own camp travels with every view built from this observation (`seatTeam`; set by HeuristicAgent.act too).
     if (obs.seatTeam === undefined) obs = withSeatTeam(obs);
     // `merlinLoyalBase`: each Merlin team decision starts without the previous one's pick (the post-steps read this decision's).
-    if (obs.myRole === 'merlin' && obs.gamePhase === 'team_select') this.merlinLoyalBaseLast = null;
+    if (obs.myRole === 'merlin' && obs.gamePhase === 'team_select') { this.merlinLoyalBaseLast = null; this.merlinAnswer = null; }
     // Round 39 `percivalCarry39` (BlueRound39Percival.ts): Percival's thumb plan for this team_select, drawn once and checked by every re-pick step.
     // Round 74 `percivalNoInfo74` (Round74.ts): when the read cannot tell the thumbs apart the plan bars both (off: the plan as it is).
     const plan39 = noInfoPlan74(this.baseline.tuning, obs, percivalThumbPlan39(this.baseline.tuning, obs));
@@ -991,7 +992,7 @@ export class ForwardAgent implements AvalonAgent {
           const ec = entropyCoreTeam97(this.baseline.tuning, obs, act, allowed);
           if (ec !== act) { act = ec; summary = `${summary} → information core: lower risk / more information / clearer signal (round 97)`; }
           // 共識層 `consensusLayerRB`（consensus/ConsensusTeam.ts；預設關）：照五格決策鐵規則（鐵藍 → 偏藍 → 中立，不放偏紅、鐵紅）在同樣的關卡裡換隊。
-          const cs = consensusTeamRB(this.baseline.tuning, obs, act, allowed, this.merlinLoyalTeamNow(obs));
+          const cs = this.consensusTeam(obs, act, allowed);
           if (cs !== act) { act = cs; summary = `${summary} → consensus layer (consensusLayerRB)`; }
           // Round 98 `engineCopyGuard98` (default off): not exactly an earlier proposal of this round unless the alternatives are clearly riskier.
           const cg = engineCopyGuardTeam98(this.baseline.tuning, obs, act, allowed);
@@ -1011,7 +1012,11 @@ export class ForwardAgent implements AvalonAgent {
    * `respondLead`（RespondLead.ts，#678）：第 1、2 局的最後一步。前面每一步一改隊就直接回傳，後面的檢查看不到它，所以在這裡用真的這一次提議
    * （不是照第 5 次派的那一份）再篩一次。換了隊之後共識層在同一個集合裡再看一次。
    */
-  private respondLast(obs: PlayerObservation, d: ForwardDecision, allowed: (team: readonly string[]) => boolean): ForwardDecision {
+  private respondLast(obs: PlayerObservation, d: ForwardDecision, gate: (team: readonly string[]) => boolean): ForwardDecision {
+    if (d.action.type !== 'team_select' || !respondApplies(this.baseline.tuning, obs)) return d;
+    // 後面的鐵邏輯閘門會換掉的隊，這裡就不挑（不然換完又不是回應上家的隊）。
+    const iron = ironViewNow(obs);
+    const allowed = (team: readonly string[]): boolean => gate(team) && ironTeamBreach(obs, team, iron).length === 0;
     const r = respondLeadTeam(this.baseline.tuning, obs, d.action, allowed);
     if (r.why === null) return d;
     let action = r.action;
@@ -1022,6 +1027,17 @@ export class ForwardAgent implements AvalonAgent {
       if (cs.type === 'team_select' && ok(cs.teamIds)) action = cs;
     }
     return { ...d, action, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → answers the leaders before him: ${r.why} (respondLead)` } };
+  }
+
+  /** 梅林這一次：坐在他位置的忠臣為什麼不派這一隊（null = 沒有在篩）。地基問過一次，後面的共識層用同一份。 */
+  private merlinAnswer: ((team: readonly string[]) => string | null) | null = null;
+  /** 共識層換隊；梅林現在的隊是忠臣回應得出來的，就只換成一樣回應得出來的，換不到就留著。 */
+  private consensusTeam(obs: PlayerObservation, action: AgentAction, allowed: (team: readonly string[]) => boolean): AgentAction {
+    const why = this.merlinAnswer;
+    const loyalTeam = this.merlinLoyalTeamNow(obs);
+    if (obs.myRole !== 'merlin' || !why || action.type !== 'team_select' || why(action.teamIds) !== null) return consensusTeamRB(this.baseline.tuning, obs, action, allowed, loyalTeam);
+    const cs = consensusTeamRB(this.baseline.tuning, obs, action, (team) => allowed(team) && why(team) === null, loyalTeam);
+    return cs.type === 'team_select' && why(cs.teamIds) === null ? cs : action;
   }
 
   /** `merlinLoyalBase` 3a: this Merlin team is the doomed-proposal thumb the foundation sent from the loyal set (the seen-red re-picks leave it). */
@@ -1196,7 +1212,7 @@ export class ForwardAgent implements AvalonAgent {
         const ec = entropyCoreTeam97(this.baseline.tuning, obs, d.action, allowed93);
         if (ec !== d.action) return { ...d, action: ec, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → information core: lower risk / more information / clearer signal (round 97)` } };
         // 共識層 `consensusLayerRB`（consensus/ConsensusTeam.ts；預設關）：同上。
-        const cs = consensusTeamRB(this.baseline.tuning, obs, d.action, allowed93, this.merlinLoyalTeamNow(obs));
+        const cs = this.consensusTeam(obs, d.action, allowed93);
         if (cs !== d.action) return { ...d, action: cs, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → consensus layer (consensusLayerRB)` } };
         // Round 98 `engineCopyGuard98` (Round98.ts; practice 12/03: the engine itself re-proposes an earlier team of the round): a blue leader's
         // non-forced team that repeats an earlier proposal of this round → the cleanest unused team within δ of it (off: unchanged).
@@ -1894,9 +1910,13 @@ export class ForwardAgent implements AvalonAgent {
       if (chosen.type === 'team_select' && merlinLoyalBaseApplies(this.baseline.tuning, obs)) {
         const seenB = new Set(obs.knownEvils);
         const barredB = [...this.lakeBar39, ...merlinBarredReds54(this.baseline.tuning, obs), ...[...merlinKnownReds(obs)].filter((id) => !seenB.has(id))];
+        // `respondLead`：坐在他位置的忠臣這一次會怎麼回應前面的隊長。
+        const seat = merlinSeatLoyalObs(obs);
+        const answering = respondApplies(this.baseline.tuning, seat);
         const mb = merlinLoyalBasePick(this.baseline.tuning, obs, {
           cur: chosen.teamIds, allowed: gateOk, publicAllowed: publicGateOk, barred: barredB,
-          loyalPick: () => this.forecastTeam64(merlinSeatLoyalObs(obs)),
+          loyalPick: () => this.forecastTeam64(seat),
+          respond: answering ? (teams) => (this.merlinAnswer = respondSet(this.baseline.tuning, seat, teams)?.why ?? null) : undefined,
         });
         this.merlinLoyalBaseLast = mb;
         if (mb) {

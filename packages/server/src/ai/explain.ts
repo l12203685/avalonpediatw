@@ -49,7 +49,7 @@ import { scoreAssassinCandidates } from './assassin/AssassinModel';
 import { adjustedProbabilities, doomedTierCandidates, tierCandidates, visibleRedEvidence } from './assassin/VisibleRedProposals';
 import {
   type PlainKind, type PlainReason, type SeatWhy, plainActionTxt, plainAlliesOn, plainKnow, plainMismatch, plainMissionsOn, plainReadMerlin, plainReadRed, plainRuleText,
-  plainScored, plainSeat, plainSeats, plainTeamCompare, readBasis, teamStepLabels, unknownTeamSteps, voteKindTxt,
+  plainScored, plainSeat, plainSeats, plainTeamCompare, readBasis, respondPlain, teamStepLabels, unknownTeamSteps, voteKindTxt,
 } from './explainPlain';
 import { BayesEvidence, certaintyDrivers, eventZh } from './explainEvidence';
 import { offTeamR5NoWhite, onTeamRedsRead, onTeamRuleVote, r1Appearances } from './BlueRound33';
@@ -551,10 +551,11 @@ function replayPath(
       };
     }
     if (obs.gamePhase === 'team_select' && percivalNoThumbsR1Active(shadow.tuning, obs)) {
+      const answer = respondPlain(trace.summary);
       return {
         rule: '派西首局不放拇指：第一個任務結果出來之前，兩根拇指（梅林／莫甘娜候選）都不放，其餘照前向推理評分',
         mismatch: !sameAction(action, real),
-        plain: '派西維爾在第一個任務結果出來前，兩根拇指（梅林和莫甘娜）都不放進隊，其餘人選照評分挑',
+        plain: `派西維爾在第一個任務結果出來前，兩根拇指（梅林和莫甘娜）都不放進隊，${answer ? `其餘人選回應前面的隊長：${answer}` : '其餘人選照評分挑'}`,
       };
     }
     if (desc.startsWith('logic gate reject')) {

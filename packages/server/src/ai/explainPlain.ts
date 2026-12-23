@@ -566,6 +566,12 @@ const RESPOND_TXT: Readonly<Record<string, string>> = {
   stance: '再沒過就是強制局，先對下一家和下一局的尾家表態',
 };
 
+/** 最後一步因為回應上家換了隊時的那句白話（沒有 = 空字串）；派西第 1 局的說明接在「不放拇指」後面。 */
+export function respondPlain(summary: string | undefined): string {
+  const m = /answers the leaders before him: (\w+) \(respondLead\)/.exec(summary ?? '');
+  return m ? RESPOND_TXT[m[1]] ?? RESPOND_TXT.respect : '';
+}
+
 const TEAM_STEPS: ReadonlyArray<[RegExp, string | StepFn]> = [
   [/^R4 match point: at most one uncertain/, '紅方已經兩勝、第 4 局要兩張失敗：挑最不會讓兩個紅方同車的隊，可以容許一個不確定的人（〈聽牌與決勝局〉）'],
   [/^one of the reasonable teams of my own view/, '從它覺得接近最乾淨的幾支隊伍裡挑一支（越可能真的出任務，挑得越嚴）'],

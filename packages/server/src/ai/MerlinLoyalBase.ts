@@ -114,6 +114,8 @@ export interface MerlinBaseCtx {
   barred: readonly string[];
   /** 坐在他位置的忠臣流程實際會派的那隊（位元 4；沒給 = 不算）。 */
   loyalPick?: () => readonly string[] | null;
+  /** 第 1、2 局：坐在他位置的忠臣在這些隊裡為什麼不派這一隊（`respondLead`，RespondLead.ts；null = 派得出來；沒給或整個回 null = 不篩）。 */
+  respond?: (teams: readonly (readonly string[])[]) => ((team: readonly string[]) => string | null) | null;
 }
 
 /** 這一次梅林的提議要不要走地基（位元 1 開、梅林當隊長）。強制局、紅方兩勝也走（3b、3c）。 */
@@ -212,6 +214,11 @@ export function merlinLoyalBasePick(tuning: Readonly<Partial<AgentTuning>>, obs:
     if (lpMemo === undefined) lpMemo = ctx.loyalPick ? ctx.loyalPick() : null;
     return lpMemo;
   };
+  const pool = ids.filter((id) => id !== me);
+  const legal = pool.length < size - 1 ? [] : combinations(pool, size - 1).map((fill) => [me, ...fill]).filter((team) => ctx.publicAllowed(team));
+  // 忠臣第 1、2 局先回應上家：他派不出來的隊，梅林也不派（只有梅林派得出來 = 認得出梅林）。
+  const against = (legal.length > 0 ? ctx.respond?.(legal) : null) ?? null;
+  const answers = against ? (team: readonly string[]): boolean => against(team) === null : null;
   // 1b. 位元 16：注定被否決的提議照派忠臣流程的隊，一模一樣（帶幾根拇指都照派；Edward「跟忠臣派的一樣」）。
   if (doomed && !noThumb && redWins < 2 && (bits & MERLIN_BASE_DOOMED_LOYAL) !== 0 && (bits & MERLIN_BASE_DOOMED_THUMB) !== 0 && (bits & MERLIN_BASE_LOYAL_PICK) !== 0) {
     const t = loyalPick();
@@ -224,7 +231,7 @@ export function merlinLoyalBasePick(tuning: Readonly<Partial<AgentTuning>>, obs:
     }
   }
   // 0. 順應局勢：照派成功的隊、順著全場帶同一根拇指（全桌都在派的隊）。
-  if (!noThumb && redWins < 2 && ctx.cur.some((id) => seen.has(id)) && reuseOrFlow80(tuning as AgentTuning, obs, ctx.cur, ctx.publicAllowed)) {
+  if (!noThumb && (!answers || answers(ctx.cur)) && redWins < 2 && ctx.cur.some((id) => seen.has(id)) && reuseOrFlow80(tuning as AgentTuning, obs, ctx.cur, ctx.publicAllowed)) {
     merlinLoyalBaseStats.flow++;
     return { ...base, team: [...ctx.cur], mode: 'flow' };
   }
@@ -235,9 +242,7 @@ export function merlinLoyalBasePick(tuning: Readonly<Partial<AgentTuning>>, obs:
     team, key: keyOf(team), p: view.clean(team), thumbs: team.filter((id) => seen.has(id)).length,
     ok: ctx.allowed(team) && !team.some((id) => bar.has(id)), h: hash32(`${salt}|${keyOf(team)}`),
   });
-  const pool = ids.filter((id) => id !== me);
-  if (pool.length < size - 1) { merlinLoyalBaseStats.none++; return null; }
-  const raw = combinations(pool, size - 1).map((fill) => [me, ...fill]).filter((team) => ctx.publicAllowed(team)).map(mk);
+  const raw = legal.map(mk);
   if (raw.length === 0) { merlinLoyalBaseStats.none++; return null; }
   // 忠臣流程實際派的那隊（可能不含梅林自己：第 3 局起照派人數已滿的成功隊）。
   let lp: Omit<Cand, 'block' | 'robust'> | null = null;
@@ -272,8 +277,9 @@ export function merlinLoyalBasePick(tuning: Readonly<Partial<AgentTuning>>, obs:
   }
   // 1. L：只看公開紀錄的忠臣說得通的隊（不用梅林自己的資訊）。
   const r = Math.min(Math.max(tuning.merlinLoyalBaseR || 0.7, 0), 1); // 0 = 0.7
-  const pubMax = cands.reduce((m, c) => Math.max(m, c.p), 0);
-  const L = cands.filter((c) => !bites(c) && (c.p >= r * pubMax - 1e-12 || (lpCand !== null && c.key === lpCand.key)));
+  const answered = answers ? cands.filter((c) => answers(c.team)) : cands;
+  const pubMax = answered.reduce((m, c) => Math.max(m, c.p), 0);
+  const L = answered.filter((c) => !bites(c) && (c.p >= r * pubMax - 1e-12 || (lpCand !== null && c.key === lpCand.key)));
   merlinLoyalBaseStats.lSize += L.length;
   // 2. 自己的資訊只在 L 裡挑。
   const Lclean = L.filter((c) => c.thumbs === 0 && c.ok);
@@ -329,6 +335,15 @@ export function merlinLoyalBasePick(tuning: Readonly<Partial<AgentTuning>>, obs:
     }
     // 隊長自己在隊上的優先（L 最好的那隊可能是照派人數已滿、沒有他的成功隊）。
     const hasMe = (c: Cand): number => (c.team.includes(me) ? 1 : 0);
+    if (against) {
+      // 換完還要是忠臣回應得出來的隊，和 L 最好的那隊差最少人。忠臣派得出來的隊全都帶看得到的紅時（11/25：用能力避開），至少不照派。
+      const near = (c: Cand): number => c.team.filter((id) => top.team.includes(id)).length;
+      const free = cands.filter((c) => c.thumbs === 0 && c.ok && !bites(c));
+      const groups = [swapped, free].map((g) => g.filter((c) => against(c.team) === null))
+        .concat([swapped, free].map((g) => g.filter((c) => against(c.team) !== 'copy')));
+      const g = groups.find((x) => x.length > 0);
+      if (g) return done([...g].sort((a, b) => (hasMe(b) - hasMe(a)) || (near(b) - near(a)) || byP(a, b))[0], 'ability', false, L);
+    }
     if (swapped.length > 0) return done([...swapped].sort((a, b) => (hasMe(b) - hasMe(a)) || byP(a, b))[0], 'ability', false, L);
   }
   // 最後才是全部不帶看得到的紅的隊裡公開最乾淨的（先不鐵咬）。

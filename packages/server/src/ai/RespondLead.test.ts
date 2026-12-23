@@ -11,7 +11,9 @@ import { buildReplayObservation } from './benchmark/replayObservation';
 import { replayRule } from './explain';
 import { unknownTeamSteps } from './explainPlain';
 import { overridesForTable } from './humanProfile';
-import { respondApplies, respondRead } from './RespondLead';
+import { teamsWithMe } from './LoyalInterval';
+import { merlinSeatLoyalObs } from './MerlinLoyalBase';
+import { respondApplies, respondRead, respondSet } from './RespondLead';
 import { buildScenario, observationOf } from './scenarios/scenarioSuite';
 import type { PlayerObservation } from './types';
 
@@ -91,11 +93,38 @@ describe('第 1、2 局對上家的回應（完整路徑）', () => {
   it.each(['314928', '384921', '319824'])('125 之後派西 2 不照派 125（1 是拇指；%s）', (roles) => {
     every({ roles, record: ['125'], seat: '2' }, (t, w) => { expect(t, w).not.toBe('125'); });
   });
+  it.each([['718325', '147'], ['758321', '147'], ['718324', '136']])('拇指 1 剛派過 → 派西 2 不只是把 1 換成自己（%s、%s）', (roles, rec) => {
+    every({ roles, record: [rec], seat: '2' }, (t, w) => { expect(shares(t, rec.slice(1)), `${w} ${t}`).toBe(1); });
+  });
+  it.each(['718325', '758321'])('拇指 1 外灑 460 → 派西 2 至少留 460 一個，不帶拇指（wiki-18 範例二；%s）', (roles) => {
+    every({ roles, record: ['460 1+'], seat: '2' }, (t, w) => {
+      expect(shares(t, '460'), `${w} ${t}`).toBeGreaterThan(0);
+      expect(shares(t, '15'), `${w} ${t}`).toBe(0);
+    });
+  });
+  it('已知兩個紅之後，身分照剩下的底看：兩個都帶過的 3 像紅方，忠臣 4 不帶他', () => {
+    const s: Spot = { roles: '258961', record: ['147', '245 1368+', 'oxx', '2357'], seat: '4' };
+    for (const t of Object.values(TABLES)) expect(respondRead(t, observe(s).obs).at(-1)!.identity).toBe('red');
+    every(s, (t, w) => { expect(shares(t, '235'), `${w} ${t}`).toBe(0); });
+  });
+  it('這一局提過的隊一模一樣的不再派，帶著成功的隊也一樣（5789 沒過，9 家不重派）', () => {
+    every({ roles: '234106', record: ['157', '246', '390', '460', '578', 'ooo', '5678', '1578', '5789'], seat: '9' }, (t, w) => { expect(t, w).not.toBe('5789'); });
+  });
   it('1-4：三個隊長都帶過 7 → 4 不再帶 7', () => {
     every({ roles: '890651', record: ['127', '237', '378'], seat: '4' }, (t, w) => { expect(t, w).not.toContain('7'); });
   });
   it('578 成功之後 7 加人：加派過 157 的 1，不加派了反邊的人', () => {
     every({ roles: '234906', record: ['157', '246', '390', '460', '578', 'ooo', '5678'], seat: '7' }, (t, w) => { expect(t, w).toBe('1578'); });
+  });
+  it('578 成功之後 7 加人：不加沒支持過這一隊的 2，加自己 5678 裡沒有的支持者（位元 8）', () => {
+    const s: Spot = { roles: '234906', record: ['139', '246', '390', '460', '578 1+', 'ooo', '5678'], seat: '7' };
+    every(s, (t, w) => { expect(t, w).not.toBe('2578'); });
+    expect(send(s, { ...TABLES.機器人桌, respondLead: 63 - 8 })).toBe('2578');
+  });
+  it('第 4 次提議對下一家 5 和尾家 0 表態：不兩個一起帶（位元 32）', () => {
+    const s: Spot = { roles: '890651', record: ['168', '123', '345'], seat: '4' };
+    every(s, (t, w) => { expect(shares(t, '50'), `${w} ${t}`).toBeLessThan(2); });
+    expect(send(s, { ...TABLES.機器人桌, respondLead: 63 - 32 })).toBe('450');
   });
   it('成功的隊加自己：第三個人也派得出來（5678、1578 之後 9 家 → 5789）', () => {
     every({ roles: '234106', record: ['157', '246', '390', '460', '578', 'ooo', '5678', '1578', '2578'], seat: '9' }, (t, w) => { expect(t, w).toBe('5789'); });
@@ -108,6 +137,11 @@ describe('第 1、2 局對上家的回應（完整路徑）', () => {
     const { obs } = observe(s);
     expect(respondRead(TABLES.機器人桌, obs)[0].identity).toBe('red');
   });
+  it('169 而且 6、9 都反對 → 不帶 1，他帶的人最多留一個', () => {
+    const s: Spot = { roles: '390651', record: ['169 69-'], seat: '2' };
+    every(s, (t, w) => { expect(t, w).not.toContain('1'); expect(shares(t, '69'), `${w} ${t}`).toBeLessThan(2); });
+    expect(send(s, { ...TABLES.機器人桌, respondLead: 0 })).toContain('1');
+  });
   it('第 1、2 局任何一次提議：不照派、不只是把隊長換成自己', () => {
     for (const seat of ['3', '4']) {
       const record = seat === '3' ? ['147', '268'] : ['147', '268', '359'];
@@ -117,6 +151,42 @@ describe('第 1、2 局對上家的回應（完整路徑）', () => {
           if (!r.includes(seat)) expect(shares(t, r.slice(1)), `${w} ${t}`).toBeLessThan(2);
         }
       });
+    }
+  });
+});
+
+describe('梅林', () => {
+  /** 坐在他位置的忠臣為什麼不派這一隊（null = 派得出來），和有沒有忠臣派得出來、又不帶看得到的紅的隊。 */
+  const judge = (s: Spot, t: AgentTuning, names: string): { why: string | null; team: string; free: boolean } => {
+    const { obs, start } = observe(s, names);
+    const agent = new HeuristicAgent(obs.myPlayerId, undefined, undefined, t);
+    agent.onGameStart(start);
+    const a = withSeededRandom('s0', () => agent.act(obs));
+    if (a.type !== 'team_select') throw new Error(a.type);
+    const seat = merlinSeatLoyalObs(obs);
+    const teams = teamsWithMe(t, seat, a.teamIds.length);
+    const set = respondSet(t, seat, teams)!;
+    return { why: set.why(a.teamIds), team: digits(obs, a.teamIds), free: teams.some((x) => set.ok(x) && !x.some((id) => obs.knownEvils.includes(id))) };
+  };
+  it('派的隊是坐在他位置的忠臣回應得出來的隊（三張表）', () => {
+    // 刺娜德奧派梅；梅林是最後一碼。
+    const spots: Spot[] = [
+      { roles: '390652', record: ['168'], seat: '2' }, { roles: '890653', record: ['147', '260'], seat: '3' }, { roles: '457612', record: ['128'], seat: '2' },
+      { roles: '890654', record: ['127', '237', '378'], seat: '4' }, { roles: '368129', record: ['169', '125', '360', '489', '570', 'ooo', '4678', '3679', '4578'], seat: '9' },
+      { roles: '680129', record: ['159', '120', '230', '349', '589', 'oox', '5689', '4567', '4680'], seat: '9' },
+    ];
+    let seen = 0;
+    for (const s of spots) for (const [table, t] of Object.entries(TABLES)) for (const names of NAMES) {
+      const r = judge(s, t, names);
+      if (!r.free) continue;
+      seen++;
+      expect(r.why, `${table} ${names} ${s.record.join(' ')} → ${r.team}`).toBeNull();
+    }
+    expect(seen).toBeGreaterThan(40);
+  });
+  it('忠臣派得出來的隊全都帶看得到的紅 → 真人桌用能力避開，但不照派', () => {
+    for (const s of [{ roles: '790512', record: ['129'], seat: '2' }, { roles: '790513', record: ['135', '237'], seat: '3' }, { roles: '790624', record: ['157', '125', '390'], seat: '4' }]) {
+      for (const t of [TABLES.真人桌, TABLES.練習房]) expect(judge(s, t, NAMES[0]).why).not.toBe('copy');
     }
   });
 });
@@ -186,6 +256,7 @@ describe('說明', () => {
       const r = withSeededRandom('replay', () => replayRule(snap, agent, real, { forwardActive: true }))!;
       expect(r.mismatch, `${s.record} ${names} ${r.rule}`).toBe(false);
       // 後面還有區間判斷法、派西的兩個世界：理由由那一步說。
+      if (obs.myRole === 'percival' && (r.summary ?? '').includes('(respondLead)') && /不放拇指/.test(r.rule)) expect(r.plain).toContain('回應前面的隊長');
       if (!(r.summary ?? '').includes('(respondLead)') || /區間判斷|兩個世界/.test(`${r.rule}${r.plain}`)) continue;
       shown++;
       expect(r.plain).toMatch(/看不出上家|上家看起來|不照派|不整組反對|三個隊長|切成差不多大/);
