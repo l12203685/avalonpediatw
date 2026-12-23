@@ -56,6 +56,7 @@
 import { AVALON_CONFIG } from '@avalon/shared';
 import type { LakePublicRecord, PlayerObservation } from '../types';
 import { evilCountFor, popcount } from '../worlds';
+import { publicFactsOf, type PublicFacts } from '../sharedObs';
 
 // ── Parameters ─────────────────────────────────────────────────
 
@@ -565,8 +566,26 @@ export function enumerateL1Staged(
   return { worlds: a0, conventionsDropped: a0.length > 0 };
 }
 
+/**
+ * 確定層只看任務、湖、和觀察者自己知道的事（座位、陣營、看得到的人、自己的湖）——派票、階段、輪到誰都不看，所以同樣的這幾樣只算一次。
+ * `CertaintyView` 做好之後只能讀，大家拿到的是同一個。
+ */
+const viewsByFacts = new WeakMap<PublicFacts, Map<string, CertaintyView>>();
+function sharedView(obs: PlayerObservation, viewer: string, make: () => CertaintyView): CertaintyView {
+  const facts = publicFactsOf(obs);
+  let m = viewsByFacts.get(facts);
+  if (!m) { m = new Map(); viewsByFacts.set(facts, m); }
+  let v = m.get(viewer);
+  if (!v) { v = make(); m.set(viewer, v); }
+  return v;
+}
+
 /** The viewer's own certainty view (L0 / L1; private knowledge included). */
 export function buildCertainty(obs: PlayerObservation): CertaintyView {
+  return sharedView(obs, JSON.stringify([obs.myPlayerId, obs.myTeam, obs.knownEvils, obs.knownWizards, obs.myLakeResults]), () => ownCertainty(obs));
+}
+
+function ownCertainty(obs: PlayerObservation): CertaintyView {
   const params = certaintyParamsFor(obs);
   const l0 = enumerateWorlds(obs, { self: 'own', sight: true, ownLakeResults: true, lakes: false }, params);
   const l1 = enumerateL1Staged(obs, { self: 'own', sight: true, ownLakeResults: true }, params);
@@ -578,6 +597,11 @@ export function buildCertainty(obs: PlayerObservation): CertaintyView {
  * viewer's camp (what every seat can conclude from the table alone).
  */
 export function buildPublicCertainty(obs: PlayerObservation): CertaintyView {
+  // 觀察者自己的湖只用在「自己宣告過的那幾湖算不算數」（`CertaintyView` 的建構子）；沒有就每個座位都一樣。
+  return sharedView(obs, (obs.myLakeResults ?? []).length > 0 ? JSON.stringify(['public', obs.myPlayerId, obs.myLakeResults]) : 'public', () => publicCertainty(obs));
+}
+
+function publicCertainty(obs: PlayerObservation): CertaintyView {
   const params = certaintyParamsFor(obs);
   const l0 = enumerateWorlds(obs, { self: 'free', sight: false, ownLakeResults: false, lakes: false }, params);
   const l1 = enumerateL1Staged(obs, { self: 'free', sight: false, ownLakeResults: false }, params);
