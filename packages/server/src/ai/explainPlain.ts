@@ -24,6 +24,7 @@ import { spotLineZh } from './explainEvidence';
 import { failCards, missionFailed } from './missionFacts';
 import { r4MatchPointNow } from './R4MatchPoint';
 import { leaderAhead, tailLeaderOf } from './GoodVoteAlt';
+import { failsNeeded, leadsLaterThisRound } from './BlueRound38';
 
 /** 一步決策的白話理由（三段都是完整的句子）。 */
 export interface PlainReason {
@@ -458,8 +459,49 @@ const MP_TAIL_RED = (obs: PlayerObservation): string => {
 /** 紅方兩勝的第 4 局（`r4MatchPoint` 位元 2）：隊外要一定有兩個紅才直接反對（BlueRound33）。 */
 const PROV_RED_MP = `${MATCH_POINT_HEAD}；照公開紀錄可以推出這隊一定有兩個紅方，它又不在隊上，所以反對`;
 
+/**
+ * 投票先看尾家（TailFirstVote.ts；〈尾家與強制局〉的四種情況、〈聽牌與決勝局〉、〈內黑〉）。每一句只寫那條原則真的比過的事。
+ */
+function tailFirstTxt(why: string, obs: PlayerObservation): string {
+  const id = tailLeaderOf(obs);
+  const tail = id === null ? '尾家' : id === obs.myPlayerId ? '尾家（它自己）' : `尾家 ${plainSeat(obs, id)}`;
+  const two = failsNeeded(obs) >= 2;
+  const on = `它在隊上${two ? '；第 4 局要兩張失敗，怕的是兩個紅方同車' : ''}`;
+  switch (why) {
+    case 'asLoyal': return (obs.proposedTeam ?? []).includes(obs.myPlayerId)
+      ? '只有它自己看得出這隊可疑，坐在同一個位置的忠臣看不出來；紅方還沒兩勝，這時內黑等於告訴別人它分得出拇指，所以照正常票贊成'
+      : '只有它自己看得出該讓這隊先過，坐在同一個位置的忠臣看不出來；紅方還沒兩勝，這時外白等於告訴別人它分得出拇指，所以照正常票反對（外黑）';
+    case 'normalOn': return `${on}；後面的隊長一路到${tail}，整體看下來等下去不會明顯比較可靠（前面的隊長派的隊不一定過得了，大半要看尾家），所以照正常票贊成`;
+    case 'idleOn': return `${on}；場外還沒有會來的白球，它反對也改變不了結果，後面派的隊又沒有可靠很多，內黑只是多給別人線索，所以照正常票贊成`;
+    case 'calmOn': return `${on}；後面也許派得出更可靠的隊，但紅方還沒兩勝、差得也不多，這時候內黑只是多給別人線索，所以照正常票贊成`;
+    case 'styleOn': return `${on}；後面應該派得出更可靠的隊，但它的風格是在隊上很少內黑，差得還不夠多，所以照正常票贊成`;
+    case 'keepOwn': return `${on}；這一局後面會輪到它自己當隊長，它派得出比這隊更可靠的隊：否決只是多一次提議，所以內黑，留給自己派`;
+    case 'keepTail': return `${on}；${tail}可以信任，他派的隊會比這隊可靠：否決只是多一次提議，所以內黑，把任務留給尾家（保尾）`;
+    case 'trustTail': return `${on}；紅方已經兩勝，這隊輸了就結束，而它自己叫得出來的隊比這隊可靠很多；${tail}可以信任，否決之後他看得到這些黑球、還能換人，所以內黑，把任務留給尾家（保尾）`;
+    case 'lostNow': return `${on}；紅方已經兩勝，這隊輸了就結束，而這隊有它很信不過的人；${tail}沒有特別可疑，否決之後他還能換人，所以內黑，把任務留給尾家`;
+    case 'suspect': return `這隊${two ? '可能有兩個紅方同車' : '有它懷疑的人'}，讓後面的隊長重派會比較可靠，所以內黑`;
+    case 'clear': return `${two ? '第 4 局要兩張失敗，一個紅方讓不了任務失敗；這隊看不出有兩個紅方同車' : '這隊看不出有紅方'}，等下去整體看來也不會更可靠，所以外白贊成`;
+    case 'wash': return `${tail}可疑，而這隊夠好：讓它現在就出任務，不把這一局留給尾家，所以外白贊成（洗尾）`;
+    case 'washBest': return `${tail}可疑，否決就輪到他強制局；這隊雖然不敢說全好，但已經接近它在場外叫得出來最乾淨的隊，比${tail}會派的隊可靠很多，所以外白贊成（洗尾）`;
+    case 'better': return leadsLaterThisRound(obs)
+      ? '這隊夠好；後面雖然還會輪到它自己，但要先等前面的隊長，自己派的也不一定過得了，等下去不會比較可靠，所以外白贊成'
+      : `這隊夠好；後面的隊長一路到${tail}，整體看下來沒有這隊可靠，所以外白贊成`;
+    case 'lastChance': return (obs.failCount ?? 0) === 3
+      ? `紅方已經兩勝，否決就輪到${tail}強制局，而他很可疑；這隊比他會派的隊可靠，所以外白贊成，讓它現在就出任務`
+      : `紅方已經兩勝，後面的隊長一路到${tail}都可疑，等下去也等不到更可靠的隊，所以外白贊成，讓眼前這隊出任務`;
+    case 'ownTurn': return '這隊可以放行，但這一局後面還輪得到它自己派隊：外白等於放棄自己的派票，所以照正常票反對（外黑）';
+    case 'thumbTail': return `${tail}是它還分不出來的拇指，不急著洗尾，所以照正常票反對（外黑）`;
+    case 'ownTail': return '它不在隊上；這一局的尾家是它自己，不必搶在前面放行，所以照正常票反對（外黑），留給自己派';
+    case 'keepOut': return `${tail}可以信任，他派的隊會比這隊可靠，所以外黑，把任務留給尾家（保尾）`;
+    case 'notGood': return `${tail}雖然可疑，但這隊也${two ? '可能有兩個紅方同車' : '看不出全是好人'}，洗尾沒有把握，所以照正常票反對（外黑）`;
+    default: return `它不在隊上；${tail}沒有可疑到要搶在前面放行，所以照正常票反對（外黑）`;
+  }
+}
+
 const GATE_BLOCK = '（本來會贊成，但這隊被邏輯檢查擋下：公開邏輯看得出它一定會失敗，或有人選明顯比較好的替代隊）';
 
+/** 持湖者言行一致（`goodVouchFollowUp`）。 */
+const VOUCH_REJECT = '它持湖時的宣告要言行一致：這隊漏掉它宣告是好人的人、或放了它宣告是壞人的人，所以反對';
 /** 第 5 次提議（尾家強制局）。 */
 const FORCED_APPROVE = '這是尾家強制局，反對也改變不了，直接贊成';
 
@@ -480,6 +522,7 @@ const RULES: ReadonlyArray<[RegExp, string | RuleFn]> = [
   [/^forced fifth proposal approve/, FORCED_APPROVE],
   [/^good players play success/, '好人只能出成功，沒有別的選擇'],
   [/^good Bayesian vote criteria \((\w+)(; blocked by a vote gate)?\)/, (m, obs, action, tuning): string => (m[2] ? GATE_BLOCKED_VOTE : m[1] === 'mpTail' ? MP_TAIL(obs) : m[1] === 'mpTailRed' ? MP_TAIL_RED(obs) : m[1] === 'mp' ? matchPointVoteTxt(obs, action.type === 'team_vote' && action.vote, offTeam(obs)) : ownRead(obs, m[1] === 'provRed' && mpVote(obs, tuning) ? PROV_RED_MP : BAYES_REASON[m[1]] ?? '照它對這隊乾不乾淨的判斷投票'))],
+  [/^tail first vote \((\w+)(; blocked by a vote gate)?\)/, (m, obs): string => (m[2] ? GATE_BLOCKED_VOTE : m[1] === 'provFail' ? ownRead(obs, BAYES_REASON.provFail) : tailFirstTxt(m[1], obs))],
   [/^good key-round vote/, (_m, obs, _a, tuning): string => (mpVote(obs, tuning) ? matchPointVoteTxt(obs, false) : '紅方已經聽牌，這局一定要開藍；這隊有它懷疑的人，所以反對（在不在隊上都一樣）')],
   [/^good clean vote/, (_m, obs, _a, tuning): string => (mpVote(obs, tuning) ? matchPointVoteTxt(obs, false) : '第 3 局起，這隊有它懷疑的人，它不放心讓這隊出任務，所以反對')],
   [/^good tail vote \(outer white: wash the tail\)/, (_m, obs, _a, tuning): string => (mpVote(obs, tuning) ? matchPointVoteTxt(obs, true, true, true) : '它不在隊上；這隊夠乾淨，而且尾家看起來可疑（或這隊通過好人就拿下三局），所以外白贊成，不讓局面拖到尾家')],
@@ -503,13 +546,17 @@ const RULES: ReadonlyArray<[RegExp, string | RuleFn]> = [
   [/^logic gate reject \(dominated\)/, '隊上有某人，卻沒帶上他湖過、宣告是好人的人，而且隊上另有人可能是紅方：換成被宣告好人的人一定不會更差，所以反對'],
   [/^logic gate reject/, '它自己在隊上，隊上又有它湖到、宣告是壞人的人，這局一張失敗就夠，所以反對'],
   [/^percival both thumbs reject/, '兩根拇指（梅林和莫甘娜）都在隊上就一定有紅方，這局一張失敗就夠，所以反對'],
-  [/^blue vouch follow-up reject/, '它持湖時的宣告要言行一致：這隊漏掉它宣告是好人的人、或放了它宣告是壞人的人，所以反對'],
+  [/^blue vouch follow-up reject/, VOUCH_REJECT],
   [/^red vouch follow-up reject/, '它持湖時的宣告要言行一致（裝得像好人持湖者）：這隊漏掉它宣告是好人的人、或放了它宣告是壞人的人，所以反對'],
   // ── 投票：梅林 ──
   [/^merlin on the team: the public view holds it clean enough/, '梅林在隊上；只看公開紀錄這隊夠乾淨，它看到的紅方也不會讓任務當場輸掉，所以照公開的角度贊成'],
   [/^merlin on the team: his own view/, '它在隊上；只看公開紀錄的忠臣會想內黑，但梅林自己看得出這隊沒有足以讓任務失敗的紅方，所以贊成'],
+  [/^merlin: every later leader is a red he sees/, '紅方已經兩勝，後面的隊長一路到尾家梅林都看得到是紅方，等下去一定輸；這隊沒有它看得到的紅方，所以贊成，任務比隱藏重要'],
   [/^merlin: outer white on a team he holds clean/, '梅林知道這隊乾淨，而且只看公開紀錄的忠臣也可能外白這隊，所以外白贊成（不會因此暴露自己）'],
-  [/^merlin normal vote \(as a loyal; gated team blocked\)/, '梅林照「只看公開紀錄的忠臣會怎麼投」來投；但這隊有它看到的紅方、通過可能直接輸，所以不跟著贊成'],
+  [/^merlin normal vote \(as a loyal; gated team blocked\)/, (_m, obs): string => (obs.questResults.filter((r) => r === 'fail').length < 2 && !(obs.proposedTeam ?? []).includes(obs.myPlayerId)
+    && (obs.proposedTeam ?? []).some((id) => obs.knownEvils.includes(id))
+    ? '梅林照「只看公開紀錄的忠臣會怎麼投」來投；但它不在隊上，不替有它看得到的紅方的隊開外白，所以照正常票反對（外黑）'
+    : '梅林照「只看公開紀錄的忠臣會怎麼投」來投；但這隊有它看到的紅方、通過可能直接輸，所以不跟著贊成')],
   [/^merlin normal vote/, '梅林照「只看公開紀錄的忠臣會怎麼投」來投，避免投票暴露自己看得到紅方'],
   [/^merlin vote cover/, '梅林偶爾贊成一支公開看起來乾淨的隊（即使它知道隊上有紅方），裝得像忠臣；這時一張失敗還不會讓好人輸'],
   [/^merlin: this vote is not pivotal/, '這一票改變不了結果，梅林就照正常票投，不多給刺客線索'],

@@ -23,10 +23,10 @@ import type { LakePublicRecord, PlayerObservation, QuestRecord, VoteRecord } fro
 
 const IDS = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P8', 'P9', 'P10'];
 // `goodCleanVote` (round 3) rejects ahead of the gates tested here: off.
-const ON: AgentTuning = { ...DEFAULT_AGENT_TUNING, goodCleanVote: 0, goodBayesVote: 0 }; // round 33: the Bayesian criteria off (they replace the vote rules these cases document)
+const ON: AgentTuning = { ...DEFAULT_AGENT_TUNING, goodCleanVote: 0, goodBayesVote: 0, tailFirstVote: 0 }; // round 33: the Bayesian criteria off (they replace the vote rules these cases document); #678: so does the tail-first vote
 // Gates off — and Percival's own batch-1E vote rule off, so the old
 // "Percival on the team ⇒ approve" shortcut is what the gate is shown against.
-const OFF: AgentTuning = { ...DEFAULT_AGENT_TUNING, goodCleanVote: 0, goodBayesVote: 0, teamDominanceGate: false, mustFailGate: false, percivalLoyalVote: false, goodCleanLead: 0, loyalMerlinRead: 0, merlinLoyalStyle: false, r1ReadPrior: false, showBadRules: 0 }; // 表壞認定規則（showBadRules，2026-11-30）關掉：這一題示範的是舊的行為
+const OFF: AgentTuning = { ...ON, teamDominanceGate: false, mustFailGate: false, percivalLoyalVote: false, goodCleanLead: 0, loyalMerlinRead: 0, merlinLoyalStyle: false, r1ReadPrior: false, showBadRules: 0 }; // 表壞認定規則（showBadRules，2026-11-30）關掉：這一題示範的是舊的行為
 const GATES = { teamDominance: true, mustFail: true };
 
 function quest(round: number, team: string[], failCount: number): QuestRecord {
@@ -119,6 +119,7 @@ describe('S1-4 must-fail vote gate (INV-V1)', () => {
     expect(vote(o, ON)).toBe(false);
     expect(decide(o, ON).reasoningTrace.summary).toMatch(/logic gate reject \(mustFail/);
     expect(goodVoteGate(o, GATES)).toBe('mustFail');
+    expect(decide(o, DEFAULT_AGENT_TUNING).reasoningTrace.summary).toMatch(/tail first vote \(provFail\)/); // production: the same proof
   });
 
   it('R4 with a single certain red is the probability layer (D2): no gate', () => {
