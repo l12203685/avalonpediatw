@@ -19,7 +19,7 @@
  *   現行那一支本來就不帶看得到的紅、又派得出來 → 照舊（不換）。
  *   照派成功的隊、順著全場帶同一根拇指（站長 2026-11-09、11-10 允許，`reuseOrFlow80`）照舊；強制局（不用投票）、紅方兩勝的關鍵局
  *   （只看開不開藍，wiki-207 一）不走。門檻內的派拇指（第 83 回合，站長 11/26）接在後面照舊。
- *   照舊留下的隊帶看得到的紅、交給第 80 回合（`merlinLoyalFree80`）換掉時，換上的隊也照上面 2、4 的次序擋（`merlinLoyalViewAllowed80`，#612）。
+ *   照舊留下的隊帶看得到的紅、交給第 80 回合（`merlinLoyalFree80`）換掉時，換上的隊也照上面 2、4 的次序擋（`merlinLoyalViewGates80`，#612）。
  * 依據：〈梅林〉（wiki-175）「資訊要能用一般玩家的視角解釋：每一張派票都要有『沒看到拇指的人也說得通』的理由；越解釋不了，越容易被刺」、
  *   〈梅林如何讓內建資訊和忠臣視角同步〉「先透過忠臣視角找出合理的故事線……配合內建視角，選出最能符合忠臣視角的故事線」；
  *   〈每個角色怎麼用私有資訊〉（wiki-226）五「派的隊要在公開資訊裡說得通（忠臣做得出來）」。
@@ -54,7 +54,7 @@ export const MERLIN_LV_BITE_ONLY = 8;
 export const MERLIN_LV_STRICT_C7 = 16;
 /**
  * 位元 32：第 80 回合（`merlinLoyalFree80`）接手換掉這一步照舊留下的隊時，換上的隊照舊不過 C6（#612 之前的行為，可能換成鐵咬隊；量測對照用）。
- * 沒開 = 也要過（`merlinLoyalViewAllowed80`）。
+ * 沒開 = 也要過（`merlinLoyalViewGates80`）。
  */
 export const MERLIN_LV_UNGATED_80 = 32;
 /** `reasoningTrace.summary` 的標籤（`explainPlain` 的 TEAM_STEPS 照它翻白話）。 */
@@ -122,37 +122,33 @@ function publicCandidates(
 ): { cands: string[][]; gate: (team: readonly string[]) => PercivalPublicBlock | null } | null {
   const me = obs.myPlayerId;
   const pool = (obs.allPlayerIds ?? []).filter((id) => id !== me);
-  if (pool.length < size - 1) return null;
+  if (size < 1 || pool.length < size - 1) return null;
   const cands = combinations(pool, size - 1).map((fill) => [me, ...fill]).filter((team) => publicAllowed(team));
   if (cands.length === 0) return null;
   return { cands, gate: loyalViewGate(view, obs, need, cands) };
 }
 
 /**
- * 第 80 回合（`Round80.loyalFree80Team`）換掉這一步照舊留下的隊時用的關卡（#612）：`allowed` 再加上和 `merlinLoyalViewPick` 同一個次序——
- * 有過得了 C6 的乾淨隊就只留那些；沒有 → 用能力避開（M0 後半），先不鐵咬；全都鐵咬才不管。只決定換上哪一支乾淨隊；要不要換，照第 80 回合自己的規則。
- * 位元 32、這一次提議不走忠臣視角、算不出來 = `allowed` 本身。
+ * 第 80 回合（`Round80.loyalFree80Team`）換掉這一步照舊留下的隊時，依序試的關卡（#612），和 `merlinLoyalViewPick` 同一個次序：過得了 C6 →
+ * 沒有就用能力避開（M0 後半），先不鐵咬 → 全都鐵咬才不管（`allowed`）。哪一關先換得出乾淨隊就用哪一關。位元 8 只擋鐵咬，沒有第一關。
+ * 位元 32、這一次提議不走忠臣視角、算不出來 = 只有 `allowed`（照舊）。
  */
-export function merlinLoyalViewAllowed80(
+export function merlinLoyalViewGates80(
   tuning: Readonly<Partial<AgentTuning>>,
   obs: PlayerObservation,
   size: number,
   allowed: (team: readonly string[]) => boolean,
   publicAllowed: (team: readonly string[]) => boolean,
-  barred: readonly string[],
-): (team: readonly string[]) => boolean {
+): ((team: readonly string[]) => boolean)[] {
   const bits = Math.round(tuning.merlinLoyalView ?? 0);
-  if ((bits & MERLIN_LV_UNGATED_80) !== 0 || !merlinLoyalViewApplies(tuning, obs)) return allowed;
+  if ((bits & MERLIN_LV_UNGATED_80) !== 0 || !merlinLoyalViewApplies(tuning, obs)) return [allowed];
   const need = AVALON_CONFIG[obs.playerCount]?.questFailsRequired[(obs.currentRound ?? 1) - 1] ?? 1;
   const view = publicLoyalView(tuning, obs, need);
   const ref = view ? publicCandidates(view, obs, need, size, publicAllowed) : null;
-  if (!ref) return allowed;
-  const off = new Set([...(obs.knownEvils ?? []), ...barred]);
-  const clean = ref.cands.filter((t) => !t.some((id) => off.has(id)) && allowed(t)).map((t) => ref.gate(t));
-  const justified = (b: PercivalPublicBlock | null): boolean => b === null;
-  const noBite = (b: PercivalPublicBlock | null): boolean => b === null || b.bites.length === 0;
-  const pass = ((bits & MERLIN_LV_BITE_ONLY) !== 0 ? [noBite] : [justified, noBite]).find((f) => clean.some(f));
-  return pass ? (team) => allowed(team) && pass(ref.gate(team)) : allowed;
+  if (!ref) return [allowed];
+  const justified = (team: readonly string[]): boolean => allowed(team) && publicAllowed(team) && ref.gate(team) === null;
+  const noBite = (team: readonly string[]): boolean => allowed(team) && publicAllowed(team) && (ref.gate(team)?.bites.length ?? 0) === 0;
+  return (bits & MERLIN_LV_BITE_ONLY) !== 0 ? [noBite, allowed] : [justified, noBite, allowed];
 }
 
 /**

@@ -16,7 +16,7 @@ import { ForwardAgent } from './forward/ForwardAgent';
 import { overridesForTable } from './humanProfile';
 import { withSeededRandom } from './benchmark/agreement';
 import { loyalViewGate, percivalPublicSupportScore, publicLoyalView } from './PercivalFlowLead';
-import { MERLIN_LV_BITE_ONLY, MERLIN_LV_EXPLAIN, MERLIN_LV_KEEP_THUMB, MERLIN_LV_STRICT_C7, MERLIN_LV_TEAM, MERLIN_LV_UNGATED_80, merlinLoyalViewAllowed80, merlinLoyalViewApplies, merlinLoyalViewPick, merlinLoyalViewPlain, type MerlinLoyalViewPick } from './MerlinLoyalView';
+import { MERLIN_LV_BITE_ONLY, MERLIN_LV_EXPLAIN, MERLIN_LV_KEEP_THUMB, MERLIN_LV_STRICT_C7, MERLIN_LV_TEAM, MERLIN_LV_UNGATED_80, merlinLoyalViewApplies, merlinLoyalViewGates80, merlinLoyalViewPick, merlinLoyalViewPlain, type MerlinLoyalViewPick } from './MerlinLoyalView';
 import { replayRule } from './explain';
 import { buildScenario, observationOf } from './scenarios/scenarioSuite';
 import type { PlayerObservation } from './types';
@@ -190,7 +190,9 @@ describe('#612: the team round 80 puts in for a kept team with a red he sees pas
     const ov: Partial<AgentTuning> = { ...KEEP, loyalFlowView: 19 };
     const obs = scenario(SEES_260, SPOT3);
     const g = gateOf(obs, ov);
-    expect(cleanFours(obs).every((t) => g(t) !== null)).toBe(true);
+    const blocks = cleanFours(obs).map((t) => g(t));
+    expect(blocks.every((b) => b !== null)).toBe(true);
+    expect(blocks.some((b) => b!.bites.length > 0)).toBe(true);
     const { team, lv } = decide(obs, ov);
     expect(lv!.mode).toBe('kept');
     expect(lv!.fromThumb).toBe(true);
@@ -207,14 +209,14 @@ describe('#612: the team round 80 puts in for a kept team with a red he sees pas
     expect(decide(obs, KEEP).team).toEqual(team);
   });
 
-  it('same C6 as the step (bit 8 = iron bites only); outside the scope of the step round 80 keeps its own gate', () => {
+  it('the gates, strictest first: C6 → no iron bite → his own (bit 8 skips the first); outside the scope of the step only his own', () => {
     const obs = scenario(SEES_239, SPOT3);
-    const any = (): boolean => true;
-    const gate80 = (ov: Partial<AgentTuning>, o: PlayerObservation = obs): ((team: readonly string[]) => boolean) => merlinLoyalViewAllowed80(tuningOf(ov), o, 4, any, any, []);
-    expect(gate80(BEFORE)).toBe(any);
-    expect(gate80(OLD)).toBe(any);
-    expect(gate80(KEEP, { ...obs, failCount: 4 })).toBe(any);
-    expect(gate80(KEEP, { ...obs, questResults: ['fail', 'fail'] })).toBe(any);
+    const own = (): boolean => true;
+    const gates = (ov: Partial<AgentTuning>, o: PlayerObservation = obs, allowed: (team: readonly string[]) => boolean = own): ((team: readonly string[]) => boolean)[] => merlinLoyalViewGates80(tuningOf(ov), o, 4, allowed, own);
+    for (const only of [gates(BEFORE), gates(OLD), gates(KEEP, { ...obs, failCount: 4 }), gates(KEEP, { ...obs, questResults: ['fail', 'fail'] }), gates(KEEP, { ...obs, myRole: 'percival' })]) {
+      expect(only).toHaveLength(1);
+      expect(only[0]).toBe(own);
+    }
     // 舊的讀法：這份紀錄的乾淨隊有鐵咬的，也有只是公開比較髒的（同位元 8 的測試）。
     const ov: Partial<AgentTuning> = { ...KEEP, loyalFlowView: 19 };
     const c6 = gateOf(obs, ov);
@@ -222,10 +224,20 @@ describe('#612: the team round 80 puts in for a kept team with a red he sees pas
     expect(blocks.some((b) => b === null)).toBe(true);
     expect(blocks.some((b) => b !== null && b.bites.length > 0)).toBe(true);
     expect(blocks.some((b) => b !== null && b.bites.length === 0)).toBe(true);
-    const g = gate80(ov);
-    const g8 = gate80({ ...ov, merlinLoyalView: MERLIN_LV_TEAM | MERLIN_LV_KEEP_THUMB | MERLIN_LV_BITE_ONLY });
-    expect(cleanFours(obs).map((t) => g(t))).toEqual(blocks.map((b) => b === null));
-    expect(cleanFours(obs).map((t) => g8(t))).toEqual(blocks.map((b) => b === null || b.bites.length === 0));
+    const passes = (g: (team: readonly string[]) => boolean): boolean[] => cleanFours(obs).map((t) => g(t));
+    const noBite = blocks.map((b) => b === null || b.bites.length === 0);
+    const all = gates(ov);
+    expect(all).toHaveLength(3);
+    expect(passes(all[0])).toEqual(blocks.map((b) => b === null));
+    expect(passes(all[1])).toEqual(noBite);
+    // 最後一關是他自己的關卡：前面都換不出乾淨隊時，和 #612 之前一樣。
+    expect(all[2]).toBe(own);
+    const biteOnly = gates({ ...ov, merlinLoyalView: MERLIN_LV_TEAM | MERLIN_LV_KEEP_THUMB | MERLIN_LV_BITE_ONLY });
+    expect(biteOnly).toHaveLength(2);
+    expect(passes(biteOnly[0])).toEqual(noBite);
+    expect(biteOnly[1]).toBe(own);
+    // 每一關都還是要過他自己的關卡。
+    for (const g of gates(ov, obs, () => false)) expect(passes(g).some((x) => x)).toBe(false);
   });
 
   it('parses 0–63', () => {
