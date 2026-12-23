@@ -33,8 +33,10 @@ import { evilCountFor, popcount } from './worlds';
 
 /** 差多少才投異常票、這隊本身要多好（整的大原則，不是照某一版後驗調的）。 */
 export const TAIL_FIRST = {
-  /** 放行和等下去要差這麼多才投異常票：差不多的時候照正常票，不多給線索。紅方兩勝時輸這一局就結束，內黑和最後機會的外白不留這個差距，哪個可靠選哪個。 */
+  /** 放行和等下去要差這麼多才投異常票：差不多的時候照正常票，不多給線索。 */
   edge: 0.15,
+  /** 在隊上、紅方兩勝時輸這一局就結束：差一點就算。 */
+  edgeKey: 0.05,
   /** 看不出這隊會失敗。 */
   clear: 0.9,
   /** 外白放行的隊自己要夠好＝多半不會失敗（只是不信任尾家還不夠，wiki-207）。 */
@@ -87,6 +89,8 @@ export interface TailFirstRead {
   only: boolean;
   /** 這票可能決定過不過。 */
   decides: boolean;
+  /** 隊上全白，還要幾顆場外的白球才過。 */
+  outer: number;
   /** 場上別人是紅的平均機會。 */
   base: number;
 }
@@ -157,6 +161,7 @@ export function tailFirstRead(tuning: Readonly<AgentTuning>, obs: PlayerObservat
     only: key && go - wait > 1e-9 && later.every((l) => l.red > 1 - 1e-9),
     best: team.includes(me) ? Math.max(go, mine) : Math.max(go, bestOf(others, k, 0, safe)),
     decides: k + extra >= majority - 1,
+    outer: Math.max(0, majority - k),
     base: (obs.evilCount ?? evilCountFor(ids.length)) / Math.max(1, ids.length - 1),
   };
 }
@@ -207,10 +212,12 @@ type Verdict = Pick<TailFirstVerdict, 'vote' | 'why'>;
 /** 尾家可信，而且他派的隊會比這隊可靠。 */
 const tailTrusted = (r: TailFirstRead, tail: LaterLeader): boolean => tail.red <= TAIL_FIRST.trust * r.base && tail.safe > r.go;
 
-/** 在隊上：預設贊成；等下去比較可靠（紅方還沒兩勝時要明顯）才內黑。 */
+/** 在隊上：預設贊成；等下去明顯比較可靠才內黑。 */
 function onTeam(obs: PlayerObservation, r: TailFirstRead): Verdict {
   const gain = r.wait - r.go;
-  if (gain < 1e-9 || r.go >= TAIL_FIRST.clear) return { vote: true, why: 'normalOn' };
+  // 紅方兩勝的第 3 局（10 人局）要兩顆外白才過，尾家之前就過的隊常常夾著紅方衝刺的票（wiki-206「決策順序」2）：這時不比等下去好就不放行。
+  const rush = r.key && r.outer >= 2 && r.later.length > 1;
+  if (gain < (rush ? 1e-9 : TAIL_FIRST.edgeKey) || r.go >= TAIL_FIRST.clear) return { vote: true, why: 'normalOn' };
   if (!r.key && gain < TAIL_FIRST.edge) return { vote: true, why: 'calmOn' };
   if (!r.decides) return { vote: true, why: 'idleOn' };
   if (r.later.some((l) => l.id === obs.myPlayerId && l.safe > r.go)) return { vote: false, why: 'keepOwn' };
