@@ -11,7 +11,7 @@
  *   - 牌譜連結只到出題的那一刻（#records=…&upto=…&seat=…，網站會藏起後面的派票、結果與角色）；
  *   - 貼文已經發出去、網址知道時附 Threads 連結；
  *   - 題號（圖上也有）可以直接拿去 /模擬 作答。
- * 回覆沒有任何人的名字。讀到的結果在記憶體放 10 分鐘（讀不到的放 1 分鐘），不寫檔、不寫 log。
+ * 回覆沒有任何人的名字。讀到的結果在記憶體放 10 分鐘（讀不到的放 1 分鐘），不寫檔、不寫 log；重讀時同一天的舊值留到讀到新的（#674）。
  *
  * /每日一題 昨天：昨天那一題＋答案（真人怎麼做、結果、角色、整局牌譜），讓在群裡作答的人對答案。答案的幾行就是
  * 隔天貼文裡「昨天的答案」那一段（threads/draft.ts answerVariants，這裡只讀不改），所以規則也一樣：
@@ -299,9 +299,9 @@ export const DAILY_QUESTION_RETRY_MS = 60_000;
 /** 一次回覆最多等多久：LINE 要很快回 200，Discord 已經 defer 可以等久一點。 */
 export const DAILY_QUESTION_WAIT_MS: Record<DailyQuestionPlatform, number> = { line: 4000, discord: 12_000 };
 
-/** 一種查詢（今天的題目／昨天的答案）在記憶體裡的結果：同一天同時只讀一次。 */
+/** 一種查詢（今天的題目／昨天的答案）在記憶體裡的結果：同一天同時只讀一次；過了 `until` 就重讀。 */
 interface Slot<T> {
-  cache: { date: string; at: number; value: T } | null;
+  cache: { date: string; until: number; value: T } | null;
   inflight: { date: string; promise: Promise<T> } | null;
 }
 
@@ -327,11 +327,18 @@ function warnFailed(err: unknown): void {
   console.warn(`[daily-question] loading failed (${err instanceof Error ? err.name : typeof err})`);
 }
 
-async function compute(date: string, deps: DailyQuestionDeps): Promise<SettledToday> {
+/** 今天或昨天的狀態檔這次沒讀到（不是確定沒有）：今天是哪一題、是不是接昨天同一局，這次算的不可信。 */
+function unsureOfToday(date: string, inputs: ThreadsInputs): boolean {
+  return !!inputs.unread && (inputs.unread.has(date) || inputs.unread.has(addDays(date, -1)));
+}
+
+async function compute(date: string, deps: DailyQuestionDeps, reread: boolean): Promise<SettledToday> {
   try {
     const bank = await (deps.bank ?? defaultBank)();
     if (!bank) return { kind: 'unavailable' };
     const inputs = await (deps.inputs ?? defaultInputs)(date);
+    // 重讀時不確定：可能算成另一題，當成這次讀不到（已經讀好的那一題繼續用）。
+    if (reread && unsureOfToday(date, inputs)) return { kind: 'unavailable' };
     const found = threadsTodayWithGame(bank, date, inputs);
     if (!found) return { kind: 'none', date };
     return { kind: 'found', question: { ...dailyQuestionOf(date, found.today), detail: questionDetailOf(found.game, found.pick) } };
@@ -346,34 +353,41 @@ async function computeYesterday(date: string, deps: DailyQuestionDeps): Promise<
     const bank = await (deps.bank ?? defaultBank)();
     if (!bank) return { kind: 'unavailable' };
     const inputs = await (deps.inputs ?? defaultInputs)(date, YESTERDAY_STATE_DAYS);
-    const yDate = addDays(date, -1);
-    // 今天或昨天的狀態檔這次沒讀到（不是確定沒有）：今天是不是接昨天同一局不可信，先不公布，請他再打一次。
-    if (inputs.unread?.has(date) || inputs.unread?.has(yDate)) return { kind: 'unavailable' };
+    // 不確定今天是不是接昨天同一局：先不公布，請他再打一次。
+    if (unsureOfToday(date, inputs)) return { kind: 'unavailable' };
     const answer = yesterdayAnswerOf(bank, date, inputs);
-    return answer ? { kind: 'found', answer } : { kind: 'none', date: yDate };
+    return answer ? { kind: 'found', answer } : { kind: 'none', date: addDays(date, -1) };
   } catch (err) {
     warnFailed(err);
     return { kind: 'unavailable' };
   }
 }
 
-/** 同一天的結果放記憶體（讀不到的放短一點）；`waitMs` 內沒讀完回 loading，背景繼續讀，下一次打就有。 */
+/**
+ * 同一天的結果放記憶體（讀不到的放短一點）；`waitMs` 內沒讀完回 loading，背景繼續讀，下一次打就有。
+ * 到時間重讀時，同一天已經讀好的先留著：還沒讀完、這次讀不到都給它，讀到新的才換（#674）。換了一天就不留。
+ */
 async function loadSlot<T extends { kind: string }>(
   slot: Slot<T>,
-  run: (date: string, deps: DailyQuestionDeps) => Promise<T>,
+  run: (date: string, deps: DailyQuestionDeps, reread: boolean) => Promise<T>,
   deps: DailyQuestionDeps,
   waitMs: number,
 ): Promise<T | { kind: 'loading' }> {
-  const now = (deps.now ?? Date.now)();
+  const clock = deps.now ?? Date.now;
+  const now = clock();
   const date = taipeiNow(now).date;
-  if (slot.cache && slot.cache.date === date) {
-    const ttl = slot.cache.value.kind === 'unavailable' ? DAILY_QUESTION_RETRY_MS : DAILY_QUESTION_TTL_MS;
-    if (now - slot.cache.at < ttl) return slot.cache.value;
-  }
+  const cached = slot.cache?.date === date ? slot.cache : null;
+  if (cached && now < cached.until) return cached.value;
+  const kept = cached && cached.value.kind !== 'unavailable' ? cached.value : null;
   if (!slot.inflight || slot.inflight.date !== date) {
-    const promise = run(date, deps).then((value) => {
-      slot.cache = { date, at: (deps.now ?? Date.now)(), value };
-      if (slot.inflight?.promise === promise) slot.inflight = null;
+    const promise = run(date, deps, kept !== null).then((fresh) => {
+      const failed = fresh.kind === 'unavailable';
+      const value = failed && kept ? kept : fresh;
+      // 換日前開始、換日後才讀完的那一次：不蓋掉新的一天
+      if (slot.inflight?.promise === promise) {
+        slot.cache = { date, until: clock() + (failed ? DAILY_QUESTION_RETRY_MS : DAILY_QUESTION_TTL_MS), value };
+        slot.inflight = null;
+      }
       return value;
     });
     slot.inflight = { date, promise };
@@ -381,7 +395,7 @@ async function loadSlot<T extends { kind: string }>(
   const pending = slot.inflight.promise;
   if (waitMs <= 0) return pending;
   return new Promise<T | { kind: 'loading' }>((resolve) => {
-    const timer = setTimeout(() => resolve({ kind: 'loading' }), waitMs);
+    const timer = setTimeout(() => resolve(kept ?? { kind: 'loading' }), waitMs);
     void pending.then((value) => {
       clearTimeout(timer);
       resolve(value);

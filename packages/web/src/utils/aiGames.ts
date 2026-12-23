@@ -1,18 +1,13 @@
+import type { AiDecisionKind } from '@avalon/shared';
 import { seatText } from './seatDisplay';
 import { seatChar, seatDigits, voteMarks } from './recordAdapters';
 /**
  * 網站「百科AI 對局」頁的型別與純函式（Edward 2026-11-05：「只要有百科AI參與的牌局就自動記錄在網站&DC上 我們可以直接針對AI的動作作反饋」）。
  *
  * 資料：伺服器 GET /api/ai-games（DC 論壇 #牌譜紀錄與覆盤 裡百科AI 對局的討論串）、GET /api/ai-games/:id（那篇附的 trace.json）。
- * 型別是 packages/server/src/services/aiGameTrace.ts 的結構複本（網站版的 seats 沒有真人暱稱）。
+ * 型別是 packages/server/src/services/aiGameTrace.ts 的結構複本（網站版的 seats 沒有真人暱稱）；決定的種類、名字、第幾局第幾次用 @avalon/shared 那一份。
  * 純函式放這裡，packages/server/src/__tests__/WebAiGames.test.ts 測（web 沒有測試執行器）。
  */
-
-export type AiDecisionKind = 'team' | 'vote' | 'mission' | 'lake' | 'declare' | 'assassinate';
-export const AI_DECISION_KINDS: readonly AiDecisionKind[] = ['team', 'vote', 'mission', 'lake', 'declare', 'assassinate'];
-export const AI_DECISION_KIND_LABEL: Readonly<Record<AiDecisionKind, string>> = {
-  team: '派隊', vote: '投票', mission: '任務', lake: '湖', declare: '湖的宣告', assassinate: '刺殺',
-};
 
 export type Camp = 'good' | 'evil';
 
@@ -150,14 +145,6 @@ export function resultText(t: Pick<AiGameTrace, 'winner' | 'missions' | 'assassi
   if (t.winner === 'good') return `藍方勝（${[score, stab].filter(Boolean).join('，')}）`;
   if (t.winner === 'evil') return `紅方勝（${[score, red >= 3 ? '三紅' : stab].filter(Boolean).join('，')}）`;
   return `勝負不明（${score}）`;
-}
-
-/** 決策卡標頭的位置：「第 2 局第 1 次」「第 2 局任務後」；刺殺沒有第幾局，種類那一格已經寫「刺殺」，不重複（空字串）。 */
-export function decisionWhere(d: Pick<AiDecision, 'kind' | 'round' | 'attempt'>): string {
-  if (d.kind === 'assassinate') return '';
-  if (d.kind === 'lake' || d.kind === 'declare') return `第 ${d.round} 局任務後`;
-  if (d.kind === 'mission') return `第 ${d.round} 局${d.attempt ? `第 ${d.attempt} 次` : ''}任務`;
-  return `第 ${d.round} 局第 ${d.attempt} 次`;
 }
 
 export { seatText };

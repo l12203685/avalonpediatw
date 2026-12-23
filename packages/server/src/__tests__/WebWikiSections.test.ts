@@ -2,12 +2,15 @@
  * 百科文章的章節錨點（packages/web/src/utils/wikiSections.ts，2026-11-11 文章合併：被併入的文章成為主文的一節，
  * 舊連結要直接跳到那一節）。web 沒有測試執行器，純函式在這裡測。
  */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   createSlugger,
   hasWikiSection,
   rehypeWikiHeadingIds,
   resolveWikiSection,
+  seatsInHeading,
   wikiHeadingSlug,
   wikiHeadings,
   wikiHeadingText,
@@ -61,9 +64,10 @@ describe('wikiHeadings', () => {
 });
 
 describe('rehypeWikiHeadingIds', () => {
+  const text = (value: string) => ({ type: 'text', value });
+  const el = (tagName: string, children: unknown[], properties: Record<string, unknown> = {}) => ({ type: 'element', tagName, properties, children });
+
   it('gives rendered headings the same ids wikiHeadings computes from the Markdown', () => {
-    const text = (value: string) => ({ type: 'text', value });
-    const el = (tagName: string, children: unknown[], properties: Record<string, unknown> = {}) => ({ type: 'element', tagName, properties, children });
     const tree = {
       type: 'root',
       children: [
@@ -79,6 +83,28 @@ describe('rehypeWikiHeadingIds', () => {
     const md = '## 四、內黑的用途\n內文\n### **結論**\n### 【經驗】結論\n#### 牌局範例二：派西與忠臣怎麼讀 1 家的外灑';
     expect(ids).toEqual(wikiHeadings(md).map((h) => h.slug));
     expect((tree.children[1].properties as { id?: string }).id).toBeUndefined();
+  });
+
+  it('tells the code blocks how many players the headings above them name: the innermost one, a range does not count (#674)', () => {
+    const blocks = Array.from({ length: 6 }, () => el('pre', [el('code', [text('147\noox')])]));
+    const tree = {
+      type: 'root',
+      children: [
+        el('h2', [text('壞人最常露餡的兩件事')]), blocks[0],
+        el('h3', [text('派票範例二：8 人局')]), blocks[1],
+        el('h4', [text('5 家怎麼看')]), el('ul', [el('li', [blocks[2]])]),
+        el('h4', [text('換成 10 人局')]), blocks[3],
+        el('h3', [text('7～9 人局的差異')]), blocks[4],
+        el('h2', [text('延伸閱讀')]), blocks[5],
+      ],
+    };
+    rehypeWikiHeadingIds()(tree as never);
+    expect(blocks.map((b) => b.properties['data-seats'])).toEqual([undefined, 8, 8, 10, undefined, undefined]);
+    expect(['二、8 人局', '7–9 人局', '7－9 人局'].map(seatsInHeading)).toEqual([8, undefined, undefined]);
+    // 牌譜圖讀這個值（components/WikiContent.tsx）
+    const c = readFileSync(resolve(__dirname, '../../../web/src/components/WikiContent.tsx'), 'utf8');
+    expect(c).toContain("'data-seats': named }");
+    expect(c).toContain('seatsFromRecord(g.game, named)');
   });
 
   it('a tree rendered after another part of the same article continues its numbering (role articles split around the stats card)', () => {

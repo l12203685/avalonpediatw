@@ -298,6 +298,54 @@ describe('with the real question bank (sim_bank.json + records_cache.json, no ne
     await loadDailyQuestion(deps);
     expect(calls).toBe(2);
   }, 60_000);
+
+  it('while it is being re-read, the same day\'s value stays: slow, failed, or a state file missing → the old one; a finished read replaces it; not past midnight (#674)', async () => {
+    for (const load of [loadDailyQuestion, loadYesterdayAnswer]) {
+      __resetDailyQuestionForTests();
+      let now = NOON;
+      let bank = async (): Promise<SimBank | null> => realBank();
+      let unread: string[] = [];
+      const deps: DailyQuestionDeps = { now: () => now, bank: () => bank(), inputs: async () => ({ ...NO_INPUTS, unread: new Set(unread) }) };
+      const first = await load(deps);
+      expect(first.kind).toBe('found');
+      // 重算太慢：先給舊的，不是「讀取中」
+      now += DAILY_QUESTION_TTL_MS + 1;
+      let release: (b: SimBank) => void = () => undefined;
+      bank = () => new Promise((resolve) => { release = resolve; });
+      expect(await load(deps, 10)).toBe(first);
+      release(realBank());
+      const second = await load(deps, 30_000);
+      expect(second).toEqual(first);
+      expect(second).not.toBe(first); // 算好了：換成新的
+      // 這次讀不到（題庫、今天或昨天的狀態檔）：照舊給它，1 分鐘後再試
+      now += DAILY_QUESTION_TTL_MS + 1;
+      bank = async () => null;
+      expect(await load(deps, 5_000)).toBe(second);
+      bank = async () => realBank();
+      for (const day of ['2026-11-25', '2026-11-24']) {
+        unread = [day];
+        now += DAILY_QUESTION_RETRY_MS + 1;
+        expect(await load(deps, 5_000)).toBe(second);
+      }
+      unread = [];
+      expect(await load(deps, 5_000)).toBe(second); // 1 分鐘內不再讀
+      now += DAILY_QUESTION_RETRY_MS + 1;
+      expect(await load(deps, 5_000)).not.toBe(second);
+      // 過了台北午夜：前一天的不留；前一天那一次晚讀完也不蓋掉新的一天
+      now += DAILY_QUESTION_TTL_MS + 1;
+      bank = () => new Promise((resolve) => { release = resolve; });
+      const late = load(deps);
+      now = NOON + 12 * 3_600_000;
+      const releaseOld = release;
+      expect(await load(deps, 10)).toEqual({ kind: 'loading' });
+      release(realBank());
+      const nextDay = await load(deps);
+      releaseOld(realBank());
+      await late;
+      bank = async () => null;
+      expect(await load(deps)).toBe(nextDay);
+    }
+  }, 120_000);
 });
 
 describe('/每日一題 昨天（2026-11-25 第二批）：指令與回覆文字', () => {

@@ -53,13 +53,14 @@ function r4TwoFailHalfNow(obs: PlayerObservation): boolean {
 /**
  * `goodCleanVote` 這一票用的門檻：忠臣這一票讀了「每個動作只算一次」的忠臣視角（`loyalFlowView` 位元 32）而且 `goodCleanVoteOnce` 開著 → 用它
  * （同一個尺度上校準過的門檻）；其他照 `goodCleanVote`。關著（`goodCleanVote` = 0）照舊關著。
+ * 只有投票階段才換門檻：`loyalFlowViewApplies` 照當下的階段看位元（派隊是另一個位元），在派隊階段呼叫不該拿到投票的門檻（#623）。
  */
 export function goodCleanVoteTau(tuning: Readonly<AgentTuning>, obs: PlayerObservation): number {
   const tau = tuning.goodCleanVote ?? 0;
   const once = tuning.goodCleanVoteOnce ?? 0;
   if (!(tau > 0) || !(once > 0)) return tau;
   const cfg = bayesOptionsOf(tuning).loyalFlow;
-  return cfg && (cfg.phases & LOYAL_FLOW_ACT_DEDUPE) !== 0 && loyalFlowViewApplies(cfg, obs) ? once : tau;
+  return obs.gamePhase === 'team_vote' && cfg && (cfg.phases & LOYAL_FLOW_ACT_DEDUPE) !== 0 && loyalFlowViewApplies(cfg, obs) ? once : tau;
 }
 
 /** true = 這一票改投黑。 */

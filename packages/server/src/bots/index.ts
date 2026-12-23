@@ -718,7 +718,7 @@ export function registerBotRoutes(app: Express): void {
     console.log('📍 Line Bot webhook registered at /webhook/line');
   }
 
-  // 珍珠（貓腳印）LINE webhook：沒開就不掛。
+  // 站長自用 bot 的 LINE webhook：沒開就不掛。
   registerPrivateBotRoutes(app);
 
   // Discord → LINE picture copies (2026-10-13): LINE fetches them from here.
