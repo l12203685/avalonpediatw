@@ -265,6 +265,7 @@ describe('AgentTuning — flags', () => {
       'leaderOppVote51Delta=0.05',
       'leaderSelfApprove',
       'leaderSelfApproveOffTeam',
+      'loyalFlowLate=7',
       'loyalFlowPick=2',
       'loyalFlowView=51',
       'loyalFresh43=1285',

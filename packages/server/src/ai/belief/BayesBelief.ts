@@ -35,7 +35,7 @@ import { levelKDelta92, levelKWorldIndex92 } from './levelK92';
 import { percivalRead39 } from '../BlueRound39Percival';
 import { blendThumbSplit74, round74Stats } from '../Round74';
 // Round 50 (`loyalRationality50`, `lakePickSuspicion50`): a circular import (its public loyal views call this module's posterior inside functions only).
-import { rationalityAdj50, lakePickTerms50, W50_ALL, W50_STRONG } from '../Round50';
+import { rationalityActs50, rationalityAdj50, lakePickTerms50, W50_ALL, W50_STRONG } from '../Round50';
 import { viewpointLog53, viewpointTerms53 } from '../Viewpoint53';
 import { missionProbScore68, missionScoreApplies68 } from '../Round68';
 import { missionFailed } from '../missionFacts';
@@ -1025,9 +1025,9 @@ function flowReadPosterior(obs: PlayerObservation, base: Posterior, cfg: FlowRea
  */
 export function loyalFlowReadItems(obs: PlayerObservation, cfg: LoyalFlowViewCfg): LoyalFlowItem[] {
   const st = cfg.strengths ?? loyalFlowStrengthsOf(cfg.phases);
-  // 位元 32（一個動作只算一次，2026-12-17）：`rat` 不讀——它和第 50 回合 `loyalRationality50` 是同一個「隊長合理度」d；
-  // 預設（3 = 全部權重）在非強制提議上的權重是 0（`W50_ALL.prop`：真人牌譜擬合不出這個訊號），所以原本的後驗其實沒有讀它，
-  // 這一層也不讀（和 `flowRead1210.ts` 牌譜校正的結論同一個理由：疊在原本的後驗上沒有多的訊號）。
+  // 位元 32（一個動作只算一次，2026-12-17）：`rat` 不讀——它和第 50 回合 `loyalRationality50` 是同一個「隊長合理度」d，那邊的權重是真人牌譜擬合的：
+  // 非強制提議 0（`W50_ALL.prop`：擬合不出這個訊號）、強制局 0.191（`W50_ALL.tail`）。原本的後驗已經照那個權重讀過，這一層不再讀一次
+  // （和 `flowRead1210.ts` 牌譜校正的結論同一個理由：疊在原本的後驗上沒有多的訊號）；強制局那一份算進跨層只算一次（`baseActLogs`）。
   // 其他讀法跨層只算一次：`baseActLogs`。
   const once = (cfg.phases & LOYAL_FLOW_ACT_DEDUPE) !== 0;
   const d = st.rat !== 0 && !once ? proposalReads50(obs).map((r) => (r ? r.d : null)) : undefined;
@@ -1039,7 +1039,8 @@ export function loyalFlowReadItems(obs: PlayerObservation, cfg: LoyalFlowViewCfg
   // 派西沒有位元 4：不讀整個忠臣視角，只讀「別人怎麼對待我」的那幾項（`PERCIVAL_SELF_TERMS`：派西和忠臣一樣知道自己是藍）＋拇指世界的一致性。
   const all = thumbs && (cfg.phases & 4) === 0
     ? loyalFlowItems(obs, cfg.maxRound, d, st, { reads1215 }).filter((x) => PERCIVAL_SELF_TERMS.includes(x.term))
-    : loyalFlowItems(obs, cfg.maxRound, d, st, { reads1215 });
+    // 2026-12-23 `loyalFlowLate`（#589）：忠臣再讀第 3–5 局（`late`）；派西不讀（他第 3 局以後是 `percivalFlowLate`）。
+    : loyalFlowItems(obs, cfg.maxRound, d, st, { reads1215, late: thumbs ? 0 : cfg.late ?? 0 });
   // 2026-12-16 區間判斷法：位元 64 = 派西多讀 redOppose（S6／S7）。
   return thumbs ? [...percivalLeaderVision(obs, all), ...(reads1215 ? percivalConsistencyItems(obs, cfg.maxRound, { redOppose: (cfg.phases & LOYAL_FLOW_RED_OPPOSE) !== 0 }) : [])] : all;
 }
@@ -1063,8 +1064,10 @@ function loyalFlowPosterior(obs: PlayerObservation, base: Posterior, cfg: LoyalF
  *     再照那筆紀錄的 copyW、整條式子的 rPow。
  *   - 隊長視角（`viewpoint53`，機器人桌預設：它取代提議表）每一次提議一項。
  *   - 梅林混合（`merlinMixture=2`，每種桌都開）照動作拆不開：一個動作的那一份 = 整個混合減掉拿掉這個動作的混合。
+ *   - 第 50 回合的隊長合理度（`loyalRationality50`）每一次提議一項：現在的權重只有強制局不是 0（`W50_ALL`）。
+ *   - 內黑和之前贊成過的隊的差別（`neiHeiRepeat98`，練習房開）：一次內黑一項。
  * 挑隊時的遞迴讀法（`beliefLeadRecursive`，和表的讀法照 `leadBlend` 混）分不出每一個動作，這裡用表的那一半（`leadRecursive` 0）代表；
- * `ml90`（真人桌）是整個後驗往模型的邊際拉，不是讀某一個動作，不算。第 50 回合的隊長合理度在非強制提議上的權重是 0（`W50_ALL.prop`）。
+ * `ml90`（真人桌）是整個後驗往模型的邊際拉，不是讀某一個動作，不算。
  */
 /** 診斷計數（測試用；不影響決策）：跨層只算一次時，原本的後驗讀得到的動作（`hits`）和讀不到、只在這一層算的動作（`misses`）。 */
 export const baseActStats = { hits: 0, misses: 0 };
@@ -1438,7 +1441,8 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
     cell[at] = lp;
     cell[at + 1] = extra;
   };
-  const nr98Terms = nr98 > 0 ? neiHeiDiffs98(obs.voteHistory, me).map((r) => ({ xb: bit(r.voter), dm: view.maskOf(r.suspects), cell: NEIHEI_DIFF_98[r.cell] })) : [];
+  const nr98Terms = nr98 > 0 ? neiHeiDiffs98(obs.voteHistory, me).map((r) => ({ act: slotOf(r.record, r.voter), xb: bit(r.voter), dm: view.maskOf(r.suspects), cell: NEIHEI_DIFF_98[r.cell] })) : [];
+  const nr98Log = (t: (typeof nr98Terms)[number], w: number): number => nr98 * Math.log(t.cell[(w & t.xb) !== 0 ? 1 : 0][(w & t.dm) !== 0 ? 1 : 0]);
   const quests = obs.questHistory.map((q, i) => ({
     round: q.round, mask: view.maskOf(q.team), fails: q.failCount ?? 0,
     // Round 91 `winWhiten91`: a successful mission the viewer's own certainty proves held a red → its term × (1 − w).
@@ -1455,7 +1459,8 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
   // Round 46 `beliefLakePick45`: the seats each declared lake could inspect (not a holder up to it, not an earlier target).
   const lakePicks = lakePick > 0 ? lakePickTerms(obs, me, bit, all) : [];
   // Round 50: the public-loyal rationality offsets (the viewer's own seat is never red in a blue viewer's worlds) and the mixture lake-pick terms.
-  const rat50Terms = rat50 > 0 ? [...rationalityAdj50(obs, rat50, opts.rationality50?.weights === 'all' ? W50_ALL : W50_STRONG)].map(([id, a]) => ({ b: bit(id), a })) : [];
+  const rat50Weights = opts.rationality50?.weights === 'all' ? W50_ALL : W50_STRONG;
+  const rat50Terms = rat50 > 0 && !ac ? [...rationalityAdj50(obs, rat50, rat50Weights)].map(([id, a]) => ({ b: bit(id), a })) : [];
   const susp50Terms = susp50 > 0 ? lakePickTerms50(obs, bit) : [];
   const vp53Terms = vp53 ? viewpointTerms53(obs, vp53.skipForced) : [];
   // Percival (his own view): the good thumb is Merlin in each world.
@@ -1479,7 +1484,9 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
     s.sum[wi] += rPow !== 1 ? rPow * x : x;
   };
   const addRec = (s: ActSlot, wi: number, d1: number, d2: number, d3: number, cw: number): void => addAct(s, wi, cw * (d1 + (tempered ? temperP * d2 + temperV * d3 : 0)));
-  // 梅林混合（`merlinMixture`）不能照動作拆開：每一個動作的那一份 = 整個混合減掉拿掉這個動作的混合。只算這一層會讀的動作（隊長的提議、隊外的白球）。
+  // 不在提議表、投票表裡，但屬於某一個動作的項：隊長合理度（每一次提議）；內黑的差別（每一次內黑）在 `nr98Terms`。
+  const rat50Acts = ac && rat50 > 0 ? rationalityActs50(obs, rat50, rat50Weights).map((x) => ({ slot: slotOf(obs.voteHistory[x.ix], x.leader), b: bit(x.leader), a: x.a })) : [];
+  // 梅林混合（`merlinMixture`）不能照動作拆開：每一個動作的那一份 = 整個混合減掉拿掉這個動作的混合。每一次提議的隊長和每一票都算；這一層沒讀到的（`slotOf` 是 null）不算。
   // 自己第 1、2 局派的隊不會是別人（梅林候選）派的，那幾筆的票也不拆。
   const mixActs = ac && mixTerms ? mixTerms.acts.map((a, q) => ({ q, slot: a.id === me || (a.v.round < 3 && a.v.leader === me) ? null : slotOf(a.v, a.id) })).filter((a) => a.slot !== null) : [];
   const mixQ = Int32Array.from(mixActs, (a) => a.q);
@@ -1587,15 +1594,17 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
     let lpp = lpps[wi];
     let lv = lvs[wi];
     if (ac) {
-      // 跨層只算一次只要每一個動作那一份：梅林混合（拿掉一個動作）、隊長視角每一次提議一項；任務、湖和其他不屬於某一個動作的項不用算。
+      // 跨層只算一次只要每一個動作那一份：梅林混合（拿掉一個動作）、隊長視角和隊長合理度每一次提議一項、內黑的差別一次內黑一項；任務、湖這些不屬於某一個動作的項不用算。
       if (mixTerms && mixQ.length > 0) {
         const mx = sharedMixtureLog(mixTerms, me, w, mixQ, mixWithout);
         for (let k = 0; k < mixQ.length; k++) addAct(mixActs[k].slot, wi, (tempered ? temperV : 1) * (mx - mixWithout[k]));
       }
       for (const { slot, terms } of vpActs) addAct(slot, wi, (vp53!.power ?? 1) * viewpointLog53(terms, w, vp53!.scale, vp53Thumbs, vp53!.cover));
+      for (const x of rat50Acts) if ((w & x.b) !== 0) addAct(x.slot, wi, x.a);
+      for (const t of nr98Terms) addAct(t.act, wi, nr98Log(t, w));
       return 0;
     }
-    for (const t of nr98Terms) lp += nr98 * Math.log(t.cell[(w & t.xb) !== 0 ? 1 : 0][(w & t.dm) !== 0 ? 1 : 0]);
+    for (const t of nr98Terms) lp += nr98Log(t, w);
     const obCand = mr56 && quests.length > 0 ? w & oberonPool : 0;
     if (obCand !== 0) {
       // Round 56 `missionRole56`: the missions' joint likelihood averaged over which red is Oberon (each equally likely).
@@ -1954,9 +1963,9 @@ function makeBayesOptions(t0: Readonly<Partial<AgentTuning>>): BayesOptions {
     // 2026-12-10 `flowRead1210`（位元 = 資訊流各項的階段：1 挑隊、2 投票）／`percivalMerlinInfo`（自己的階段：挑隊；2026-12-11 審查 #1 拆開）。
     ...((t.flowRead1210 ?? 0) > 0 || (t.percivalMerlinInfo ?? 0) > 0
       ? { flowRead: { termPhases: Math.max(0, Math.round(t.flowRead1210 ?? 0)), merlinPhases: (t.percivalMerlinInfo ?? 0) > 0 ? 1 : 0 } } : {}),
-    // 2026-12-11 `loyalFlowView`（位元：1 挑隊、2 投票、4 派西也讀；8 = ownView 照舊每局都讀；16 = 2026-12-15 Edward Spot 3 的讀法；32 = 同一個動作只算最強的讀法（2026-12-16）；讀第 1–2 局）。
+    // 2026-12-11 `loyalFlowView`（位元：1 挑隊、2 投票、4 派西也讀；8 = ownView 照舊每局都讀；16 = 2026-12-15 Edward Spot 3 的讀法；32 = 同一個動作只算最強的讀法（2026-12-16）；讀第 1–2 局，忠臣的第 3–5 局看 `loyalFlowLate`）。
     // 派西的區間判斷法（`percivalFlowLead` 位元 32）開著時加階段位元 64（`LOYAL_FLOW_RED_OPPOSE`：多讀 redOppose）。
-    ...(Math.round(t.loyalFlowView ?? 0) & 3 ? { loyalFlow: { phases: (Math.round(t.loyalFlowView ?? 0) & 55) | ((Math.round(t.percivalFlowLead ?? 0) & 32) !== 0 ? LOYAL_FLOW_RED_OPPOSE : 0), maxRound: 2 } } : {}),
+    ...(Math.round(t.loyalFlowView ?? 0) & 3 ? { loyalFlow: { phases: (Math.round(t.loyalFlowView ?? 0) & 55) | ((Math.round(t.percivalFlowLead ?? 0) & 32) !== 0 ? LOYAL_FLOW_RED_OPPOSE : 0), maxRound: 2, ...(Math.round(t.loyalFlowLate ?? 0) & 7 ? { late: Math.round(t.loyalFlowLate ?? 0) & 7 } : {}) } } : {}),
   }, t.viewpoint53 ?? 0, t.viewpointPow53 ?? 0, t.merlinLoyalStyle === true ? merlinCoverMix77(t) : null);
 }
 
@@ -2078,7 +2087,7 @@ interface MixTerms {
    * (one table choice) a term is fixed by those four flags.
    */
   voteTerms: Float64Array;
-  /** 可以拿掉的動作（跨層只算一次）：每一筆 R3+（或嚴格讀的）紀錄的隊長和隊外的白球、切區的提議。`i`、`e` = 在 `late`、`early` 的第幾筆（−1 = 不在）。 */
+  /** 可以拿掉的動作（跨層只算一次）：每一筆 R3+（或嚴格讀的）紀錄的隊長和每一票（隊內、隊外）、切區的提議。`i`、`e` = 在 `late`、`early` 的第幾筆（−1 = 不在）。 */
   acts: { v: PlayerObservation['voteHistory'][number]; id: string; m: MixSeat; i: number; e: number }[];
   /** 算過的世界 → 第幾列；一列 = 每一組 (m, d) 的 log（`logs`）與 exp（`exps`），m 照藍的座位、d 照紅的座位（每個世界紅的人數 `reds` 都一樣）。 */
   rows: Map<number, number>;
@@ -2108,7 +2117,7 @@ function sharedMixture(obs: PlayerObservation, view: ReturnType<typeof buildCert
     const act = (v: PlayerObservation['voteHistory'][number], id: string): MixTerms['acts'][number] =>
       ({ v, id, m: bits.find((x) => x.id === id)!, i: late.findIndex((x) => x.v === v), e: early.findIndex((x) => x.v === v) });
     const acts = [
-      ...late.flatMap(({ v, votes }) => [act(v, v.leader), ...Object.keys(votes).filter((id) => id !== v.leader && votes[id] === true && !v.team.includes(id)).map((id) => act(v, id))]),
+      ...late.flatMap(({ v, votes }) => [act(v, v.leader), ...Object.keys(votes).filter((id) => id !== v.leader).map((id) => act(v, id))]),
       ...early.filter((e) => !late.some((x) => x.v === e.v)).map(({ v }) => act(v, v.leader)),
     ].filter((x) => x.m !== undefined);
     t = { ids, all: view.maskOf(ids), mode, bits, late, early, anyByLen, earlyMix, mixRound, voteTerms: new Float64Array(16).fill(NaN), acts, rows: new Map(), reds: 0, logs: new Float64Array(0), exps: new Float64Array(0), without: new Map() };
