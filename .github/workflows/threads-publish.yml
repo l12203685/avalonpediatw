@@ -65,6 +65,7 @@ jobs:
       contents: read
     outputs:
       run: ${{ steps.gate.outputs.run == '1' && steps.state.outputs.skip != '1' && '1' || '0' }}
+      date: ${{ steps.gate.outputs.date }}
       mode: ${{ steps.gate.outputs.mode }}
       ig: ${{ steps.gate.outputs.ig }}
     steps:
@@ -102,6 +103,7 @@ jobs:
           WR_BRANCH: ${{ github.event.workflow_run.head_branch }}
           WR_UPDATED_AT: ${{ github.event.workflow_run.updated_at }}
           # publish 排到之後再看一次時，帶上 gate 那次的結果（gate 自己跑的時候是空的）。
+          FIRST_DATE: ${{ needs.gate.outputs.date }}
           FIRST_MODE: ${{ needs.gate.outputs.mode }}
           FIRST_IG: ${{ needs.gate.outputs.ig }}
         run: |
@@ -180,6 +182,8 @@ jobs:
               if [ "${ENDED% *}" != "$TODAY" ] || [[ "$ENDED" < "$TODAY 03" ]]; then RUN=0; fi
             fi
           fi
+          # 排隊排過了半夜：不拿這次去發新的一天（新的一天等自己的整併或 07:07 的備援）。
+          if [ -n "${FIRST_DATE:-}" ] && [ "$DATE" != "$FIRST_DATE" ]; then RUN=0; fi
           # 只檢查權杖由另一個 job（verify-tokens）做，這裡什麼都不跑。
           if [ "${IN_MODE:-}" = verify-tokens ]; then RUN=0; IG=off; fi
           echo "date=$DATE" >> "$GITHUB_OUTPUT"
@@ -234,7 +238,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      # 排到了再看一次（同樣的步驟）：排隊期間可能暫停了、過了半夜，或前一個已經發了。只會更嚴，不會從試跑變成正式發（FIRST_MODE）。
+      # 排到了再看一次（同樣的步驟）：排隊期間可能暫停了、過了半夜，或前一個已經發了。只會更嚴，不會從試跑變成正式發（FIRST_*）。
       - *read_live
       - *decide
 

@@ -1191,8 +1191,10 @@ describe('workflow', () => {
       expect([...at].sort((a, b) => a - b)).toEqual(at);
       for (const a of ['read_live', 'decide', 'posted']) expect(jobText('gate').split(`- &${a}\n`)).toHaveLength(2);
       const gate = steps().find((x) => x.id === 'gate');
-      expect(gate?.body).toContain('FIRST_MODE: ${{ needs.gate.outputs.mode }}');
-      expect(gate?.body).toContain('FIRST_IG: ${{ needs.gate.outputs.ig }}');
+      for (const k of ['date', 'mode', 'ig']) {
+        expect(jobText('gate')).toContain(`\n      ${k}: \${{ steps.gate.outputs.${k} }}\n`);
+        expect(gate?.body).toContain(`FIRST_${k.toUpperCase()}: \${{ needs.gate.outputs.${k} }}\n`);
+      }
     });
 
     it.skipIf(!hasBash)('the gate job reads one state file through the API; when it cannot, publish decides', () => {
@@ -1430,6 +1432,11 @@ describe('workflow', () => {
       expect(look('dry-run', 'dry-run', ok)).toMatchObject({ mode: 'dry-run', ig: 'dry-run', run: '1' }); // 排隊時解除暫停
       expect(look('dry-run', 'off', ok)).toMatchObject({ mode: 'dry-run', ig: 'dry-run' });
       expect(look('live', 'dry-run', ok)).toMatchObject({ mode: 'live', ig: 'dry-run' });
+      // 排隊排過了半夜：前一天的那次不拿來發新的一天；指定日期的不受影響
+      const auto = { EVENT: 'workflow_dispatch', IN_MODE: 'auto', FIRST_MODE: 'live', FIRST_IG: 'live' };
+      expect(runGate({ ...auto, FIRST_DATE: today }, ok)).toMatchObject({ mode: 'live', run: '1' });
+      expect(runGate({ ...auto, FIRST_DATE: yesterday }, ok).run).toBe('0');
+      expect(runGate({ ...auto, FIRST_DATE: '2026-11-17', IN_DATE: '2026-11-17' }, ok).run).toBe('1');
     });
 
     it.skipIf(!hasBash || !hasJq)('sample events: only runs that will post or record take a place in the threads-publish queue (#580)', () => {
