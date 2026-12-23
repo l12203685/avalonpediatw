@@ -213,7 +213,7 @@ describe('紅方兩勝的第 4 局：在隊上先看尾家（wiki-207 一、投�
     expect(bayesVoteCriteria(BASE, noLake)).toEqual({ vote: true, reason: 'mp' });
   });
 
-  it('百科固定局面（wiki-207 一、投票；#604 第 3 點）：外白洗尾「只是不信任尾家還不夠，必須有把握組合全好才洗」——尾家被自己湖成紅，這隊的把握不到門檻、自己又是下一任 → 不外白', () => {
+  it('百科固定局面（wiki-207 一、投票；#604 第 3 點）：外白洗尾「只是不信任尾家還不夠，必須有把握組合全好才洗」——尾家被自己湖成紅，這隊的把握不到門檻 → 不外白', () => {
     // 第 3 局後 3家（自己）湖 6家：紅。4-1、2家當隊長 → 下一任是 3家（自己），尾家是 6家。
     const lake = {
       lakeHistory: [{ round: 2, holderId: 's10', targetId: 's3', declaredClaim: 'good' }, { round: 3, holderId: 's3', targetId: 's6', declaredClaim: 'evil' }],
@@ -229,9 +229,32 @@ describe('紅方兩勝的第 4 局：在隊上先看尾家（wiki-207 一、投�
     expect(below).toBeLessThan(MP207.outerWhite);
     expect(mpOuterWhite207(o, team, below, OPTS)).toBe(false);
     expect(bayesVoteCriteria(BASE, o)).toEqual({ vote: false, reason: 'offDefault' });
-    // 有把握（過門檻）、自己派的也沒有明顯更乾淨時才洗：五人隊只要這一顆外白。
+    // 有把握（過門檻）、自己派的也沒有明顯更乾淨時才洗：五人隊只要這一顆外白。差一點點不到門檻就不洗。
     expect(mpTrustedAheadSafe207(o, 5, OPTS)).toBeLessThan(MP207.outerWhite + MP207.tailMargin);
     expect(mpOuterWhite207(o, team, MP207.outerWhite, OPTS)).toBe(true);
+    expect(mpOuterWhite207(o, team, MP207.outerWhite - 1e-6, OPTS)).toBe(false);
+  });
+
+  it('外白洗尾：過了門檻，但自己就是下一任、派得出明顯更不會兩紅同車的隊 → 不外白，把任務留給自己（wiki-207 一、投票；#604 第 3 點）', () => {
+    // 兩次失敗各出兩張：5、6、7家至少兩壞，1、4、6家（3家是自己）至少兩壞 → 這五家至少三壞，2、8、9、10家最多一壞：3家帶他們四個一定不會兩紅同車。
+    const twoEach = {
+      questHistory: [
+        { round: 1, team: ['s5', 's6', 's7'], result: 'fail', failCount: 2 },
+        { round: 2, team: ['s10', 's8', 's9', 's2'], result: 'success', failCount: 0 },
+        { round: 3, team: ['s3', 's1', 's4', 's6'], result: 'fail', failCount: 2 },
+      ],
+    } as unknown as Partial<PlayerObservation>;
+    const team = ['s2', 's8', 's9', 's10', 's7'];
+    const below = MP207.outerWhite + MP207.tailMargin / 2;
+    // 4-1、2家當隊長 → 下一任是 3家（自己）。
+    const next = r4mp({ ...twoEach, currentLeader: 's2', proposedTeam: team });
+    expect(mpTrustedAheadSafe207(next, 5, OPTS)).toBeCloseTo(1, 9);
+    expect(mpOuterWhite207(next, team, below, OPTS)).toBe(false);
+    // 同一隊、7家當隊長 → 後面是 8、9、10、1家：輪不到自己，尾家 1家又可疑，沒有人可以留 → 外白。
+    const far = r4mp({ ...twoEach, currentLeader: 's7', proposedTeam: team });
+    expect(tailLeaderOf(far)).toBe('s1');
+    expect(mpTrustedAheadSafe207(far, 5, OPTS)).toBe(0);
+    expect(mpOuterWhite207(far, team, below, OPTS)).toBe(true);
   });
 
   it('強制局（沒有尾家）不適用', () => {

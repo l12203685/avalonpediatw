@@ -346,11 +346,11 @@ describe('(d) a 5678-style team (only valid with hidden identities) is never pro
 
 describe('plain reason: 覆盤 style, public logic only', () => {
   it('the robustness sentence is claimed only when it holds, recomputed independently: two or more public readings, the team clean with chance under every one, and no L team more robust', () => {
-    // 舊的條件（有出過失敗的任務、容錯 ≥ L 裡最高的）在「每一支隊的容錯都是 0」或「只有一種讀法」時也會說這一句；這裡數到這種局面而且不准說。
-    // 兩個失敗的任務蓋住梅林以外 7 家（134、2789），第 3 局每一支 4 人隊都帶到其中一家：每一種讀法裡總有一種讓這隊有紅，容錯全部是 0。
+    // 舊的條件（有出過失敗的任務、容錯 ≥ L 裡最高的）在「只有一種讀法」或「每一支隊的容錯都是 0」時也會說這一句（#616 第 1 點）。
+    // 兩個失敗的任務（紅方兩勝）走 3c：只看這隊能不能過，不是從 L 挑的，所以也不准說。「容錯都是 0」那一種由下一題的 `merlinBaseRobustClaim` 直接驗。
     const TWO_FAILS = ['134 25690+', 'oox', '2789 13456+', 'ooox', '3560', '4560'];
-    // 只有一種公開讀法、紅方未滿兩勝（#616 第 1 點）：第 1 局 470 失敗一張，第 2 局全成功，0 家（梅林）湖 7 是好人——
-    // 失敗的那隊扣掉梅林自己和湖驗過的 7，只剩 4 一個人可以是紅。上面的局面碰不到下面「不准說」的斷言，這一個碰得到。
+    // 只有一種公開讀法、紅方未滿兩勝：第 1 局 470 失敗一張，第 2 局全成功，0 家（梅林）湖 7 是好人——
+    // 失敗的那隊扣掉梅林自己和湖驗過的 7，只剩 4 一個人可以是紅。
     const ONE_READING = ['126 0+', '249', '135 8+', '470 159+', 'oox', '5139', '6125', '7139', '8123', '9135', 'oooo', '0>7 o'];
     const cases: [string, string[], number | undefined, string?][] = [['428650', ONE_READING, undefined, '0']];
     for (const roles of [SEES_239, SEES_279, SEES_260, '390265', '314265', '312065', '213965']) {
@@ -358,14 +358,20 @@ describe('plain reason: 覆盤 style, public logic only', () => {
       if (roles === SEES_239 || roles === '390265') cases.push([roles, TWO_FAILS, undefined]);
     }
     let silenced = 0;
+    let critical = 0;
     for (const [roles, record, fc, ask = '5'] of cases) {
       {
         const obs0 = scenario(roles, record, ask);
         const obs = fc === undefined ? obs0 : { ...obs0, failCount: fc };
         const t = tuningOf({});
         const p = merlinLoyalBasePick(t, obs, { cur: ids(ask === '5' ? '5134' : `${ask}135`), allowed: () => true, publicAllowed: () => true, barred: [] });
-        if (!p || !p.inL) continue;
+        if (!p) continue;
         const txt = merlinLoyalBasePlain(obs, p);
+        if (!p.inL) {
+          expect(txt).not.toContain('每一種讀法');
+          if (p.mode === 'critical') critical += 1;
+          continue;
+        }
         const view = publicLoyalView(t, obs, 1)!;
         const cells = new Set<string>();
         for (const q of obs.questHistory ?? []) if ((q.failCount ?? 0) > 0 || q.result === 'fail') for (const id of q.team) if (id !== obs.myPlayerId && view.red(id) >= PERCIVAL_FLOW_CELL_MIN) cells.add(id);
@@ -384,8 +390,9 @@ describe('plain reason: 覆盤 style, public logic only', () => {
         }
       }
     }
-    // 「舊的條件會說、現在不准說」的局面真的有碰到（#616 第 1 點）。
+    // 「舊的條件會說、現在不准說」和「紅方兩勝」的局面真的都有碰到。
     expect(silenced).toBeGreaterThan(0);
+    expect(critical).toBeGreaterThan(0);
   });
   it('the claim predicate: false with one public reading, with robustness 0 everywhere (every reading leaves a red on some team), or when another team is more robust', () => {
     expect(merlinBaseRobustClaim(1, 0.4, 0.4, 5)).toBe(false); // 只有一種讀法：不是「好幾種」

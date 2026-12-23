@@ -305,7 +305,7 @@ describe('C6 at R4 (two fails needed; #610): a bite does not count, only「too d
       const view = publicLoyalView(T(), o, 2)!;
       const gate = loyalViewGate(view, o, 2, pool);
       // 同一份公開視角、當成一張失敗就失敗的局來看：拿走失敗隊的人、留下的人剛好放得下所有失敗 = 鐵咬。
-      const oneFail = loyalViewGate(view, o, 1, pool);
+      const oneFail = loyalViewGate(publicLoyalView(T(), o, 1)!, o, 1, pool);
       for (const team of pool) {
         const b = gate(team);
         // 要兩張失敗才失敗的局：帶一個可能的紅也還過得了，不算鐵咬。
