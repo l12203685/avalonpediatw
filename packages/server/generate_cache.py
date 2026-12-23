@@ -6586,15 +6586,18 @@ def rule_moves(
     逐局比三份座位：`previous`＝現有快取的每局資料集（dataset_seats_by_game）、`recorded`＝這次的紀錄（規則套用前）、
     `games`＝這次的結果（規則套用後，和 recorded 逐列對應）。只看上一版和這次不一樣的座位，一個座位只算在一個人頭上：
     - 更正寫的座位：上一版坐這裡的人；
-    - 拆分換掉的座位：紀錄上的那個人（他同一天換了座位也算）；列了局號的拆分改寫成另一個人時，是照舊規則坐在這裡的人；
+    - 拆分換掉的座位：紀錄上的那個人（他同一天換了座位也算）；列了局號的拆分改寫成另一個人時（指定座位的也一樣），是照舊規則
+      坐在這裡的人；
     - 試算表先手動改成跟拆分一樣的座位：上一版坐這裡的人。
     規則同時把他換到別的座位的扣回來。整個人離開那一局時，每個座位都要有說明，只說明得了一部分就不給。
 
     規則進了快取以後，上一版那個座位已經是規則說的人，所以額度只有一次，他在別局少的照樣擋下；同一局同時有更正和拆分
     也不會各給一次（GitHub #583）。`previous` 是空的（資料集不見、讀不出來、跟快取對不上）就全都不給；None（快取比
     每局資料集還舊）才拿紀錄當上一版。同一個局號出現兩次時分不出是哪一局，不給。"""
-    fixed = {(fix.game, seat) for fix in aliases.seat_fixes for seat, _ in fix.seats}
-    if not fixed and not aliases.splits:
+    fixes: dict[str, dict[str, str]] = defaultdict(dict)
+    for fix in aliases.seat_fixes:
+        fixes[fix.game].update(fix.seats)
+    if not fixes and not aliases.splits:
         return {}
 
     def who(seats: Mapping[str, str]) -> dict[str, str]:
@@ -6607,7 +6610,8 @@ def rule_moves(
         before = row.seat_players if previous is None else previous.get(gid)
         if not before or ids[gid] > 1:
             continue
-        was, wrote, now = who(before), who(row.seat_players), who(g.seat_players)
+        fixed = fixes.get(gid, {})
+        was, wrote, now = who(before), who({**row.seat_players, **fixed}), who(g.seat_players)  # wrote：更正之後、拆分之前
         had, kept = Counter(was.values()), Counter(now.values())
         taken: Counter = Counter()  # 規則從誰拿走幾個座位
         for seat in SEATS:
@@ -6615,12 +6619,14 @@ def rule_moves(
             if old == new:
                 continue
             name = wrote[seat]
-            if (gid, seat) in fixed:
+            if seat in fixed:
                 loser = old
             elif name != new:
-                # 改寫過的拆分：紀錄上的人和新的人上一版都不在這一局，他的座位上一版都是 old（舊規則給的名字）。手誤把 old 改打成
-                # 這個名字，看起來也一樣，所以只認列了局號的規則：用日期、分類挑局的，範圍裡每一局都可能打錯。
-                rewritten = not had[name] and not had[new] and all(was[s] == old for s in SEATS if wrote[s] == name) and any(
+                # 改寫過的拆分：紀錄上的人這一局沒有少座位（拆分以前就拿走了；他在別的座位照算），新的人上一版不在這一局，拆分這次
+                # 拿走的座位上一版都是 old（舊規則給的名字）。手誤把 old 改打成這個名字，看起來也一樣，所以只認列了局號的規則：
+                # 用日期、分類挑局的，範圍裡每一局都可能打錯。
+                rewritten = had[name] <= kept[name] and not had[new] and all(
+                    was[s] == old for s in SEATS if wrote[s] == name != now[s]) and any(
                     rule.key == name and gid in rule.games for rule in aliases.splits)
                 loser = old if rewritten else name
             elif any(rule.key == old and aliases.identity_key(rule.as_name) == new and rule.seat in ("", seat)

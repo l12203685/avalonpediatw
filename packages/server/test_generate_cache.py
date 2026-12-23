@@ -22,6 +22,7 @@ from __future__ import annotations
 import copy
 import datetime as dt
 import io
+import itertools
 import json
 import math
 import os
@@ -1738,6 +1739,23 @@ class EndToEndTest(unittest.TestCase):
         self.retype(4, "8", "Zed Moss")
         self.assert_loss_refused()
 
+    def test_a_split_with_a_seat_can_be_rewritten_to_someone_else(self) -> None:
+        """拆分指定座位時，原本的名字還坐在那一局（S2 把 辛 寫在 7、8 號，只有 7 號是別人）。改寫成另一個人，舊規則的那個人少一局
+        是規則說的，不用 --allow-shrink；他在別局真的少一局照樣擋下，跟改寫同一晚也一樣。"""
+        self.tabs["牌譜"] = SeatFixTest.doubled_log(40, "2")
+        self.retype(10, "3", "Zed Ash")  # 他在別局也有紀錄，所以不是整個人改名（split_renames）
+        self.owner_rules(splits={"辛": [{"as": "Zed Ash", "games": ["S2"], "seat": "7"}]})
+        self.assertEqual(self.run_main()[0], 0)
+        self.owner_rules(splits={"辛": [{"as": "Orla Pike", "games": ["S2"], "seat": "7"}]})
+        self.retype(10, "3", "Zed Moss")
+        self.assert_loss_refused()
+        self.retype(10, "3", "Zed Ash")
+        rc, log = self.run_main()
+        self.assertEqual(rc, 0, log)
+        self.assertEqual(self.run_main("--compare")[0], 0)
+        self.retype(10, "3", "Zed Moss")
+        self.assert_loss_refused()
+
     def test_a_fix_of_a_discord_import_game_is_compared_with_that_game(self) -> None:
         """Discord匯入 的局在資料集裡的局號就是更正用的 D<hash>：一樣只在上一版那一局還算兩次時給一次。"""
         post = "1571000000000000001"
@@ -3409,6 +3427,73 @@ class PlayerSplitTest(unittest.TestCase):
         stranger[5][LOG_HEADERS.index(gc.PLAYER_COLUMNS["1"])] = "Wynn Hale"
         previous, _ = night(stranger, june)
         self.assertEqual(night(split_log(8), june, previous)[1], {})
+
+        # 指定座位的拆分：S5 把 Ilse Marr 寫在 1、4 號，只有 4 號是別人，她自己還坐在那一局
+        def fourth(name: str) -> list[dict]:
+            return [{"as": name, "games": ["S5"], "seat": "4"}]
+
+        merged, _ = night(typed, [{"as": "Orla Pike", "games": ["S99"]}])
+        previous, moves = night(typed, fourth("Orla Pike"), merged)
+        self.assertEqual(moves, {"Ilse Marr": 1})  # 第一晚：少的是她
+        games, moves = night(typed, fourth("Zed Ash"), previous)
+        self.assertEqual([games[4].seat_players[s] for s in "14"], ["Ilse Marr", "Zed Ash"])
+        self.assertEqual(moves, {"Orla Pike": 1})  # 改寫：少的是舊規則的人
+        self.assertEqual(night(typed, fourth("Zed Ash"), games)[1], {})  # 之後每晚
+        # 寫規則的同一天，試算表把她跟 丁 對調（她從 1 號換到 4 號）：拿走的還是她，丁 沒有少
+        swapped = split_log(8)
+        for seat, name in (("1", "丁"), ("4", "Ilse Marr")):
+            swapped[5][LOG_HEADERS.index(gc.PLAYER_COLUMNS[seat])] = name
+        merged, _ = night(split_log(8), [{"as": "Orla Pike", "games": ["S99"]}])
+        self.assertEqual(night(swapped, fourth("Orla Pike"), merged)[1], {"Ilse Marr": 1})
+
+    def test_every_small_night_is_judged_by_what_the_rules_took(self) -> None:
+        """三個座位的一局，把紀錄、拆分、更正、試算表手改的組合全跑一遍（6,656 晚）：
+        (1) 紀錄沒動，只是新增拆分、或改寫成另一個人：一定放行；
+        (2) 規則沒改、上一版就在用，試算表改到有人少一局：一定擋下。"""
+        name, seats = "Ilse Marr", "123"
+
+        def rules(split: tuple[str, str] | None, fix: dict[str, str]) -> gc.PlayerAliases:
+            rule = {"as": split[0], "games": ["S1"], **({"seat": split[1]} if split[1] else {})} if split else {}
+            return gc.parse_player_aliases({"aliases": {}, "splits": {name: [rule]} if rule else {},
+                                            "seatFixes": [{"game": "S1", "seats": fix}] if fix else []})
+
+        def game(record: tuple[str, ...]) -> gc.GameRow:
+            g = gc.GameRow()
+            g.id, g.source, g.seat_players = "1", gc.GAME_SOURCE_SHEET, dict(zip(seats, record))
+            return g
+
+        def night(record: tuple[str, ...], aliases: gc.PlayerAliases, was: gc.GameRow) -> tuple[bool, bool]:
+            """（有沒有人少局，守門放不放行）"""
+            row = game(record)
+            (now,), _ = gc.canonicalize_player_names([row], aliases)
+            allowed = gc.rule_moves([row], [now], aliases, seats_by_game([was]))
+            kept = Counter(now.seat_players.values())
+            drops = {p: n - kept[p] for p, n in Counter(was.seat_players.values()).items() if n > kept[p]}
+            return bool(drops), all(n <= allowed.get(p, 0) for p, n in drops.items())
+
+        splits = [None] + [(to, seat) for to in ("Orla Pike", "Zed Ash") for seat in ("", *seats)]
+        false_alarms, let_through, nights = [], [], 0
+        for fix in ({}, {"1": "Quill Fen"}, {"3": "丙"}, {"3": name}):
+            by_split = {split: rules(split, fix) for split in splits}
+            fixed_only = by_split[None]
+            for record in itertools.product((name, "丙", "丁"), repeat=3):
+                edits = {record[:i] + (to,) + record[i + 1:] for i in range(3) for to in (name, "丙", "丁", "Zed Moss")}
+                edits |= {tuple(record[j] for j in order) for order in ((1, 0, 2), (2, 1, 0), (0, 2, 1))}
+                (plain,), _ = gc.canonicalize_player_names([game(record)], fixed_only)
+                for split, aliases in by_split.items():
+                    (was,), _ = gc.canonicalize_player_names([game(record)], aliases)
+                    for new, changed in by_split.items():
+                        if new and (split is None or split[1] == new[1]):
+                            nights += 1
+                            if not night(record, changed, was)[1]:
+                                false_alarms.append((fix, record, split, new))
+                    if split and was.seat_players != plain.seat_players:  # 拆分真的拿走了座位
+                        for edited in edits - {record}:
+                            nights += 1
+                            if night(edited, aliases, was) == (True, True):
+                                let_through.append((fix, record, split, edited))
+        self.assertEqual((false_alarms, let_through), ([], []))
+        self.assertEqual(nights, 6656)
 
     def test_guard_accepts_the_drop_the_split_explains(self) -> None:
         prev = fake_cache(players=3)
