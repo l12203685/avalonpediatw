@@ -1231,7 +1231,7 @@ export function voteEvidence(
     const need = proven[1] === 'provFail' ? failsRequiredFor(obs) : 1;
     const evs = certaintyDrivers(obs, team, need) ?? (need > 1 ? certaintyDrivers(obs, team, 1) : null);
     if (evs === null) return [];
-    if (evs.length === 0) return ['這點不只靠一件紀錄就推得出來【邏輯】'];
+    if (evs.length === 0) return ['少了哪一件紀錄都還推得出來【邏輯】'];
     // 整句最後已經標【邏輯】，引用的事自己帶的那個標記拿掉（湖到它自己、宣告壞人＝持湖者說謊）。
     const shown = evs.slice(0, 2).map((e) => eventZh(obs, e).replace(/【邏輯】$/, ''));
     return [`推得出來靠的是${shown.join('、')}：少了${shown.length > 1 ? '其中任何一件' : '這件事'}就推不出來【邏輯】`];
