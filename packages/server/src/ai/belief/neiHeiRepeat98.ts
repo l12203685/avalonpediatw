@@ -21,8 +21,8 @@ export const NEIHEI_DIFF_98: readonly (readonly (readonly [number, number])[])[]
   [[0.798, 1.078], [0.693, 1.157]],
 ];
 
-/** 一次內黑的差別：X、D、|D| 的格（0 = 1 人、1 = 2 人、2 = 3 人以上）。 */
-export interface NeiHeiDiff98 { voter: string; suspects: string[]; cell: number }
+/** 一次內黑的差別：X、D、|D| 的格（0 = 1 人、1 = 2 人、2 = 3 人以上）、哪一次提議。 */
+export interface NeiHeiDiff98 { voter: string; suspects: string[]; cell: number; record: PlayerObservation['voteHistory'][number] }
 
 /** 紀錄裡每一次（不是 `me` 的）內黑的差別（見檔頭）。 */
 export function neiHeiDiffs98(records: PlayerObservation['voteHistory'], me: string): NeiHeiDiff98[] {
@@ -42,7 +42,7 @@ export function neiHeiDiffs98(records: PlayerObservation['voteHistory'], me: str
         if (a >= b) best = i;
       }
       const suspects = v.team.filter((x) => x !== id && !prev[best].has(x));
-      if (suspects.length > 0) out.push({ voter: id, suspects, cell: Math.min(suspects.length, 3) - 1 });
+      if (suspects.length > 0) out.push({ voter: id, suspects, cell: Math.min(suspects.length, 3) - 1, record: v });
     }
     for (const id of Object.keys(v.votes)) if (v.votes[id] === true) {
       const list = approved.get(id) ?? [];
