@@ -11,6 +11,7 @@ import path from 'path';
 import { describe, expect, it } from 'vitest';
 import {
   consensusRedWhy,
+  seatWhyOf,
   explainAssassination,
   explainLakeClaim,
   explainLakeTarget,
@@ -379,6 +380,17 @@ describe('白話的小工具', () => {
     expect(told).not.toContain('拇指之一');
     const laked = plainReadRed(obs({ myRole: 'percival', knownWizards: ['s2', 's7'], myLakeResults: [{ round: 2, targetId: 's7', result: 'evil' }] } as Partial<PlayerObservation>), ranked);
     expect(laked).not.toContain('兩根拇指');
+  });
+
+  it('兩根拇指都分出來了、都說不出是哪一件事時，不互相當理由：莫甘娜那根照紀錄說，梅林那根才說「剩下這根」', () => {
+    const o = obs({ myRole: 'percival', knownWizards: ['s5', 's7'] } as Partial<PlayerObservation>);
+    const why = (proven: boolean): ReturnType<typeof seatWhyOf> => seatWhyOf(o, {
+      share: (id: string) => (id === 's7' ? 1 : id === 's5' ? 0 : 0.4), seatDriver: () => null, provenSeat: (id: string) => (!proven ? null : id === 's7' ? 'red' : 'good'),
+    } as unknown as Parameters<typeof seatWhyOf>[1]);
+    expect(why(true)('s7', true)).toBe('照公開紀錄和它看到的拇指推得出他一定是莫甘娜【邏輯】');
+    expect(why(true)('s5', false)).toBe('另一根拇指 7家 一定是莫甘娜，剩下這根就是梅林【邏輯】');
+    expect(why(false)('s7', true)).toBe('照它讀的紀錄幾乎一定是莫甘娜【經驗】');
+    expect(why(false)('s5', false)).toBe('另一根拇指 7家 幾乎確定是莫甘娜，剩下這根就是梅林【經驗】');
   });
 
   it('預設動作有自己的說法', () => {

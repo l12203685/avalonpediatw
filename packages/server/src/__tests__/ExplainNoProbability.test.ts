@@ -42,6 +42,8 @@ const PLAIN_INTERNAL = /P\d|[A-Za-z]{3,}|\d\.\d|我/;
 const BARE_NORMAL_VOTE = /投(?:贊成（內白|反對（外黑)(?!，正常票)[^（）]*）/;
 /** 同一隊剛說過又說一次（「它派 3、4、5家（含自己）。派345：…」）。 */
 const TEAM_TWICE = /^它派 [^（]*（[^）]*）。派[0-9、]+家?(?=[。：；]|$)/;
+/** 兩根拇指互相當理由（6家 是莫甘娜因為 5家 是梅林、5家 是梅林因為 6家 是莫甘娜）。 */
+const THUMB_CIRCLE = /另一根拇指[^；。]*是(梅林|莫甘娜)，.*另一根拇指[^；。]*是(?!\1)(?:梅林|莫甘娜)，/;
 
 type Kind = 'propose' | 'vote' | 'card' | 'lake' | 'claim' | 'kill';
 /** 每一種決定每隔幾個抽一個（湖、宣告、刺殺每一個都看）。 */
@@ -105,7 +107,7 @@ function problems(where: string, ex: DecisionExplanation): string[] {
   for (const [name, text] of [['知道', p.know], ['怎麼看', p.read], ['所以', p.choice]] as const) {
     if (text.trim().length <= 4) out.push(`${where} ${name}: 太短「${text}」`);
     // 「它知道什麼」是照列紀錄，不是理由。
-    for (const re of name === '知道' ? [PLAIN_BANNED, PLAIN_INTERNAL] : [PLAIN_BANNED, PLAIN_INTERNAL, BARE_NORMAL_VOTE, TEAM_TWICE]) {
+    for (const re of name === '知道' ? [PLAIN_BANNED, PLAIN_INTERNAL] : [PLAIN_BANNED, PLAIN_INTERNAL, BARE_NORMAL_VOTE, TEAM_TWICE, THUMB_CIRCLE]) {
       const m = re.exec(text);
       if (m) out.push(`${where} ${name}: 「${text.slice(Math.max(0, m.index - 24), m.index + 24)}」`);
     }

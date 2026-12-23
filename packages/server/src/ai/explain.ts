@@ -1089,8 +1089,8 @@ function whyZh(obs: PlayerObservation, ev: BayesEvidence, e: EvidenceEvent, ids:
   return `${fact}（${mates.length > 0 ? `${target} 跟 ${plainSeats(obs, mates)} 一起出過有失敗牌的任務` : `${target} 不在這隊上`}）`;
 }
 
-/** 一家的理由：推動它在後驗裡那個判斷、而且說得出道理的那件事（`tells`），沒有就 null（呼叫端寫「先保留」）。 */
-function seatWhyOf(obs: PlayerObservation, ev: BayesEvidence): SeatWhy {
+/** 一家的理由：推動它在後驗裡那個判斷、而且說得出道理的那件事（`tells`），沒有就 null（呼叫端寫「先保留」）。（export 給測試用。） */
+export function seatWhyOf(obs: PlayerObservation, ev: BayesEvidence): SeatWhy {
   return (id, up) => {
     if (obs.myRole === 'merlin' && obs.knownEvils.includes(id)) return '是它親眼看到的紅方';
     const s = ev.share(id);
@@ -1103,6 +1103,10 @@ function seatWhyOf(obs: PlayerObservation, ev: BayesEvidence): SeatWhy {
     const twin = thumbs.includes(id) && (up ? s >= 0.999 : s <= 0.001) ? thumbs.find((x) => x !== id) : undefined;
     if (twin !== undefined) {
       const sure = ev.provenSeat(id) !== null;
+      // 兩根都說不出是哪一件事時，不能互相當理由（5家 是梅林所以 6家 是莫甘娜、6家 是莫甘娜所以 5家 是梅林）：莫甘娜那根照紀錄說，梅林那根才說「剩下這根」。
+      if (up && !ev.seatDriver(twin, false, (e) => tells(obs, ev, e, [twin], false))) {
+        return sure ? `照${readBasis(obs)}推得出他一定是莫甘娜【邏輯】` : '照它讀的紀錄幾乎一定是莫甘娜【經驗】';
+      }
       return `另一根拇指 ${plainSeat(obs, twin)} ${sure ? '一定' : '幾乎確定'}是${up ? '梅林' : '莫甘娜'}，剩下這根就是${up ? '莫甘娜' : '梅林'}【${sure ? '邏輯' : '經驗'}】`;
     }
     // 後驗幾乎確定、又說不出是哪一件事：公開邏輯推得出來才標【邏輯】，否則說是它讀的紀錄（【經驗】）。
