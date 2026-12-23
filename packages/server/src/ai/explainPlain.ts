@@ -442,13 +442,16 @@ function tailFirstTxt(why: string, obs: PlayerObservation): string {
   const two = failsNeeded(obs) >= 2;
   switch (why) {
     case 'normalOn': return `它在隊上；後面的隊長一路到${tail}，看不出會派出明顯更可靠的隊，所以照正常票贊成`;
+    case 'idleOn': return '它在隊上；場外還沒有會來的白球，它反對也改變不了結果，內黑只是多給別人線索，所以照正常票贊成';
     case 'calmOn': return '它在隊上；後面也許派得出更可靠的隊，但紅方還沒兩勝、差得也不多，這時候內黑只是多給別人線索，所以照正常票贊成';
     case 'keepOwn': return '這一局後面會輪到它自己當隊長，它派得出比這隊更可靠的隊：否決只是多一次提議，所以內黑，留給自己派';
     case 'keepTail': return `${tail}可以信任，他派的隊會比這隊可靠：否決只是多一次提議，所以內黑，把任務留給尾家（保尾）`;
     case 'suspect': return `這隊${two ? '可能有兩個紅方同車' : '有它懷疑的人'}，讓後面的隊長重派會比較可靠，所以內黑`;
-    case 'twoReds': return '第 4 局要兩張失敗，一個紅方讓不了任務失敗；這隊看不出有兩個紅方同車，後面的隊長也派不出更可靠的隊，所以外白贊成';
+    case 'clear': return `${two ? '第 4 局要兩張失敗，一個紅方讓不了任務失敗；這隊看不出有兩個紅方同車' : '這隊看不出有紅方'}，後面的隊長也派不出更可靠的隊，所以外白贊成`;
     case 'wash': return `${tail}可疑，而這隊夠好：讓它現在就出任務，不把這一局留給尾家，所以外白贊成（洗尾）`;
-    case 'lastChance': return `紅方已經兩勝，後面的隊長一路到${tail}都可疑；眼前這隊已經接近最乾淨，是這一局最好的機會，所以外白贊成`;
+    case 'lastChance': return (obs.failCount ?? 0) === 3
+      ? `紅方已經兩勝，否決就輪到${tail}強制局，而他很可疑；這隊比他派的隊可靠，是這一局最後的機會，所以外白贊成`
+      : `紅方已經兩勝，後面的隊長一路到${tail}都可疑；眼前這隊已經接近最乾淨，是這一局最好的機會，所以外白贊成`;
     case 'ownTurn': return '這隊可以放行，但這一局後面還輪得到它自己派隊：外白等於放棄自己的派票，所以照正常票反對（外黑）';
     case 'thumbTail': return `${tail}是它還分不出來的拇指，不急著洗尾，所以照正常票反對（外黑）`;
     case 'keepOut': return `${tail}可以信任，他派的隊會比這隊可靠，所以外黑，把任務留給尾家（保尾）`;

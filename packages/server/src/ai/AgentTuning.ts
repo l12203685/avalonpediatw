@@ -5797,7 +5797,7 @@ const VALUE_KEYS: ReadonlySet<string> = new Set<AgentTuningKey>([
   'bottomTierGuardRB', 'merlinWithinLoyalRB', 'percivalWithinLoyalRB', 'merlinSecondOrderRB', 'flowRead1210', 'percivalMerlinInfo',
   'percivalFlowLead', 'percivalLines', 'percivalLinesHide', 'percivalInformedRead', 'percivalLinesFresh', 'percivalR1Seats',
   'loneRedR1Card99', 'r4MatchPoint', 'lakeNoTwoFailTeam', 'percivalFlowLate', 'merlinLoyalView', 'merlinLoyalBase',
-  'merlinLoyalBaseR', 'loyalInterval',
+  'merlinLoyalBaseR', 'loyalInterval', 'tailFirstVote',
 ]);
 
 /** 人看的簡短描述（文件、報表用）；全關時回 "legacy"。 */
@@ -5823,7 +5823,6 @@ export function describeAgentTuning(t: AgentTuning): string {
     }
     if (key === 'goodCleanVoteMaxAttempt') { if (t.goodCleanVote && t.goodCleanVoteMaxAttempt !== 4) parts.push(`goodCleanVoteMaxAttempt=${t.goodCleanVoteMaxAttempt}`); continue; }
     if (key === 'merlinCoverRate') { if (t.merlinDoomedRed && t.merlinCoverRate !== 1) parts.push(`merlinCoverRate=${t.merlinCoverRate}`); continue; }
-    if (key === 'tailFirstVote') { if (t.tailFirstVote) parts.push(`tailFirstVote=${t.tailFirstVote}`); continue; }
     if (key === 'loyalFlowView') { if (t.loyalFlowView) parts.push(`loyalFlowView=${t.loyalFlowView}`); continue; }
     if (key === 'goodLeaderWorldPick') { if (t.goodLeaderWorldPick) parts.push(`goodLeaderWorldPick=${t.goodLeaderWorldPick}`); continue; }
     if (byName[key]) parts.push(key);

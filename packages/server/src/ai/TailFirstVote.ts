@@ -11,9 +11,9 @@
  * 「正常票是預設，洗尾、保尾都是少數」：在隊上預設贊成，反對要靠上面的比較掙來；不在隊上預設反對。
  *
  * 其他原則：
- *   - 第 4 局（7 人以上）要兩張失敗：問的是「有沒有兩個紅同車」，不是「有沒有紅」（〈聽牌與決勝局〉wiki-207）。
- *   - 先算票（〈內黑〉wiki-148「內黑改變不了結果就只剩傳遞訊息，同時也只剩代價」）：這票改變不了結果時，要差很多才內黑。
- *   - 自己這一局後面還會當隊長 → 不開外白（wiki-206「自己有派票回合時開外白＝很像在逃避給組合」）。
+ *   - 第 4 局（7 人以上）要兩張失敗：問的是「有沒有兩個紅同車」，不是「有沒有紅」；看不出會失敗的隊就放行（〈聽牌與決勝局〉wiki-207）。
+ *   - 先算票（〈內黑〉wiki-148「內黑改變不了結果就只剩傳遞訊息，同時也只剩代價」）：這票改變不了結果時不內黑。
+ *   - 自己這一局後面還會當隊長 → 不開外白洗尾（wiki-206「自己有派票回合時開外白＝很像在逃避給組合」）。
  *   - 派西：尾家是還分不出來的拇指 → 不急著洗（wiki-206）。
  *
  * 三個角色同一個函式：派西用自己的後驗（含拇指），梅林的票是公開視角這個函式的結果再加上他看得到的紅（ForwardAgent 的 `merlinNormalVote`）。
@@ -29,24 +29,20 @@ import { certaintyFor } from './LogicGates';
 import { forecastTeam84 } from './Round84';
 import { evilCountFor, popcount } from './worlds';
 
-/** 比較用的差距和「夠好」的門檻（整數或半數的大原則，不是照某一版後驗調的）。 */
+/** 差多少才投異常票、這隊本身要多好（整的大原則，不是照某一版後驗調的）。 */
 export const TAIL_FIRST = {
-  /** 內黑：等下去要比放行可靠這麼多（紅方兩勝、這票可能決定結果）。 */
-  keepKey: 0.1,
-  /** 內黑：紅方還沒兩勝，或這票改變不了結果。 */
-  keepCalm: 0.25,
-  /** 外白：放行要比等下去可靠這麼多。 */
-  wash: 0.1,
-  /** 外白洗尾：這隊本身要夠好（一張失敗的局；紅方兩勝時用 goodKey）。 */
+  /** 放行和等下去要差這麼多才投異常票。紅方兩勝時輸這一局就結束，差一點就算；還沒兩勝時要差得多，才值得多給線索。 */
+  edgeKey: 0.05,
+  edge: 0.15,
+  /** 看不出這隊會失敗。 */
+  clear: 0.9,
+  /** 洗尾：這隊自己要夠好＝多半不會失敗（只是不信任尾家還不夠，wiki-207）。 */
   good: 0.5,
-  goodKey: 0.6,
-  /** 要兩張失敗的局：看不出兩個紅同車。 */
-  goodTwo: 0.8,
   /** 最後機會：這隊要接近我叫得出來最乾淨的隊。 */
-  near: 0.9,
-  /** 可信＝紅的機會不到場上平均的一半；可疑＝不低於平均。 */
+  near: 0.75,
+  /** 尾家可信＝紅的機會不到場上平均的一半；可疑＝不低於平均。 */
   trust: 0.5,
-  /** 紅方隊長在要兩張失敗、紅方還沒兩勝的局，派出來的隊湊不到兩個紅的比例（真人牌譜約七成，取一半）。 */
+  /** 要兩張失敗的局：尾家以外的紅方隊長，派出來的隊有一半湊不到兩個紅（真人牌譜 1:2 約五成、2:1 約七成；尾家強制局一定放得進去）。 */
   lonePair: 0.5,
 } as const;
 
@@ -134,8 +130,8 @@ export function tailFirstRead(tuning: Readonly<AgentTuning>, obs: PlayerObservat
     if (id === null) continue;
     if (id === me) { later.push({ id, red: 0, safe: mine }); continue; }
     const red = share.get(id) ?? 0.5;
-    // 他是藍：照他的位置、只看公開紀錄派的隊；他是紅：放得進足夠的紅就放（wiki-207【邏輯】），只有要兩張、紅方還沒兩勝時常湊不到。
-    const asRed = need >= 2 && !key ? red * TAIL_FIRST.lonePair : 0;
+    // 他是藍：照他的位置、只看公開紀錄派的隊；他是紅：只要放進足夠的紅就贏（wiki-207【邏輯】），要兩張又要過得了投票時才常湊不到。
+    const asRed = need >= 2 && o < 4 - fc ? red * TAIL_FIRST.lonePair : 0;
     later.push({ id, red, safe: safe(maskOf(forecastTeam84(obs, id, k, opts)), post.bitOf(id)) + asRed });
   }
   if (later.length === 0) return null;
@@ -163,8 +159,8 @@ export function tailFirstRead(tuning: Readonly<AgentTuning>, obs: PlayerObservat
 
 /** 哪一條原則決定的（推理紀錄、白話和測試用）。 */
 export type TailFirstWhy =
-  | 'provFail' | 'normalOn' | 'calmOn' | 'keepOwn' | 'keepTail' | 'suspect'
-  | 'vouch' | 'reuse' | 'ownTurn' | 'twoReds' | 'wash' | 'thumbTail' | 'lastChance' | 'keepOut' | 'notGood' | 'normalOut';
+  | 'provFail' | 'normalOn' | 'idleOn' | 'calmOn' | 'keepOwn' | 'keepTail' | 'suspect'
+  | 'vouch' | 'reuse' | 'clear' | 'wash' | 'lastChance' | 'ownTurn' | 'thumbTail' | 'keepOut' | 'notGood' | 'normalOut';
 
 export interface TailFirstVerdict {
   vote: boolean;
@@ -201,32 +197,37 @@ export function tailFirstMerlinKeeps(tuning: Readonly<AgentTuning>, obs: PlayerO
 
 type Verdict = Pick<TailFirstVerdict, 'vote' | 'why'>;
 
+const edgeOf = (r: TailFirstRead): number => (r.key ? TAIL_FIRST.edgeKey : TAIL_FIRST.edge);
+/** 尾家可信，而且他派的隊會比這隊可靠。 */
+const tailTrusted = (r: TailFirstRead, tail: LaterLeader): boolean => tail.red <= TAIL_FIRST.trust * r.base && tail.safe > r.go;
+
 /** 在隊上：預設贊成；等下去明顯比較可靠才內黑。 */
 function onTeam(obs: PlayerObservation, r: TailFirstRead): Verdict {
   const gain = r.wait - r.go;
-  if (gain < TAIL_FIRST.keepKey) return { vote: true, why: 'normalOn' };
-  if (!(r.key && r.decides) && gain < TAIL_FIRST.keepCalm) return { vote: true, why: 'calmOn' };
+  if (gain < TAIL_FIRST.edgeKey || r.go >= TAIL_FIRST.clear) return { vote: true, why: 'normalOn' };
+  if (gain < edgeOf(r)) return { vote: true, why: 'calmOn' };
+  if (!r.decides) return { vote: true, why: 'idleOn' };
   if (r.later.some((l) => l.id === obs.myPlayerId && l.safe > r.go)) return { vote: false, why: 'keepOwn' };
-  const tail = r.later[r.later.length - 1];
-  return { vote: false, why: tail.red <= TAIL_FIRST.trust * r.base && tail.safe > r.go ? 'keepTail' : 'suspect' };
+  return { vote: false, why: tailTrusted(r, r.later[r.later.length - 1]) ? 'keepTail' : 'suspect' };
 }
 
-/** 不在隊上：預設反對；洗尾、第 4 局看不出兩個紅、最後機會才外白。 */
+/** 不在隊上：預設反對；看不出會失敗、洗尾、最後機會才外白。 */
 function offTeam(tuning: Readonly<AgentTuning>, obs: PlayerObservation, r: TailFirstRead): Verdict {
   const tail = r.later[r.later.length - 1];
-  // 站長 11/03、12/02：整隊照派最近成功的隊可以放行（第 4 局 2:1、第 3 局 1:1 的第 1 次提議），除非等下去明顯比較好。
-  if (reuseWhiteNow(tuning, obs) && r.value > -TAIL_FIRST.keepKey) return { vote: true, why: 'reuse' };
-  const good = r.need >= 2 ? TAIL_FIRST.goodTwo : r.key ? TAIL_FIRST.goodKey : TAIL_FIRST.good;
   const doubt = (l: LaterLeader): boolean => l.red >= r.base;
-  const why: TailFirstWhy | null = r.need >= 2 && r.go >= good && r.value >= 0 ? 'twoReds'
-    : doubt(tail) && r.go >= good && r.value >= TAIL_FIRST.wash ? 'wash'
-      : r.key && r.later.every((l) => doubt(l) && l.safe < r.go) && r.go >= TAIL_FIRST.near * r.best ? 'lastChance'
-        : null;
-  if (why !== null) {
-    if (r.later.some((l) => l.id === obs.myPlayerId)) return { vote: false, why: 'ownTurn' };
-    if (obs.myRole === 'percival' && (obs.knownWizards ?? []).includes(tail.id) && tail.red > 0.2 && tail.red < 0.8) return { vote: false, why: 'thumbTail' };
-    return { vote: true, why };
+  // 站長 11/03、12/02：整隊照派最近成功的隊可以放行（第 4 局 2:1、第 3 局 1:1 的第 1 次提議），除非等下去明顯比較好。
+  if (reuseWhiteNow(tuning, obs) && r.value > -edgeOf(r)) return { vote: true, why: 'reuse' };
+  // 不會失敗的隊讓它過：自己後面有派票回合也派不出更好的。
+  if (r.go >= TAIL_FIRST.clear && r.value >= 0) return { vote: true, why: 'clear' };
+  if (doubt(tail) && r.value >= edgeOf(r)) {
+    // 只剩尾家時，比過他就夠了；前面還有別的隊長時，這隊要接近最乾淨才算最後機會。
+    const last = r.key && r.later.every(doubt) && (r.later.length === 1 || r.go >= TAIL_FIRST.near * r.best);
+    if (r.go >= TAIL_FIRST.good || last) {
+      if (r.later.some((l) => l.id === obs.myPlayerId)) return { vote: false, why: 'ownTurn' };
+      if (obs.myRole === 'percival' && (obs.knownWizards ?? []).includes(tail.id) && tail.red > 0.2 && tail.red < 0.8) return { vote: false, why: 'thumbTail' };
+      return { vote: true, why: r.go >= TAIL_FIRST.good ? 'wash' : 'lastChance' };
+    }
   }
-  if (tail.red <= TAIL_FIRST.trust * r.base && tail.safe > r.go) return { vote: false, why: 'keepOut' };
+  if (tailTrusted(r, tail)) return { vote: false, why: 'keepOut' };
   return { vote: false, why: doubt(tail) ? 'notGood' : 'normalOut' };
 }

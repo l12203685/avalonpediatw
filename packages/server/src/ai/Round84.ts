@@ -98,27 +98,30 @@ export interface EarlyGo84Eval {
   best: number;
 }
 
-/** `forecastTeam84` 的快取：答案只看公開紀錄，同一手從不同座位的視角問都一樣（那些視角共用同一個 `voteHistory` 陣列）。 */
-const forecastCache = new WeakMap<object, Map<string, { quests: unknown; lakes: unknown; team: string[] }>>();
+/** `forecastTeam84` 的快取，掛在最後一筆投票紀錄上：別人會派的隊只看公開紀錄，同一手每個座位問的答案都一樣（同一局的座位共用同一批紀錄物件）。 */
+const forecastCache = new WeakMap<object, Map<string, { votes: readonly unknown[]; team: string[] }>>();
 
 /** 站在 `leader` 的位置（公開視角，他當自己是藍）會派的隊：他＋公開最乾淨的 k − 1 個人。 */
 export function forecastTeam84(obs: PlayerObservation, leader: string, k: number, opts: Readonly<BayesOptions>): string[] {
-  // 自己當隊長時視角帶著自己湖到的結果，不是公開紀錄：不快取。
-  if (leader === obs.myPlayerId) return forecastNow84(obs, leader, k, opts);
-  let byKey = forecastCache.get(obs.voteHistory);
-  if (!byKey) { byKey = new Map(); forecastCache.set(obs.voteHistory, byKey); }
-  const key = JSON.stringify([leader, k, obs.gamePhase, obs.currentRound, obs.failCount, obs.currentLeader, obs.proposedTeam, obs.redLoyalView, obs.goLikeOwnViewFc,
-    obs.voteHistory.length, obs.questHistory.length, obs.lakeHistory?.length ?? 0, opts]);
+  const view = publicView(obs, leader);
+  const last = obs.voteHistory[obs.voteHistory.length - 1];
+  // 問自己時視角帶著自己湖到的結果，不是公開紀錄：不快取。
+  if (last === undefined || leader === obs.myPlayerId) return forecastNow84(view, k, opts);
+  let byKey = forecastCache.get(last);
+  if (!byKey) { byKey = new Map(); forecastCache.set(last, byKey); }
+  // 視角裡投票紀錄以外的東西都進鍵；投票紀錄逐筆比物件。
+  const key = JSON.stringify([k, opts, { ...view, voteHistory: undefined }]);
   const hit = byKey.get(key);
-  if (hit && hit.quests === obs.questHistory && hit.lakes === obs.lakeHistory) return hit.team;
-  const team = forecastNow84(obs, leader, k, opts);
-  byKey.set(key, { quests: obs.questHistory, lakes: obs.lakeHistory, team });
+  if (hit && hit.votes.length === obs.voteHistory.length && hit.votes.every((v, i) => v === obs.voteHistory[i])) return hit.team;
+  const team = forecastNow84(view, k, opts);
+  byKey.set(key, { votes: obs.voteHistory, team });
   return team;
 }
 
-function forecastNow84(obs: PlayerObservation, leader: string, k: number, opts: Readonly<BayesOptions>): string[] {
-  const share = bayesRedShare(publicView(obs, leader), opts);
-  const others = obs.allPlayerIds.filter((id) => id !== leader)
+function forecastNow84(view: PlayerObservation, k: number, opts: Readonly<BayesOptions>): string[] {
+  const leader = view.myPlayerId;
+  const share = bayesRedShare(view, opts);
+  const others = view.allPlayerIds.filter((id) => id !== leader)
     .sort((a, b) => (share.get(a) ?? 0.5) - (share.get(b) ?? 0.5) || a.localeCompare(b, undefined, { numeric: true }));
   return [leader, ...others.slice(0, Math.max(0, k - 1))];
 }
