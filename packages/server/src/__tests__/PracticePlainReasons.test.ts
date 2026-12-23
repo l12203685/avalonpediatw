@@ -910,9 +910,9 @@ describe('白話理由第二批（#596、#600）', () => {
       return ex.plain!.choice;
     };
     const blue = ['s1', 's3', 's4', 's7'];
-    expect(say({}, blue)).toBe('它湖 4家（不是它認得的隊友）：沒有隊友可以洗白，就湖一個好替他說話的人：4家 是它自己派隊時最少漏掉、公開紀錄上嫌疑最重的。');
-    expect(say({ voteHistory: [], questHistory: [] }, blue)).toContain('就湖一個好替他說話的人：其他人看不出差別，照座位順序');
-    expect(say({ myRole: 'oberon', knownEvils: [] }, blue)).toBe('它湖 4家：它不認得隊友，就湖一個好替他說話的人：4家 是它自己派隊時最少漏掉、公開紀錄上嫌疑最重的。');
+    expect(say({}, blue)).toBe('它湖 4家（不是它認得的隊友）：沒有隊友可以洗白，就湖一個之後說他好、說他壞都說得通的人：4家 是它自己派隊時最少漏掉、公開紀錄上嫌疑最重的。');
+    expect(say({ voteHistory: [], questHistory: [] }, blue)).toContain('就湖一個之後說他好、說他壞都說得通的人：其他人看不出差別，照座位順序');
+    expect(say({ myRole: 'oberon', knownEvils: [] }, blue)).toBe('它湖 4家：它不認得隊友，就湖一個之後說他好、說他壞都說得通的人：4家 是它自己派隊時最少漏掉、公開紀錄上嫌疑最重的。');
     expect(say({}, ['s1', 's2', 's4'])).toBe('它湖 2家（它的紅方隊友）：湖隊友可以宣告他是好人、幫他洗白，下一湖也留在紅方手上。');
     expect(say({ currentRound: 4 }, ['s1', 's2', 's4'])).toBe('它湖 2家（它的紅方隊友）：湖隊友可以宣告他是好人、幫他洗白。');
     expect(say({}, blue, { ...open, redLakeDisguise50: 1 })).toMatch(/^它湖 \d家（不是它認得的隊友）：它這次裝成好人來湖，挑的是忠臣坐它的位子會湖的人。$/);

@@ -1531,7 +1531,7 @@ function lakeReplay<T>(run: () => T): T {
 
 /**
  * 紅方（含奧伯倫）湖人真正走的那一步（`pickLakeTargetForTeam` 的紅方分支，#596）：裝成忠臣來湖 → 湖隊友洗白 → 沒有隊友可以洗白，
- * 就湖一個它好替他說話的人（自己派隊時最少漏掉，再看誰的嫌疑最重）。對不起來（別的規則挑的）= null。
+ * 就湖一個之後說他好、說他壞都說得通的人（自己派隊時最少漏掉，再看誰的嫌疑最重）。對不起來（別的規則挑的）= null。
  */
 function redLakeWhy(obs: PlayerObservation, targetId: string, candidates: readonly string[], tuning: AgentTuning): string | null {
   return lakeReplay(() => {
@@ -1545,7 +1545,7 @@ function redLakeWhy(obs: PlayerObservation, targetId: string, candidates: readon
     const near = others.filter((id) => leftOff(id) === leftOff(targetId));
     if (others.some((id) => leftOff(id) < leftOff(targetId)) || near.some((id) => pressure(id) > pressure(targetId))) return null;
     const why = [near.length < others.length ? '它自己派隊時最少漏掉' : '', near.some((id) => pressure(id) < pressure(targetId)) ? '公開紀錄上嫌疑最重' : ''].filter(Boolean);
-    return `${isOberon(obs) ? '它不認得隊友' : '沒有隊友可以洗白'}，就湖一個好替他說話的人：${why.length > 0 ? `${plainSeat(obs, targetId)} 是${why.join('、')}的` : '其他人看不出差別，照座位順序'}`;
+    return `${isOberon(obs) ? '它不認得隊友' : '沒有隊友可以洗白'}，就湖一個之後說他好、說他壞都說得通的人：${why.length > 0 ? `${plainSeat(obs, targetId)} 是${why.join('、')}的` : '其他人看不出差別，照座位順序'}`;
   });
 }
 
