@@ -30,7 +30,6 @@ import { AVALON_CONFIG } from '@avalon/shared';
 import {
   pickLakeTarget as lakePolicyPickTarget,
   declareLake as lakePolicyDeclare,
-  type LakeRule,
   type LakeTrace,
   deriveValidLakeTargets,
 } from './LakePolicy';
@@ -54,6 +53,7 @@ import { percivalLinesTeam, percivalLinesVote } from './PercivalLines';
 import { percivalR1LeadTeam } from './PercivalR1Lead';
 import { percivalFlowLeadTeam } from './PercivalFlowLead';
 import { loyalIntervalTeam, loyalIntervalVote } from './LoyalInterval';
+import { lakePlanTeam } from './LakeValue';
 import { beliefOptionsFrom, isForcedVoteRecord, type BeliefOptions } from './belief/BeliefOptions';
 import { beliefFailCards, missionFailed } from './missionFacts';
 import {
@@ -892,7 +892,7 @@ export class HeuristicAgent implements AvalonAgent {
    * `gated` = 引擎自己的鐵邏輯閘門之後的；`layer` = 模仿層換過之後的（沒有換 = 跟 `gated` 一樣），最後一步的鐵邏輯閘門還可能再換掉它。
    * 沒有填 = 沒有模仿層，閘門之後的就是真的湖的人。
    */
-  lastLake: { obs: PlayerObservation; target?: { engine: string; rule: LakeRule; gated?: string; layer?: string }; claim?: { targetId: string; engine: 'good' | 'evil' | null } } | null = null;
+  lastLake: { obs: PlayerObservation; target?: LakeTrace & { engine: string; gated?: string; layer?: string }; claim?: { targetId: string; engine: 'good' | 'evil' | null } } | null = null;
 
   /**
    * 派西的五條線（`percivalLines`，PercivalLines.ts）：派西的提議與投票在所有層之後、鐵邏輯之前再看一次（關著：同一個動作）。
@@ -902,9 +902,10 @@ export class HeuristicAgent implements AvalonAgent {
    * 資訊流反推／梅林資訊改到後驗時換成兩個世界分數最好的隊：W'_A × 乾淨_A × 梅林位置_A ＋ W'_B × 乾淨_B × 梅林位置_B，再乘 vouch／湖
    * （W' = 世界權重取 β 次方再正規化，β 從交集一個人都沒有的 3 降到湊得滿一隊的 1；交集湊得滿一隊時先從交集挑；強制局 = 整個後驗的乾淨機率 × vouch／湖）。
    * 忠臣的區間判斷法（`loyalInterval`，LoyalInterval.ts；Edward 2026-12-16 S1–S8）：忠臣隊長照錨點切兩條路、派比較重的那條路守住不變量的隊（關著：同一個動作）。
+   * 派完自己拿湖的尾家（`lakeValue` 位元 2，只有強制局，LakeValue.ts；百科 wiki-206「派隊和湖中要合起來想」）：最後在差不多穩的隊裡挑這一湖最有用的。
    */
   private act0(obs: PlayerObservation): AgentAction {
-    const action = percivalLinesVote(this.tuning, obs, percivalLinesTeam(this.tuning, obs, percivalFlowLeadTeam(this.tuning, obs, percivalR1LeadTeam(this.tuning, obs, loyalIntervalVote(this.tuning, obs, loyalIntervalTeam(this.tuning, obs, this.act1(obs)))))));
+    const action = lakePlanTeam(this.tuning, obs, percivalLinesVote(this.tuning, obs, percivalLinesTeam(this.tuning, obs, percivalFlowLeadTeam(this.tuning, obs, percivalR1LeadTeam(this.tuning, obs, loyalIntervalVote(this.tuning, obs, loyalIntervalTeam(this.tuning, obs, this.act1(obs))))))));
     if (this.lastForward?.obs === obs) this.lastForward.action = action;
     return action;
   }
@@ -1006,7 +1007,7 @@ export class HeuristicAgent implements AvalonAgent {
     const t = validTargets === undefined
       ? lakePolicyPickTarget(obs, undefined, this.tuning, trace)
       : lakePolicyPickTarget(obs, validTargets, this.tuning, trace);
-    this.lastLake = { obs, target: { engine: t, rule: trace.rule } };
+    this.lastLake = { obs, target: { engine: t, ...trace } };
     // 鐵邏輯（IronGate.ts；沒有開關）：湖的最後一步。
     return ironFixLake(obs, validTargets ?? deriveValidLakeTargets(obs), t);
   }

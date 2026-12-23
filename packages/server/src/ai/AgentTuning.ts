@@ -1056,12 +1056,6 @@ export interface AgentTuning extends ConsensusTuningRB {
    */
   merlinR2Public: boolean;
   /**
-   * 第 30 回合藍方・持湖（`BlueRound30.pickGoodLakeTargetEntropy`；Edward 2026-11-05）：好人持湖挑「場上共同資訊期望增加最多」的目標——桌上每個座位只看公開紀錄的後驗
-   * （紅方集合）在持湖者宣告之後的熵的期望下降，宣告照公開視角的混合讀（持湖者是藍 → 照實；是紅 → 紅方持湖那一格），所以持湖者可不可信算在裡面。
-   * 在 `goodLakeInfoMax` 之前；候選照現行的湖規則過濾。1 = 只看這一次的共同資訊；2 = 再加信任鏈（被湖的人拿下一次湖：桌上讀成藍的人，下一次宣告才可信）；0 = 關。
-   */
-  goodLakeEntropy: number;
-  /**
    * 第 36 回合：同 `percivalCleanNoThumbs`，只在第 1、2 局（第 3 局起派西可以放他讀出來的梅林）。
    */
   percivalCleanNoThumbsEarly: boolean;
@@ -1221,11 +1215,6 @@ export interface AgentTuning extends ConsensusTuningRB {
    * 第 4 局不在隊上，後驗 P(隊上不到兩個紅) ≥ 這個值 → 贊成（原本用 P(全藍) ≥ 0.7／0.9）。0 = 關。
    */
   goodR4White: number;
-  /**
-   * 第 38 回合（藍方持湖的目標；`BlueRound38.goodLakeHumanPool`；Edward 11/10：湖誰和上下家無關）：最近一次任務成功時，從「上過那一次任務、而且沒上過失敗任務」的人裡挑
-   * （真人首湖在第 2 局成功之後湖只上過成功任務的人 84%，機器人 66%），同分不照座位序；其餘情況照原本的共同資訊規則。0 = 關。
-   */
-  goodLakeHuman: number;
   /** 第 43 回合 loyalFresh43：「後驗不差」的門檻（紅的機率 < 這個值）；0 = 內建 0.5。 */
   loyalFresh43Tau: number;
   /** 第 43 回合（百科 B27／B19／B7：替梅林擋刀，忠臣／派西第 1、2 局的提議去相關；BlueRound43.ts）：非強制提議時，隊上（自己以外）至少放一個前面的提議還沒派過、自己後驗不差（紅的機率 < loyalFresh43Tau）的人；沒有的話把隊上最髒的一個（不是照派成功任務的隊）換成這樣的人裡最乾淨的。位元 1 = 忠臣、2 = 派西、4 = 第 1 局、8 = 第 2 局、16 = 「還沒派過」算整場（不設只算這一局）、32 = 也不和這一局前面看起來偏藍的隊長（紅的機率 < 0.5）的提議重疊超過 1 人（自己以外）、64 = 第 2 局只在第 1 局失敗之後；第 43b 回合（只在第 1 局）128 = 第 2 家不套用、256 = 第 2 家延伸第 1 家、512 = 第 2 家不和第 1 家重複、1024 = 第 3 家起尊重前面的提議（見 BlueRound43.ts）。0 = 關。**第 43b 回合預設 1285**（V5 = 1＋4＋256＋1024：忠臣、第 1 局、第 2 家延伸第 1 家＋第 3 家起尊重；站長 2026-11-18「採用 V5，改成預設」，取代第 43 回合的 F5 = 5）：確認三組 30 萬局對預設 +0.27 [+0.19, +0.34]、對 F5 +0.11 [+0.03, +0.19]；人類 PR 量尺全部座位 +2.88（同舊預設）、PR 90–100 0.45 → 0.50。 */
@@ -1278,8 +1267,6 @@ export interface AgentTuning extends ConsensusTuningRB {
   respectRead47: number;
   /** 第 47 回合：同上，第 1 局成功的隊員在第 2、3 局加上殘差權重 × 倍數（站長：不要過度相信第 1 局成功；方向照資料）。0 = 關。 */
   r1SuccessTrust47: number;
-  /** 第 47 回合：持湖者當隊長、這局之後還有湖，在乾淨機率 ≥ 最乾淨 − 這個值的隊裡挑湖的資訊量期望值最高的。0 = 關。 */
-  lakePlanLead47: number;
   /** 第 47 回合（11/21 百科AI 作答）：`goodCleanLead` 在要兩張失敗的局（10 人局第 4 局）改挑「少於兩紅」機率最高的隊。0 = 關、1 = 開。 */
   goodCleanLeadR4Fix47: number;
   /**
@@ -1949,8 +1936,6 @@ export interface AgentTuning extends ConsensusTuningRB {
   innerBlackEvGate63: number;
   /** 第 63 回合 `innerBlackEvGate63` 的做法（位元）：1 = 只在原本的門檻也要內黑時才看（只會把內黑改成贊成；0 = 照提案取代門檻）；2 = 否決後的期望取之後每一任隊長的最大值（0 = 只看尾家，照提案）。 */
   innerBlackEvGate63Mode: number;
-  /** 第 41 回合（藍方持湖，BlueRound41.ts；報告第 (3) 節＋專案負責人更正）：湖中分數 = h(P(紅)) ＋ 權重 × P(好)，權重 紅方未兩勝而且後面還有湖 2、紅方已兩勝與最後一湖 0；低兩位 = 紅方已兩勝時的資訊做法（1 最不確定、2 最可能是紅、3 第 1 湖最可能是紅、第 2、3 湖最不確定）；位元 4 = 第 1 湖 SF 不分人選範圍（只量）；位元 16 = 梅林用自己的後驗排序（只量）；診斷用（只量）32 = 第 1 湖 FS 照原本、64 = 只用在第 1 湖、128 = 只用在第 2、3 湖、256 = 只用在第 2 湖（第 42 回合）。0 = 關。 */
-  goodLake41: number;
   /** 第 40 回合（藍方座位的讀法；lp39 BL-cal）：別人的湖的宣告在後驗裡的份量取這個次方（持湖者是紅的世界要付的宣告概似 log 乘上這個值；< 1 = 持湖者不會因為持湖、宣告而被讀得那麼藍）。真人局持湖者的後驗偏藍：第 1 湖說 0.11／0.27／0.42／0.73 時實際是紅 16／35／47／65%。0 = 1（原本）。只給藍方座位（紅方座位、紅方推想別人的視角、遞迴讀人第 0 層不用）。 */
   beliefLakeCal40: number;
   /** 第 40 回合（派西在隊上、隊上只有一根拇指，第 3–5 局；lp39 PV-V2／PV-V3）：1 = 只有比較像梅林的那一根在隊上 → 贊成（第 3–4 局；公開邏輯證明一定會失敗時除外；比較不像梅林的那一根當隊長時照原本的準則；第 5 局照原本的準則：真人在第 5 局內黑 45%，第 1 關在這一格變差）；2 = 只有比較不像梅林的那一根在隊上 → 讀法信心 ≥ 0.9 而且不是整隊照派上一次成功的隊才內黑，否則贊成；3 = 兩條都開。0 = 關。 */
@@ -1997,18 +1982,12 @@ export interface AgentTuning extends ConsensusTuningRB {
   vote40OnP: number;
   /** 第 40 回合（忠臣）：在隊上、紅方未兩勝的第 3–4 局：P(隊上的紅夠讓任務失敗) 到這個門檻才內黑；0 = 用原本的門檻。 */
   vote40OnL: number;
-  /** 第 39 回合（派西持湖，lp39 LH-11／PL-01；Edward 待裁定的項目 4，只量）：用 percivalRead39 的讀法，信心 ≥ 0.7 時不湖比較像莫甘娜的那一根（縮小 10/14 裁定的候選人一個座位）。0 = 關。 */
-  percivalLakeGuard39: number;
   /** 第 39 回合（BlueRound39.ts，檢查表 LP-12／LK-09＋ML-05 第 3 部分）：位元 1 = 上一局的湖被別人宣告紅的人，這一局非強制的提議不帶（忠臣當隊長；梅林照派成功的隊也一樣），除非自己估持湖者是紅 ≥ 0.5；位元 4 = 不看持湖者的後驗、一律不帶（只量）。0 = 關。；第 40 回合位元 2／8（檢查表 LP-12 第 2 部分，忠臣當隊長、第 3 局第 1–3 次提議）：那一次宣告紅的持湖者也不帶——2 = 持湖者上過失敗的任務，8 = 自己估被湖的人是紅 < 0.5（自己的讀法不同意這個宣告）。 */
   loyalLakePair: number;
   /** 第 39 回合（派西當隊長，第 2 局起；要 percivalRead39）：帶拇指的計畫：1 = 照信心門檻、2 = 照真人比例抽（1、2 都硬擋拇指，和邏輯優先 1E／不變量 INV-Pe2 衝突）；3 = 同 1 的門檻（第 2 局第 5 次例外：用 2 的 0.8），只改 A／B 的加減分、不硬擋。0 = 關；只寫開關名稱不給值＝3。**第 39 回合預設 3**（和 `percivalRead39=2`、`percivalCarry39=3`、`merlinFlowFollow=3` 一起確認：審查修正後三組 6000 組合併 18000 組 +0.77 [+0.45, +1.09]；連同表決中的提議與投票門檻的組合是 +1.41，但投票的部分在真人決策點和強者的一致度變差，沒有採用）。 */
   percivalCarry39: number;
   /** 第 39 回合（派西；BlueRound39Percival.ts）：拇指讀法換成真人牌譜擬合的模型（2；第 40 回合的 1 = 2 再把同一個讀法放進派西自己的後驗：兩根拇指誰是紅的比例照讀法，其他照原本，所以挑最乾淨的隊、投票都用到讀法）。0 = 關（舊的計分決定 A／B）。**第 39 回合預設 2**（和 `percivalRead39=2`、`percivalCarry39=3`、`merlinFlowFollow=3` 一起確認：審查修正後三組 6000 組合併 18000 組 +0.77 [+0.45, +1.09]；連同表決中的提議與投票門檻的組合是 +1.41，但投票的部分在真人決策點和強者的一致度變差，沒有採用）。 */
   percivalRead39: number;
-  /** 第 39 回合（藍方持湖，BlueRound39.ts）：位元 1 不湖出過兩張失敗的隊（第 1、2 湖）、2 照比分順序分類、4 同分不照座位序、8 同一類裡挑持湖者後驗比較藍的（紅方未兩勝）、64 紅方兩勝也照比較藍的（只量，待裁定）、128 梅林也用、256 第 1 湖 FS 先湖兩局都上過的人（百科 wiki-208 §2，只量，待裁定）。0 = 關。 */
-  goodLake39: number;
-  /** 第 38 回合（派西持湖）：不湖自己後驗裡比較像莫甘娜的那一根拇指（真人派西湖梅林 17–26%、湖莫甘娜 3–5%；機器人 9%／8%）。 */
-  percivalLakeNoMorgana: boolean;
   /**
    * 資訊流反推（2026-12-10，`belief/flowRead1210.ts`；Edward 派西校正 Spot 2、Spot 3「先跑忠臣視角的資訊流反推」；「當然是全套用」「先照我的邏輯做 再看牌譜校正」→ **預設開**；2026-12-11 牌譜校正後各項強度 = 0，見 `FLOW_1210`）：
    * 藍方忠臣／派西（10 人局）的後驗最外層，讀第 1–2 局非強制提議：開白有敵意、馬上選剛外白的人、隊長連坐、不認派自己的人、紅隊長反對的隊、疊、衝失敗的隊、
@@ -2230,11 +2209,6 @@ export interface AgentTuning extends ConsensusTuningRB {
    */
   goodOnTeamSuspectKey: number;
   /**
-   * 第 32 回合藍方・持湖（`goodLakeChain` 的權重）：之後幾次湖（被湖的人當持湖者起）的期望共同資訊乘上 w 再加上這一次的；0 = 1（照資訊相加）。
-   * w > 1 = 信任鏈之後的共同資訊另外算一份：被湖成藍的人之後也是確定的藍（派隊、投票都可以依靠），不只是下一次湖可信。
-   */
-  goodLakeChainFuture: number;
-  /**
    * 第 32 回合藍方・忠臣／派西（`BlueRound32.onTeamSuspectKeeps`；強者差距第 1 名「在隊上的內黑」：第 3 局起藍方內黑率 機器人 53%、強者 25%）：
    * 自己在隊上、第 3 局起、非強制，`goodCleanVote`／`goodKeyVote` 要投黑時，隊上（自己以外）至少有一個人是紅的機率 ≥ t 才投黑，否則投白——
    * 內黑要指得出是誰：這隊乾淨的機率低，如果只是因為隊上每個人都還不確定（這個階段任何一隊的基準），否決只是把隊長交給下一個人，換來的隊有同樣的基準；
@@ -2242,12 +2216,14 @@ export interface AgentTuning extends ConsensusTuningRB {
    */
   goodOnTeamSuspect: number;
   /**
-   * 第 32 回合藍方・持湖（`BlueRound32.pickGoodLakeTargetChain`；Edward 2026-11-05「不是只看當下共同資訊增加最多 也要看未來可能延續的共同資訊 所以藍方好人湖中鏈很重要」）：
-   * 好人持湖挑「之後整場的共同資訊」最多的目標——這一次的期望資訊，加上被湖的人拿下一次湖、之後每一次都照同一個準則挑的期望資訊（遞迴到剩下的湖數；
-   * 每一層宣告都照公開視角的混合讀，持湖者越像紅宣告越不值錢）。在 `goodLakeEntropy`、`goodLakeInfoMax` 之前；候選照現行的湖規則過濾。
-   * 1 = 遞迴到剩下的湖數、紅的持湖者的宣告不帶目標的資訊（不被信任的湖不增加共同資訊）；2 = 遞迴、紅的持湖者照後驗的紅方持湖那一格解讀；3 = 同 1 但只看這一次與下一次；4 = 同 1 但不確定性用每個座位的二元熵加總（`goodLakeInfoMax` 的量法）；5 = 同 4 但共同圖像只用任務與湖的事實（`goodLakeInfoMax` 的共同圖像）；0 = 關。
+   * 2026-12-23 好人的湖（`LakeValue.ts`；百科〈湖中女神〉wiki-147、〈尾家〉wiki-206 2-5 推理表；站長 12/23「忠臣 & 派西維爾的基本策略建置起來」）：
+   * 湖「答案會改變下一隊」的人——他是好人、是壞人，下一局最穩的各是哪一隊；知道答案之後下一隊變穩最多的先湖，湖到好人下一湖才在好人手上也算進來。
+   * 差不多時湖比較像好人的，再看誰的答案能說出最多別人的事，最後才是公開紀錄（被派過幾次、多早）、下一局的尾家，不照座位號碼。
+   * 紅方已兩勝、最後一湖：不算下一湖、也不看誰像好人（站長 10/13、11/12 的裁定），差不多時先湖前面的隊長常派的人。派西差不多有用時先湖不是拇指的；兩根拇指都能湖時只湖比較像梅林的那根。
+   * 位元：1 = 湖誰（忠臣、梅林）；2 = 派隊和湖一起想（只有強制局，派完自己拿湖的忠臣尾家：差不多穩的隊裡，挑湖完之後下一局最穩的）；4 = 派西也照 1、2
+   * （預設關：真人重播和真人湖同一個人的比例變差，反例見 docs/ai/wiki_coverage/batches.md）。0 = 關。
    */
-  goodLakeChain: number;
+  lakeValue: number;
 }
 
 export type AgentTuningKey = keyof AgentTuning;
@@ -2399,7 +2375,6 @@ export const AGENT_TUNING_KEYS: readonly AgentTuningKey[] = [
   'loyalR2Reuse',
   'goodReuseNoMatchPoint',
   'merlinR2Public',
-  'goodLakeEntropy',
   'percivalCleanNoThumbsEarly',
   'percivalCleanNoThumbs',
   'loyalR2View',
@@ -2431,7 +2406,6 @@ export const AGENT_TUNING_KEYS: readonly AgentTuningKey[] = [
   'beliefPendingProposal',
   'goodEarlyVote',
   'goodR4White',
-  'goodLakeHuman',
   'loyalFresh43Tau',
   'loyalFresh43',
   'merlinKeyApprove42',
@@ -2451,7 +2425,6 @@ export const AGENT_TUNING_KEYS: readonly AgentTuningKey[] = [
   'standing47',
   'respectRead47',
   'r1SuccessTrust47',
-  'lakePlanLead47',
   'goodCleanLeadR4Fix47',
   'loyalRationality50',
   'lakePickSuspicion50',
@@ -2658,7 +2631,6 @@ export const AGENT_TUNING_KEYS: readonly AgentTuningKey[] = [
   'merlinEvTemp88',
   'innerBlackEvGate63',
   'innerBlackEvGate63Mode',
-  'goodLake41',
   'beliefLakeCal40',
   'percivalThumbVote40',
   'vote40TailM',
@@ -2682,12 +2654,9 @@ export const AGENT_TUNING_KEYS: readonly AgentTuningKey[] = [
   'vote40OnM',
   'vote40OnP',
   'vote40OnL',
-  'percivalLakeGuard39',
   'loyalLakePair',
   'percivalCarry39',
   'percivalRead39',
-  'goodLake39',
-  'percivalLakeNoMorgana',
   'flowRead1210',
   'percivalMerlinInfo',
   'percivalFlowLead',
@@ -2720,9 +2689,8 @@ export const AGENT_TUNING_KEYS: readonly AgentTuningKey[] = [
   'goodBayesVote',
   'beliefRecursive',
   'goodOnTeamSuspectKey',
-  'goodLakeChainFuture',
   'goodOnTeamSuspect',
-  'goodLakeChain',
+  'lakeValue',
 ];
 
 /** 2026-10-12 之前的行為：所有開關關閉。 */
@@ -2873,7 +2841,6 @@ export const LEGACY_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   loyalR2Reuse: 0,
   goodReuseNoMatchPoint: false,
   merlinR2Public: false,
-  goodLakeEntropy: 0,
   percivalCleanNoThumbsEarly: false,
   percivalCleanNoThumbs: false,
   loyalR2View: 0,
@@ -2905,7 +2872,6 @@ export const LEGACY_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   beliefPendingProposal: false,
   goodEarlyVote: 0,
   goodR4White: 0,
-  goodLakeHuman: 0,
   loyalFresh43Tau: 0,
   loyalFresh43: 0,
   merlinKeyApprove42: 0,
@@ -2925,7 +2891,6 @@ export const LEGACY_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   standing47: 0,
   respectRead47: 0,
   r1SuccessTrust47: 0,
-  lakePlanLead47: 0,
   goodCleanLeadR4Fix47: 0,
   loyalRationality50: 0,
   lakePickSuspicion50: 0,
@@ -3134,7 +3099,6 @@ export const LEGACY_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   merlinEvTemp88: 0,
   innerBlackEvGate63: 0,
   innerBlackEvGate63Mode: 0,
-  goodLake41: 0,
   beliefLakeCal40: 0,
   percivalThumbVote40: 0,
   vote40TailM: 0,
@@ -3158,12 +3122,9 @@ export const LEGACY_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   vote40OnM: 0,
   vote40OnP: 0,
   vote40OnL: 0,
-  percivalLakeGuard39: 0,
   loyalLakePair: 0,
   percivalCarry39: 0,
   percivalRead39: 0,
-  goodLake39: 0,
-  percivalLakeNoMorgana: false,
   flowRead1210: 0,
   percivalMerlinInfo: 0,
   percivalFlowLead: 0,
@@ -3196,9 +3157,8 @@ export const LEGACY_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   goodBayesVote: 0,
   beliefRecursive: 0,
   goodOnTeamSuspectKey: 0,
-  goodLakeChainFuture: 0,
   goodOnTeamSuspect: 0,
-  goodLakeChain: 0,
+  lakeValue: 0,
 });
 
 /**
@@ -3499,7 +3459,6 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   loyalR2Reuse: 0,
   goodReuseNoMatchPoint: true,
   merlinR2Public: false,
-  goodLakeEntropy: 0,
   percivalCleanNoThumbsEarly: false,
   percivalCleanNoThumbs: false,
   loyalR2View: 6,
@@ -3536,7 +3495,6 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   beliefPendingProposal: false,
   goodEarlyVote: 0,
   goodR4White: 0,
-  goodLakeHuman: 0,
   loyalFresh43Tau: 0,
   loyalFresh43: 1285,
   merlinKeyApprove42: 0,
@@ -3556,7 +3514,6 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   standing47: 0,
   respectRead47: 0,
   r1SuccessTrust47: 0,
-  lakePlanLead47: 0,
   goodCleanLeadR4Fix47: 0,
   loyalRationality50: 3,
   lakePickSuspicion50: 0,
@@ -3770,7 +3727,6 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   merlinEvTemp88: 0,
   innerBlackEvGate63: 0,
   innerBlackEvGate63Mode: 0,
-  goodLake41: 0,
   beliefLakeCal40: 0,
   percivalThumbVote40: 0,
   vote40TailM: 0,
@@ -3794,12 +3750,9 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   vote40OnM: 0,
   vote40OnP: 0,
   vote40OnL: 0,
-  percivalLakeGuard39: 0,
   loyalLakePair: 0,
   percivalCarry39: 3,
   percivalRead39: 2,
-  goodLake39: 0,
-  percivalLakeNoMorgana: false,
   flowRead1210: 1, // Edward 2026-12-10「當然是全套用」「先照我的邏輯做 再看牌譜校正」（派西校正 Spot 2、Spot 3）
   percivalMerlinInfo: 1,
   percivalFlowLead: 63, // 2026-12-16 第七輪：再加 32 = 區間判斷法（PERCIVAL_CALIBRATION.md 第七輪；審查修正後重量：自對戰 4004 局 Δ −0.02pp [−0.69, +0.64] n.s.、真人重播派西派隊每個改到的 −0.51pp [−2.09, +1.04] n.s.）。之前 31 = 2026-12-15 第六輪：1 ＋ 先選一個世界 2 ＋ 忠臣視角的可派性 4 ＋ 公開資訊說得通的同分處理 8 ＋ 容錯高 16（PERCIVAL_CALIBRATION.md §Spot 3）
@@ -3838,9 +3791,8 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   goodBayesVote: 3,
   beliefRecursive: 0,
   goodOnTeamSuspectKey: 0,
-  goodLakeChainFuture: 0,
   goodOnTeamSuspect: 0,
-  goodLakeChain: 0,
+  lakeValue: 3, // 忠臣、梅林湖答案會改變下一隊的人；派完自己拿湖的忠臣尾家（強制局）連湖一起想（wiki-147、wiki-206；站長 12/23）。派西（位元 4）關
 });
 
 /** 環境變數名稱（值：數字開關用數字，布林開關用 1/0/true/false）。 */
@@ -3991,7 +3943,6 @@ export const AGENT_TUNING_ENV: Readonly<Record<AgentTuningKey, string>> = Object
   loyalR2Reuse: 'AVALON_TUNING_LOYAL_R2_REUSE',
   goodReuseNoMatchPoint: 'AVALON_TUNING_GOOD_REUSE_NO_MATCH_POINT',
   merlinR2Public: 'AVALON_TUNING_MERLIN_R2_PUBLIC',
-  goodLakeEntropy: 'AVALON_TUNING_GOOD_LAKE_ENTROPY',
   percivalCleanNoThumbsEarly: 'AVALON_TUNING_PERCIVAL_CLEAN_NO_THUMBS_EARLY',
   percivalCleanNoThumbs: 'AVALON_TUNING_PERCIVAL_CLEAN_NO_THUMBS',
   loyalR2View: 'AVALON_TUNING_LOYAL_R2_VIEW',
@@ -4023,7 +3974,6 @@ export const AGENT_TUNING_ENV: Readonly<Record<AgentTuningKey, string>> = Object
   beliefPendingProposal: 'AVALON_TUNING_BELIEF_PENDING_PROPOSAL',
   goodEarlyVote: 'AVALON_TUNING_GOOD_EARLY_VOTE',
   goodR4White: 'AVALON_TUNING_GOOD_R4_WHITE',
-  goodLakeHuman: 'AVALON_TUNING_GOOD_LAKE_HUMAN',
   loyalFresh43Tau: 'AVALON_TUNING_LOYAL_FRESH_43_TAU',
   loyalFresh43: 'AVALON_TUNING_LOYAL_FRESH_43',
   merlinKeyApprove42: 'AVALON_TUNING_MERLIN_KEY_APPROVE_42',
@@ -4043,7 +3993,6 @@ export const AGENT_TUNING_ENV: Readonly<Record<AgentTuningKey, string>> = Object
   standing47: 'AVALON_TUNING_STANDING_47',
   respectRead47: 'AVALON_TUNING_RESPECT_READ_47',
   r1SuccessTrust47: 'AVALON_TUNING_R1_SUCCESS_TRUST_47',
-  lakePlanLead47: 'AVALON_TUNING_LAKE_PLAN_LEAD_47',
   goodCleanLeadR4Fix47: 'AVALON_TUNING_GOOD_CLEAN_LEAD_R4_FIX_47',
   loyalRationality50: 'AVALON_TUNING_LOYAL_RATIONALITY_50',
   lakePickSuspicion50: 'AVALON_TUNING_LAKE_PICK_SUSPICION_50',
@@ -4250,7 +4199,6 @@ export const AGENT_TUNING_ENV: Readonly<Record<AgentTuningKey, string>> = Object
   merlinEvTemp88: 'AVALON_TUNING_MERLIN_EV_TEMP_88',
   innerBlackEvGate63: 'AVALON_TUNING_INNER_BLACK_EV_GATE_63',
   innerBlackEvGate63Mode: 'AVALON_TUNING_INNER_BLACK_EV_GATE_63_MODE',
-  goodLake41: 'AVALON_TUNING_GOOD_LAKE_41',
   beliefLakeCal40: 'AVALON_TUNING_BELIEF_LAKE_CAL_40',
   percivalThumbVote40: 'AVALON_TUNING_PERCIVAL_THUMB_VOTE_40',
   vote40TailM: 'AVALON_TUNING_VOTE40_TAIL_M',
@@ -4274,12 +4222,9 @@ export const AGENT_TUNING_ENV: Readonly<Record<AgentTuningKey, string>> = Object
   vote40OnM: 'AVALON_TUNING_VOTE40_ON_M',
   vote40OnP: 'AVALON_TUNING_VOTE40_ON_P',
   vote40OnL: 'AVALON_TUNING_VOTE40_ON_L',
-  percivalLakeGuard39: 'AVALON_TUNING_PERCIVAL_LAKE_GUARD_39',
   loyalLakePair: 'AVALON_TUNING_LOYAL_LAKE_PAIR',
   percivalCarry39: 'AVALON_TUNING_PERCIVAL_CARRY_39',
   percivalRead39: 'AVALON_TUNING_PERCIVAL_READ_39',
-  goodLake39: 'AVALON_TUNING_GOOD_LAKE_39',
-  percivalLakeNoMorgana: 'AVALON_TUNING_PERCIVAL_LAKE_NO_MORGANA',
   flowRead1210: 'AVALON_TUNING_FLOW_READ_1210',
   percivalMerlinInfo: 'AVALON_TUNING_PERCIVAL_MERLIN_INFO',
   percivalFlowLead: 'AVALON_TUNING_PERCIVAL_FLOW_LEAD',
@@ -4312,9 +4257,8 @@ export const AGENT_TUNING_ENV: Readonly<Record<AgentTuningKey, string>> = Object
   goodBayesVote: 'AVALON_TUNING_GOOD_BAYES_VOTE',
   beliefRecursive: 'AVALON_TUNING_BELIEF_RECURSIVE',
   goodOnTeamSuspectKey: 'AVALON_TUNING_GOOD_ON_TEAM_SUSPECT_KEY',
-  goodLakeChainFuture: 'AVALON_TUNING_GOOD_LAKE_CHAIN_FUTURE',
   goodOnTeamSuspect: 'AVALON_TUNING_GOOD_ON_TEAM_SUSPECT',
-  goodLakeChain: 'AVALON_TUNING_GOOD_LAKE_CHAIN',
+  lakeValue: 'AVALON_TUNING_LAKE_VALUE',
 });
 
 function parseBool(raw: string): boolean | undefined {
@@ -4487,20 +4431,10 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     if (!Number.isFinite(value) || value < 0 || value > 99) throw new Error(`${name} needs a number in [0, 99], got "${raw}"`);
     return { [name]: value } as Partial<AgentTuning>;
   }
-  if (name === 'goodLakeChain') {
-    const value = raw === undefined ? 1 : Number.parseFloat(raw);
-    if (!Number.isFinite(value) || value < 0 || value > 5) throw new Error(`goodLakeChain needs a number in [0, 5], got "${raw}"`);
-    return { goodLakeChain: value };
-  }
   if (name === 'goodOnTeamSuspect') {
     const value = raw === undefined ? 0.8 : Number.parseFloat(raw);
     if (!Number.isFinite(value) || value < 0 || value > 1) throw new Error(`goodOnTeamSuspect needs a number in [0, 1], got "${raw}"`);
     return { goodOnTeamSuspect: value };
-  }
-  if (name === 'goodLakeChainFuture') {
-    const value = raw === undefined ? 2 : Number.parseFloat(raw);
-    if (!Number.isFinite(value) || value < 0 || value > 9) throw new Error(`goodLakeChainFuture needs a number in [0, 9], got "${raw}"`);
-    return { goodLakeChainFuture: value };
   }
   if (name === 'goodOnTeamSuspectKey') {
     const value = raw === undefined ? 0.8 : Number.parseFloat(raw);
@@ -4602,11 +4536,6 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     if (!Number.isInteger(value) || value < 0 || value > 2) throw new Error(`${name} needs 0–2, got "${raw}"`);
     return { [name]: value } as Partial<AgentTuning>;
   }
-  if (name === 'goodLake39') {
-    const value = raw === undefined ? 15 : Number.parseInt(raw, 10);
-    if (!Number.isInteger(value) || value < 0 || value > 511) throw new Error(`goodLake39 needs 0–511, got "${raw}"`);
-    return { goodLake39: value };
-  }
   if (name === 'percivalRead39') {
     const value = raw === undefined ? 2 : Number.parseInt(raw, 10);
     if (!Number.isInteger(value) || value < 0 || value > 2) throw new Error(`percivalRead39 needs 0–2, got "${raw}"`);
@@ -4643,11 +4572,6 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     const value = raw === undefined ? bare : Number.parseFloat(raw);
     if (!Number.isFinite(value) || value < 0 || value > 1) throw new Error(`${name} needs a number in [0, 1], got "${raw}"`);
     return { [name]: value } as Partial<AgentTuning>;
-  }
-  if (name === 'percivalLakeGuard39') {
-    const value = raw === undefined ? 1 : Number.parseInt(raw, 10);
-    if (!Number.isInteger(value) || value < 0 || value > 1) throw new Error(`percivalLakeGuard39 needs 0–1, got "${raw}"`);
-    return { percivalLakeGuard39: value };
   }
   if (name === 'vote40OnL') {
     const value = raw === undefined ? 0 : Number.parseFloat(raw);
@@ -4764,20 +4688,10 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     if (!Number.isFinite(value) || value < 0 || value > 1) throw new Error(`beliefLakeCal40 needs a number in [0, 1], got "${raw}"`);
     return { beliefLakeCal40: value };
   }
-  if (name === 'goodLake41') {
-    const value = raw === undefined ? 1 : Number.parseInt(raw, 10);
-    if (!Number.isInteger(value) || value < 0 || value > 511) throw new Error(`goodLake41 needs 0–511, got "${raw}"`);
-    return { goodLake41: value };
-  }
   if (name === 'missedOpp47' || name === 'standing47' || name === 'respectRead47' || name === 'r1SuccessTrust47') {
     const value = raw === undefined ? 1 : Number.parseFloat(raw);
     if (!Number.isFinite(value) || value < 0 || value > 5) throw new Error(`${name} needs a number in [0, 5], got "${raw}"`);
     return { [name]: value } as Partial<AgentTuning>;
-  }
-  if (name === 'lakePlanLead47') {
-    const value = raw === undefined ? 0.02 : Number.parseFloat(raw);
-    if (!Number.isFinite(value) || value < 0 || value > 1) throw new Error(`lakePlanLead47 needs a number in [0, 1], got "${raw}"`);
-    return { lakePlanLead47: value };
   }
   if (name === 'leaderOppVote51') {
     const value = raw === undefined ? 3 : Number.parseInt(raw, 10);
@@ -5134,6 +5048,11 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     const value = raw === undefined ? 63 : /^\d+$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
     if (!Number.isInteger(value) || value < 0 || value > 63) throw new Error(`evidenceOnce needs 0–63 (bits: 1 = copies, 2 = bites, 4 = outside whites as a group, 8 = votes against the seat's own habit, 16 = self-contradiction, 32 = lone objection and exposed red), got "${raw}"`);
     return { evidenceOnce: value };
+  }
+  if (name === 'lakeValue') {
+    const value = raw === undefined ? 3 : /^[0-7]$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
+    if (!Number.isInteger(value) || value < 0 || value > 7) throw new Error(`lakeValue needs 0–7 (bits: 1 = whom to lake, 2 = team and lake together, 4 = Percival too), got "${raw}"`);
+    return { lakeValue: value };
   }
   if (name === 'loyalFlowLate') {
     const value = raw === undefined ? 7 : /^[0-7]$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
@@ -5572,7 +5491,7 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     if (!Number.isFinite(value) || value < 0 || value > 1) throw new Error(`loyalFresh43Tau needs a number in [0, 1], got "${raw}"`);
     return { loyalFresh43Tau: value };
   }
-  if (name === 'goodFourthWhite' || name === 'goodLakeHuman' || name === 'goodEarlyVote') {
+  if (name === 'goodFourthWhite' || name === 'goodEarlyVote') {
     const value = raw === undefined ? 1 : Number.parseInt(raw, 10);
     if (!Number.isInteger(value) || value < 0 || value > 1) throw new Error(`${name} needs 0–1, got "${raw}"`);
     return { [name]: value } as Partial<AgentTuning>;
@@ -5616,11 +5535,6 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     const value = raw === undefined ? 0.5 : Number.parseFloat(raw);
     if (!Number.isFinite(value) || value < 0 || value > 1) throw new Error(`beliefLeadBlend needs a number in [0, 1], got "${raw}"`);
     return { beliefLeadBlend: value };
-  }
-  if (name === 'goodLakeEntropy') {
-    const value = raw === undefined ? 1 : Number.parseInt(raw, 10);
-    if (!Number.isInteger(value) || value < 0 || value > 2) throw new Error(`goodLakeEntropy needs 0–2, got "${raw}"`);
-    return { goodLakeEntropy: value };
   }
   if (name === 'loyalR2Reuse') {
     const value = raw === undefined ? 0.8 : Number.parseFloat(raw);

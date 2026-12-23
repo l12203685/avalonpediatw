@@ -8,7 +8,7 @@ import type { PlayerObservation } from './types';
 import { DEFAULT_AGENT_TUNING, LEGACY_AGENT_TUNING, describeAgentTuning, parseTuningFlag } from './AgentTuning';
 import { bayesOptionsOf, bayesRedShare, bayesTeamClean, ownViewOffsets, ownViewStrength } from './belief/BayesBelief';
 import { bayesVoteCriteria, r1InfoCtx } from './BlueRound33';
-import { earlyOwnTeamWhite, fourthWhiteNow, ownViewOn, fullReuseOfLastSuccess, goodLakeHumanPool, leadsLaterThisRound, merlinOnTeamOwnApprove, onTeamStateApprove, ownViewFirstPickTeam, percivalMerlinWhiteNow, percivalThumbReadTeam, r3TeamKeptAtR4, reuseWhiteNow } from './BlueRound38';
+import { earlyOwnTeamWhite, fourthWhiteNow, ownViewOn, fullReuseOfLastSuccess, leadsLaterThisRound, merlinOnTeamOwnApprove, onTeamStateApprove, ownViewFirstPickTeam, percivalMerlinWhiteNow, percivalThumbReadTeam, r3TeamKeptAtR4, reuseWhiteNow } from './BlueRound38';
 import { tailWhiteCore } from './GoodVoteAlt';
 import { merlinFlowRed, merlinLoyalStyleTeam, merlinReusePublicNow } from './MerlinLoyalStyle';
 import { ForwardAgent } from './forward/ForwardAgent';
@@ -46,16 +46,16 @@ const T = (over: object) => ({ ...OFF, ...over });
 
 describe('round 38 tuning fields', () => {
   it('off in the legacy table and the default; flags parse', () => {
-    for (const k of ['ownView', 'ownViewScope', 'ownViewKeep', 'percivalThumbRead', 'goodOnTeamState', 'goodReuseWhite', 'goodFourthWhite', 'merlinOwnWhite', 'percivalMerlinWhite', 'merlinFlowFollow', 'merlinOnTeamOwn', 'loyalTailWhiteLastTau', 'goodBayesR4Kept', 'goodBayesFsReuse', 'merlinPublicPipeline', 'goodR4White', 'goodEarlyVote', 'goodLakeHuman'] as const) {
+    for (const k of ['ownView', 'ownViewScope', 'ownViewKeep', 'percivalThumbRead', 'goodOnTeamState', 'goodReuseWhite', 'goodFourthWhite', 'merlinOwnWhite', 'percivalMerlinWhite', 'merlinFlowFollow', 'merlinOnTeamOwn', 'loyalTailWhiteLastTau', 'goodBayesR4Kept', 'goodBayesFsReuse', 'merlinPublicPipeline', 'goodR4White', 'goodEarlyVote'] as const) {
       expect(LEGACY_AGENT_TUNING[k]).toBe(0);
     }
     // adopted in round 38 (default on): ownView 0.3, merlinOnTeamOwn 1, goodBayesR4Kept 1, loyalTailWhiteLastTau 0.5, goodReuseWhite 1
     expect([DEFAULT_AGENT_TUNING.ownView, DEFAULT_AGENT_TUNING.merlinOnTeamOwn, DEFAULT_AGENT_TUNING.goodBayesR4Kept, DEFAULT_AGENT_TUNING.loyalTailWhiteLastTau, DEFAULT_AGENT_TUNING.goodReuseWhite]).toEqual([0.3, 1, 1, 0.5, 1]);
-    for (const k of ['ownViewScope', 'ownViewKeep', 'ownViewRounds', 'percivalThumbRead', 'goodOnTeamState', 'goodFourthWhite', 'merlinOwnWhite', 'percivalMerlinWhite', 'goodBayesFsReuse', 'merlinPublicPipeline', 'goodR4White', 'goodEarlyVote', 'goodLakeHuman'] as const) expect(DEFAULT_AGENT_TUNING[k]).toBe(0);
+    for (const k of ['ownViewScope', 'ownViewKeep', 'ownViewRounds', 'percivalThumbRead', 'goodOnTeamState', 'goodFourthWhite', 'merlinOwnWhite', 'percivalMerlinWhite', 'goodBayesFsReuse', 'merlinPublicPipeline', 'goodR4White', 'goodEarlyVote'] as const) expect(DEFAULT_AGENT_TUNING[k]).toBe(0);
     // round 39 adopted `merlinFlowFollow=3`; `beliefPendingProposal` was tried and reverted after review (gate 1)
     expect(DEFAULT_AGENT_TUNING.merlinFlowFollow).toBe(3);
     expect(DEFAULT_AGENT_TUNING.beliefPendingProposal).toBe(false);
-    for (const k of ['beliefThumbNoStain', 'goodR5NoWhite', 'merlinPublicTieBreak', 'beliefPendingProposal', 'percivalLakeNoMorgana'] as const) expect(LEGACY_AGENT_TUNING[k]).toBe(false);
+    for (const k of ['beliefThumbNoStain', 'goodR5NoWhite', 'merlinPublicTieBreak', 'beliefPendingProposal'] as const) expect(LEGACY_AGENT_TUNING[k]).toBe(false);
     expect(parseTuningFlag('ownView')).toEqual({ ownView: 0.3 });
     expect(parseTuningFlag('ownView=0.6')).toEqual({ ownView: 0.6 });
     expect(parseTuningFlag('ownViewScope=3')).toEqual({ ownViewScope: 3 });
@@ -343,14 +343,6 @@ describe('checklist rules built in round 38 (bundles A–D, BL-01)', () => {
     expect(earlyOwnTeamWhite(T({ goodEarlyVote: 1 }), asObs({ ...(o as object), myPlayerId: 'P8' }))).toBe(false); // never led this round
     expect(earlyOwnTeamWhite(T({ goodEarlyVote: 1 }), asObs({ ...(o as object), currentRound: 3 }))).toBe(false);
   });
-  it('goodLakeHumanPool: after a successful mission only its members who never sat on a failed one; otherwise the list as it was', () => {
-    const o = asObs({ ...base, currentRound: 3, questResults: ['fail', 'success'], questHistory: [q(1, ['P5', 'P1', 'P10'], 'fail'), q(2, ['P2', 'P3', 'P1', 'P6'], 'success')], voteHistory: R1 });
-    const cands = ['P1', 'P2', 'P3', 'P4', 'P8'];
-    expect(goodLakeHumanPool(T({ goodLakeHuman: 1 }), o, cands)).toEqual(['P2', 'P3']);
-    expect(goodLakeHumanPool(OFF, o, cands)).toBe(cands);
-    const failedLast = asObs({ ...(o as object), questResults: ['success', 'fail'], questHistory: [q(1, ['P5', 'P1', 'P10'], 'success'), q(2, ['P2', 'P3', 'P1', 'P6'], 'fail')] });
-    expect(goodLakeHumanPool(T({ goodLakeHuman: 1 }), failedLast, cands)).toBe(cands);
-  });
 });
 
 describe('ownView: the first proposal of the game keeps the fixed seat-combination ban (round 38 review)', () => {
@@ -432,17 +424,6 @@ describe('round 38 knobs without an earlier behaviour test (review)', () => {
     expect(bayesVoteCriteria(OFF, r4)?.reason).not.toBe('r4');
     const r3 = at(3, ['fail', 'success'], { currentLeader: 'P9', proposedTeam: ['P9', 'P2', 'P5', 'P10'] });
     expect(bayesVoteCriteria(T({ goodR4White: 0.01 }), r3)?.reason).not.toBe('r4');
-  });
-  it('percivalLakeNoMorgana: Percival leaves out the thumb his posterior reads as Morgana; a loyal holder\'s list is untouched', () => {
-    const perc = asObs({ ...(r2 as object), myRole: 'percival', knownWizards: ['P1', 'P2'], gamePhase: 'lake' });
-    const share = bayesRedShare(perc, bayesOptionsOf(OFF));
-    const morgana = (share.get('P1') ?? 0) > (share.get('P2') ?? 0) ? 'P1' : 'P2';
-    const cands = ['P1', 'P2', 'P3', 'P8'];
-    const pool = goodLakeHumanPool(T({ percivalLakeNoMorgana: true }), perc, cands);
-    expect(pool).not.toContain(morgana);
-    expect(pool).toContain(morgana === 'P1' ? 'P2' : 'P1');
-    expect(goodLakeHumanPool(OFF, perc, cands)).toBe(cands);
-    expect(goodLakeHumanPool(T({ percivalLakeNoMorgana: true }), asObs({ ...(r2 as object), gamePhase: 'lake' }), cands)).toBe(cands);
   });
   it('ownViewRounds: the own prior only up to that round', () => {
     expect(ownViewStrength(r2, 1, 1)).toBe(0);
