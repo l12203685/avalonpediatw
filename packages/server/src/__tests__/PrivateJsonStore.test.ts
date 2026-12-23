@@ -119,9 +119,14 @@ describe('時間相關（假的計時器）', () => {
     expect(at.slice(0, 7)).toEqual([0, 30, 90, 210, 450, 750, 1050]);
     expect(at.length).toBeLessThanOrEqual(16);
     file.writable = true;
-    await pass(5 * MIN);
-    expect(await file.players()).toEqual(['P1']);
-    const saves = file.saves;
+    await store.set('P2', 'u2', img('b')); // 存到了，之前的也一起
+    expect(await file.players()).toEqual(['P1', 'P2']);
+    file.writable = false;
+    await store.set('P3', 'u3', img('c')); // 又沒存到：重新從 30 秒算起，不是等之前排的那次
+    file.writable = true;
+    await pass(30 * SEC);
+    expect(await file.players()).toEqual(['P1', 'P2', 'P3']);
+    const { saves } = file;
     await pass(60 * MIN);
     expect(file.saves).toBe(saves);
   });
@@ -129,25 +134,27 @@ describe('時間相關（假的計時器）', () => {
   it('關機：還沒存到的再寫一次；寫不進去也馬上結束，不等下一次重試', async () => {
     const file = new FakeFile();
     const store = new AvatarStore(file, quiet);
+    const { unsaved } = privateStoresHealth();
     file.writable = false;
     await store.set('P1', 'u1', img('a'));
     await flushPrivateStores(); // 假的時間沒有往前走，所以這裡沒有在等
     expect(await file.players()).toEqual([]);
-    expect(privateStoresHealth().unsaved).toBe(1);
+    expect(privateStoresHealth().unsaved).toBe(unsaved + 1);
     file.writable = true;
     await flushPrivateStores();
     expect(await file.players()).toEqual(['P1']);
-    expect(privateStoresHealth().unsaved).toBe(0);
+    expect(privateStoresHealth().unsaved).toBe(unsaved);
   });
 
   it('第一次就讀不到：不是空的——不收改動、不寫檔、不說「沒有」；讀到以後原本的還在', async () => {
     const file = new FakeFile();
     await new AvatarStore(file, quiet).set('P1', 'u1', img('a'));
     const { saves } = file;
+    const { unreadable } = privateStoresHealth();
     file.readable = false;
     const store = new AvatarStore(file, quiet);
     expect(await store.ready()).toBe(false);
-    expect(privateStoresHealth().unreadable).toBe(1);
+    expect(privateStoresHealth().unreadable).toBe(unreadable + 1);
     await expect(store.set('P2', 'u2', img('b'))).rejects.toThrow();
     await expect(store.remove('P1', 'u1')).rejects.toThrow();
     await flushPrivateStores();
@@ -158,9 +165,10 @@ describe('時間相關（假的計時器）', () => {
     for (let i = 0; i < 20; i++) expect(await store.ready()).toBe(false);
     expect(file.loads).toBe(loads);
     file.readable = true;
+    vi.setSystemTime(Date.now() - 1); // 計時器和時鐘可以差一點點
     await pass(30 * SEC);
     expect(shown(store)).toEqual(['P1']);
-    expect(privateStoresHealth().unreadable).toBe(0);
+    expect(privateStoresHealth().unreadable).toBe(unreadable);
     await store.set('P2', 'u2', img('b'));
     expect(await file.players()).toEqual(['P1', 'P2']);
   });
@@ -189,6 +197,21 @@ describe('時間相關（假的計時器）', () => {
     await pass(10 * SEC);
     expect(fresh.liveOverlayFor('k1', 'AI騎士_P1')).toMatchObject({ overrides: { redNormalVote: 0.7 } });
   });
+
+  it('認領回「沒存到」、其實寫進去了（逾時）：收回以後照樣再試，30 秒後兩邊一致', async () => {
+    const backend = new MemoryPlayerKnightsBackend();
+    const save = backend.save.bind(backend);
+    vi.spyOn(backend, 'save').mockImplementationOnce(async (...args) => {
+      await save(...args);
+      throw new Error('timeout');
+    });
+    const store = new PlayerKnightsStore(backend, quiet, { autoApprove: true });
+    const claim = await store.submitClaim({ uid: 'u1', displayName: 'U1', playerId: 'P1', knightId: null });
+    expect(claim.ok ? 'ok' : claim.code).toBe('persist_failed');
+    expect(store.getApprovedKnightByUid('u1')).toBeNull();
+    await pass(30 * SEC);
+    expect(store.getApprovedKnightByUid('u1')?.playerId).toBe('P1');
+  });
 });
 
 it('每一個存 private repo 的 store 都走同一層；健康檢查只有數字', () => {
@@ -210,6 +233,8 @@ it('重試和再讀的計時器不會讓程序結束不了；每個請求都有�
   expect(mine).toHaveLength(3); // 90 秒、5 分鐘、第一次重試
   expect(mine.some((t) => t.hasRef())).toBe(false);
   timers.mockRestore();
+  file.writable = true;
+  await store.flushNow();
 
   const signals: unknown[] = [];
   const github = new GitHubBackend(

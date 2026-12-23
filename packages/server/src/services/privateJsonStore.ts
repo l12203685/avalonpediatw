@@ -27,8 +27,8 @@ const RETRY_MIN_MS = 30_000;
 const RETRY_MAX_MS = 5 * 60_000;
 
 /** 不會拖住程序的計時器。 */
-function later(ms: number, fn: () => void): void {
-  setTimeout(fn, ms).unref();
+function later(ms: number, fn: () => void): NodeJS.Timeout {
+  return setTimeout(fn, ms).unref();
 }
 
 const stores = new Set<Pick<PrivateJsonStore<unknown>, 'flushNow' | 'health'>>();
@@ -38,7 +38,7 @@ export async function flushPrivateStores(): Promise<void> {
   await Promise.all([...stores].map((s) => s.flushNow()));
 }
 
-/** /health → stores。只有數字；total 以外都是 0 ＝ 正常。 */
+/** /health → stores，只有數字：現在有幾個檔案讀不到、幾個有還沒存到的改動；後兩個是開機以來失敗幾次。 */
 export function privateStoresHealth(): Record<'total' | 'unreadable' | 'unsaved' | 'readFailures' | 'saveFailures', number> {
   const out = { total: stores.size, unreadable: 0, unsaved: 0, readFailures: 0, saveFailures: 0 };
   for (const s of stores) {
@@ -65,7 +65,7 @@ export abstract class PrivateJsonStore<S> {
   /** 跟檔案合併過幾次。 */
   private merges = 0;
   private retries = 0;
-  private retryPending = false;
+  private retryTimer: NodeJS.Timeout | undefined;
   private readFailures = 0;
   private saveFailures = 0;
 
@@ -98,7 +98,7 @@ export abstract class PrivateJsonStore<S> {
       return false;
     }
     this.loaded = true;
-    this.retries = 0;
+    this.recovered();
     for (const ms of REREAD_AFTER_MS) later(ms, () => { void this.enqueue(() => this.read()); });
     await this.onLoaded();
     return true;
@@ -132,6 +132,7 @@ export abstract class PrivateJsonStore<S> {
   /**
    * 改狀態並排隊寫回；resolve 成 true＝存到了，false＝這次沒存到（留在記憶體，之後會再試）。
    * `onNotSaved`：沒存到、也還沒跟檔案合併過時，在下一輪存檔之前把這次改動收回（合併可能已經因為它改了別的東西，收不乾淨）。
+   * 收回以後照樣再試一次：逾時的那次可能其實寫進去了，再寫一次會撞到、合併，兩邊才一致。
    */
   protected mutate(fn: (s: S) => void, onNotSaved?: (s: S) => void): Promise<boolean> {
     if (!this.loaded) throw new Error(`${this.backend.name} store not read yet`);
@@ -171,7 +172,7 @@ export abstract class PrivateJsonStore<S> {
         if (res.ok) {
           this.version = res.version;
           this.savedGen = gen;
-          this.retries = 0;
+          this.recovered();
           return;
         }
         if (!res.conflict) break;
@@ -186,13 +187,19 @@ export abstract class PrivateJsonStore<S> {
     this.retryLater();
   }
 
+  /** 讀到或存到了：排著的重試作廢，下次失敗又從 30 秒算起。 */
+  private recovered(): void {
+    clearTimeout(this.retryTimer);
+    this.retryTimer = undefined;
+    this.retries = 0;
+  }
+
   private retryLater(): void {
-    if (this.retryPending) return;
-    this.retryPending = true;
-    later(Math.min(RETRY_MIN_MS * 2 ** this.retries, RETRY_MAX_MS), () => {
-      this.retryPending = false;
+    if (this.retryTimer) return;
+    this.retryTimer = later(Math.min(RETRY_MIN_MS * 2 ** this.retries, RETRY_MAX_MS), () => {
+      this.retryTimer = undefined;
       if (this.loaded) void this.flushNow();
-      else void this.ready().then((ok) => { if (!ok) this.retryLater(); });
+      else if (this.readFailedAt !== null) this.loading = this.firstRead(); // null＝有人正在讀，讀不到會自己再排
     });
     this.retries += 1;
   }
