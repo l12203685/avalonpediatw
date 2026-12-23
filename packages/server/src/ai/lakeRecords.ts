@@ -12,7 +12,6 @@
  *   - `privateLakeResults`: what `playerId` itself saw as holder (the
  *     engine's `result`, which shows Mordred and Oberon red and Merlin good)
  *     — for that player's own observation only.
- *   - `lakeStartOf`: who holds the lake at the start (public; the host can move it or switch the lake off).
  */
 
 import type { LadyOfTheLakeRecord, Room } from '@avalon/shared';
@@ -39,12 +38,6 @@ export function publicLakeHistory(room: LakeRoom): LakePublicRecord[] {
     });
   });
   return out;
-}
-
-/** 開局時湖在誰手上；沒開湖 = null；房間沒說 = undefined（照慣例算）。 */
-export function lakeStartOf(room: Pick<Room, 'ladyOfTheLakeEnabled' | 'ladyOfTheLakeHolder' | 'ladyOfTheLakeHistory'>): string | null | undefined {
-  if (room.ladyOfTheLakeEnabled === false) return null;
-  return room.ladyOfTheLakeHistory?.[0]?.holderId ?? room.ladyOfTheLakeHolder;
 }
 
 /** `playerId`'s own lake results (private to that player). */

@@ -16,7 +16,8 @@ import {
 import { KnightAgent } from '../arena/knightAgent';
 import { chatMoodTarget, classifyChatMood, mentionedSeats } from '../arena/chatMood';
 import { hasLakeApi } from '../ai/LakePolicy';
-import { lakeStartOf, privateLakeResults, publicLakeHistory } from '../ai/lakeRecords';
+import { lakeStartOf } from '../ai/BlueRound47';
+import { privateLakeResults, publicLakeHistory } from '../ai/lakeRecords';
 import { PlayerObservation, AvalonAgent } from '../ai/types';
 import { gameIdOf } from '../ai/gameId';
 import {

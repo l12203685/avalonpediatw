@@ -8,7 +8,8 @@
  *     所以多湖像好人的；紅方兩勝時下一局沒過就輸，下一湖要打折，先看下一隊（和百科的總表一樣）。
  *  3. 差不多有用 → 湖比較像好人的；一樣像好人 → 湖答案還說出最多別人好壞的（「湖原組合的資訊多很多」）；
  *     再一樣 → 下一局的尾家、隊長順序。不照座位號碼（站長 11/10「湖誰跟座位相鄰無關」）。
- *  4. 派西的兩根拇指都能湖時，湖哪一根都會知道兩根，只湖比較像梅林的那根，不把下一湖交給莫甘娜。
+ *  4. 派西（wiki-147 十六）：差不多有用時先湖不是拇指的人——湖拇指說好，刺殺時會被讀成梅林。
+ *     真的要湖拇指、兩根都能湖時，湖哪一根都會知道兩根，只湖比較像梅林的那根，不把下一湖交給莫甘娜。
  *  5. 派完自己拿湖的隊長（2-5 的 0 家）：派隊和湖是同一個決定（`lakePlanTeam`）。
  *
  * 怎麼算：和派隊、投票同一份後驗（`bayesWorlds`，下一局第一次提議的局面）。下一隊照全場看得到的挑（坐在這個位置的忠臣），
@@ -193,6 +194,8 @@ function roundOf(obs: PlayerObservation, round: number): NextRound | null {
 /** 湖誰，和「差不多有用、但沒湖他」的人各輸在哪一條（理由照這個說，不另外算一次）。 */
 export interface LakeRank {
   pick: LakeSeat;
+  /** 派西：差不多有用、但有別人可以湖，先不湖的拇指。 */
+  thumbs: LakeSeat[];
   /** 比較不像好人。 */
   less: LakeSeat[];
   /** 一樣像好人，但他的答案說出比較少別人的事。 */
@@ -203,20 +206,23 @@ export interface LakeRank {
   off: LakeSeat | null;
 }
 
-/** 有用 → 像好人 → 說出最多別人的好壞 → 下一局的尾家、隊長順序。 */
+/** 有用 → （派西）不是拇指 → 像好人 → 說出最多別人的好壞 → 下一局的尾家、隊長順序。 */
 function bestSeat(seats: readonly LakeSeat[], obs: PlayerObservation, first: number): LakeRank {
   const ids = obs.allPlayerIds;
   const turn = (id: string): number => { const k = (ids.indexOf(id) - first + ids.length) % ids.length; return k === 4 ? -1 : k; };
-  const [a, b] = seats.filter((s) => obs.knownWizards?.includes(s.id)).sort((x, y) => x.pRed - y.pRed);
+  const isThumb = (s: LakeSeat): boolean => obs.knownWizards?.includes(s.id) ?? false;
+  const [a, b] = seats.filter(isThumb).sort((x, y) => x.pRed - y.pRed);
   const off = b && b.pRed > a.pRed + 1e-9 ? b : null;
   const pool = seats.filter((s) => s !== off);
   const top = Math.max(...pool.map((s) => s.score));
-  const near = pool.filter((s) => s.score >= top - LAKE_SAME);
+  const close = pool.filter((s) => s.score >= top - LAKE_SAME);
+  const others = close.filter((s) => !isThumb(s));
+  const near = others.length > 0 ? others : close;
   const look = Math.min(...near.map((s) => s.pRed)) + LOOK_SAME;
   const like = near.filter((s) => s.pRed <= look);
   const says = Math.max(...like.map((s) => s.tells)) - 1e-9;
   const [pick, ...twins] = like.filter((s) => s.tells >= says).sort((x, y) => turn(x.id) - turn(y.id));
-  return { pick, less: near.filter((s) => s.pRed > look), quiet: like.filter((s) => s.tells < says), twins, off };
+  return { pick, thumbs: close.filter((s) => !near.includes(s)), less: near.filter((s) => s.pRed > look), quiet: like.filter((s) => s.tells < says), twins, off };
 }
 
 /** 一隊（座位位元）→ 座位。 */

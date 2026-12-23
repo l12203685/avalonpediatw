@@ -14,7 +14,7 @@
  * 權重（對數勝算，紅 > 0）照第 1E 節用真人局擬合：`scripts/fitRound47.ts` 在真人局的忠臣決策點，把真紅對「預設後驗的 logit ＋ 這些特徵」
  * 做 logistic 迴歸，取特徵的**殘差**係數（後驗已經讀到的部分不重算）。
  */
-import { AVALON_CONFIG } from '@avalon/shared';
+import { AVALON_CONFIG, type Room } from '@avalon/shared';
 import type { PlayerObservation } from './types';
 import type { AgentTuning } from './AgentTuning';
 import { bayesWorlds, type BayesOptions } from './belief/BayesBelief';
@@ -139,6 +139,12 @@ export function teamRedsBelow47(ww: Weighted47, team: readonly string[], k: numb
 /** 這一局要幾張失敗才失敗（10 人局第 4 局 = 2）。 */
 export function failsRequired47(obs: PlayerObservation): number {
   return AVALON_CONFIG[obs.playerCount]?.questFailsRequired[(obs.currentRound ?? 1) - 1] ?? 1;
+}
+
+/** 開局時湖在誰手上（給 `PlayerObservation.lakeStart`）；沒開湖 = null；房間沒說 = undefined（照慣例算）。 */
+export function lakeStartOf(room: Pick<Room, 'ladyOfTheLakeEnabled' | 'ladyOfTheLakeHolder' | 'ladyOfTheLakeHistory'>): string | null | undefined {
+  if (room.ladyOfTheLakeEnabled === false) return null;
+  return room.ladyOfTheLakeHistory?.[0]?.holderId ?? room.ladyOfTheLakeHolder;
 }
 
 /** 現在的持湖者：最後一湖的被驗者；還沒湖過 = 房間說的首湖（`lakeStart`），房間沒說就照慣例算第一個隊長的前一位。沒開湖 = null。 */

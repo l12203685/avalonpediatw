@@ -1153,6 +1153,7 @@ function explainLakeValue(obs: PlayerObservation, targetId: string, choice: Lake
     ifGood && ifBad
       ? moves ? `${x} 是好人，第 ${next} 局最穩的是 ${team(ifGood)}；是壞人，就換成 ${team(ifBad)}` : `${x} 是好是壞，第 ${next} 局最穩的都是 ${team(ifGood)}`
       : `${x} 的好壞照紀錄已經很清楚`,
+    first && choice.thumbs.length > 0 ? `湖拇指 ${names(choice.thumbs)} 也差不多有用，但湖他說好，刺殺時會被讀成梅林，先湖別人` : '',
     first && choice.less.length > 0 ? `湖 ${names(choice.less)} 也差不多有用，${x} 比較像好人` : '',
     first && choice.quiet.length > 0 ? `${names(choice.quiet)} 差不多有用、也一樣像好人，但 ${x} 是好是壞能說出更多別人的事` : '',
     first && choice.twins.length > 0 ? `${names(choice.twins)} 和他分不出高下，先湖${targetId === choice.tail ? '下一局的尾家' : '下一局比較早當隊長的'}` : '',

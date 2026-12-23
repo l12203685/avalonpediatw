@@ -5,7 +5,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { LadyOfTheLakeRecord, Room } from '@avalon/shared';
-import { lakeStartOf, privateLakeResults, publicLakeHistory } from './lakeRecords';
+import { lakeStartOf } from './BlueRound47';
+import { privateLakeResults, publicLakeHistory } from './lakeRecords';
 import { deriveValidLakeTargets } from './LakePolicy';
 import { DEFAULT_AGENT_TUNING, LEGACY_AGENT_TUNING, type AgentTuning } from './AgentTuning';
 import { HeuristicAgent } from './HeuristicAgent';

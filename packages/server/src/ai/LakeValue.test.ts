@@ -34,6 +34,8 @@ const TAIL25 = '146/249/135/247/578/oox/2469/1367/1348/4690';
 const LATE25 = '147/258/369/470/345/ooo/3456/3457/3458/3459';
 /** 藍方先成功、同一隊加一人開一張失敗；0 家是派西，拇指 3、9。 */
 const PERCIVAL = '123/234/345/456/125/ooo/1256/1257/1258/1259/1250/ooox';
+/** 兩局都成功，1、5、8 兩隊都在；0 家是派西，拇指 1、4：1 比較像梅林，5 和 1 一樣像好人。 */
+const PERCIVAL_BLUE = '123/234/345/456/158/ooo/1568/1578/1358/1589/1580/oooo';
 
 describe('湖答案會改變下一隊的人（百科的例子）', () => {
   it('wiki-206：派 2490 開一張失敗 → 湖 4（舊規則湖座位比較前面的 2）', () => {
@@ -76,6 +78,17 @@ describe('湖答案會改變下一隊的人（百科的例子）', () => {
       expect(morgana.pRed).toBeGreaterThan(merlin.pRed);
       expect(c.pick.id).not.toBe(morgana.id);
     }
+  }, SLOW);
+
+  it('wiki-147 十六：派西湖拇指有代價——差不多有用時先湖別人，明顯比較有用才湖拇指', () => {
+    const blue = spot('243501', PERCIVAL_BLUE);
+    expect(lake(blue)).toBe('5');
+    expect(seats(values(blue).thumbs.map((s) => s.id))).toBe('1');
+    expect(explainLakeTarget(blue, seatId(5), deriveValidLakeTargets(blue), ON).plain!.choice).toContain('湖拇指 1家 也差不多有用，但湖他說好，刺殺時會被讀成梅林，先湖別人');
+    // 失敗那隊是 125 加 0 家自己：1 是拇指，湖他一次分出下一隊能不能帶他。
+    const split = values(spot('263401', PERCIVAL));
+    expect(split.thumbs).toEqual([]);
+    expect(split.pick.id).toBe(seatId(1));
   }, SLOW);
 });
 
@@ -249,9 +262,10 @@ describe('理由照覆盤的寫法', () => {
   }, SLOW);
 
   it('沒湖的人各輸在哪一條，照挑人的同一把尺分', () => {
-    for (const obs of [spot('893624', `${TAIL25}/2490/ooox`), spot('893624', `${LATE25}/3450/ooox`), spot('792403', PERCIVAL)]) {
+    for (const obs of [spot('893624', `${TAIL25}/2490/ooox`), spot('893624', `${LATE25}/3450/ooox`), spot('792403', PERCIVAL), spot('243501', PERCIVAL_BLUE)]) {
       const c = values(obs);
-      const near = c.seats.filter((s) => s !== c.off && s.score >= Math.max(...c.seats.filter((x) => x !== c.off).map((x) => x.score)) - LAKE_SAME);
+      const close = c.seats.filter((s) => s !== c.off && s.score >= Math.max(...c.seats.filter((x) => x !== c.off).map((x) => x.score)) - LAKE_SAME);
+      const near = close.filter((s) => !c.thumbs.includes(s));
       const look = Math.min(...near.map((s) => s.pRed)) + 0.05;
       expect([c.pick, ...c.less, ...c.quiet, ...c.twins].map((s) => s.id).sort()).toEqual(near.map((s) => s.id).sort());
       for (const s of c.less) expect(s.pRed).toBeGreaterThan(look);
