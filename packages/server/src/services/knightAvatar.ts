@@ -18,6 +18,7 @@
 import type { ConceptStateRepoConfig } from '../bots/conceptDaily/config';
 import { GitHubJsonFile } from '../bots/conceptDaily/store';
 import { normalizePlayerIdKey, playerKnightsRepoConfig } from './playerKnightsStore';
+import { PrivateJsonStore, type JsonStateBackend, type StoreLogger } from './privateJsonStore';
 
 export const AVATAR_SIZE = 128;
 export const AVATAR_MAX_BYTES = 30 * 1024;
@@ -151,11 +152,7 @@ export function mergeAvatarStates(base: AvatarState, mine: AvatarState): AvatarS
   return out;
 }
 
-export interface AvatarBackend {
-  readonly name: string;
-  load(): Promise<{ state: AvatarState; version: string | null } | null>;
-  save(state: AvatarState, version: string | null): Promise<{ ok: true; version: string | null } | { ok: false; conflict: boolean }>;
-}
+export type AvatarBackend = JsonStateBackend<AvatarState>;
 
 export class MemoryAvatarBackend implements AvatarBackend {
   readonly name = 'memory';
@@ -188,31 +185,9 @@ export class GitHubAvatarBackend implements AvatarBackend {
   }
 }
 
-export class AvatarStore {
-  private state: AvatarState = emptyAvatarState();
-  private version: string | null = null;
-  private loading: Promise<void> | null = null;
-  private writing: Promise<void> = Promise.resolve();
-  private dirty = false;
-
-  constructor(
-    readonly backend: AvatarBackend,
-    private readonly logger: { warn: (m: string) => void } = { warn: (m) => console.warn(`[knight-avatars] ${m}`) },
-  ) {}
-
-  ready(): Promise<void> {
-    this.loading ??= (async (): Promise<void> => {
-      try {
-        const got = await this.backend.load();
-        if (got) {
-          this.state = mergeAvatarStates(got.state, this.state);
-          this.version = got.version;
-        }
-      } catch (err) {
-        this.logger.warn(`loading from ${this.backend.name} failed (${err instanceof Error ? err.message.slice(0, 80) : typeof err})`);
-      }
-    })();
-    return this.loading;
+export class AvatarStore extends PrivateJsonStore<AvatarState> {
+  constructor(backend: AvatarBackend, logger: StoreLogger = { warn: (m) => console.warn(`[knight-avatars] ${m}`) }) {
+    super(backend, emptyAvatarState(), mergeAvatarStates, logger);
   }
 
   /** 目前有圖的騎士（不含已移除）：key = 正規化玩家 ID。 */
@@ -236,44 +211,14 @@ export class AvatarStore {
   }
 
   async remove(playerId: string, ownerUid: string): Promise<boolean> {
-    await this.ready();
-    if (!this.get(playerId)) return false;
+    // 還沒讀到檔案時不能說「沒有頭貼」：往下走，mutate 會丟錯。
+    if ((await this.ready()) && !this.get(playerId)) return false;
     const now = new Date().toISOString();
     await this.mutate((s) => {
       s.avatars[normalizePlayerIdKey(playerId)] = { playerId, ownerUid, updatedAt: now, jpegBase64: null };
       s.updatedAt = now;
     });
     return true;
-  }
-
-  private mutate(fn: (s: AvatarState) => void): Promise<void> {
-    fn(this.state);
-    this.dirty = true;
-    this.writing = this.writing.then(() => this.flush());
-    return this.writing;
-  }
-
-  private async flush(): Promise<void> {
-    if (!this.dirty) return;
-    this.dirty = false;
-    for (let attempt = 0; attempt < 3; attempt++) {
-      try {
-        const res = await this.backend.save(this.state, this.version);
-        if (res.ok) { this.version = res.version; return; }
-        if (!res.conflict) break;
-        const fresh = await this.backend.load();
-        if (fresh) {
-          this.state = mergeAvatarStates(fresh.state, this.state);
-          this.version = fresh.version;
-        } else {
-          this.version = null;
-        }
-      } catch (err) {
-        this.logger.warn(`saving to ${this.backend.name} failed (${err instanceof Error ? err.message.slice(0, 80) : typeof err})`);
-        break;
-      }
-    }
-    this.dirty = true;
   }
 }
 
