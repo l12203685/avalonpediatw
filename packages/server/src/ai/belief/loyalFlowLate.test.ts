@@ -347,6 +347,18 @@ describe('loyalFlowLate：一個動作只算一次', () => {
     expect(span(real, wts)).toBeGreaterThan(0.01);
     same(d.map((x, i) => (wts[i] > 0 ? x - top : 0)), real);
   });
+  it('內黑的差別（練習房的 `neiHeiRepeat98`）也在記下來的那一份裡：關掉它，真正的後驗和記下來的少一樣多', () => {
+    const obs = obsOf(RED2_ROLES, R4_12, '6');
+    const nr98 = { neiHeiRepeat98: 1 };
+    const on = baseActValues(obs, { ...bayesOptionsOf(tuned(0)), ...nr98 });
+    const off = baseActValues(obs, bayesOptionsOf(tuned(0)));
+    const { wts } = post(obs, 0);
+    // 4-2 的 1 贊成過別的隊、這一隊內黑：這一份記在他那一票上。
+    expect(span(on.get('4-2:P1')!.map((x, i) => (wts[i] > 0 ? x - off.get('4-2:P1')![i] : 0)), wts)).toBeGreaterThan(0.01);
+    const d = wts.map((w, i) => (w > 0 ? [...on].reduce((a, [act, v]) => a + v[i] - (off.get(act)?.[i] ?? 0), 0) : 0));
+    const top = Math.max(...d.filter((_, i) => wts[i] > 0));
+    same(d.map((x, i) => (wts[i] > 0 ? x - top : 0)), realShare(obs, { opts: { neiHeiRepeat98: undefined } }, nr98));
+  });
   it('第 3 局以後的每一個動作（含強制局的隊長）：同一層最多是最強的一種讀法，加上原本的後驗也不超過比較強的那一份', () => {
     for (const obs of [voteOf(R, FORCED, '5', '12345'), obsOf(RED2_ROLES, SPOT_35, '5'), obsOf(RED2_ROLES, R4_12, '6'), voteOf(RED2_ROLES, R5_22, '6', '13468')]) {
       const p = post(obs, 0);
