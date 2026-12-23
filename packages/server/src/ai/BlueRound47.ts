@@ -141,19 +141,20 @@ export function failsRequired47(obs: PlayerObservation): number {
   return AVALON_CONFIG[obs.playerCount]?.questFailsRequired[(obs.currentRound ?? 1) - 1] ?? 1;
 }
 
-/** 現在的持湖者（最後一湖的被驗者；還沒湖過 = 第一個隊長的前一位）。 */
+/** 現在的持湖者：最後一湖的被驗者；還沒湖過 = 房間說的首湖（`lakeStart`），房間沒說就照慣例算第一個隊長的前一位。沒開湖 = null。 */
 export function currentLakeHolder(obs: PlayerObservation): string | null {
   const h = obs.lakeHistory ?? [];
   if (h.length > 0) return h[h.length - 1].targetId;
+  if (obs.lakeStart !== undefined) return obs.lakeStart;
   const first = obs.voteHistory[0]?.leader;
   if (!first) return null;
   const ids = obs.allPlayerIds;
   return ids[(ids.indexOf(first) - 1 + ids.length) % ids.length];
 }
 
-/** 湖還會不會在這一局之後發生（第 2–4 局之後；10 人局）。 */
+/** 湖還會不會在這一局之後發生（第 2–4 局之後）。沒開湖的房間不會；第 3 局起，前面該有的湖沒有紀錄也當作沒開。 */
 export function lakeAfterThisRound(obs: PlayerObservation): boolean {
   const r = obs.currentRound ?? 1;
-  return r >= 2 && r <= 4 && obs.playerCount >= 7;
+  return r >= 2 && r <= 4 && obs.playerCount >= 7 && obs.lakeStart !== null && (obs.lakeHistory ?? []).length === r - 2;
 }
 

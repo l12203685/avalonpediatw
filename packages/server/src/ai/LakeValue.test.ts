@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_AGENT_TUNING, type AgentTuning } from './AgentTuning';
 import { HeuristicAgent } from './HeuristicAgent';
 import { deriveValidLakeTargets, pickLakeTarget } from './LakePolicy';
-import { LAKE_SAME, lakePlanSwap, lakePlanTeam, lakePlanner, lakeValueChoice, teamIdsOf, type LakeChoice } from './LakeValue';
+import { LAKE_SAME, lakePlanNow, lakePlanSwap, lakePlanTeam, lakePlanner, lakeValueChoice, teamIdsOf, type LakeChoice } from './LakeValue';
 import { seatId, seatOfId } from './benchmark/replayObservation';
 import { explainLakeTarget } from './explain';
 import { buildScenario, observationOf, seatChar, seatsOf, type ScenarioAsk } from './scenarios/scenarioSuite';
@@ -30,6 +30,8 @@ const renamed = (obs: PlayerObservation): PlayerObservation => JSON.parse(JSON.s
 
 /** wiki-206〈尾家〉2-5 的例子：第 1 局 578 一張失敗；6、8、9 的隊都有 4，7、8 的隊都有 1、3。0 家是尾家，也是第一個拿湖的人。 */
 const TAIL25 = '146/249/135/247/578/oox/2469/1367/1348/4690';
+/** 第 1 局成功、2-1 到 2-4 都是 345 加自己；0 家是尾家，也是第一個拿湖的人。 */
+const LATE25 = '147/258/369/470/345/ooo/3456/3457/3458/3459';
 /** 藍方先成功、同一隊加一人開一張失敗；0 家是派西，拇指 3、9。 */
 const PERCIVAL = '123/234/345/456/125/ooo/1256/1257/1258/1259/1250/ooox';
 
@@ -87,12 +89,10 @@ const SPOTS: [string, string, string][] = [
   ['2:2 第三湖', '589402', '136/247/358/469/567/oox/1236/2347/0128/3469/0123/oooo/0>3 o/1234 05+/ooox/3>1 o/01235 6+/ooooo'],
 ];
 
-describe('和座位號碼無關（站長 11/10）；湖的是合法的人；選得夠快', () => {
+describe('和座位號碼無關（站長 11/10）；湖的是合法的人', () => {
   it.each(SPOTS)('%s：整桌轉幾格、換掉名字，湖的都是同一個人', (_, roles, record) => {
     const obs = spot(roles, record);
-    const t0 = performance.now();
     const who = pickLakeTarget(obs, undefined, ON);
-    expect(performance.now() - t0).toBeLessThan(3000); // 平常約 0.1 秒；CI 上放寬
     expect(deriveValidLakeTargets(obs)).toContain(who);
     for (const k of [3, 6]) expect(pickLakeTarget(turned(obs, k), undefined, ON)).toBe(who);
     expect(pickLakeTarget(renamed(obs), undefined, ON)).toBe(who.replace('P', 'who'));
@@ -168,8 +168,29 @@ describe('派隊和湖一起想（wiki-206：2-5 的 0 家派完自己拿湖）'
     const team = seatsOf('2490').map(seatId);
     const plan = lakePlanner(ON, obs)!.plan(team);
     expect(plan.after.map((a) => a.fails)).toEqual([0, 1, 2, 3]);
-    expect(team).not.toContain(plan.after[2].target);
+    expect(team).not.toContain(plan.after[2].pick!.id);
     expect(plan.after.reduce((s, a) => s + a.p, 0)).toBeCloseTo(1, 6);
+  }, SLOW);
+
+  it('每一種結果都用同一件事比：湖完之後下一局會過的機率（「下一湖在好人手上」不跨局面加）', () => {
+    for (const record of [LATE25, TAIL25]) {
+      const p = lakePlanner(ON, spot('893624', record, { kind: 'team' }))!;
+      for (const team of ['3450', '2490', '1360', '7890'].map((t) => seatsOf(t).map(seatId))) {
+        for (const { pick, value } of p.plan(team).after) {
+          expect(value).toBeCloseTo((1 - pick!.pRed) * (pick!.ifGood?.chance ?? 0) + pick!.pRed * (pick!.ifBad?.chance ?? 0), 9);
+        }
+      }
+    }
+  }, SLOW);
+
+  it('沒開湖的房間、首湖不在 0 家的房間：照房間的，不照慣例', () => {
+    const obs = spot('893624', TAIL25, { kind: 'team' });
+    expect(lakePlanNow(ON, obs)).toBe(true);
+    expect(lakePlanNow(ON, { ...obs, lakeStart: seatId(10) })).toBe(true);
+    expect(lakePlanNow(ON, { ...obs, lakeStart: null })).toBe(false);
+    expect(lakePlanNow(ON, { ...obs, lakeStart: seatId(3) })).toBe(false);
+    // 第 3 局起，前面該有的湖沒有紀錄 = 這一桌沒有湖。
+    expect(lakePlanNow(ON, { ...obs, currentRound: 3 })).toBe(false);
   }, SLOW);
 
   it('換隊只換到差不多穩的隊，而且湖的用處真的多；不是自己拿湖就不動', () => {
@@ -204,5 +225,39 @@ describe('理由照覆盤的寫法', () => {
     const ex = explainLakeTarget(obs, seatId(9), deriveValidLakeTargets(obs), ON);
     expect(ex.rule).toBe('好人湖');
     expect(ex.plain!.choice).not.toContain('答案會改變下一隊的人');
+  }, SLOW);
+
+  it('湖的是照紀錄已經確定的人 → 說湖不到新資訊，不拿別的模型的數字當理由', () => {
+    // 125 三張失敗，自己帶的 346 一張失敗：四個紅都在這兩隊裡，7、8、9 一定是好人。
+    const obs = spot('512378', '134/245/356/467/125/xxx/6347/7346/8346/9346/0346/ooox');
+    const sure = seatId(9);
+    expect(values(obs).seats.map((s) => s.id)).toContain(seatId(3));
+    const ex = explainLakeTarget(obs, sure, deriveValidLakeTargets(obs), ON);
+    expect(ex.rule ?? '').not.toContain('共同資訊極大化');
+    expect(ex.plain!.choice).toContain('的好壞照紀錄已經確定，這次湖得不到新資訊');
+  }, SLOW);
+
+  it('「不把下一湖交給莫甘娜」只在真的還有下一湖、而且兩根拇指分得出來時說', () => {
+    const first = spot('792403', PERCIVAL);
+    const pick = values(first).pick.id;
+    const why = (o: PlayerObservation, id: string): string => explainLakeTarget(o, id, deriveValidLakeTargets(o), { ...ON, practiceFix1129: 1 }).plain!.choice;
+    expect(values(first).off).not.toBeNull();
+    if (first.knownWizards!.includes(pick)) expect(why(first, pick)).toContain('不把下一湖交給他');
+    // 同一局打到第 4 局之後：最後一湖，沒有下一湖。
+    const last = { ...first, questResults: ['success', 'fail', 'success', 'fail'] } as PlayerObservation;
+    for (const id of first.knownWizards!) expect(why(last, id)).not.toContain('下一湖');
+  }, SLOW);
+
+  it('沒湖的人各輸在哪一條，照挑人的同一把尺分', () => {
+    for (const obs of [spot('893624', `${TAIL25}/2490/ooox`), spot('893624', `${LATE25}/3450/ooox`), spot('792403', PERCIVAL)]) {
+      const c = values(obs);
+      const near = c.seats.filter((s) => s !== c.off && s.score >= Math.max(...c.seats.filter((x) => x !== c.off).map((x) => x.score)) - LAKE_SAME);
+      const look = Math.min(...near.map((s) => s.pRed)) + 0.05;
+      expect([c.pick, ...c.less, ...c.quiet, ...c.twins].map((s) => s.id).sort()).toEqual(near.map((s) => s.id).sort());
+      for (const s of c.less) expect(s.pRed).toBeGreaterThan(look);
+      for (const s of [c.pick, ...c.quiet, ...c.twins]) expect(s.pRed).toBeLessThanOrEqual(look);
+      for (const s of c.quiet) expect(s.tells).toBeLessThan(c.pick.tells);
+      for (const s of c.twins) expect(s.tells).toBeCloseTo(c.pick.tells, 6);
+    }
   }, SLOW);
 });

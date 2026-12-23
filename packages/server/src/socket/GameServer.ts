@@ -16,7 +16,7 @@ import {
 import { KnightAgent } from '../arena/knightAgent';
 import { chatMoodTarget, classifyChatMood, mentionedSeats } from '../arena/chatMood';
 import { hasLakeApi } from '../ai/LakePolicy';
-import { privateLakeResults, publicLakeHistory } from '../ai/lakeRecords';
+import { lakeStartOf, privateLakeResults, publicLakeHistory } from '../ai/lakeRecords';
 import { PlayerObservation, AvalonAgent } from '../ai/types';
 import { gameIdOf } from '../ai/gameId';
 import {
@@ -3243,6 +3243,7 @@ export class GameServer implements LiveSnapshotHost {
       questHistory:  r.questHistory,
       proposedTeam:  r.questTeam,
       lakeHistory,
+      lakeStart:     lakeStartOf(r),
       myLakeResults,
       evilCount:     Object.values(r.players).filter((p) => p.team === 'evil').length,
       // The public lobby setup (which roles are dealt, never who holds them).
