@@ -117,6 +117,7 @@ import { merlinKnownReds, merlinLoyalStyleTeam, merlinPublicPipelineOn, merlinNo
 import { merlinCover77Now, merlinCover77TeamOk, round77Stats } from '../Round77';
 import { loyalFree80Applies, loyalFree80Team } from '../Round80';
 import { MERLIN_LV_TRACE, merlinLoyalViewApplies, merlinLoyalViewPick, type MerlinLoyalViewPick } from '../MerlinLoyalView';
+import { exactPick53Applies } from '../Round53';
 import { MERLIN_BASE_NO_THUMB, MERLIN_BASE_TRACE, merlinLoyalBaseApplies, merlinLoyalBasePick, merlinSeatLoyalObs, type MerlinBasePick } from '../MerlinLoyalBase';
 import { tailFirstApplies, tailFirstMerlinKeeps, tailFirstRead, tailFirstVote } from '../TailFirstVote';
 import { tierCover82Applies, tierCover82Team } from '../Round82';
@@ -992,7 +993,7 @@ export class ForwardAgent implements AvalonAgent {
           const ec = entropyCoreTeam97(this.baseline.tuning, obs, act, allowed);
           if (ec !== act) { act = ec; summary = `${summary} → information core: lower risk / more information / clearer signal (round 97)`; }
           // 共識層 `consensusLayerRB`（consensus/ConsensusTeam.ts；預設關）：照五格決策鐵規則（鐵藍 → 偏藍 → 中立，不放偏紅、鐵紅）在同樣的關卡裡換隊。
-          const cs = consensusTeamRB(this.baseline.tuning, obs, act, allowed);
+          const cs = consensusTeamRB(this.baseline.tuning, obs, act, allowed, this.merlinLoyalTeamNow(obs));
           if (cs !== act) { act = cs; summary = `${summary} → consensus layer (consensusLayerRB)`; }
           // Round 98 `engineCopyGuard98` (default off): not exactly an earlier proposal of this round unless the alternatives are clearly riskier.
           const cg = engineCopyGuardTeam98(this.baseline.tuning, obs, act, allowed);
@@ -1012,6 +1013,17 @@ export class ForwardAgent implements AvalonAgent {
     const mb = this.merlinLoyalBaseLast;
     if (obs.myRole !== 'merlin' || action.type !== 'team_select' || !mb || mb.mode !== 'doomedThumb') return false;
     return [...mb.team].sort().join(',') === [...action.teamIds].sort().join(',');
+  }
+
+  /**
+   * The loyal's team Merlin sends this decision (`merlinLoyalBase`: the whole loyal pipeline of his seat, `exactPick53` included), where that
+   * pipeline may put a seat ahead of the public record on the team: wherever `exactPick53` applies to that loyal (3 by default; the script-only
+   * modes 1 and 2 too). null = not this case (always with `exactPick53=0`).
+   */
+  private merlinLoyalTeamNow(obs: PlayerObservation): readonly string[] | null {
+    const mb = this.merlinLoyalBaseLast;
+    if (obs.myRole !== 'merlin' || !mb || !mb.isLoyalPick) return null;
+    return exactPick53Applies(this.baseline.tuning, merlinSeatLoyalObs(obs), { type: 'team_select', teamIds: [...mb.team] }) ? mb.team : null;
   }
 
   /**
@@ -1178,7 +1190,7 @@ export class ForwardAgent implements AvalonAgent {
         const ec = entropyCoreTeam97(this.baseline.tuning, obs, d.action, allowed93);
         if (ec !== d.action) return { ...d, action: ec, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → information core: lower risk / more information / clearer signal (round 97)` } };
         // 共識層 `consensusLayerRB`（consensus/ConsensusTeam.ts；預設關）：同上。
-        const cs = consensusTeamRB(this.baseline.tuning, obs, d.action, allowed93);
+        const cs = consensusTeamRB(this.baseline.tuning, obs, d.action, allowed93, this.merlinLoyalTeamNow(obs));
         if (cs !== d.action) return { ...d, action: cs, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → consensus layer (consensusLayerRB)` } };
         // Round 98 `engineCopyGuard98` (Round98.ts; practice 12/03: the engine itself re-proposes an earlier team of the round): a blue leader's
         // non-forced team that repeats an earlier proposal of this round → the cleanest unused team within δ of it (off: unchanged).

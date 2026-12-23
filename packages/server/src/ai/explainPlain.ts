@@ -771,6 +771,18 @@ export function plainTeamCompare(obs: PlayerObservation, team: readonly string[]
   return parts.join(why ? '。' : '；');
 }
 
+/** 一隊對照前面每一局的任務：失敗的隊帶了誰（一個都沒帶）、成功的隊是不是整隊都在；沒有可說的回空字串。 */
+export function plainMissionsOn(obs: PlayerObservation, team: readonly string[]): string {
+  const rows: string[] = [];
+  for (const q of obs.questHistory) {
+    const on = q.team.filter((id) => team.includes(id));
+    const head = `第 ${q.round} 局${missionFailed(q) ? '失敗' : '成功'}的 ${plainSeats(obs, q.team)}`;
+    if (!missionFailed(q)) { if (on.length === q.team.length) rows.push(`${head} 都在`); continue; }
+    rows.push(on.length === 0 ? `${head} 一個都沒帶` : `${head} ${on.length === 1 ? '只帶' : '帶了'} ${plainSeats(obs, on)}`);
+  }
+  return rows.join('，');
+}
+
 /** 紅方派隊／投票：隊上有沒有它認得的隊友。 */
 export function plainAlliesOn(obs: PlayerObservation, team: readonly string[]): string {
   const allies = team.filter((id) => id !== obs.myPlayerId && obs.knownEvils.includes(id));

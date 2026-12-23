@@ -4,11 +4,12 @@ import { ALL_ROLES, isOutcome, RED_ROLES, SEATS } from './constants';
 import type { Game } from './dataset';
 import { rate } from './pyround';
 
-const MIN_VOTES = 10;
+/** 不到這麼多票的比率不顯示、也不排 PR。 */
+export const VOTING_MIN_VOTES = 10;
 const cell = (): VotingRate => ({ hits: 0, votes: 0, rate: null, pr: null, cohortPlayers: 0 });
 const composition = () => ({ evilTeamReject: cell(), goodTeamApprove: cell() });
 const empty = (): PlayerVoting => ({
-  version: 1, minVotes: MIN_VOTES, r3Reject: { loyal: cell(), red: cell() },
+  version: 1, minVotes: VOTING_MIN_VOTES, r3Reject: { loyal: cell(), red: cell() },
   teamComposition: { all: composition(), r3Plus: composition() },
 });
 const cellsOf = (row: PlayerVoting): VotingRate[] => [
@@ -44,7 +45,7 @@ export function computePlayerVoting(games: readonly Game[]): Map<string, PlayerV
   const cells = [...rows.values()].map(cellsOf);
   for (let i = 0; i < 6; i += 1) {
     const column = cells.map((row) => row[i]);
-    for (const c of column) if (c.votes >= MIN_VOTES) c.rate = rate(c.hits, c.votes);
+    for (const c of column) if (c.votes >= VOTING_MIN_VOTES) c.rate = rate(c.hits, c.votes);
     const values = column.flatMap((c) => c.rate === null ? [] : [c.rate]);
     for (const c of column) {
       c.cohortPlayers = values.length;

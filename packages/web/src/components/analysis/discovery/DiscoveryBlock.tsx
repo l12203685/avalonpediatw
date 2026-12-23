@@ -18,7 +18,7 @@ export default function DiscoveryBlock({ page, count = 3 }: { page: DiscoveryPag
       <div className="mb-2 flex flex-wrap items-center gap-1.5">
         <Sparkles size={14} className="text-amber-300" />
         <h3 className="text-sm font-bold text-zinc-200">自動發現 · {PAGE_LABELS[page]}</h3>
-        <DiscoveryHelp tests={state.status === 'ok' ? state.result.tests : undefined} />
+        <DiscoveryHelp />
         {state.status === 'ok' && (
           <button type="button" onClick={() => openList(page)} className="ml-auto inline-flex items-center gap-1 text-xs text-blue-300 hover:text-blue-200" data-testid="discovery-see-all">
             看全部 {queryFindings(state.result.findings, { ...EMPTY_DISCOVERY_QUERY, page }).length} 項<ArrowRight size={12} />
@@ -26,13 +26,12 @@ export default function DiscoveryBlock({ page, count = 3 }: { page: DiscoveryPag
         )}
       </div>
       {state.status === 'loading' && <p className="flex items-center gap-2 text-xs text-zinc-500"><Loader size={13} className="animate-spin" />掃描中（約幾秒）…</p>}
-      {state.status === 'error' && <p className="text-xs text-zinc-500">自動發現暫時算不出來（每局資料集還沒載入）。</p>}
+      {state.status === 'error' && <p className="text-xs text-zinc-500">自動發現暫時算不出來。</p>}
       {state.status === 'ok' && ((): JSX.Element => {
         const top = topForPage(state.result.findings, page, count);
-        if (top.length === 0) return <p className="text-xs text-zinc-500">目前的篩選下，這頁的指標沒有明顯（q ≤ 0.05）的差異。</p>;
+        if (top.length === 0) return <p className="text-xs text-zinc-500">目前的篩選下，這頁沒有明顯的差異。</p>;
         return <ul className="grid gap-2 lg:grid-cols-3">{top.map((f) => <DiscoveryCard key={f.id} finding={f} />)}</ul>;
       })()}
-      <p className="mt-1.5 text-[10px] text-zinc-500">相關不等於因果；跟著上方的篩選重算。</p>
     </section>
   );
 }

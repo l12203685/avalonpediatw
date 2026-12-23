@@ -101,7 +101,8 @@ function TierRoundTable({ round, rows }: { round: TwoRedRound; rows: TierRow[] }
       rows={rows}
       rowKey={(r) => r.tier}
       highlightRow={(r) => r.tier === 'all'}
-      footnote={t(round === 4 ? 'analytics.r6.radar.twoRed.round4Note' : 'analytics.r6.radar.twoRed.round35Note', { round })}
+      footnote={t(round === 4 ? 'analytics.r6.radar.twoRed.round4Note' : 'analytics.r6.radar.twoRed.round35Note', { min: COHORT_MIN_N })}
+      footnoteHelp="help-two-red"
     />
   );
 }
@@ -147,13 +148,7 @@ function Body({ data, detailOpen }: { data: TwoRedCohortData; detailOpen: boolea
     <div className="space-y-3" data-testid="two-red-cohort">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <h4 className="text-sm font-bold text-zinc-100">{t(`${K}.twoRed.title`)}</h4>
-        <InfoTip title={t(`${K}.twoRed.title`)} testId="two-red-cohort-info">
-          <p>{t(`${K}.twoRed.help.what`)}</p>
-          <p>{t('analytics.r6.radar.twoRed.help.categories')}</p>
-          <p>{t(`${K}.twoRed.help.tiers`)}</p>
-          <p>{t(`${K}.help.causality`)}</p>
-          <p>{t(`${K}.twoRed.help.radar`)}</p>
-        </InfoTip>
+        <InfoTip title={t(`${K}.twoRed.title`)} help="help-two-red" testId="two-red-cohort-info">{t(`${K}.twoRed.tip`)}</InfoTip>
         <span className="text-xs text-zinc-400">
           {t(`${K}.twoRed.scope`, { games: data.twoRedGames, skipped: data.skippedGames, n: tiers.proposals.all })}
         </span>
@@ -193,12 +188,6 @@ function Body({ data, detailOpen }: { data: TwoRedCohortData; detailOpen: boolea
         caption={t(`${K}.twoRed.gridCaption`, {
           round: gridRound, role: t(`analytics.r6.radar.twoRed.role.${role}`), slot: slotLabel(slot),
         })}
-        help={(
-          <>
-            <p>{t(`${K}.help.grid`)}</p>
-            <p>{t(`${K}.help.causality`)}</p>
-          </>
-        )}
         controls={(
           <label className="inline-flex items-center gap-1 text-xs text-zinc-400">
             {t(`${K}.twoRed.round`)}

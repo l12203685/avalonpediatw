@@ -90,7 +90,7 @@ export default function OffTeamCohortPanel({ records, cuts, role, kindLabel, sco
     <div className="space-y-2" data-testid="offteam-cohort">
       <p className="text-[11px] text-zinc-400" data-testid="offteam-cohort-note">{t(`${K}.offTeam.note`)}</p>
       <StatTable columns={columns} rows={rows} rowKey={(r) => r.tier} highlightRow={(r) => r.tier === 'all'} />
-      <p className="text-[11px] text-zinc-500">{t(`${K}.offTeam.tableNote`, { n: ratioOf('yes')(table.rows.unrated).n })}</p>
+      <p className="text-[11px] text-zinc-500">{t(`${K}.unratedVotes`, { n: ratioOf('yes')(table.rows.unrated).n })}</p>
       <CohortGrid
         grid={grid}
         measures={measures}
@@ -98,13 +98,6 @@ export default function OffTeamCohortPanel({ records, cuts, role, kindLabel, sco
         onMeasure={(id) => setMeasure(id as OffTeamMeasure)}
         unit={unit}
         caption={t(`${K}.offTeam.gridCaption`, { kind: kindLabel, scope: scopeLabel, role: roleLabel })}
-        help={(
-          <>
-            <p>{t(`${K}.help.grid`)}</p>
-            <p>{t(`${K}.offTeam.help.gridN`)}</p>
-            <p>{t(`${K}.help.causality`)}</p>
-          </>
-        )}
         testId="offteam-cohort-grid"
       />
     </div>

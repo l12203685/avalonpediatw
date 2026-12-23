@@ -14,7 +14,7 @@
  * bot 送到 LINE 的訊息也不會變成 webhook 事件），所以不會出現重複的一則。
  *
  * 每日例行作業掃 DC 同步閒聊裡 bot 發的、開頭「【百科回報」或「【ID認領】」的訊息（services/communityReportsList.ts、
- * scripts/listCommunityReports.ts）：管理者（群組擁有者或 ADMIN_DISCORD_IDS）在【ID認領】按 ✅ = 核准；
+ * scripts/listCommunityReports.ts）：站長（群組擁有者或 ADMIN_DISCORD_IDS）在【ID認領】按 ✅ = 核准；
  * 處理完把訊息改成結尾「（已合併）」／「（已處理）」。
  *
  * 公開的地方只貼回報者自己打的內容與自己填的暱稱（選填），不帶登入帳號名稱；不 @ 任何人。log 只寫狀態碼。
@@ -90,7 +90,7 @@ function pageUrl(page: string): string {
 }
 
 // ─── ID 認領的驗證（原 feedbackForum.ts，規則不變） ─────────────────────────────────
-// 玩家說「這幾個 ID 是我」（Edward 2026-11-03），不用登入；管理者逐筆核准後，每日例行作業把其他 ID 寫進
+// 玩家說「這幾個 ID 是我」（Edward 2026-11-03），不用登入；站長逐筆核准後，每日例行作業把其他 ID 寫進
 // player_aliases.json（{"其他ID": "主ID"}），下一次每日資料更新生效。場數是網站送出時算的，只供參考。
 
 /** 一則認領最多幾個「其他 ID」。 */
@@ -100,7 +100,7 @@ export const CLAIM_CONTACT_MAX = 32;
 export const CLAIM_NOTE_MAX = 500;
 /** 機器可讀的最後一行的開頭；後面接單行 JSON {"main": "…", "others": ["…"]}（只在 DC 那則）。 */
 export const CLAIM_LINE_PREFIX = 'CLAIM:';
-export const CLAIM_APPROVAL_LINE = '核准：管理者在這則訊息按 ✅；合併好會在這則加註已合併。';
+export const CLAIM_APPROVAL_LINE = '核准：站長在這則訊息按 ✅；合併好會在這則加註已合併。';
 
 export interface ClaimedId {
   name: string;

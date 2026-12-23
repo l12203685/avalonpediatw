@@ -6,6 +6,7 @@ import { useGameStore } from '../../store/gameStore';
 import { InfoTip, StatTable, formatInt, type StatColumn } from './ui';
 import { BoardCards, BoardLead } from './BoardCards';
 import { boardGlance, pctText } from './core/glance';
+import { RATING_DEFAULTS } from './radar/trendSeries';
 import { useMediaQuery, WIDE_BOARD_QUERY } from '../../hooks/useMediaQuery';
 import {
   fetchAnalysisRating,
@@ -72,7 +73,7 @@ export default function EloBoard(): JSX.Element {
   const cfg = data?.config ?? {};
   const activeDays = isNum(cfg.activeDays) ? cfg.activeDays : 90;
   const boardMin = isNum(cfg.boardMinGames) ? cfg.boardMinGames : 30;
-  const provisionalGames = isNum(cfg.provisionalGames) ? cfg.provisionalGames : 30;
+  const provisionalGames = isNum(cfg.provisionalGames) ? cfg.provisionalGames : RATING_DEFAULTS.provisionalGames;
   const min = minGames ?? boardMin;
   const asOf = data?.asOf ?? data?.dataThrough ?? null;
 

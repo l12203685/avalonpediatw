@@ -139,7 +139,8 @@ function RoundTable({ round, mine, all, refLabel }: { round: TwoRedRound; mine: 
       rows={rows}
       rowKey={(row) => String(row.index)}
       highlightRow={(row) => row.index === TWO_RED_TOTAL_INDEX}
-      footnote={t(round === 4 ? 'analytics.r6.radar.twoRed.round4Note' : 'analytics.r6.radar.twoRed.round35Note', { round })}
+      footnote={t(round === 4 ? 'analytics.r6.radar.twoRed.round4Note' : 'analytics.r6.radar.twoRed.round35Note', { min: TWO_RED_MIN_N })}
+      footnoteHelp="help-two-red"
     />
     {round === 4 && (
       <p className={`px-1 text-xs text-zinc-400 ${tot.mine.n < TWO_RED_MIN_N ? 'opacity-50' : ''}`} data-testid="two-red-r4-safe">
@@ -214,14 +215,7 @@ export default function TwoRedPanel({ name }: { name: string }): JSX.Element {
     <div className="space-y-2" data-testid="two-red-panel">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-zinc-400">
         <span className="text-sm font-bold text-zinc-200">{t('analytics.r6.radar.twoRed.title')}</span>
-        <InfoTip title={t('analytics.r6.radar.twoRed.title')}>
-          <p>{t('analytics.r6.radar.twoRed.help.when')}</p>
-          <p>{t('analytics.r6.radar.twoRed.help.leader')}</p>
-          <p>{t('analytics.r6.radar.twoRed.help.categories')}</p>
-          <p>{t('analytics.r6.radar.twoRed.help.compare', { min: TWO_RED_MIN_N })}</p>
-          <p>{t('analytics.r6.radar.twoRed.help.group')}</p>
-          <p>{t('analytics.r6.radar.twoRed.help.scope')}</p>
-        </InfoTip>
+        <InfoTip title={t('analytics.r6.radar.twoRed.title')} help="help-two-red">{t('analytics.r6.radar.twoRed.tip')}</InfoTip>
         <span>
           {t('analytics.r6.radar.twoRed.summary', {
             games: report.playerGames, twoRed: report.twoRedGames, skipped: report.skippedGames,

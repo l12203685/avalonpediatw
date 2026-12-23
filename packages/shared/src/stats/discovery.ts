@@ -934,9 +934,12 @@ export interface DiscoveryBase {
   readonly units: Record<GameUnit, number>;
 }
 
+/** 預設的門檻：每組的樣本數和分母、FDR，事件單位另外要的局數和人數（說明頁的數字也讀這一份）。 */
+export const DISCOVERY_DEFAULTS = { minUnits: 30, minDen: 30, fdr: 0.05, minGames: 20, minPlayers: 10 } as const;
+
 export function discoveryBase(games: readonly Game[], options: Pick<DiscoveryOptions, 'minUnits' | 'minDen'> = {}): DiscoveryBase {
-  const minUnits = options.minUnits ?? 30;
-  const minDen = options.minDen ?? 30;
+  const minUnits = options.minUnits ?? DISCOVERY_DEFAULTS.minUnits;
+  const minDen = options.minDen ?? DISCOVERY_DEFAULTS.minDen;
   const rows: Record<GameUnit, Row[]> = { game: [], proposal: [], mission: [], lake: [], seat: [] };
   for (const g of games) {
     const u = gameUnits(g);
@@ -1043,10 +1046,12 @@ export function discoveryBase(games: readonly Game[], options: Pick<DiscoveryOpt
 
 /** 掃描全部維度 × 指標，回傳 FDR 顯著、依效果量排序的發現。options.base = 同一批局先算好的 discoveryBase（可省略）。 */
 export function discoverFindings(games: readonly Game[], options: DiscoveryOptions = {}): DiscoveryResult {
-  const minUnits = options.minUnits ?? 30;
-  const minDen = options.minDen ?? 30;
-  const fdr = options.fdr ?? 0.05;
-  const limits: EventLimits = { minUnits, minDen, minGames: options.minGames ?? 20, minPlayers: options.minPlayers ?? 10 };
+  const minUnits = options.minUnits ?? DISCOVERY_DEFAULTS.minUnits;
+  const minDen = options.minDen ?? DISCOVERY_DEFAULTS.minDen;
+  const fdr = options.fdr ?? DISCOVERY_DEFAULTS.fdr;
+  const limits: EventLimits = {
+    minUnits, minDen, minGames: options.minGames ?? DISCOVERY_DEFAULTS.minGames, minPlayers: options.minPlayers ?? DISCOVERY_DEFAULTS.minPlayers,
+  };
   const cuts = options.cuts ?? DEFAULT_COHORT_CUTS;
   const given = options.base;
   const sameGames = (x: readonly Game[]): boolean => x.length === games.length && x.every((g, i) => g === games[i]);
