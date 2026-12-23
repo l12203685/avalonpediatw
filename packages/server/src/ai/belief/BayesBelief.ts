@@ -363,6 +363,9 @@ function seatBitsOf(ids: readonly string[]): { bitOf: Posterior['bitOf']; maskOf
 }
 
 const caches = new Map<string, WeakMap<PlayerObservation, Posterior>>();
+/** 選項的識別字串：內容一樣就一樣（照選項物件記住；其他模組照選項分快取用）。 */
+export const bayesOptionsId = (o: Readonly<BayesOptions>): string => level0Signature(o);
+
 /** Round 39 review: a stable signature of the recursive reader's level-0 options (memoized per options object). */
 const level0Sigs = new WeakMap<BayesOptions, string>();
 const level0SigIds = new Map<string, string>();

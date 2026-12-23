@@ -36,8 +36,9 @@
  * 決策（`ConsensusTeam.ts`）只在共識層開著時用到這裡。這個檔不 import 決策模組。
  */
 import type { PlayerObservation, VoteRecord } from '../types';
-import { bayesVoteCell, bayesWorlds, type BayesOptions } from '../belief/BayesBelief';
+import { bayesOptionsId, bayesVoteCell, bayesWorlds, type BayesOptions } from '../belief/BayesBelief';
 import { BETA_LAKE_50, BETA_TEAM_50, lakeReads50, proposalReads50 } from '../Round50';
+import { publicRecordOf, type PublicRecord } from '../sharedObs';
 import type { ConsensusTuningRB } from './consensusTuning';
 
 /** 一位元的偏離 → a 的尺度（位元）。 */
@@ -90,10 +91,24 @@ export interface AbilityRead {
   props: { i: number; bits: number }[];
 }
 
-/** 每一家「像能力者的程度」（觀察者自己除外；只用公開紀錄）。 */
+const abilityByRecord = new WeakMap<PublicRecord, Map<string, ReadonlyMap<string, AbilityRead>>>();
+
+/** 每一家「像能力者的程度」（觀察者自己除外；只用公開紀錄，所以每一家只算一次，十個觀察者共用——只能讀）。 */
 export function abilityReads(obs: PlayerObservation, opts: Readonly<BayesOptions>): Map<string, AbilityRead> {
+  const rec = publicRecordOf(obs);
+  let m = abilityByRecord.get(rec);
+  if (!m) { m = new Map(); abilityByRecord.set(rec, m); }
+  const key = bayesOptionsId(opts);
+  let all = m.get(key);
+  if (!all) { all = everyAbility(obs, opts); m.set(key, all); }
+  const out = new Map(all);
+  out.delete(obs.myPlayerId);
+  return out;
+}
+
+function everyAbility(obs: PlayerObservation, opts: Readonly<BayesOptions>): Map<string, AbilityRead> {
   const out = new Map<string, AbilityRead>();
-  for (const id of obs.allPlayerIds) if (id !== obs.myPlayerId) out.set(id, { id, prop: 0, vote: 0, lake: 0, bits: 0, a: 0, props: [] });
+  for (const id of obs.allPlayerIds) out.set(id, { id, prop: 0, vote: 0, lake: 0, bits: 0, a: 0, props: [] });
   const reads = proposalReads50(obs);
   const ids = obs.allPlayerIds;
   obs.voteHistory.forEach((v: VoteRecord, i) => {
