@@ -89,6 +89,14 @@ describe('AgentTuning — flags', () => {
     expect(() => parseTuningFlag('assassinModel=maybe')).toThrow(/needs a boolean/);
   });
 
+  // 分支名字打錯時會落到最後的布林解析：數字開關讀成 true／false，或直接丟錯。編譯器不擋這種錯，由這裡擋。
+  it('every flag parses to the type of its default and reads its own default back', () => {
+    for (const key of AGENT_TUNING_KEYS) {
+      expect(typeof parseTuningFlag(key)[key], key).toBe(typeof DEFAULT_AGENT_TUNING[key]);
+      expect(parseTuningFlag(`${key}=${DEFAULT_AGENT_TUNING[key]}`), key).toEqual({ [key]: DEFAULT_AGENT_TUNING[key] });
+    }
+  });
+
   it('environment variables override the production default; bad values are ignored', () => {
     for (const key of AGENT_TUNING_KEYS) setEnv(AGENT_TUNING_ENV[key], undefined);
     expect(getDefaultAgentTuning()).toEqual(DEFAULT_AGENT_TUNING);
