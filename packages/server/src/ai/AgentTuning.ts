@@ -2128,7 +2128,7 @@ export interface AgentTuning extends ConsensusTuningRB {
    * 2 = 強制局（第 5 次）的隊長也當成被讀的一方（wiki-206〈外置位怎麼讀尾家強制局〉：他的隊是那一局最能代表他視角的派票），並對照他同一局更早開過的外白（`selfContra`）；
    * 4 = 看尾家的動作：外灑、外白一支尾家不在上面的隊 = 洗尾（`washTail`，他和尾家一紅一藍）、兩紅之後的內黑 = 保尾（`keepTail`，和尾家同一邊）。
    *     wiki-206〈三個動作怎麼做〉〈外置位怎麼讀洗尾、保尾〉、wiki-148。
-   * 每個動作仍然只算一次（`loyalFlowView` 位元 32：同一層＋跨層 `baseActLogs`）。0 = 關（只讀第 1–2 局，和 2026-12-23 之前逐位元相同）。**預設 7**。
+   * 2、4 要有 1 才有作用。每個動作仍然只算一次（`loyalFlowView` 位元 32：同一層＋跨層 `baseActLogs`）。0 = 關（只讀第 1–2 局，和 2026-12-23 之前逐位元相同）。**預設 7**。
    */
   loyalFlowLate: number;
   /**

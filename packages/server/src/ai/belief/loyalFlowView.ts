@@ -123,7 +123,7 @@ export const LOYAL_FLOW_RED_OPPOSE = 64;
  * `LoyalFlowViewCfg.late`（`AgentTuning.loyalFlowLate`，2026-12-23，#589）：忠臣把同一套讀法讀到第 `maxRound` 局之後（第 3–5 局）。第 1–`maxRound` 局的讀法不變。
  * 百科：〈入門行動方針〉任務結果 > 湖中 > 派票＋黑白球（wiki-106）；〈尾家〉尾家強制局的本質、外置位怎麼讀尾家強制局、外置位怎麼讀洗尾、保尾（wiki-206）；
  * 〈聽牌與決勝局〉（wiki-207）；〈黑白球投票〉（wiki-148）；〈解讀前人派票〉照派與重用成功隊（wiki-24）。
- * - `LOYAL_FLOW_LATE_ROUNDS`（1）：第 3–5 局第 1–4 次提議的隊長與隊外白球照既有的讀法讀（`LATE_SKIP` 的四種除外）；照著任務、湖的結果走的選擇不算派票資訊（`lateClasses`）。其他兩個位元要有這一個才有作用。
+ * - `LOYAL_FLOW_LATE_ROUNDS`（1）：第 3–5 局第 1–4 次提議的隊長與隊外白球照既有的讀法讀（`LATE_SKIP` 的六種除外）；照著任務、湖的結果走的選擇不算派票資訊（`lateClasses`）。其他兩個位元要有這一個才有作用。
  * - `LOYAL_FLOW_LATE_FORCED`（2）：強制局（第 5 次）的隊長也是被讀的一方（沒有票：白球讀法跳過它）；`selfContra` 對照隊長同一局更早開過的外白。
  * - `LOYAL_FLOW_LATE_TAIL`（4）：看尾家的動作——`washTail`（洗尾：外灑、外白）、`keepTail`（兩紅之後的內黑）。
  *   紅方聽牌時的外白不另外讀成「衝刺隊友」：〈黑白球投票〉4.3 防衝「沒有根據就把所有外白都當成衝刺」是不該做的，壞人有時故意外白全好的隊（真人牌譜約三、四成）。
@@ -304,12 +304,14 @@ const tag = (v: VoteRecord): string => `${v.round}-${v.attempt}`;
 const popc = (x: number): number => { let c = 0; for (let y = x; y; y &= y - 1) c++; return c; };
 
 /**
- * 第 maxRound 局之後（`late`，#589）不讀的四種讀法——在第 1、2 局是 Edward 的讀法，後面的局百科不這樣講，真人牌譜也不成立：
+ * 第 maxRound 局之後（`late`，#589）不讀的六種讀法——在第 1、2 局是 Edward 的讀法，後面的局百科不這樣講，真人牌譜也不成立：
  * - `copy`、`stack`：出過任務之後大家照同一份公開資訊選人，抄、疊是跟風，不是新的證據（〈跟風與資訊瀑布〉「你的照派不是新證據，別人的照派也不是」）。
  * - `leaderOff`：外灑本身好人、壞人都有理由（〈外灑〉動機：改變尾派、給資訊、送隊友），只讀成洗尾（`washTail`）。
  * - `pushedFail`：第 3 局起外白提前出發的隊約一半會失敗（〈外白〉好效益與分級使用），不能因為失敗就說外白的人是紅；失敗本身由原本的後驗讀。
+ * - `hostileOther`、`contra`（含 `contraPick`）：Spot 3、第 53 回合 Q1 都是第 1 局的題。真人牌譜第 3 局以後 16 次裡 1 次、19 次裡 6 次成立，比隨便挑還少。
+ *   `contra` 在掃描時就跳過，那一對照樣是單純的 `oppose`。
  */
-const LATE_SKIP: ReadonlySet<LoyalFlowTerm> = new Set<LoyalFlowTerm>(['copy', 'stack', 'leaderOff', 'pushedFail']);
+const LATE_SKIP: ReadonlySet<LoyalFlowTerm> = new Set<LoyalFlowTerm>(['copy', 'stack', 'leaderOff', 'pushedFail', 'hostileOther']);
 
 /** 讀進來的提議：第 1–maxRound 局、非強制。 */
 export function loyalFlowRecords(obs: PlayerObservation, maxRound: number): VoteRecord[] {
@@ -324,23 +326,23 @@ function lateFlowRecords(obs: PlayerObservation, maxRound: number, late: number)
 
 /**
  * 第 `round` 局開始之前，任務與湖的結果已經講過的人（`late`，#589；〈入門行動方針〉任務結果 > 湖中 > 派票＋黑白球）：
- * - `backed`（有結果撐腰）：坐過零失敗的任務、被湖宣好，或已經出現過失敗牌而他沒有被點名。帶這些人（帶回、延伸）是在讀結果，不是在回應前面的提議
- *   （〈解讀前人派票〉§照派：重用成功隊是另一回事；`docs/ai/LOYAL_VIEW.md` §5：出過任務之後大家都選那幾個人是在讀任務結果，不是疊）。
+ * - `backed`（有結果撐腰）：坐過零失敗的任務，或被湖宣好。帶這些人（帶回、延伸）是在讀結果，不是在回應前面的提議（〈解讀前人派票〉§照派：重用成功隊是另一回事）。
  * - `tainted`（被結果點名）：坐過出現失敗牌的任務（第 4 局一張失敗仍開藍也算：公開「組合內至少一壞」），或湖宣壞的兩個人（持湖的人與被湖的人至少一壞，
  *   〈入門行動方針〉湖中女神線）。不帶這些人（不認、反對）是在讀結果，不是在修正前面的隊長（〈解讀前人派票〉§區間要追到源頭：源頭是任務結果）。
+ * - `noChoice`：沒被點名的人一隊就坐得下（0:2 常常只剩三、四個）。這時帶他們也是照著結果走，沒有別人可以挑
+ *   （`docs/ai/LOYAL_VIEW.md` §5：出過任務之後大家都選那幾個人是在讀任務結果，不是疊）；還有得挑的時候（1:1 有六個），挑誰就是他的看法。
  * 兩邊都有的人（坐過零失敗的任務、後來又坐到有失敗牌的任務）帶或不帶都是在讀結果。兩邊都沒有的人（結果沒講到）照派票讀。
  */
-export function lateClasses(obs: PlayerObservation, round: number): { backed: ReadonlySet<string>; tainted: ReadonlySet<string> } {
+export function lateClasses(obs: PlayerObservation, round: number): { backed: ReadonlySet<string>; tainted: ReadonlySet<string>; noChoice: boolean } {
   const qs = (obs.questHistory ?? []).filter((q) => q.round < round);
-  const failed = qs.filter((q) => failCards(q) > 0);
-  const tainted = new Set<string>(failed.flatMap((q) => q.team));
+  const tainted = new Set<string>(qs.filter((q) => failCards(q) > 0).flatMap((q) => q.team));
   const backed = new Set<string>(qs.filter((q) => failCards(q) === 0).flatMap((q) => q.team));
   for (const l of obs.lakeHistory ?? []) {
     if (l.round >= round) continue;
     if (l.declaredClaim === 'evil') { tainted.add(l.holderId); tainted.add(l.targetId); } else if (l.declaredClaim === 'good') backed.add(l.targetId);
   }
-  if (failed.length > 0) for (const id of obs.allPlayerIds ?? []) if (!tainted.has(id)) backed.add(id);
-  return { backed, tainted };
+  const seats = obs.allPlayerIds ?? [];
+  return { backed, tainted, noChoice: seats.filter((id) => !tainted.has(id)).length <= (AVALON_CONFIG[seats.length]?.questTeams?.[round - 1] ?? 0) };
 }
 
 /**
@@ -371,12 +373,16 @@ export function loyalFlowItems(
     if (!c) { c = lateClasses(obs, round); classMemo.set(round, c); }
     return c;
   };
-  const agreeOK = (id: string, round: number): boolean => !isLate(round) || !classesOf(round).backed.has(id);
+  const agreeOK = (id: string, round: number): boolean => {
+    if (!isLate(round)) return true;
+    const { backed, tainted, noChoice } = classesOf(round);
+    return !backed.has(id) && (!noChoice || tainted.has(id));
+  };
   const dropOK = (id: string, round: number): boolean => !isLate(round) || !classesOf(round).tainted.has(id);
   /** 那一局要幾張失敗牌任務才失敗（第 4 局保護局 2 張）。 */
   const failsNeeded = (round: number): number => AVALON_CONFIG[(obs.allPlayerIds ?? []).length]?.questFailsRequired?.[round - 1] ?? 1;
-  /** 這一隊有幾個人沒有結果撐腰（沒講到的人，或被結果點名的人）。0 = 整隊都是結果支持的人。 */
-  const offResults = (v: VoteRecord): number => v.team.filter((id) => agreeOK(id, v.round) || !dropOK(id, v.round)).length;
+  /** 這一隊有幾個人沒有結果撐腰（結果沒講到的人，或被結果點名的人）。0 = 整隊都是結果支持的人。 */
+  const offResults = (v: VoteRecord): number => { const { backed, tainted } = classesOf(v.round); return v.team.filter((id) => !backed.has(id) || tainted.has(id)).length; };
   /** 讀進來的提議（`quick` 掃的是整個 `voteHistory`）。 */
   const lateSet = new Set<VoteRecord>(vh);
   /** 這一次提議那一局的尾家（第 5 次＝強制局的隊長；隊長每提議一次往下一家）。 */
@@ -432,13 +438,15 @@ export function loyalFlowItems(
           const vo = vh[o];
           // 計分時我（已知是好人）派的隊不算「A 的反對者」：讀我自己的提議永遠不是敵意（〈視角與區間派票法〉§視角：帶入自己的好人身分）。
           if (vo.leader === A || vo.leader === B || vo.leader === g || vo.round !== vb.round || !disjoint(vo.team, va.team)) continue;
-          opp = true;
-          // 第 maxRound 局之後：A 被結果點名時，不帶 A 是在讀結果，不是不認他。
-          if (vb.team.includes(A) || !dropOK(A, vb.round)) continue;
           // 抄過來的人不含「在 O 之前自己當過隊長的人」：帶一個更早的隊長是在回應他自己的那一次提議（〈換位思考〉§二、讀別人：派票要連續讀），
           // 不是在信 O 的資訊（百科〈覆盤 - 第一局模擬題〉三、第二場：4 的 148 帶 1 是「1 是好人、但 1 派得全錯」，不是抄 3 的 169）。
           const earlierLeaders = new Set(vh.slice(0, o).filter((q) => q.round === vb.round).map((q) => q.leader));
-          const copied = vo.team.filter((id) => id !== B && id !== g && !earlierLeaders.has(id) && vb.team.includes(id) && agreeOK(id, vb.round));
+          const copyable = vo.team.filter((id) => id !== B && id !== g && !earlierLeaders.has(id) && agreeOK(id, vb.round));
+          // 第 maxRound 局之後：A 被結果點名（不帶他是在讀結果），或對面的隊沒有他自己挑的人可以抄 → 讀不出東西，不算一次機會。
+          if (isLate(vb.round) && (!dropOK(A, vb.round) || copyable.length === 0)) continue;
+          opp = true;
+          if (vb.team.includes(A)) continue;
+          const copied = copyable.filter((id) => vb.team.includes(id));
           if (copied.length > 0) viol = { j, B, A, aTeam: va.team, copied };
         }
       }
@@ -553,8 +561,8 @@ export function loyalFlowItems(
         const q = vh[i];
         if (q.leader === D || q.leader === g || q.round !== v.round || seen.has(q.leader)) continue;
         seen.add(q.leader);
-        // 第 maxRound 局之後：A 的隊全是被結果點名的人時，一個都不帶是在讀結果，不是反對 A（不算一次機會）。
-        if (isLate(v.round) && !q.team.some((id) => id !== D && id !== g && dropOK(id, v.round))) continue;
+        // 第 maxRound 局之後：A 的隊全是被結果點名的人時，一個都不帶是在讀結果，不是反對 A（不算一次機會）。我也算：完全不重疊本來就要看我在不在。
+        if (isLate(v.round) && !q.team.some((id) => id !== D && dropOK(id, v.round))) continue;
         res.push({ j, at: j, i, D, A: q.leader, round: v.round, hit: disjoint(q.team, v.team) });
       }
     });
@@ -578,7 +586,7 @@ export function loyalFlowItems(
   const whiteOpp: { at: number; X: string; hit: boolean }[] = [];
   // 第 maxRound 局之後，白一支結果支持的隊 = 照著結果放行（〈入門行動方針〉任務結果 > 湖中 > 派票＋黑白球），這一張外白不讀，也不算一次機會。
   // 結果支持 = 隊上沒有結果撐腰的人不夠讓任務失敗（〈解讀前人派票〉重用成功隊是另一回事；第 4 局要兩張失敗，〈尾家〉4-5 保護局、〈聽牌與決勝局〉
-  // 「可以容許一個不確定的人」，所以要兩個人才算）。第 1–maxRound 局一律讀（和以前一樣）。
+  // 「可以容許一個不確定的人」，所以要兩個人才算）。只是沒被點名、從來沒出過任務的人不算撐腰。第 1–maxRound 局一律讀（和以前一樣）。
   const resultsTeam = (v: VoteRecord): boolean => isLate(v.round) && offResults(v) < failsNeeded(v.round);
   const readWhites = (v: VoteRecord): string[] => (resultsTeam(v) ? [] : outsideWhites(v));
   vh.forEach((v, j) => {
@@ -604,8 +612,7 @@ export function loyalFlowItems(
       // 只看同一局更早的提議（中間出過任務就照任務結果讀）；X 對這一次提議的敵意總量 = 1，平分給被排除的 Y（Y 多不會讓 X 變得更紅）。
       // 〈阿瓦隆名詞介紹 - 黑白球投票〉§三、外白〈藍方〉：外白 = 贊成整個組合、不信任目前的尾派。
       const ys = new Set<string>();
-      // 第 maxRound 局之後：Y 被結果點名時，不帶他是讀結果，不是對他的敵意。
-      if (dropOK(me, v.round)) for (const q of vh.slice(0, j)) if (q.round === v.round && q.leader !== me && !q.team.includes(me)) for (const y of readWhites(q)) if (y !== me && !v.team.includes(y) && dropOK(y, v.round)) ys.add(y);
+      for (const q of vh.slice(0, j)) if (q.round === v.round && q.leader !== me && !q.team.includes(me)) for (const y of outsideWhites(q)) if (y !== me && !v.team.includes(y)) ys.add(y);
       for (const X of whites) {
         const targets = [...ys].filter((Y) => Y !== X);
         const f = whiteW(j);
@@ -769,10 +776,8 @@ export function loyalFlowItems(
     const gapRate = vh.map((v, i) => ({ at: i, hit: gapsOf(v.team, NOBODY).length > 0, mine: v.leader === me })).filter((x) => !x.mine);
     vh.forEach((va, i) => {
       const A = va.leader;
-      if (A === me) return;
+      if (A === me || isLate(va.round)) return;
       for (const X of gapsOf(va.team, me)) {
-        // 第 maxRound 局之後：結果講過的人，A 空下他、B 帶他都是在讀結果，不是打對立。
-        if (!agreeOK(X, va.round) || !dropOK(X, va.round)) continue;
         // B 的隊帶了 A 本人就不是在跟 A 打對立（帶 A = 信 A 這個人；百科〈覆盤 - 第一局模擬題〉三、第二場 4 的 148）。
         const jb = vh.findIndex((q, k) => k > i && q.leader !== A && q.leader !== me && q.leader !== X && q.round === va.round && q.team.includes(X) && !q.team.includes(A) && disjoint(q.team, va.team));
         if (jb < 0) continue;

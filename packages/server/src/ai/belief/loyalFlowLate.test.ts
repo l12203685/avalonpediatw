@@ -39,6 +39,8 @@ const RED2 = ['123', '234', '345', '456', '125', 'oox', '3468', '3789', '3458', 
 const SPOT_35 = [...RED2, '1389', '2389 70+ 38-', '3458', '1348'];
 // 1:2，第 4 局（要兩張失敗）4-3：14567 被 0 外白、1 內黑。
 const R4_12 = ['145 368+', 'ooo', '2345 16+', 'ooox', '0>4 o', '3459 18+', 'ooox', '4>6 o', '13456', '14567 0+ 1-'];
+// 2:2，第 5 局尾家 1：7 外灑 24569，0 外白，4、5 內黑。
+const R5_22 = [...R4_12, '13568 4+', 'ooooo', '6>8 o', '24569 0+ 45-'];
 // 2:1：3-1 外白 1238 的 7，強制局派 4670 失敗。
 const FORCED = [...BLUE2, '1238 7+', '1246', '1258', '1269', '4670', 'ooxx', '1>5 o'];
 
@@ -72,6 +74,8 @@ describe('loyalFlowLate：開關與不動的範圍', () => {
       const obs = seenBy(roles, record, me);
       expect(itemsOf(obs, 7).filter((x) => x.round! <= 2)).toEqual(itemsOf(obs, 0));
       expect(itemsOf(obs, 0).some((x) => x.round! > 2)).toBe(false);
+      // 位元 2、4 要有位元 1 才有作用。
+      expect(itemsOf(obs, 6)).toEqual(itemsOf(obs, 0));
     }
     expect(itemsOf(seenBy(RED2_ROLES, SPOT_35, '5')).some((x) => /^[12]-5:/.test(x.act!))).toBe(false);
   });
@@ -116,19 +120,52 @@ describe('loyalFlowLate：第 3–5 局的隊長與外白照同一套讀法讀',
 });
 
 describe('loyalFlowLate：任務、湖的結果排在派票前面', () => {
-  it('結果講過的人：零失敗的隊、湖宣好、沒被點名的人 = 有撐腰；出過失敗牌的隊（第 4 局一張失敗仍開藍也算）、湖宣壞的兩個人 = 被點名', () => {
+  it('結果講過的人：零失敗的隊、湖宣好 = 有撐腰；出過失敗牌的隊（第 4 局一張失敗仍開藍也算）、湖宣壞的兩個人 = 被點名；其他人結果沒講到', () => {
     const cls = (record: string[], round: number): [string, string] => {
       const c = lateClasses(seenBy(R, record, '5'), round);
       const s = (x: ReadonlySet<string>): string => '1234567890'.split('').filter((k) => x.has(P(k))).join('');
       return [s(c.backed), s(c.tainted)];
     };
     expect(cls(BLUE2, 3)).toEqual(['1234', '']);
-    expect(cls(EVEN, 3)).toEqual(['12356890', '2347']);
+    expect(cls(EVEN, 3)).toEqual(['123', '2347']);
     // 0 湖 6 說壞：0、6 至少一壞，兩個人都被點名。
     expect(cls([...BLUE2.slice(0, 4), '0>6 x'], 3)).toEqual(['1234', '60']);
     // 第 4 局一張失敗、任務仍然成功：隊上 1、2、3、4、7 至少一壞。只用那一局開始之前的結果。
     const r4 = [...EVEN, '2347 56+', 'ooox', '1>5 o', '12347 5+', 'oooox', '5>6 o'];
     expect([3, 4, 5].map((r) => cls(r4, r)[1])).toEqual(['2347', '2347', '12347']);
+  });
+  it('沒被點名的人還有得挑（1:1 剩 1、5、6、8、9、0）：挑誰、空下誰就是他的看法；一隊坐得下（0:2 剩 3、8、9）才算照著結果走', () => {
+    expect(lateClasses(seenBy(R, EVEN, '6'), 3).noChoice).toBe(false);
+    // 9 剛外白 1238，4 馬上選 9。3 派 1348，4 自己派時帶回 8。
+    expect(termsAt(seenBy(R, [...EVEN, '1238 9+', '1249'], '6'), '3-2:P4')).toContain('quick');
+    expect(termsAt(seenBy(R, [...EVEN, '1348', '4580'], '6'), '3-2:P4')).toContain(`keep/${P('4')}`);
+    // 0:2：1 派 1289，2 自己派時帶回 8、9——只剩三個人可以選，不是認同 1；一個都不帶才是反對他。
+    const red2 = (second: string): PlayerObservation => seenBy(RED2_ROLES, [...RED2, '1289', second], '6');
+    expect(lateClasses(red2('2589'), 3).noChoice).toBe(true);
+    expect(termsAt(red2('2589'), '3-2:P2')).toEqual([]);
+    expect(termsAt(red2('3457'), '3-2:P2')).toContain(`snub/${P('2')}`);
+  });
+  it('第 1 局的題目教的兩種讀法，第 3 局起不讀：帶他單獨空下的人只是反對他；白有我的隊不算對別人的敵意', () => {
+    const gap = (before: string[]): string[] => termsAt(seenBy(R, before, '5'), before.length > 5 ? '3-2:P4' : '2-2:P3');
+    expect(gap(['123 456+', 'ooo', '1279', '3468'])).toContain(`contra/${P('3')}`);
+    expect(gap([...EVEN, '1379', '4680'])).toContain(`oppose/${P('3')}`);
+    expect(gap([...EVEN, '1379', '4680']).join()).not.toContain('contra');
+    const other = (before: string[]): string[] => itemsOf(seenBy(R, [...before, '2347 6+', '1239 8+'], '1')).filter((x) => x.a === P('8')).map((x) => x.term);
+    expect(other(['123 456+', 'ooo'])).toContain('hostileOther');
+    expect(other(BLUE2)).toContain('washTail');
+    expect(other(BLUE2)).not.toContain('hostileOther');
+  });
+  it('從來沒出過任務的人不算有結果撐腰：1:1 的 1589（5、8、9 沒講到）不是結果支持的隊，外白和外灑照讀', () => {
+    const obs = seenBy(R, [...EVEN, '1589 0+ 5-'], '6');
+    expect(termsAt(obs, '3-1:P10')).toEqual(expect.arrayContaining(['hostile', `washTail/${P('7')}`]));
+    expect(termsAt(obs, '3-1:P3')).toContain(`washTail/${P('7')}`);
+  });
+  it('1 的隊只剩我沒被點名：2 連我都不帶，也是反對 1（不看是誰在看）', () => {
+    for (const me of '89') expect(termsAt(seenBy(RED2_ROLES, [...RED2, '1468', '2359'], me), '3-2:P2')).toContain(`oppose/${P('1')}`);
+  });
+  it('讀不出東西的不算一次機會：不帶被點名的 3 之後，7 不認 5 的份量不變', () => {
+    const w = (second: string): number => itemsOf(seenBy(R, [...EVEN, '1358', second, '4578', '1690', '2790', 'ooxx', '1>5 o'], '1')).find((x) => x.act === '3-5:P7' && x.term === 'recip')!.w;
+    expect(w('2479')).toBe(w('1479'));
   });
 
   it('外灑沿用成功隊 = 照著結果走，不讀；換上沒有結果撐腰的 8 才是洗尾家 7；尾家在隊上就不是洗他', () => {
@@ -145,14 +182,11 @@ describe('loyalFlowLate：任務、湖的結果排在派票前面', () => {
     expect(termsAt(seenBy(R, [...EVEN, ...r3], '6'), '3-3:P5')).not.toContain(`snub/${P('5')}`);
     expect(termsAt(seenBy(R, [...BLUE2, ...r3], '6'), '3-3:P5')).toContain(`snub/${P('5')}`);
   });
-  it('外白一支全是成功隊的人 = 放行結果支持的隊，這一張一項都不讀（敵意、洗尾、搶下一局的尾派、對別人的敵意）', () => {
+  it('外白一支全是成功隊的人 = 放行結果支持的隊，這一張一項都不讀（敵意、洗尾、搶下一局的尾派）', () => {
     expect(termsAt(seenBy(R, [...BLUE2, '1234 7+'], '5'), '3-1:P7')).toEqual([]);
     // 8 是下一局的尾家：換上沒有結果撐腰的 7 才讀。
     expect(termsAt(seenBy(R, [...BLUE2, '1234 8+'], '5'), '3-1:P8')).toEqual([]);
     expect(termsAt(seenBy(R, [...BLUE2, '1237 8+'], '5'), '3-1:P8')).toContain('tailGrab');
-    // 6 外白過沒有 1 的隊；8 白 1 在上面的隊：成功隊 = 放行，換上 8 自己選的 9 才是對 6 的敵意。
-    expect(termsAt(seenBy(R, [...BLUE2, '2347 6+', '1234 8+'], '1'), '3-2:P8')).toEqual([]);
-    expect(termsAt(seenBy(R, [...BLUE2, '2347 6+', '1239 8+'], '1'), '3-2:P8')).toContain(`hostileOther/${P('6')}`);
   });
   it('放行結果支持的隊不算「這一桌多常外白」：後面那一張外白的份量不變', () => {
     const w = (first: string): number => itemsOf(seenBy(R, [...BLUE2, first, '1237 9+'], '5')).find((x) => x.act === '3-2:P9' && x.term === 'hostile')!.w;
@@ -224,13 +258,22 @@ describe('loyalFlowLate：看尾家的動作', () => {
   });
 });
 
+describe('loyalFlowLate：第 5 局', () => {
+  it('2:2 的 5-1：外灑的 7、外白的 0 洗尾家 1；內黑的 4、5 保尾；第 5 局之後沒有下一局的尾派可以搶', () => {
+    const obs = seenBy(RED2_ROLES, R5_22, '6');
+    for (const c of '70') expect(termsAt(obs, `5-1:${P(c)}`)).toContain(`washTail/${P('1')}`);
+    for (const c of '45') expect(termsAt(obs, `5-1:${P(c)}`)).toContain(`keepTail/${P('1')}`);
+    expect(itemsOf(obs).some((x) => x.term === 'tailGrab' && x.round === 5)).toBe(false);
+  });
+});
+
 describe('loyalFlowLate：一個動作只算一次', () => {
   const span = (v: readonly number[], wts: readonly number[]): number => {
     const live = v.filter((_, i) => wts[i] > 0);
     return Math.max(...live) - Math.min(...live);
   };
   it('第 3 局以後的每一個動作（含強制局的隊長）：同一層最多是最強的一種讀法，加上原本的後驗也不超過比較強的那一份', () => {
-    for (const obs of [voteOf(R, FORCED, '5', '12345'), obsOf(RED2_ROLES, SPOT_35, '5'), obsOf(RED2_ROLES, R4_12, '6')]) {
+    for (const obs of [voteOf(R, FORCED, '5', '12345'), obsOf(RED2_ROLES, SPOT_35, '5'), obsOf(RED2_ROLES, R4_12, '6'), voteOf(RED2_ROLES, R5_22, '6', '13468')]) {
       const p = post(obs, 0);
       const base = baseActValues(obs, bayesOptionsOf(tuned(0)));
       const acts = new Map<string, LoyalFlowItem[]>();
@@ -251,7 +294,7 @@ describe('loyalFlowLate：一個動作只算一次', () => {
     }
   });
   it('這一層讀到的每一個動作，原本的後驗那一份都接得上', () => {
-    for (const obs of [voteOf(R, FORCED, '5', '12345'), obsOf(RED2_ROLES, SPOT_35, '5'), obsOf(RED2_ROLES, R4_12, '6')]) {
+    for (const obs of [voteOf(R, FORCED, '5', '12345'), obsOf(RED2_ROLES, SPOT_35, '5'), obsOf(RED2_ROLES, R4_12, '6'), voteOf(RED2_ROLES, R5_22, '6', '13468')]) {
       baseActStats.hits = 0;
       baseActStats.misses = 0;
       post(obs);
