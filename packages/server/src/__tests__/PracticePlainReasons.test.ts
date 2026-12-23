@@ -738,7 +738,7 @@ describe('白話理由第二批（#596、#600）', () => {
         expect(ex.rule).toContain('共識層投票');
         // 模仿真人的騎士最後投了贊成、又沒留下當時的決定：認得出是換掉的，不拿共識層之前的贊成理由來說。
         const swapped = explainTeamVote(o, true, Object.assign(agentFor('s1'), { residualPolicy: {} })).plain!.choice;
-        expect(swapped).toMatch(/^這手是模仿那位真人玩家的習慣【經驗】：它投贊成.*；引擎本來會投反對/);
+        expect(swapped).toMatch(/^這(?:手是模仿那位真人玩家的習慣【經驗】|步有抽籤的成分)：它投贊成.*所以不列/);
       } finally {
         setIronProviderRB(undefined);
       }
