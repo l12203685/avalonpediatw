@@ -33,6 +33,7 @@ describe('自我改進 prior=auto：每個 id 以最後一列為準', () => {
   it('repo 的 archive：第 2 代只用派隊那一版已依新門檻重評為 failed → v4', () => {
     const repo = path.resolve(__dirname, '..', '..', '..', '..', '..');
     const rows = (JSON.parse(fs.readFileSync(path.join(repo, 'docs/ai/rsi/archive.json'), 'utf8')) as { variants: ArchiveRow[] }).variants;
+    expect(latestById(rows).get('rsi-l1-20261201-g2team')?.status).toBe('failed');
     expect(autoPrior(rows, '20261201-g2team')).toBe('v4');
   });
 });

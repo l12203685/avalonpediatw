@@ -8,7 +8,8 @@
 
 - 你是 AI騎士 的改進者：每次只做**一個**改變，交給固定的評估器打分，寫一列紀錄，開一個 draft PR。
 - **不能合併**任何 PR、不能 force-push、不能刪檔、不能花錢、不能對外發文（Threads／IG／Discord／LINE 群）。
-- **不能碰** `docs/ai/rsi/protected.txt` 列的路徑（評估器、`gates.json`、真人牌譜、遊戲規則、重播程式）。要改它們 → 在 PR 說明裡寫「建議站長改什麼」，不要自己改。
+- **只能改**四個資料夾：`packages/server/src/ai`、`packages/server/src/arena`、`community-bots/_knights`、`docs/ai/rsi`；其他一律會被 `rsi-guard.yml` 擋下。
+- 這四個資料夾裡，也**不能碰** `docs/ai/rsi/protected.txt` 列的檔（評估器、`gates.json`、評分用到的規則、重播程式）。要改它們 → 在 PR 說明裡寫「建議站長改什麼」，不要自己改。
 - `docs/ai/rsi/archive.json` 只能在最後**加一列**，不能改舊的列。
 - 硬規則照舊：A0（藍方湖中照實）、A1（紅方聽牌、自己知道的紅夠讓任務失敗 → 每一個都出失敗）、藍方任務一定成功。任何改變都不能讓它們有一次違反。
 - 公開 repo：不寫玩家聊天內容、私人紀錄、email、token。騎士名稱帶玩家 ID 可以（站長 2026-11-26 同意）。
@@ -16,7 +17,7 @@
 
 ## 每次執行的步驟
 
-1. **同步**：`git fetch origin`，從 `origin/main` 讀：`docs/ai/rsi/archive.json`、`docs/ai/rsi/README.md`、`docs/ai/rsi/gates.json`、這一份。
+1. **同步**：`git fetch origin`，從 `origin/main` 讀：`docs/ai/rsi/archive.json`、`docs/ai/rsi/README.md`、`docs/ai/rsi/gates.json`、`docs/ai/rsi/protected.txt`（先看哪些檔不能動，再挑要改什麼）、這一份。
 2. **挑母體**（score ＋ novelty，Darwin Gödel Machine 的做法）：同一個 id 有好幾列時以**最後一列**為準；候選 = 最後一列的 status 是 `baseline`、`passed`、`adopted` 的 id。
    對每一個算 `分數 + 新奇加分`（分數 = `metrics.score.variant`；baseline 沒有分數就用它第一個子代的 `metrics.score.parent`；
    新奇加分照下面「策略」的公式）。取最高的；同分取比較新的。母體是 `adopted` 或 `baseline` → 從 `origin/main` 開分支；

@@ -1,5 +1,6 @@
 # 自我改進（RSI）改進的一方不能改的路徑（評估器、門檻、基準資料、遊戲規則）。
-# .github/workflows/rsi-guard.yml 讀 main 上的這份：從 rsi/*、claude/rsi-*、claude/knight-rsi*、auto/knight-rsi* 分支開的 PR 只要碰到其中一個就不過（改名、刪除、只差大小寫都算）。
+# .github/workflows/rsi-guard.yml 讀目標分支上的這份：從 rsi/*、claude/rsi-*、claude/knight-rsi*、auto/knight-rsi* 分支開的 PR 只要碰到其中一個就不過（改名、刪除、只差大小寫都算）。
+# 它們能改的資料夾也只有四個，寫在 rsi-guard.yml；資料夾外面的不用列在這裡。
 # 一行一個；* 可以跨資料夾。要改這份清單或第一段的檔案：站長或人工開的 PR。
 packages/server/scripts/knights/rsi/evaluate.ts
 packages/server/scripts/knights/rsi/arenaEval.ts
@@ -27,22 +28,12 @@ packages/shared/src/types/game.ts
 packages/server/scripts/styleKnights.ts
 packages/server/scripts/knights/fidelityExtract.ts
 packages/server/scripts/arena/shard.ts
-# 以下只擋自我改進的 PR，一般 PR 照平常的審查就能改：其他評估與擬合程式、評分用到的規則、流程、給 AI 的規則。
-packages/server/scripts/knights/rsi/*
+# 以下只擋自我改進的 PR，一般 PR 照平常的審查就能改：在它可以改的資料夾裡，但評分會用到的檔。
 packages/server/src/ai/belief/Certainty.ts
-packages/shared/src/index.ts
-packages/shared/package.json
 packages/server/src/ai/worlds.ts
-.github/*
-*.claude/*
-*.gemini/*
-*.codex/*
-*.mcp.json
-*CLAUDE.local.md
-*AGENTS.override.md
-PROJECT_CONTEXT.md
-docs/ai/AI_COLLABORATION_OPERATING_MODEL.md
-docs/ai/GEMINI_ONBOARDING_PROMPT.md
-*CLAUDE.md
-*GEMINI.md
-*AGENTS.md
+packages/server/src/ai/ProvenRed.ts
+packages/server/src/ai/lakeRecords.ts
+packages/server/src/ai/infl/strongData.ts
+packages/server/src/ai/infl/strongCohort.ts
+packages/server/src/ai/infl/abnormalVotes.ts
+packages/server/src/arena/fidelityMetrics.ts
