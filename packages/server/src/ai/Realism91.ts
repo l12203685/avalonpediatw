@@ -214,7 +214,7 @@ export function saveTimeKeepsApprove91(tuning: Readonly<Partial<AgentTuning>>, o
 
 /**
  * 反過來的一邊（`rules488` 位元 1、16）：自己的確定層證得出這一隊不可能失敗、同座位的忠臣證不出來，引擎因此不投「省時間」的贊成——
- * AI騎士 的殘差層／心情也不能把那張反對改回贊成（`arena/knightAgent.blueApproveBlocked`），不然梅林騎士照樣一票把自己指出來。
+ * AI騎士 的殘差層／心情要改回贊成，也只能憑同座位的忠臣看得到的（`arena/knightAgent.layerView`），不然梅林騎士照樣一票把自己指出來。
  */
 export function saveTimeWithheld91(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation): boolean {
   const team = obs.proposedTeam ?? [];

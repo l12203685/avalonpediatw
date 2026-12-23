@@ -21,6 +21,7 @@ import { buildPublicCertainty } from '../ai/belief/Certainty';
 import { enforceObserverRules, exposedRed, observerLakeBreach } from '../ai/ObserverRules';
 import { enforceIronRules, ironFixDeclare, ironFixLake } from '../ai/IronGate';
 import { saveTimeKeepsApprove91, saveTimeWithheld91 } from '../ai/Realism91';
+import { merlinSeatLoyalObs } from '../ai/MerlinLoyalBase';
 import { percivalSeatRulesBreach } from '../ai/PercivalR1Lead';
 import { r1p1ComboOk } from '../ai/forward/ForwardAgent';
 import type { AgentTuning } from '../ai/AgentTuning';
@@ -195,8 +196,7 @@ export function residualTeam(r: KnightPolicy, tuning: Readonly<AgentTuning>, obs
 }
 
 /**
- * 藍方座位、引擎投反對時，模型想改成贊成會不會被擋下：這一隊過不了引擎的投票閘門（R3 起、非強制）、有梅林看得到的紅（R3 起），
- * 或只有自己看得到的資訊才證得出它不可能失敗（`rules488` 位元 1、16，`saveTimeWithheld91`）。
+ * 藍方座位、引擎投反對時，模型想改成贊成會不會被擋下：這一隊過不了引擎的投票閘門（R3 起、非強制）或有梅林看得到的紅（R3 起）。
  * （`scripts/knights/fidelityExtract.ts` 也用它記下「硬規則擋下真人的贊成」的決策點。）
  */
 export function blueVoteBlocked(tuning: Readonly<AgentTuning>, obs: PlayerObservation, engineVote: boolean): boolean {
@@ -274,15 +274,21 @@ function redCardLocked(obs: PlayerObservation): boolean {
   return failsOf(obs) >= 2 || winsOf(obs) >= 2 || obs.proposedTeam.some((id) => id !== obs.myPlayerId && obs.knownEvils.includes(id));
 }
 
-/**
- * 藍方把引擎的反對改成贊成時要過的閘門（殘差層、心情、簡單判斷共用；邏輯閘門一律開，`BLUE_LOGIC_GATES`）；不過 → true。
- * 引擎因為 `rules488` 位元 1、16 不投的贊成也改不回來（Issue #488 B，`saveTimeWithheld91`；看這位座位自己的開關）。
- */
-function blueApproveBlocked(tuning: Readonly<AgentTuning>, obs: PlayerObservation): boolean {
+/** 藍方把引擎的反對改成贊成時要過的閘門（同 `residualBlueVote`；閘門一律開，`BLUE_LOGIC_GATES`）；不過 → true。 */
+function blueApproveBlocked(_tuning: Readonly<AgentTuning>, obs: PlayerObservation): boolean {
   if (goodVoteGate(obs, BLUE_LOGIC_GATES) !== null) return true;
   const team = obs.proposedTeam ?? [];
-  if ((obs.currentRound ?? 1) >= 3 && obs.failCount < 4 && obs.myRole === 'merlin' && team.some((id) => obs.knownEvils.includes(id))) return true;
-  return saveTimeWithheld91(tuning, obs);
+  return (obs.currentRound ?? 1) >= 3 && obs.failCount < 4 && obs.myRole === 'merlin' && team.some((id) => obs.knownEvils.includes(id));
+}
+
+/**
+ * 引擎之後的每一層（殘差層、心情、簡單判斷）看到的局面。平常就是自己的局面；引擎因為 `rules488` 位元 1、16 不投贊成時
+ * （Issue #488 B：只有自己看得到的資訊才證得出這一隊不可能失敗，`saveTimeWithheld91`），換成坐在同一個位置的忠臣看到的——
+ * 同一位騎士當忠臣也會贊成，才改得回贊成（站長 2026-11-04「忠臣做得到 梅林跟派西維爾才能做」），看得到的紅、拇指影響不了這張票。
+ * 不是一律反對：第 4 局照派成功的隊再加一人這種大家都贊成的隊，只有梅林反對一樣會被認出來。
+ */
+function layerView(tuning: Readonly<AgentTuning>, obs: PlayerObservation, engine: AgentAction): PlayerObservation {
+  return engine.type === 'team_vote' && !engine.vote && saveTimeWithheld91(tuning, obs) ? merlinSeatLoyalObs(obs) : obs;
 }
 
 /**
@@ -478,9 +484,10 @@ export class KnightAgent extends HeuristicAgent {
     const v = this.moodView(obs);
     // 表壞認定規則（ObserverRules.ts）：殘差層／心情換掉的提議與票也要過（兩個陣營都一樣；已經被公開證明是紅的座位不管）。
     return safely(() => {
+      const seen = layerView(this.tuning, obs, a);
       // 第 98 回合 `overFail98c`：殘差層換出來的牌也一樣（同一個固定雜湊，引擎那一步已經換過時結果不變；關著 → 同一個物件）。
       // `redKeepCard99`（RedKeepCard99.ts）：殘差層／心情換出來的牌也照「相認紅同隊：舊的照慣性、新進的看隊友上次的牌」（關著 → 同一個物件）；定案的牌再記一次。
-      const r = keepCard99(this.tuning, obs, loneRedCard98(this.tuning, obs, v ? this.moodAct(obs, a, v) : this.residualAct(obs, a)));
+      const r = keepCard99(this.tuning, obs, loneRedCard98(this.tuning, obs, v ? this.moodAct(seen, a, v) : this.residualAct(seen, a)));
       const o = (this.tuning.showBadRules ?? 0) > 0 ? enforceObserverRules(obs, r) : r;
       // 鐵邏輯（IronGate.ts；沒有開關）：殘差層／心情換掉的提議與票也要過。
       // （閘門只管提議與票、不動任務牌，所以任務牌在這裡就定案了：先記下來，最後一步照舊無條件過閘門。）

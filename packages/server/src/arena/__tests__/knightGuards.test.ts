@@ -3,7 +3,7 @@
  *   照抄：殘差層／心情不能把引擎的隊換成同一局上一次提議的完全照抄（引擎自己已經照抄時不管；第 1 次、強制局不管）；
  *   湖：殘差層／心情換掉的湖不能湖公開確定的好／紅（還湖除外），不看 `showBadRules`。
  * 加上第 1 局第 1 次提議的禁派組合（`rules488` 位元 2，Issue #488 A）：引擎不派的，殘差層／心情也換不進來。
- * 和藍方聽牌時只有梅林／派西維爾自己證得出來的隊（`rules488` 位元 1，Issue #488 B）：引擎不投的外白，殘差層／心情也改不回來。
+ * 和藍方聽牌時只有梅林／派西維爾自己證得出來的隊（`rules488` 位元 1，Issue #488 B）：引擎不投的外白，殘差層／心情只能憑同座位的忠臣看得到的改回來。
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import type { PlayerObservation, VoteRecord } from '../../ai/types';
@@ -145,8 +145,11 @@ describe('藍方聽牌時只有自己證得出來的外白 — residualBlueVote�
     record: ['178', '237', '380', '247', '567', 'xoo', '1678 6-', '3780', '3780', '3789', '3780', 'oooo', '0>7 o', '1378', '2780', '3780 6+ 9+', 'oooo', '7>3 o', '13478 7- 3- 8-', '13570 0- 7- 3-'],
     ask: { kind: 'vote', seat: '9', team: '36780' } as ScenarioAsk, expect: [],
   } as ScenarioFixture));
-  /** 一直想投贊成的殘差層。 */
-  const approving: KnightPolicy = Object.assign(Object.create(stubPolicy([])) as KnightPolicy, { vote: () => true, voteLogit: () => 6 });
+  /** 票的殘差層：`wants(obs)` = 想不想贊成。`PRIVATE` 看得到紅才贊成（把自己指出來的那一種）；`ANYONE` 誰坐都贊成。 */
+  const voting = (wants: (o: PlayerObservation) => boolean): KnightPolicy =>
+    Object.assign(Object.create(stubPolicy([])) as KnightPolicy, { vote: wants, voteLogit: (o: PlayerObservation) => (wants(o) ? 6 : -6) });
+  const PRIVATE = (o: PlayerObservation): boolean => o.myRole === 'merlin' && o.knownEvils.length > 0;
+  const ANYONE = (): boolean => true;
   const started = (o: PlayerObservation): PlayerObservation => ({
     ...o, gamePhase: 'team_select', currentRound: 1, failCount: 0, proposedTeam: [], voteHistory: [], questHistory: [], questResults: [], lakeHistory: [], myLakeResults: [],
   });
@@ -157,32 +160,33 @@ describe('藍方聽牌時只有自己證得出來的外白 — residualBlueVote�
     return a.vote;
   };
   const engineVote = (o: PlayerObservation, rules488: number): boolean => act(new HeuristicAgent(o.myPlayerId, undefined, undefined, { ...DEFAULT_AGENT_TUNING, rules488 }), o);
-  /** `layer`：沒有心情（殘差層）、溫度高的心情（`moodAct` 的票）、改用簡單判斷（`shallowAction`，簡單判斷也想投贊成）。 */
-  const knightVote = (o: PlayerObservation, rules488: number, layer: 'residual' | 'mood' | 'shallow'): boolean => {
-    const k = knight(o.myPlayerId, approving, { rules488 });
+  /** `layer`：沒有心情（殘差層）、溫度高的心情（`moodAct` 的票）、改用簡單判斷（`shallowAction`，簡單判斷也照 `wants`）。 */
+  const knightVote = (o: PlayerObservation, rules488: number, layer: 'residual' | 'mood' | 'shallow', wants: (o: PlayerObservation) => boolean): boolean => {
+    const k = knight(o.myPlayerId, voting(wants), { rules488 });
     if (layer !== 'residual') {
       Object.assign(k as unknown as Record<string, unknown>, {
-        moodRand: () => 0,
+        moodRand: () => 0.5,
         chatMood: { config: { aspects: [layer === 'mood' ? 'execution' : 'logic'] }, view: () => ({ level: 'tilt', intensity: 1, grudge: new Map(), trust: new Map() }) },
-        ...(layer === 'shallow' ? { shallow: { onGameStart: () => undefined, act: () => ({ type: 'team_vote', vote: true }) } } : {}),
+        ...(layer === 'shallow' ? { shallow: { onGameStart: () => undefined, act: (seen: PlayerObservation) => ({ type: 'team_vote', vote: wants(seen) }) } } : {}),
       });
     }
     return act(k, o);
   };
 
   for (const layer of ['residual', 'mood', 'shallow'] as const) {
-    it.each([['5p 2:0', five('merlin')], ['10p R4 2:1', ten]] as const)(`KnightAgent.act (${layer}), %s: the layer wants to approve; bit 1 on = Merlin still rejects, off = the approve goes out`, (_name, o) => {
+    it.each([['5p 2:0', five('merlin')], ['10p R4 2:1', ten]] as const)(`KnightAgent.act (${layer}), %s: a layer that approves on what only Merlin sees: bit 1 on = still a reject, off = the approve goes out`, (_name, o) => {
       expect(DEFAULT_AGENT_TUNING.rules488 & 1).toBe(1);
       for (const [rules488, approve] of [[DEFAULT_AGENT_TUNING.rules488, false], [1, false], [DEFAULT_AGENT_TUNING.rules488 & ~1, true], [0, true]] as const) {
         expect(engineVote(o, rules488), `engine, rules488=${rules488}`).toBe(approve);
-        expect(knightVote(o, rules488, layer), `knight, rules488=${rules488}`).toBe(approve);
+        expect(knightVote(o, rules488, layer, PRIVATE), `knight, rules488=${rules488}`).toBe(approve);
       }
     });
 
-    it(`KnightAgent.act (${layer}): the loyal of the same seat has no private proof — his layer may still turn the engine's reject into an approve`, () => {
-      const o = five('loyal');
-      expect(engineVote(o, DEFAULT_AGENT_TUNING.rules488)).toBe(false);
-      expect(knightVote(o, DEFAULT_AGENT_TUNING.rules488, layer)).toBe(true);
+    it(`KnightAgent.act (${layer}): a knight who approves as the loyal of the seat too votes the same as Merlin (a lone reject would mark him as well)`, () => {
+      for (const o of [five('loyal'), five('merlin')]) {
+        expect(engineVote(o, DEFAULT_AGENT_TUNING.rules488)).toBe(false);
+        expect(knightVote(o, DEFAULT_AGENT_TUNING.rules488, layer, ANYONE)).toBe(true);
+      }
     });
   }
 });
