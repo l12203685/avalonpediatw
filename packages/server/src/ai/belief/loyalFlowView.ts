@@ -73,6 +73,8 @@ export const LOYAL_FLOW_TERMS = [
   'redOppose',
   // 2026-12-23（#589，`late`：忠臣讀第 3–5 局；`docs/ai/LOYAL_VIEW.md` §18）：對照自己開過的外白、洗尾、保尾。
   'selfContra', 'washTail', 'keepTail',
+  // 2026-12-24（#678，`leaderReads.ts`）：把每一次派隊當成回應來讀。
+  'correct', 'correctMate', 'extendSeat', 'putIn', 'leftOut', 'relay', 'twoMates', 'smallFix', 'solo', 'keepCore',
 ] as const;
 export type LoyalFlowTerm = (typeof LOYAL_FLOW_TERMS)[number];
 export type LoyalFlowStrengths = Readonly<Record<LoyalFlowTerm, number>>;
@@ -90,6 +92,8 @@ export const LOYAL_FLOW_LOGIC: LoyalFlowStrengths = {
   redOppose: 1.5,
   // 2026-12-23 第 3–5 局的新讀法（邏輯值，沒有為了過題調）：selfContra = whiteRecip（自己前後不一致）、washTail = snub（一紅一藍）、keepTail = keep（同一邊）。
   selfContra: 1.1, washTail: 0.5, keepTail: 0.3,
+  // 2026-12-24 `leaderReads`：真人牌譜校準（`docs/ai/LOYAL_VIEW.md` §19）。twoMates 的份量就是要扣掉的那一份，不另外乘。
+  correct: 0.4, correctMate: 0.4, extendSeat: 0.2, putIn: 0.2, leftOut: 0.3, relay: 0.15, twoMates: 1, smallFix: 0.5, solo: 0.2, keepCore: 0.3,
 };
 
 /**
@@ -207,6 +211,8 @@ export interface LoyalFlowViewCfg {
   maxRound: number;
   /** 忠臣再讀第 maxRound 局之後的提議與票（`LOYAL_FLOW_LATE_*` 位元；沒有 = 0 = 不讀）。 */
   late?: number;
+  /** 把每一次派隊當成回應來讀（`leaderReads.ts` 的位元；沒有 = 不讀）。只有忠臣；派西的接點在派西那邊（#678）。 */
+  leader?: number;
   /** 強度（沒給 = `LOYAL_FLOW_VIEW`）。 */
   strengths?: LoyalFlowStrengths;
 }

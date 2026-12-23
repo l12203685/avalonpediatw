@@ -263,6 +263,7 @@ describe('AgentTuning — flags', () => {
       'lakeNoTwoFailTeam=1', // 站長 2026-12-14
       'leaderOppVote51=1',
       'leaderOppVote51Delta=0.05',
+      'leaderReads=127',
       'leaderSelfApprove',
       'leaderSelfApproveOffTeam',
       'loyalFlowLate=7',

@@ -2161,6 +2161,13 @@ export interface AgentTuning extends ConsensusTuningRB {
    */
   loyalFlowLate: number;
   /**
+   * 2026-12-24 把每一次派隊當成回應來讀（#678；`belief/leaderReads.ts`、`docs/ai/LOYAL_VIEW.md` §19）：他留誰、換誰、哪個角色會這樣派。只有忠臣，要 `loyalFlowView` 開著。位元：
+   * 1 = 修正（換掉的人和上一位隊長至少一個紅，多半是被換掉的隊員）與延伸（認同留下的人）；2 = 只有超出他本來會派的範圍才算；4 = 好幾位隊長各自帶到同一群人；
+   * 8 = 奧伯倫不認識隊友、相認的紅只有三個；16 = 大家信的隊只拿掉一個人；32 = 強制局也讀內容、獨自帶上來的人和他同命；64 = 外灑重新校準、沿用成功隊不加疑。
+   * 0 = 關（逐位元和以前相同）。**預設 127**。
+   */
+  leaderReads: number;
+  /**
    * 第 36 回合：`beliefLeadRecursive` 適用的挑隊，遞迴後驗和第 0 層後驗的世界權重混合（λ·遞迴 ＋ (1 − λ)·第 0 層）；0 = 關（只用遞迴後驗）。\n挑出來的隊留在現行的附近，只往遞迴讀法傾斜（第 35 回合 `LR1s2`：強者點的全藍上升、但逐點一致掉）。
    * **第 36 回合預設 0.5**，和 `beliefLeadRecursive=1`、`beliefRecursiveLeadScope=2` 一起（只在第 1 局失敗之後的第 2 局；三組 6000 組合併 +0.98 [+0.70, +1.27]，
    * 強者點的量尺 −0.010 [−0.071, +0.046]、逐點一致 12.51 → 12.54%）。
@@ -2716,6 +2723,7 @@ export const AGENT_TUNING_KEYS: readonly AgentTuningKey[] = [
   'merlinLoyalBaseR',
   'loyalInterval',
   'loyalFlowLate',
+  'leaderReads',
   'beliefLeadBlend',
   'goodBayesR4Mix',
   'beliefRecursiveLeadScope',
@@ -3195,6 +3203,7 @@ export const LEGACY_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   merlinLoyalBaseR: 0,
   loyalInterval: 0,
   loyalFlowLate: 0,
+  leaderReads: 0,
   beliefLeadBlend: 0,
   goodBayesR4Mix: false,
   beliefRecursiveLeadScope: 0,
@@ -3839,6 +3848,8 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   loyalInterval: 3,
   // 2026-12-23 忠臣讀第 3 局以後的派票與投票（#589；LOYAL_VIEW.md §18）：7 = 第 3–5 局的提議與外白 ＋ 強制局的隊長 ＋ 洗尾／保尾。照百科的讀法預設開，量測照實記錄。
   loyalFlowLate: 7,
+  // 2026-12-24 把每一次派隊當成回應來讀（#678；LOYAL_VIEW.md §19）。
+  leaderReads: 127,
   percivalFlowLate: 1, // 派西兩個世界挑隊延伸到第 3 局（wiki-176 思考 SOP；0:2 照 wiki-207 一只看開不開藍）；第 4、5 局（位元 2、4）先關，見 #590 PR 的量測
   beliefLeadBlend: 0.5,
   goodBayesR4Mix: false,
@@ -4317,6 +4328,7 @@ export const AGENT_TUNING_ENV: Readonly<Record<AgentTuningKey, string>> = Object
   merlinLoyalBaseR: 'AVALON_TUNING_MERLIN_LOYAL_BASE_R',
   loyalInterval: 'AVALON_TUNING_LOYAL_INTERVAL',
   loyalFlowLate: 'AVALON_TUNING_LOYAL_FLOW_LATE',
+  leaderReads: 'AVALON_TUNING_LEADER_READS',
   beliefLeadBlend: 'AVALON_TUNING_BELIEF_LEAD_BLEND',
   goodBayesR4Mix: 'AVALON_TUNING_GOOD_BAYES_R4_MIX',
   beliefRecursiveLeadScope: 'AVALON_TUNING_BELIEF_RECURSIVE_LEAD_SCOPE',
@@ -5164,6 +5176,11 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     const value = raw === undefined ? 1 : /^[0-3]$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
     if (!Number.isInteger(value) || value < 0 || value > 3) throw new Error(`loyalInterval needs 0–3 (bits: 1 = team pick, 2 = vote), got "${raw}"`);
     return { loyalInterval: value };
+  }
+  if (name === 'leaderReads') {
+    const value = raw === undefined ? 127 : /^\d{1,3}$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
+    if (!Number.isInteger(value) || value < 0 || value > 127) throw new Error(`leaderReads needs 0–127 (bits: see AgentTuning.leaderReads), got "${raw}"`);
+    return { leaderReads: value };
   }
   if (name === 'loyalFlowLate') {
     const value = raw === undefined ? 7 : /^[0-7]$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
