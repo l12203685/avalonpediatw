@@ -8,14 +8,13 @@
  *   PEARL_CODE_REF     預設 main
  *   PEARL_CODE_PATH    預設 dist/pearl.cjs
  *
- * 搬家期間：私人程式庫讀不到就先用內建的那份（BUILTIN），確認讀得到之後再拿掉內建的。
+ * 讀不到就隔一陣子再試（5 秒、30 秒、2 分，之後每 5 分鐘），載到為止。
  * 從不丟錯，阿瓦隆的啟動不受影響；log 和狀態只有代碼。
  */
 import { createHash } from 'crypto';
 import { createRequire } from 'module';
 import vm from 'vm';
 import type { Express, Request, Response } from 'express';
-import * as builtin from './pearl';
 
 export const PRIVATE_BOT_API = 1;
 export const PRIVATE_BOT_WEBHOOK_PATH = '/webhook/line/pearl';
@@ -23,6 +22,7 @@ const REQUIRED = ['PEARL_LINE_CHANNEL_ACCESS_TOKEN', 'PEARL_LINE_CHANNEL_SECRET'
 const FETCH_TIMEOUT_MS = 20_000;
 /** webhook 比程式早到時等多久；等不到回 503，LINE 會重送。 */
 const WEBHOOK_WAIT_MS = 10_000;
+const RETRY_MS = [5_000, 30_000, 120_000, 300_000];
 
 export interface PrivateBot {
   HOST_API: number;
@@ -34,27 +34,13 @@ export interface PrivateBot {
 }
 
 export interface PrivateBotCodeStatus {
-  source: 'off' | 'loading' | 'private' | 'builtin';
+  source: 'off' | 'loading' | 'private';
   /** 載入的檔案內容 sha256 前 12 碼。 */
   version: string | null;
   error: string | null;
 }
 
 export type PrivateBotStatus = object & { code: PrivateBotCodeStatus };
-
-export const BUILTIN: PrivateBot = {
-  HOST_API: PRIVATE_BOT_API,
-  initialize: (env) => builtin.initializePearl(env),
-  start: () => builtin.startPearlAfterListen(),
-  flush: () => builtin.flushPearl(),
-  status: () => builtin.pearlStatus(),
-  handleWebhook: async (req, res) => {
-    const sync = builtin.getPearlSync();
-    if (!sync) return false;
-    await sync.handleWebhook(req, res);
-    return true;
-  },
-};
 
 /** 跑下載來的 CommonJS 檔；require 用伺服器自己的 node_modules。 */
 export function evaluateBot(code: string): PrivateBot {
@@ -98,12 +84,15 @@ const errorCode = (err: unknown): string => {
   return /^(no-token|network|api-mismatch|http-\d{3})$/.test(m) ? m : 'load-failed';
 };
 
+/** 重新初始化就讓上一輪的重試停下來。 */
+let current = 0;
 let bot: PrivateBot | null = null;
 let ready: Promise<PrivateBot | null> = Promise.resolve(null);
 let code: PrivateBotCodeStatus = { source: 'off', version: null, error: null };
 
 /** 開始下載（不等）。必填變數沒設齊 → 什麼都不做。 */
-export function initializePrivateBot(env: NodeJS.ProcessEnv = process.env, opts: { fetchImpl?: typeof fetch; fallback?: PrivateBot } = {}): Promise<PrivateBot | null> {
+export function initializePrivateBot(env: NodeJS.ProcessEnv = process.env, opts: { fetchImpl?: typeof fetch; retryMs?: number[] } = {}): Promise<PrivateBot | null> {
+  const run = ++current;
   bot = null;
   code = { source: 'off', version: null, error: null };
   if (REQUIRED.some((k) => !(env[k] || '').trim())) {
@@ -112,16 +101,23 @@ export function initializePrivateBot(env: NodeJS.ProcessEnv = process.env, opts:
   }
   code = { source: 'loading', version: null, error: null };
   ready = (async (): Promise<PrivateBot | null> => {
-    let loaded: PrivateBot;
-    try {
-      const text = await downloadBot(env, opts.fetchImpl);
-      loaded = evaluateBot(text);
-      code = { source: 'private', version: createHash('sha256').update(text).digest('hex').slice(0, 12), error: null };
-    } catch (err) {
-      loaded = opts.fallback ?? BUILTIN;
-      code = { source: 'builtin', version: null, error: errorCode(err) };
+    const waits = opts.retryMs ?? RETRY_MS;
+    let loaded: PrivateBot | null = null;
+    for (let i = 0; !loaded; i++) {
+      try {
+        const text = await downloadBot(env, opts.fetchImpl);
+        loaded = evaluateBot(text);
+        code = { source: 'private', version: createHash('sha256').update(text).digest('hex').slice(0, 12), error: null };
+      } catch (err) {
+        const error = errorCode(err);
+        if (error !== code.error) console.warn(`[private bot] not loaded (${error})`);
+        code = { source: 'loading', version: null, error };
+        if (run !== current) return null;
+        await new Promise((r) => setTimeout(r, waits[Math.min(i, waits.length - 1)]).unref());
+      }
+      if (run !== current) return null;
     }
-    console.log(`[private bot] code=${code.source}${code.error ? ` (${code.error})` : ''}`);
+    console.log('[private bot] code=private');
     try {
       loaded.initialize(env);
     } catch (err) {
