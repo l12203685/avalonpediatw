@@ -954,13 +954,17 @@ describe('白話理由第二批（#596、#600）', () => {
     expect(say({}, blue, { ...open, redLakeDisguise50: 1 })).toMatch(/^它湖 \d家（不是它認得的隊友）：它這次裝成好人來湖，挑的是忠臣坐它的位子會湖的人。$/);
   });
 
-  /** 真的 AI騎士（KnightAgent），模仿層固定湖 `lake`、宣告 `claim`（沒給 = 不換）。 */
+  /** 真的 AI騎士（KnightAgent），模仿層固定湖 `lake`、宣告 `claim`（沒給 = 不換）。引擎有些宣告是抽的：每次都用同一個種子，引擎本來的決定才會一樣。 */
   const layered = (id: string, tuning: typeof DEFAULT_AGENT_TUNING, over: { lake?: string; claim?: 'good' | 'evil' | null }): KnightAgent => {
     const k = new KnightAgent(id, tuning, null);
     Object.assign(k.residualPolicy, {
       lakeTarget: (_o: unknown, _v: unknown, engine: string) => over.lake ?? engine,
       lakeClaim: (_o: unknown, _t: unknown, _a: unknown, engine: 'good' | 'evil' | null) => (over.claim === undefined ? engine : over.claim),
     });
+    const pick = k.pickLakeTarget.bind(k);
+    const declare = k.declareLake.bind(k);
+    k.pickLakeTarget = (...a): string => withSeededRandom('lake', () => pick(...a));
+    k.declareLake = (...a): 'good' | 'evil' | null => withSeededRandom('claim', () => declare(...a));
     return k;
   };
 
