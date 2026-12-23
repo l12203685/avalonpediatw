@@ -20,8 +20,10 @@ import { HeuristicAgent } from '../ai/HeuristicAgent';
 import { buildPublicCertainty } from '../ai/belief/Certainty';
 import { enforceObserverRules, exposedRed, observerLakeBreach } from '../ai/ObserverRules';
 import { enforceIronRules, ironFixDeclare, ironFixLake } from '../ai/IronGate';
-import { saveTimeKeepsApprove91 } from '../ai/Realism91';
+import { saveTimeKeepsApprove91, saveTimeWithheld91 } from '../ai/Realism91';
+import { merlinSeatLoyalObs } from '../ai/MerlinLoyalBase';
 import { percivalSeatRulesBreach } from '../ai/PercivalR1Lead';
+import { r1p1ComboOk } from '../ai/forward/ForwardAgent';
 import type { AgentTuning } from '../ai/AgentTuning';
 import type { AgentAction, PlayerObservation } from '../ai/types';
 import { deriveValidLakeTargets } from '../ai/LakePolicy';
@@ -86,6 +88,14 @@ export function residualCopyBreach(obs: PlayerObservation, team: readonly string
   if (!prev || prev.length !== team.length) return false;
   const k = teamKey(team);
   return k === teamKey(prev) && teamKey(engineTeam) !== k;
+}
+
+/**
+ * `rules488` 位元 2（Issue #488 A）：第 1 局第 1 次提議的禁派組合是站長給「所有玩家」的規則——殘差層／心情也換不進來
+ * （引擎自己的隊已經過 `ForwardAgent.enforceR1P1Ban`）。兩個陣營都一樣。
+ */
+function bannedFirstTeam(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, team: readonly string[]): boolean {
+  return ((tuning.rules488 ?? 0) & 2) !== 0 && !r1p1ComboOk(obs, team);
 }
 
 /** 殘差層出錯、退回引擎決定的次數（只記次數）。 */
@@ -164,7 +174,8 @@ export function blueTeamBreach(tuning: Readonly<AgentTuning>, obs: PlayerObserva
 
 /**
  * 殘差層的隊：前幾名裡第一個可以用的（引擎的隊本身一定可以）；都不行 → 引擎的隊。
- * 不能用 = 照抄同一局上一次提議而引擎沒有照抄（`residualCopyBreach`，兩個陣營），或藍方座位破了藍方硬規則（`blueTeamBreach`）。
+ * 不能用 = 照抄同一局上一次提議而引擎沒有照抄（`residualCopyBreach`，兩個陣營）、第 1 局第 1 次提議的禁派組合（`bannedFirstTeam`，兩個陣營），
+ * 或藍方座位破了藍方硬規則（`blueTeamBreach`）。
  * 紅方座位沒有照抄時和以前一樣是第一名（`applyResidualAction`）。
  */
 export function residualTeam(r: KnightPolicy, tuning: Readonly<AgentTuning>, obs: PlayerObservation, engineTeam: readonly string[]): string[] {
@@ -172,7 +183,7 @@ export function residualTeam(r: KnightPolicy, tuning: Readonly<AgentTuning>, obs
   const blue = (obs.seatTeam ?? obs.myTeam) === 'good';
   for (const { team } of r.rankTeams(obs, engineTeam, 5)) {
     if (teamKey(team) === engineKey) return team;
-    if (residualCopyBreach(obs, team, engineTeam)) continue;
+    if (residualCopyBreach(obs, team, engineTeam) || bannedFirstTeam(tuning, obs, team)) continue;
     // 第 94 回合 `knightRideGuard94`（站長裁定 2026-12-03 #371 起預設開）：紅方座位不把引擎沒騎著的公開乾淨核心換成騎著核心的隊。
     if (!blue && knightRideBreach94(tuning, obs, team, engineTeam)) continue;
     // 第 95 回合 `knightCopyAny95`／`knightExactCopy95`（預設開：站長 12/02 少照派延伸到 AI騎士 那一層，12/03 練習房回饋）、`neiHeiConsistency95`（預設關）：照抄同一局前面任何一次提議；完全照派；放了內黑的人又放他內黑過的那一隊其他人全部。
@@ -268,6 +279,16 @@ function blueApproveBlocked(_tuning: Readonly<AgentTuning>, obs: PlayerObservati
   if (goodVoteGate(obs, BLUE_LOGIC_GATES) !== null) return true;
   const team = obs.proposedTeam ?? [];
   return (obs.currentRound ?? 1) >= 3 && obs.failCount < 4 && obs.myRole === 'merlin' && team.some((id) => obs.knownEvils.includes(id));
+}
+
+/**
+ * 引擎之後的每一層（殘差層、心情、簡單判斷）看到的局面。平常就是自己的局面；`rules488` 位元 1、16 管的那一格
+ * （Issue #488 B：只有自己看得到的資訊才證得出這一隊不可能失敗，`saveTimeWithheld91`）換成坐在同一個位置的忠臣看到的——
+ * 引擎投反對或贊成都一樣，同一位騎士當忠臣也會贊成才贊成（站長 2026-11-04「忠臣做得到 梅林跟派西維爾才能做」），看得到的紅、拇指影響不了這張票。
+ * 不是一律反對：第 4 局照派成功的隊再加一人這種大家都贊成的隊，只有梅林反對一樣會被認出來。
+ */
+function layerView(tuning: Readonly<AgentTuning>, obs: PlayerObservation, engine: AgentAction): PlayerObservation {
+  return engine.type === 'team_vote' && saveTimeWithheld91(tuning, obs) ? merlinSeatLoyalObs(obs) : obs;
 }
 
 /**
@@ -382,7 +403,7 @@ export class KnightAgent extends HeuristicAgent {
       case 'team_select': {
         if (engine.type !== 'team_select' || s.teamIds.length !== engine.teamIds.length) return null;
         const same = teamKey(s.teamIds) === teamKey(engine.teamIds);
-        return !same && (residualCopyBreach(obs, s.teamIds, engine.teamIds) || blueTeamBreach(this.tuning, obs, s.teamIds, engine.teamIds)) ? null : s;
+        return !same && (residualCopyBreach(obs, s.teamIds, engine.teamIds) || bannedFirstTeam(this.tuning, obs, s.teamIds) || blueTeamBreach(this.tuning, obs, s.teamIds, engine.teamIds)) ? null : s;
       }
       case 'team_vote':
         if (engine.type !== 'team_vote' || obs.failCount >= 4) return null;
@@ -426,7 +447,7 @@ export class KnightAgent extends HeuristicAgent {
         const engineKey = teamKey(a.teamIds);
         const cands = r.teamScores(obs, a.teamIds, 8)
           .filter(({ team }) => teamKey(team) === engineKey
-            || (!residualCopyBreach(obs, team, a.teamIds) && (!blue || !blueTeamBreach(this.tuning, obs, team, a.teamIds))));
+            || (!residualCopyBreach(obs, team, a.teamIds) && !bannedFirstTeam(this.tuning, obs, team) && (!blue || !blueTeamBreach(this.tuning, obs, team, a.teamIds))));
         if (cands.length === 0) return a;
         const z = cands.map(({ team, z: s }) => s - MOOD.grudge * maxOver(team, v.grudge) + MOOD.trust * maxOver(team, v.trust));
         return { type: 'team_select', teamIds: [...cands[pickTempered(z, T, this.moodRand)].team] };
@@ -463,9 +484,10 @@ export class KnightAgent extends HeuristicAgent {
     const v = this.moodView(obs);
     // 表壞認定規則（ObserverRules.ts）：殘差層／心情換掉的提議與票也要過（兩個陣營都一樣；已經被公開證明是紅的座位不管）。
     return safely(() => {
+      const seen = layerView(this.tuning, obs, a);
       // 第 98 回合 `overFail98c`：殘差層換出來的牌也一樣（同一個固定雜湊，引擎那一步已經換過時結果不變；關著 → 同一個物件）。
       // `redKeepCard99`（RedKeepCard99.ts）：殘差層／心情換出來的牌也照「相認紅同隊：舊的照慣性、新進的看隊友上次的牌」（關著 → 同一個物件）；定案的牌再記一次。
-      const r = keepCard99(this.tuning, obs, loneRedCard98(this.tuning, obs, v ? this.moodAct(obs, a, v) : this.residualAct(obs, a)));
+      const r = keepCard99(this.tuning, obs, loneRedCard98(this.tuning, obs, v ? this.moodAct(seen, a, v) : this.residualAct(seen, a)));
       const o = (this.tuning.showBadRules ?? 0) > 0 ? enforceObserverRules(obs, r) : r;
       // 鐵邏輯（IronGate.ts；沒有開關）：殘差層／心情換掉的提議與票也要過。
       // （閘門只管提議與票、不動任務牌，所以任務牌在這裡就定案了：先記下來，最後一步照舊無條件過閘門。）
@@ -476,7 +498,10 @@ export class KnightAgent extends HeuristicAgent {
 
   override pickLakeTarget(obs: PlayerObservation, validTargets?: readonly string[]): string {
     const t = super.pickLakeTarget(obs, validTargets);
-    return ironFixLake(obs, validTargets ?? deriveValidLakeTargets(obs), guardedLakeTarget(this.tuning, obs, t, this.pickLakeTarget0(obs, validTargets, t)));
+    const layer = guardedLakeTarget(this.tuning, obs, t, this.pickLakeTarget0(obs, validTargets, t));
+    // 理由要說得出鐵邏輯和模仿層各換成誰（explain.ts；決策不讀）；引擎的規則挑的人、走的規則 `super` 已經記了。
+    if (this.lastLake?.target) Object.assign(this.lastLake.target, { gated: t, layer });
+    return ironFixLake(obs, validTargets ?? deriveValidLakeTargets(obs), layer);
   }
 
   private pickLakeTarget0(obs: PlayerObservation, validTargets: readonly string[] | undefined, t: string): string {

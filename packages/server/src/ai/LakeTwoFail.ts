@@ -14,7 +14,7 @@ import type { AgentTuning } from './AgentTuning';
 import type { PlayerObservation } from './types';
 import { evilCountFor } from './worlds';
 
-/** 一支要避開的兩張失敗任務隊：`others` 是自己以外的隊員，`mine` 是持湖者在不在隊上，`fails` 是失敗張數。 */
+/** 一支要避開的兩張失敗任務隊：`others` 是自己以外的隊員，`mine` 是持湖者在不在隊上，`fails` 是那一局實際開出的失敗張數（白話照實寫，#600）。 */
 export interface TwoFailTeam {
   others: string[];
   mine: boolean;
@@ -56,9 +56,17 @@ export function mordredSeats(obs: PlayerObservation): string[] {
   return teams.length === 0 ? [] : obs.allPlayerIds.filter((id) => id !== obs.myPlayerId && !seen.has(id) && teams.every((q) => q.team.includes(id)));
 }
 
-/** `targets` 濾掉莫德雷德可能是的人：後面還有湖時才濾（湖到他就把下一湖交給紅方；最後一湖沒有這個代價）。全部被濾掉時照原本的名單。 */
+/**
+ * 梅林的例外現在用不用：理由是「湖到他就把下一湖交給紅方」，所以最後一湖沒有；紅方已兩勝也沒有——那時不顧慮下一湖在誰手上
+ * （站長 10/13「兩紅時湖中不一定要湖好人」、11/12 權重 0）。
+ */
+export function mordredAvoidNow(obs: PlayerObservation): boolean {
+  return obs.questResults.length < 4 && obs.questResults.filter((r) => r === 'fail').length < 2;
+}
+
+/** `targets` 濾掉莫德雷德可能是的人（`mordredAvoidNow` 時才濾）。全部被濾掉時照原本的名單。 */
 export function offMordredSeats(obs: PlayerObservation, targets: readonly string[]): string[] {
-  const out = new Set(obs.questResults.length < 4 ? mordredSeats(obs) : []);
+  const out = new Set(mordredAvoidNow(obs) ? mordredSeats(obs) : []);
   const kept = targets.filter((id) => !out.has(id));
   return kept.length > 0 ? kept : [...targets];
 }

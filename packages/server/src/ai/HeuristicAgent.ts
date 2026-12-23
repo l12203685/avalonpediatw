@@ -30,6 +30,7 @@ import { AVALON_CONFIG } from '@avalon/shared';
 import {
   pickLakeTarget as lakePolicyPickTarget,
   declareLake as lakePolicyDeclare,
+  type LakeTrace,
   deriveValidLakeTargets,
 } from './LakePolicy';
 import { PriorLookup, type Difficulty } from './priors/PriorLookup';
@@ -758,7 +759,7 @@ function forwardReasoningEnabled(): boolean {
 function createForwardAgent(
   agentId: string,
   baseline: HeuristicAgent,
-): { act: (obs: PlayerObservation) => AgentAction } {
+): ForwardAgent {
   return new ForwardAgent(agentId, baseline);
 }
 
@@ -881,6 +882,19 @@ export class HeuristicAgent implements AvalonAgent {
   }
 
   /**
+   * 解釋端用（決策不讀）：上一個決定拿到的觀察、走的前向推理（它的 `last` = 當時的動作和軌跡）、所有層之後的動作（鐵邏輯閘門之前）。
+   * 理由照這一份說（explain.ts `decisionOf`），不必重算：重算會重新抽籤，講成別的分支，也多花一次決策的 CPU。
+   */
+  lastForward: { obs: PlayerObservation; forward: ForwardAgent; action: AgentAction } | null = null;
+
+  /**
+   * 解釋端用（決策不讀）：上一次持湖的觀察、挑的對象、宣告。`engine` = 引擎的規則挑的人、`rule` = 走的是哪一條。AI騎士 另外填（KnightAgent）：
+   * `gated` = 引擎自己的鐵邏輯閘門之後的；`layer` = 模仿層換過之後的（沒有換 = 跟 `gated` 一樣），最後一步的鐵邏輯閘門還可能再換掉它。
+   * 沒有填 = 沒有模仿層，閘門之後的就是真的湖的人。
+   */
+  lastLake: { obs: PlayerObservation; target?: LakeTrace & { engine: string; gated?: string; layer?: string }; claim?: { targetId: string; engine: 'good' | 'evil' | null } } | null = null;
+
+  /**
    * 派西的五條線（`percivalLines`，PercivalLines.ts）：派西的提議與投票在所有層之後、鐵邏輯之前再看一次（關著：同一個動作）。
    * 派西 1-1 當隊長（`percivalR1Seats`，PercivalR1Lead.ts；Edward 2026-12-10「100% 不會派 4 和 8」「先決定要不要外灑」「當然是全套用」）：
    * 同一個位置換成校正後的派法（不派姆指、外灑是混合策略、下一個隊長與夾姆指低頻）。
@@ -891,7 +905,9 @@ export class HeuristicAgent implements AvalonAgent {
    * 派完自己拿湖的尾家（`lakeValue` 位元 2，只有強制局，LakeValue.ts；百科 wiki-206「派隊和湖中要合起來想」）：最後在差不多穩的隊裡挑這一湖最有用的。
    */
   private act0(obs: PlayerObservation): AgentAction {
-    return lakePlanTeam(this.tuning, obs, percivalLinesVote(this.tuning, obs, percivalLinesTeam(this.tuning, obs, percivalFlowLeadTeam(this.tuning, obs, percivalR1LeadTeam(this.tuning, obs, loyalIntervalVote(this.tuning, obs, loyalIntervalTeam(this.tuning, obs, this.act1(obs))))))));
+    const action = lakePlanTeam(this.tuning, obs, percivalLinesVote(this.tuning, obs, percivalLinesTeam(this.tuning, obs, percivalFlowLeadTeam(this.tuning, obs, percivalR1LeadTeam(this.tuning, obs, loyalIntervalVote(this.tuning, obs, loyalIntervalTeam(this.tuning, obs, this.act1(obs))))))));
+    if (this.lastForward?.obs === obs) this.lastForward.action = action;
+    return action;
   }
 
   private act1(obs: PlayerObservation): AgentAction {
@@ -927,7 +943,9 @@ export class HeuristicAgent implements AvalonAgent {
       // composition, the copy rules, the practice-room split and the own-lake word stay; the interval method in act0 still runs after it).
       // Round 98 `overFail98c` (Round98.ts): a lone red's fail card may turn into a success when a red it cannot see may be on the team (off: unchanged).
       // `redKeepCard99` (RedKeepCard99.ts): two recognised reds on one team — the one who already played a mission keeps its card, the newcomer reads the mate's last card from the record (off: unchanged, nothing remembered).
-      return this.keptCard99(obs, loneRedCard98(this.tuning, obs, exactPick53Team(this.tuning, obs, fa.act(obs))));
+      const action = this.keptCard99(obs, loneRedCard98(this.tuning, obs, exactPick53Team(this.tuning, obs, fa.act(obs))));
+      this.lastForward = { obs, forward: fa, action };
+      return action;
     }
 
     switch (obs.gamePhase) {
@@ -985,9 +1003,11 @@ export class HeuristicAgent implements AvalonAgent {
    * Same policy SelfPlayEngine uses (see `LakePolicy.pickLakeTargetForTeam`).
    */
   pickLakeTarget(obs: PlayerObservation, validTargets?: readonly string[]): string {
+    const trace: LakeTrace = { rule: 'other' };
     const t = validTargets === undefined
-      ? lakePolicyPickTarget(obs, undefined, this.tuning)
-      : lakePolicyPickTarget(obs, validTargets, this.tuning);
+      ? lakePolicyPickTarget(obs, undefined, this.tuning, trace)
+      : lakePolicyPickTarget(obs, validTargets, this.tuning, trace);
+    this.lastLake = { obs, target: { engine: t, ...trace } };
     // 鐵邏輯（IronGate.ts；沒有開關）：湖的最後一步。
     return ironFixLake(obs, validTargets ?? deriveValidLakeTargets(obs), t);
   }
@@ -1003,7 +1023,9 @@ export class HeuristicAgent implements AvalonAgent {
     targetId: string,
     trueFaction: 'good' | 'evil' | undefined,
   ): 'good' | 'evil' | null {
-    return lakePolicyDeclare(obs, targetId, trueFaction, this.tuning);
+    const engine = lakePolicyDeclare(obs, targetId, trueFaction, this.tuning);
+    this.lastLake = { ...(this.lastLake?.obs === obs ? this.lastLake : { obs }), claim: { targetId, engine } };
+    return engine;
   }
 
   // ── Memory lifecycle ────────────────────────────────────────

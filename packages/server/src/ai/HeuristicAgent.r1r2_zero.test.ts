@@ -9,8 +9,14 @@ import type { AvalonAgent, PlayerObservation } from './types';
 import { ForwardAgent } from './forward/ForwardAgent';
 import { IRON_TRACE } from './IronGate';
 import { isForwardRoutingActive } from './explain';
-import { consensusActRB } from './consensus/ConsensusTeam';
+import { consensusActRB, machineOf, teamViolates } from './consensus/ConsensusTeam';
+import type { AgentTuning } from './AgentTuning';
 import { isPercivalR1SpillLeaderVote } from './PercivalR1Lead';
+import { certainlyPasses } from './Realism91';
+import { buildCertainty } from './belief/Certainty';
+import { loyalViewOf } from './RedR1Teammate';
+import { leaderSelfApproveReason } from './GoodLeadConsistent';
+import { merlinSeatLoyalObs } from './MerlinLoyalBase';
 
 /**
  * Edward 2026-04-24 batch 8 — R1-R2 zero-anomaly invariant.
@@ -343,7 +349,13 @@ describe('production path (ForwardAgent) · R1–R2 anomaly votes only where the
     return Object.assign(next, { state: () => a });
   }
   const CONSENSUS = 'consensus layer (consensusLayerRB): a lean-red / iron-red seat on the team';
-  interface Anomaly { players: number; game: number; role: string; round: number; attempt: number; kind: 'inner black' | 'outer white'; rule: string; spillLeader: boolean }
+  interface Anomaly {
+    players: number; game: number; role: string; round: number; attempt: number; kind: 'inner black' | 'outer white'; rule: string; spillLeader: boolean;
+    /** 自己派的隊（`leaderSelfApproveReason`：這一次的隊長，或這一局自己派過、又被別人照派）。 */
+    ownTeam: boolean;
+    /** 坐在同一個位置、不看拇指／看得到的紅的忠臣，共識層的格子也說這一隊要反對（只在共識層的內黑上算）。 */
+    seatLoyalRejects: boolean | null;
+  }
   /** The documented exceptions, by the rule the vote came from (the decision trace of a shadow replay). */
   function allowed(a: Anomaly): boolean {
     // 派西 1-1 外灑：隊長對自己的隊投贊成（Edward 2026-12-10「當然是全套用」）。
@@ -353,19 +365,23 @@ describe('production path (ForwardAgent) · R1–R2 anomaly votes only where the
     }
     if (a.rule.includes('D3 stage 1')) return a.role === 'loyal' && a.kind === 'outer white';
     if (a.rule.includes('D3 stage 2')) return (a.role === 'merlin' || a.role === 'percival') && a.kind === 'outer white';
-    if (a.rule === CONSENSUS) return a.players === 10 && a.kind === 'inner black' && ['loyal', 'percival', 'merlin'].includes(a.role);
+    // 共識層的內黑（`rules488` 位元 4、8，Issue #488 C 的規則面）：不對自己派的隊投（百科 wiki-148〈自派自黑？〉）；派西維爾的要同座位的忠臣的格子也反對
+    // （站長 2026-11-04「忠臣做得到 梅林跟派西維爾才能做」）。位元關著時會犯、開著時不犯的局面，逐格固定在 consensus/ConsensusLayer.test.ts。
+    if (a.rule === CONSENSUS) return a.players === 10 && a.kind === 'inner black' && !a.ownTeam && (['loyal', 'merlin'].includes(a.role) || (a.role === 'percival' && a.seatLoyalRejects === true));
     return a.rule.includes(IRON_TRACE) || a.rule.includes('表壞認定規則');
   }
-  async function scan(players: number, games: number): Promise<{ votes: number; anomalies: Anomaly[] }> {
+  /** 第 3 局起（非強制）的每一張票：`rule()` = 投出這一張的規則（影子重播）。 */
+  type LateVote = (v: { obs: PlayerObservation; vote: boolean; rule: () => string }) => void;
+  async function scan(players: number, games: number, tuning?: Partial<AgentTuning>, first = 0, late?: LateVote): Promise<{ votes: number; anomalies: Anomaly[] }> {
     const original = Math.random;
     const anomalies: Anomaly[] = [];
     let votes = 0;
     try {
-      for (let g = 0; g < games; g++) {
+      for (let g = first; g < first + games; g++) {
         const stream = mulberry32(4880000 + players * 1000 + g);
         Math.random = stream;
         const agents: AvalonAgent[] = Array.from({ length: players }, (_, i) => {
-          const inner = new HeuristicAgent(`P${i + 1}`);
+          const inner = new HeuristicAgent(`P${i + 1}`, undefined, undefined, tuning);
           return {
             agentId: inner.agentId,
             name: inner.name,
@@ -374,24 +390,34 @@ describe('production path (ForwardAgent) · R1–R2 anomaly votes only where the
             act: (obs: PlayerObservation) => {
               const before = stream.state();
               const action = inner.act(obs);
-              if (obs.gamePhase !== 'team_vote' || action.type !== 'team_vote' || (obs.currentRound ?? 1) > 2 || (obs.failCount ?? 0) >= 4) return action;
+              if (obs.gamePhase !== 'team_vote' || action.type !== 'team_vote' || (obs.failCount ?? 0) >= 4) return action;
+              // Which rule cast it: the same decision replayed on a shadow agent from the same point of the random stream
+              // (on a copy: the game's own stream is untouched).
+              const ruleOf = (): string => {
+                try {
+                  Math.random = mulberry32(before);
+                  const d = new ForwardAgent(obs.myPlayerId, new HeuristicAgent(obs.myPlayerId, undefined, undefined, { ...inner.tuning })).decide(obs);
+                  // `ForwardAgent.act` = `decide` + the consensus layer's vote step (it can only turn an approve into a reject).
+                  const after = consensusActRB(inner.tuning, { ...obs, seatTeam: obs.seatTeam ?? obs.myTeam }, d.action);
+                  const same = (x: typeof action): boolean => x.type === 'team_vote' && x.vote === action.vote;
+                  return same(d.action) ? d.reasoningTrace.summary : same(after) ? CONSENSUS : `replay differs: ${d.reasoningTrace.summary}`;
+                } finally {
+                  Math.random = stream;
+                }
+              };
+              // 第 3 局起的票只交給 `late`（`rules488` 位元 1 的測試）；第 1、2 局照下面逐張檢查。
+              if ((obs.currentRound ?? 1) > 2) { late?.({ obs, vote: action.vote, rule: ruleOf }); return action; }
               votes += 1;
               const on = (obs.proposedTeam ?? []).includes(obs.myPlayerId);
               if (on === action.vote) return action;
-              // Which rule cast it: the same decision replayed on a shadow agent from the same point of the random stream
-              // (on a copy: the game's own stream is untouched).
-              let rule = 'unknown';
-              try {
-                Math.random = mulberry32(before);
-                const d = new ForwardAgent(obs.myPlayerId, new HeuristicAgent(obs.myPlayerId, undefined, undefined, { ...inner.tuning })).decide(obs);
-                // `ForwardAgent.act` = `decide` + the consensus layer's vote step (it can only turn an approve into a reject).
-                const after = consensusActRB(inner.tuning, { ...obs, seatTeam: obs.seatTeam ?? obs.myTeam }, d.action);
-                const same = (x: typeof action): boolean => x.type === 'team_vote' && x.vote === action.vote;
-                rule = same(d.action) ? d.reasoningTrace.summary : same(after) ? CONSENSUS : `replay differs: ${d.reasoningTrace.summary}`;
-              } finally {
-                Math.random = stream;
-              }
-              anomalies.push({ players, game: g, role: obs.myRole, round: obs.currentRound ?? 1, attempt: (obs.failCount ?? 0) + 1, kind: on ? 'inner black' : 'outer white', rule, spillLeader: isPercivalR1SpillLeaderVote(obs) });
+              const rule = ruleOf();
+              const seatLoyalRejects = rule === CONSENSUS
+                ? teamViolates(machineOf(inner.tuning, merlinSeatLoyalObs(obs), 'loyal'), obs.proposedTeam ?? [], obs.currentLeader ?? '', obs.myPlayerId)
+                : null;
+              anomalies.push({
+                players, game: g, role: obs.myRole, round: obs.currentRound ?? 1, attempt: (obs.failCount ?? 0) + 1, kind: on ? 'inner black' : 'outer white', rule,
+                spillLeader: isPercivalR1SpillLeaderVote(obs), ownTeam: leaderSelfApproveReason(inner.tuning, obs) !== null, seatLoyalRejects,
+              });
               return action;
             },
           };
@@ -410,11 +436,43 @@ describe('production path (ForwardAgent) · R1–R2 anomaly votes only where the
     const { votes, anomalies } = await scan(players, games);
     expect(votes).toBeGreaterThan(games * players * 2);
     const bad = anomalies.filter((a) => !allowed(a));
-    const show = bad.slice(0, 8).map((a) => `game ${a.game} R${a.round}-P${a.attempt} ${a.role} ${a.kind}: ${a.rule}`).join('\n');
+    const show = bad.slice(0, 8).map((a) => `game ${a.game} R${a.round}-P${a.attempt} ${a.role} ${a.kind}${a.ownTeam ? ' (own team)' : ''}: ${a.rule}`).join('\n');
     expect(bad.length, `${bad.length} R1–R2 anomaly vote(s) outside the documented exceptions (${players} players):\n${show}`).toBe(0);
     // 第 1 局沒有任何公開資訊可以支持異常票：這批固定種子裡一張都不該有（梅林的 R1 外白就是 Issue #488 B）。
     // 唯一例外：派西隊長對自己 1-1 外灑的隊投贊成（Edward 2026-12-10「先決定要不要外灑」「當然是全套用」）。
     expect(anomalies.filter((a) => a.round === 1 && (a.role === 'merlin' || a.role === 'percival') && !(a.players === 10 && a.spillLeader))).toEqual([]);
+  }, 600_000);
+
+  // `rules488` 位元 1、16（Issue #488 B 的規則面，第 3 局起）：梅林／派西維爾在隊外、靠只有自己看得到的資訊證明「這隊不可能失敗」而投的贊成
+  // （`saveTime91` 位元 1）。位元 1 = 藍方聽牌時一張都沒有；加上位元 16 = 1:1 也沒有。紅方已經兩勝時不算（任務比隱藏重要，照舊）。
+  // 位元關著時會投、開著時不投的局面，逐格固定在 Realism91.test.ts（同樣走 `act()`）；這裡掃整局，先確認位元關著時兩種比分都真的投得出來。
+  it('5 and 6 players, rules488 bits 1 / 16: from R3 on, no off-team save-time approve by Merlin / Percival on a proof only their own sight gives (bit 1: blue match point, bit 16: 1:1)', async () => {
+    /** `seen` = 只有自己證得出來的隊外票有幾張；`cast` = 其中因為「省時間」投了贊成的。 */
+    const cells = async (rules488: number): Promise<Record<'blueMatchPoint' | 'even', { seen: number; cast: number }>> => {
+      const n = { blueMatchPoint: { seen: 0, cast: 0 }, even: { seen: 0, cast: 0 } };
+      const late: LateVote = ({ obs, vote, rule }) => {
+        const team = obs.proposedTeam ?? [];
+        if (team.includes(obs.myPlayerId) || (obs.myRole !== 'merlin' && obs.myRole !== 'percival')) return;
+        const redWins = obs.questResults.filter((r) => r === 'fail').length;
+        if (redWins >= 2) return;
+        if (!certainlyPasses(obs, buildCertainty(obs), team) || certainlyPasses(obs, buildCertainty(loyalViewOf(obs)), team)) return;
+        const cell = n[obs.questResults.length - redWins >= 2 ? 'blueMatchPoint' : 'even'];
+        cell.seen += 1;
+        if (vote && rule().includes('save time')) cell.cast += 1;
+      };
+      await scan(6, 9, { rules488 }, 0, late); // 2:1（第 0、8 局）
+      // 5 人局：2:0 現在在第 26、32 局，1:1 在第 8、9、11…局。AI 改了、這些局不一樣了，就往後多掃，直到兩種比分都看過。
+      for (let g = 8; g < 300 && (g < 35 || n.blueMatchPoint.seen === 0 || n.even.seen === 0); g++) await scan(5, 1, { rules488 }, g, late);
+      expect(Math.min(n.blueMatchPoint.seen, n.even.seen)).toBeGreaterThan(0);
+      return n;
+    };
+    const off = await cells(0);
+    expect(Math.min(off.blueMatchPoint.cast, off.even.cast)).toBeGreaterThan(0);
+    const one = await cells(1);
+    expect(one.blueMatchPoint.cast).toBe(0);
+    expect(one.even.cast).toBeGreaterThan(0);
+    const both = await cells(17);
+    expect([both.blueMatchPoint.cast, both.even.cast]).toEqual([0, 0]);
   }, 600_000);
 });
 

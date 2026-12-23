@@ -20,9 +20,11 @@ import type { Player, Room, Role } from '@avalon/shared';
 
 import { GameServer, isBotLakeViaAgentEnabled } from './GameServer';
 import { HeuristicAgent } from '../ai/HeuristicAgent';
+import { KnightAgent } from '../arena/knightAgent';
+import { returnLakeOptions } from '../ai/belief/Certainty';
 import { RandomAgent } from '../ai/RandomAgent';
 import { DEFAULT_AGENT_TUNING, LEGACY_AGENT_TUNING } from '../ai/AgentTuning';
-import type { AvalonAgent } from '../ai/types';
+import type { AvalonAgent, PlayerObservation } from '../ai/types';
 import type { GameEngine } from '../game/GameEngine';
 
 const EVIL: Role[] = ['assassin', 'morgana', 'mordred', 'oberon'];
@@ -129,6 +131,57 @@ describe('GameServer bot lake — agent decides target and claim', () => {
     expect(['p2', 'p5', 'p6']).toContain(server.pickBotLakeTarget(room, 'p7', eligible, ENGINE));
     const claimRoom = { ...room, ladyOfTheLakeResult: 'evil' } as Room;
     expect(server.decideBotLakeClaim(claimRoom, 'p7', 'p2', ENGINE)).toBe('evil');
+  });
+
+  it('practice reasons read the lake the agent really made: an AI騎士 whose layer replaced the target and the claim says so', () => {
+    const server = makeServer() as unknown as {
+      botAgents: Map<string, AvalonAgent>;
+      isPracticeRoom(id: string): boolean;
+      pickBotLakeTargetDetailed(r: Room, holderId: string, eligible: readonly string[], engine: GameEngine): { target: string; source: string; agent?: AvalonAgent; obs?: PlayerObservation };
+      decideBotLakeClaimDetailed(r: Room, holderId: string, targetId: string, engine: GameEngine): { claim: 'good' | 'evil' | null; actual?: 'good' | 'evil'; source: string; agent?: AvalonAgent; obs?: PlayerObservation };
+      preparePracticeTrace(r: Room, botId: string, obs: PlayerObservation, input: unknown): object;
+      practiceExplainPending: WeakMap<object, { fill: () => { plain?: { choice: string } } }>;
+    };
+    server.isPracticeRoom = () => true;
+    const knight = new KnightAgent('p1', HUMAN_STRATEGY, null);
+    Object.assign(knight.residualPolicy, { lakeTarget: () => 'p7', lakeClaim: () => 'evil' });
+    server.botAgents.set('p1', knight);
+    const room = makeRoom();
+    const pick = server.pickBotLakeTargetDetailed(room, 'p1', ELIGIBLE, ENGINE);
+    expect(pick).toMatchObject({ target: 'p7', source: 'agent' });
+    const lake = server.preparePracticeTrace(room, 'p1', pick.obs!, { kind: 'lake_target', targetId: pick.target, eligible: ELIGIBLE, source: pick.source, agent: pick.agent });
+    const seen = { ...room, ladyOfTheLakeResult: 'good' } as Room;
+    const said = server.decideBotLakeClaimDetailed(seen, 'p1', 'p7', ENGINE);
+    expect(said.claim).toBe('evil');
+    const claim = server.preparePracticeTrace(seen, 'p1', said.obs!, { kind: 'lake_declare', targetId: 'p7', claim: said.claim, actual: said.actual, source: said.source, agent: said.agent });
+    // 理由是空檔才算的：AI 已經做了別的決定，說的還是那一次。
+    expect(server.practiceExplainPending.get(lake)!.fill().plain!.choice).toMatch(/^這手是模仿.*它湖 7家（不是它認得的隊友）；引擎本來會湖 2家/);
+    expect(server.practiceExplainPending.get(claim)!.fill().plain!.choice).toMatch(/^這手是模仿.*宣告 7家 是壞人（說謊）；引擎本來會宣告他是好人/);
+  });
+
+  it('random fallback target: no agent rule in the stored reason, even when the seat happens to be a return-lake seat', () => {
+    const server = makeServer() as unknown as {
+      botAgents: Map<string, AvalonAgent>;
+      isPracticeRoom(id: string): boolean;
+      buildBotObservation(r: Room, id: string, e: GameEngine, phase: string): PlayerObservation;
+      preparePracticeTrace(r: Room, botId: string, obs: PlayerObservation, input: unknown): object;
+      practiceExplainPending: WeakMap<object, { fill: () => { reason: string; rule?: string; plain?: { choice: string } } }>;
+    };
+    server.isPracticeRoom = () => true;
+    server.botAgents.set('p1', new HeuristicAgent('p1', undefined, undefined, PRODUCTION));
+    const room = makeRoom();
+    // 第 1 局 p2、p3、p4 三張失敗（都是紅）、上一湖 p5 說 p1 是壞人：其他人照公開紀錄確定是好人的可以還湖。
+    const obs = {
+      ...server.buildBotObservation(room, 'p1', ENGINE, 'team_select'),
+      questResults: ['fail'], questHistory: [{ round: 1, team: ['p2', 'p3', 'p4'], result: 'fail', failCount: 3 }],
+      lakeHistory: [{ round: 2, holderId: 'p5', targetId: 'p1', declaredClaim: 'evil' }],
+    } as unknown as PlayerObservation;
+    const back = returnLakeOptions(obs, 'p1', ['p6', 'p7', 'p8', 'p9', 'p10']);
+    expect(back.length).toBeGreaterThan(0);
+    const e = server.preparePracticeTrace(room, 'p1', obs, { kind: 'lake_target', targetId: back[0], eligible: ['p6', 'p7', 'p8', 'p9', 'p10'], source: 'fallback' });
+    const r = server.practiceExplainPending.get(e)!.fill();
+    expect(JSON.stringify([r.reason, r.rule, r.plain?.choice])).not.toContain('還湖');
+    expect(r.rule).toBeUndefined();
   });
 
   it('only ever returns an eligible id', () => {

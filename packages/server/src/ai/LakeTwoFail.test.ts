@@ -78,6 +78,13 @@ describe('the filter', () => {
     const notOn = lake25({}, ['P6', 'P1', 'P2'], 'P6');
     expect(lakeTwoFailFilter(T({ lakeNoTwoFailTeam: 2 }), notOn, deriveValidLakeTargets(notOn)).teams).toEqual([{ others: ['P1', 'P2', 'P6'], mine: false, fails: 2 }]);
   });
+  it('a team with three fail cards reports three (the plain text says the real count, #600)', () => {
+    const three = lake25({ questHistory: [
+      { round: 1, team: ['P5', 'P6', 'P7'], result: 'success', failCount: 0 },
+      { round: 2, team: ['P10', 'P1', 'P2', 'P3'], result: 'fail', failCount: 3 },
+    ] } as Partial<PlayerObservation>);
+    expect(lakeTwoFailFilter(T(), three, deriveValidLakeTargets(three)).teams).toEqual([{ others: MATES, mine: true, fails: 3 }]);
+  });
   it('every candidate filtered out: the original list', () => {
     expect(noTwoFailTeamTargets(lake25(), MATES, 1)).toEqual(MATES);
     expect(noTwoFailTeamTargets(lake25(), ['P1', 'P4'], 1)).toEqual(['P4']);
@@ -109,7 +116,7 @@ describe('the lake pick', () => {
     const base = lake25();
     const o = { ...base, questHistory: [base.questHistory[0], { ...base.questHistory[1], failCount: 3 }] } as PlayerObservation;
     const ex = explainLakeTarget(o, pickLakeTarget(o, deriveValidLakeTargets(o), T()), deriveValidLakeTargets(o), T());
-    expect(ex.plain!.choice).toContain('和它一起出過三張失敗的任務：它自己是好人，那三張失敗就是他們裡至少三個紅');
+    expect(ex.plain!.choice).toContain('和它一起出過三張失敗的任務：它自己是好人，那三張失敗代表他們全是紅，不往那隊湖');
   });
   it('a Percival 0家 neither', () => {
     const o = lake25({ myRole: 'percival', knownWizards: ['P4', 'P8'] } as Partial<PlayerObservation>);

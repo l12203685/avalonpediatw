@@ -308,3 +308,58 @@ describe('Spot 2 stays 579 (Percival 5, thumbs 2、9, 1-5 forced)', () => {
     });
   }
 });
+
+describe('#610：選世界的理由、C4／C7 白話的寫法', () => {
+  const committed = (): { obs: PlayerObservation; p: NonNullable<ReturnType<typeof percivalFlowPick>> } => {
+    const obs = S3();
+    return { obs, p: withSeededRandom('pick', () => percivalFlowPick(tuningOf(undefined, R6), obs, { params: { commit: 1 } }))! };
+  };
+
+  it('選世界的理由四種寫法：empty、tie、even（「比較穩」）、兩根拇指都還沒當過隊長', () => {
+    const { obs, p } = committed();
+    const txt = (reason: 'empty' | 'tie' | 'even' | 'weight', o: PlayerObservation = obs): string => percivalFlowPlain(o, { ...p, commitReason: reason }).plain;
+    expect(txt('empty')).toContain('3家是梅林的世界比較可信，但那個世界裡沒有一隊是只看公開資訊的忠臣派得出來的，所以照6家是梅林的世界挑');
+    expect(txt('tie')).toContain('兩個世界一樣可信，兩邊最好的隊也一樣穩，先照其中一個，所以照6家是梅林的世界挑');
+    // even：比的不只是乾淨，還算進派梅林的代價、被派過的人和湖 → 「比較穩」。
+    expect(txt('even')).toContain('兩個世界一樣可信，6家是梅林的世界裡最好的隊比較穩，所以照6家是梅林的世界挑');
+    expect(txt('even')).not.toContain('最好的隊比較乾淨');
+    // 兩根拇指（3、6家）都還沒當過隊長：說明用的紀錄拿掉 3家當隊長的那一次提議。
+    const noLead: PlayerObservation = { ...obs, voteHistory: obs.voteHistory.filter((v) => v.leader !== 'P3' && v.leader !== 'P6') };
+    expect(txt('weight', noLead)).toContain('兩根拇指都還沒當過隊長，照目前的公開資訊（投票和任務），6家是梅林比較說得通');
+    for (const r of ['empty', 'tie', 'even', 'weight'] as const) expect(txt(r)).not.toMatch(/%|機率|\d\.\d|姆指/);
+  });
+
+  it('C4 的說明：好幾個人一起過了同一局任務只寫一次', () => {
+    // 第 1 局 378 成功；改派帶 3、7、8 的隊時，「一起過了第1局的378」三個人合成一句。
+    const obs: PlayerObservation = { ...scenario('764953', ['126 0+', '249', '135 8+', '378 149+', 'ooo']), currentLeader: 'P5' };
+    const p = withSeededRandom('pick', () => percivalFlowPick(tuningOf(undefined, R6), obs, { params: { commit: 1 } }))!;
+    const txt = percivalFlowPlain(obs, { ...p, team: ids('3578'), explainedFor: mk(ids('1256'), 0.3), avoidedFor: null, robustFor: null }).plain;
+    expect(txt).toContain('3、7、8家一起過了第1局的378');
+    expect(txt.split('一起過了第1局的378').length - 1).toBe(1);
+    // 跟派西自己（5家）一起過的：兩個人都寫，不寫「3家一起過了」。
+    const mine: PlayerObservation = {
+      ...obs,
+      questHistory: obs.questHistory.map((x) => ({ ...x, team: ids('135') })),
+      voteHistory: obs.voteHistory.map((v) => (v.approved ? { ...v, team: ids('135') } : v)),
+    };
+    expect(percivalFlowPlain(mine, { ...p, team: ids('3578'), explainedFor: mk(ids('1256'), 0.3), avoidedFor: null, robustFor: null }).plain).toContain('3、5家一起過了第1局的135');
+    expect(txt).toContain('所以改派3、5、7、8家');
+  });
+
+  it('C7 的說明（換了隊、但不是一邊一定失敗）：換之後的隊最壞的那一格是「兩種讀法都不成立」時說「最壞的情況下」', () => {
+    const obs = S3();
+    const p = withSeededRandom('pick', () => percivalFlowPick(tuningOf(R6), obs))!;
+    expect(p.robustCells.length).toBe(2);
+    const [m, a] = p.robustCells;
+    // 換之前的 1350 在第二格比較髒；換之後的隊（p.team）在第二格也不到「還可能乾淨」的門檻 → 走 fallback 的寫法。
+    const cellClean = (t: readonly string[]): number[] => p.cells.map((_, j) => (seats(t) === '1350' ? (j === m ? 0.9 : 0.15) : (j === m ? 0.5 : 0.1)));
+    const txt = (kind: 'alt' | 'rest'): string => percivalFlowPlain(obs, {
+      ...p, cells: p.cells.map((c, j) => (j === a ? { ...c, kind } : c)), cellClean, robustFor: p.scoreOf(ids('1350')), avoidedFor: null, explainedFor: null,
+    }).plain;
+    expect(p.scoreOf(ids('1350'))).not.toBeNull();
+    const to = seats(p.team).split('').join('、');
+    expect(txt('rest')).toContain(`${to}家最壞的情況下也比較乾淨（一個假設錯了還可能對），整體也差不多安全，所以改派${to}家`);
+    expect(txt('rest')).toContain('不過1、3、5、0家在兩種讀法都不成立時容易失敗');
+    expect(txt('alt')).toContain(`${to}家最壞的那種讀法下也比較乾淨`);
+  });
+});

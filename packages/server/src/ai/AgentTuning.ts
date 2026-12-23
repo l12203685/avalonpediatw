@@ -1701,6 +1701,23 @@ export interface AgentTuning extends ConsensusTuningRB {
   branch91: number;
   /** 第 91 回合 `saveTime91`（位元）：1 = 藍方贊成自己確定層證明不可能失敗的隊（基準線 1，第 91 回合採用）；2 = 紅方隊長派公開確定不可能失敗、含自己的隊；4 = 紅方贊成公開確定不可能失敗的隊（2、4 量尺負，不採用）。 */
   saveTime91: number;
+  /**
+   * Issue #488 的規則面（位元；0 = 關，關著時對局逐一相同）。站長 2026-11-04「忠臣做得到 梅林跟派西維爾才能做」、
+   * 2026-12-17「跟忠臣派的一樣」；百科 wiki-38〈哪些人適合開外白〉、wiki-148〈自派自黑？〉與 4.5、wiki-207。
+   *   1 = 「省時間」的贊成（`saveTime91` 位元 1）：藍方聽牌時，梅林／派西維爾在隊外要坐在同一個位置、只看公開紀錄的忠臣也證得出「不可能失敗」才贊成
+   *       （wiki-207「藍方聽牌：隱藏優先」；5、6 人局梅林看得到全部紅方，第 3 局起每一支乾淨的隊他都在隊外贊成）。在隊上的贊成、紅方兩勝時照舊。
+   *       引擎因此不投的贊成，AI騎士 的殘差層、心情要同一位騎士當忠臣也會贊成才改得回來（`arena/knightAgent.layerView`）；
+   *       `merlinNormalVote` < 1 的騎士在這一格也一律照忠臣投。
+   *   2 = 第 1 局第 1 次提議的禁派組合，AI騎士 的殘差層、心情換隊也換不進來（`arena/knightAgent.ts`；引擎自己的隊已經過 `ForwardAgent.enforceR1P1Ban`）。
+   *   4 = 引擎之後的步驟（共識層、忠臣的區間判斷、派西的五條線）不把「自己派、自己也在上面的隊」改成反對（`keepOwnTeamApprove488`；自派自黑：
+   *       不想讓這些人出任務，派的時候就不派）。
+   *   8 = 共識層第 1、2 局：派西維爾在隊上的強制反對（內黑），要同一個座位、不看拇指的忠臣的格子也反對才投。
+   *   16（關）= 1:1 的第 3 局也照位元 1：量到藍方變弱，wiki-38 也把「放行確定全好的組合」列為外白的好效益。
+   *   32 = 五人局梅林的死角（`enforceR1P1Ban`：不犯禁的兩個夥伴剛好都是他看得到的紅）也不派禁派組合，照派坐在這個位置的忠臣會派的隊。
+   *        自我對打那一格藍方變弱，照開：規則沒有例外，而且只有梅林會在這一格犯禁，真人紅方一看就知道是他（機器刺客讀不出來）。
+   * **預設 47**（15 = 不含位元 32）。量測見 PR #671。
+   */
+  rules488: number;
   /** 第 91 回合 `retroWhite91` = s：藍方信念讀「出任務而且成功」的提議上隊外的票（贊成的人在紅的世界 × e^(−0.36s)、反對的 × e^(+0.23s)）。站長裁定 2026-12-02（#302 第 2 題）：預設 2.5，真人桌、機器人桌都開。 */
   retroWhite91: number;
   /** 第 91 回合 `winWhiten91` = w：藍方信念裡，自己證明有紅的成功任務，那一次任務的機率項只算 (1 − w)。 */
@@ -2110,6 +2127,19 @@ export interface AgentTuning extends ConsensusTuningRB {
    */
   loyalInterval: number;
   /**
+   * 2026-12-23 忠臣讀第 3 局以後的派票與投票（#589；`belief/loyalFlowView.ts` 的 `late`、`docs/ai/LOYAL_VIEW.md` §18）：`loyalFlowView` 原本只讀第 1–2 局的非強制提議，
+   * 這個開關把同一套「每一次提議都是對前面提議的回應」讀到第 3–5 局（只有忠臣；派西第 3 局以後是 `percivalFlowLate`）。位元：
+   * 1 = 第 3–5 局第 1–4 次提議的隊長與隊外白球照既有的讀法讀（只配同一局；照著任務、湖的結果走的選擇不算派票資訊——帶有結果撐腰的人不算帶回／延伸、
+   *     不帶被結果點名的人不算不認／反對；wiki-106「任務結果 > 湖中 > 派票＋黑白球」、wiki-24〈照派〉）；
+   *     隊長同一局更早外白過某一隊、自己派卻一個都不帶 = 前後不一致（`selfContra`）；
+   * 2 = 強制局（第 5 次）的隊長也當成被讀的一方（wiki-206〈外置位怎麼讀尾家強制局〉：他的隊是那一局最能代表他視角的派票），`selfContra` 也對照他；
+   * 4 = 看尾家的動作：外灑、外白一支尾家不在上面的隊 = 洗尾（`washTail`，他和尾家一紅一藍；尾家被任務、湖的結果點名時不讀）、兩紅之後的內黑 = 保尾（`keepTail`，和尾家同一邊）。
+   *     wiki-206〈三個動作怎麼做〉〈外置位怎麼讀洗尾、保尾〉、wiki-148。
+   * 出過任務的隊由任務結果讀：那一次提議的黑白球、外灑都不讀。
+   * 2、4 要有 1 才有作用。每個動作仍然只算一次（`loyalFlowView` 位元 32：同一層＋跨層 `baseActLogs`）。0 = 關（只讀第 1–2 局，和 2026-12-23 之前逐位元相同）。**預設 7**。
+   */
+  loyalFlowLate: number;
+  /**
    * 第 36 回合：`beliefLeadRecursive` 適用的挑隊，遞迴後驗和第 0 層後驗的世界權重混合（λ·遞迴 ＋ (1 − λ)·第 0 層）；0 = 關（只用遞迴後驗）。\n挑出來的隊留在現行的附近，只往遞迴讀法傾斜（第 35 回合 `LR1s2`：強者點的全藍上升、但逐點一致掉）。
    * **第 36 回合預設 0.5**，和 `beliefLeadRecursive=1`、`beliefRecursiveLeadScope=2` 一起（只在第 1 局失敗之後的第 2 局；三組 6000 組合併 +0.98 [+0.70, +1.27]，
    * 強者點的量尺 −0.010 [−0.071, +0.046]、逐點一致 12.51 → 12.54%）。
@@ -2516,6 +2546,7 @@ export const AGENT_TUNING_KEYS: readonly AgentTuningKey[] = [
   'ironBite91',
   'branch91',
   'saveTime91',
+  'rules488',
   'retroWhite91',
   'winWhiten91',
   'loyalReuse91',
@@ -2653,6 +2684,7 @@ export const AGENT_TUNING_KEYS: readonly AgentTuningKey[] = [
   'merlinLoyalBase',
   'merlinLoyalBaseR',
   'loyalInterval',
+  'loyalFlowLate',
   'beliefLeadBlend',
   'goodBayesR4Mix',
   'beliefRecursiveLeadScope',
@@ -2983,6 +3015,7 @@ export const LEGACY_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   ironBite91: 0,
   branch91: 0,
   saveTime91: 0,
+  rules488: 0,
   retroWhite91: 0,
   winWhiten91: 0,
   loyalReuse91: 0,
@@ -3122,6 +3155,7 @@ export const LEGACY_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   merlinLoyalBase: 0,
   merlinLoyalBaseR: 0,
   loyalInterval: 0,
+  loyalFlowLate: 0,
   beliefLeadBlend: 0,
   goodBayesR4Mix: false,
   beliefRecursiveLeadScope: 0,
@@ -3611,6 +3645,7 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   ironBite91: 0,
   branch91: 0,
   saveTime91: 1,
+  rules488: 47, // Issue #488 的規則面：梅林／派西藍方聽牌時隊外的「省時間」贊成、禁派組合（騎士殘差層、五人局梅林死角）、自派自黑、派西第 1、2 局內黑
   retroWhite91: 2.5, // 站長裁定 2026-12-02（#302 第 2 題：真人桌、機器人桌都開；值照第 91 回合）
   winWhiten91: 0,
   loyalReuse91: 0,
@@ -3755,6 +3790,8 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   merlinLoyalBaseR: 0.7,
   // 2026-12-17 站長「忠臣的區間判斷法 打開 並且同時修正」：忠臣派隊、投票照區間判斷法（LOYAL_VIEW.md §15、§16）；不看量測決定，量測照實記錄。
   loyalInterval: 3,
+  // 2026-12-23 忠臣讀第 3 局以後的派票與投票（#589；LOYAL_VIEW.md §18）：7 = 第 3–5 局的提議與外白 ＋ 強制局的隊長 ＋ 洗尾／保尾。照百科的讀法預設開，量測照實記錄。
+  loyalFlowLate: 7,
   percivalFlowLate: 1, // 派西兩個世界挑隊延伸到第 3 局（wiki-176 思考 SOP；0:2 照 wiki-207 一只看開不開藍）；第 4、5 局（位元 2、4）先關，見 #590 PR 的量測
   beliefLeadBlend: 0.5,
   goodBayesR4Mix: false,
@@ -4086,6 +4123,7 @@ export const AGENT_TUNING_ENV: Readonly<Record<AgentTuningKey, string>> = Object
   ironBite91: 'AVALON_TUNING_IRON_BITE_91',
   branch91: 'AVALON_TUNING_BRANCH_91',
   saveTime91: 'AVALON_TUNING_SAVE_TIME_91',
+  rules488: 'AVALON_TUNING_RULES_488',
   retroWhite91: 'AVALON_TUNING_RETRO_WHITE_91',
   winWhiten91: 'AVALON_TUNING_WIN_WHITEN_91',
   loyalReuse91: 'AVALON_TUNING_LOYAL_REUSE_91',
@@ -4223,6 +4261,7 @@ export const AGENT_TUNING_ENV: Readonly<Record<AgentTuningKey, string>> = Object
   merlinLoyalBase: 'AVALON_TUNING_MERLIN_LOYAL_BASE',
   merlinLoyalBaseR: 'AVALON_TUNING_MERLIN_LOYAL_BASE_R',
   loyalInterval: 'AVALON_TUNING_LOYAL_INTERVAL',
+  loyalFlowLate: 'AVALON_TUNING_LOYAL_FLOW_LATE',
   beliefLeadBlend: 'AVALON_TUNING_BELIEF_LEAD_BLEND',
   goodBayesR4Mix: 'AVALON_TUNING_GOOD_BAYES_R4_MIX',
   beliefRecursiveLeadScope: 'AVALON_TUNING_BELIEF_RECURSIVE_LEAD_SCOPE',
@@ -5045,6 +5084,11 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     if (!Number.isInteger(value) || value < 0 || value > 7) throw new Error(`lakeValue needs 0–7 (bits: 1 = whom to lake, 2 = team and lake together, 4 = Percival too), got "${raw}"`);
     return { lakeValue: value };
   }
+  if (name === 'loyalFlowLate') {
+    const value = raw === undefined ? 7 : /^[0-7]$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
+    if (!Number.isInteger(value) || value < 0 || value > 7) throw new Error(`loyalFlowLate needs 0–7 (bits: 1 = round 3–5 proposals and outside whites, 2 = forced proposals, 4 = tail / score-state votes), got "${raw}"`);
+    return { loyalFlowLate: value };
+  }
   if (name === 'percivalR1Seats') {
     const value = raw === undefined ? 1 : Number.parseInt(raw, 10);
     if (value !== 0 && value !== 1) throw new Error(`percivalR1Seats needs 0 or 1, got "${raw}"`);
@@ -5170,6 +5214,11 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     const value = raw === undefined ? 1 : Number.parseFloat(raw);
     if (!Number.isFinite(value) || value < 0 || value > 5) throw new Error(`retroWhite91 needs a number in [0, 5], got "${raw}"`);
     return { retroWhite91: value };
+  }
+  if (name === 'rules488') {
+    const value = raw === undefined ? 47 : /^\d{1,2}$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
+    if (!Number.isInteger(value) || value > 63) throw new Error(`rules488 needs 0–63 (bits: 1 = Merlin / Percival off-team save-time approve at blue match point needs the seat loyal's proof, 16 = at 1-1 too; 2 = knights: the residual layer brings in no banned first proposal, 32 = Merlin's 5-player corner sends the seat loyal's team; 4 = no step after the engine rejects a team of one's own, 8 = consensus layer R1–R2: Percival's inner black needs the seat loyal's bins), got "${raw}"`);
+    return { rules488: value };
   }
   if (name === 'saveTime91') {
     const value = raw === undefined ? 1 : Number.parseInt(raw, 10);

@@ -69,7 +69,7 @@ import { r4MatchPointNow } from '../R4MatchPoint';
 import { goodReuseExactTeam } from '../GoodReuseExact';
 import { enforceObserverRules, observerTeamBreach, observerVoteBreach } from '../ObserverRules';
 import { IRON_TRACE, enforceIronRules } from '../IronGate';
-import { nearTieTeam91, saveTimeRedLead91, saveTimeVote91 } from '../Realism91';
+import { nearTieTeam91, saveTimeRedLead91, saveTimeVote91, saveTimeWithheld91 } from '../Realism91';
 import { infoTeam92, tablePlanTeam92 } from '../Round92';
 import { exactCopyTeam93, ironBiteTeam93, redSpreadTeam93 } from '../Round93';
 import { r12MixTeam94, r12RespectTeam94, redBreakTeam94 } from '../Round94';
@@ -116,7 +116,7 @@ import { merlinKeyApprove41Now } from '../BlueRound41';
 import { merlinKnownReds, merlinLoyalStyleTeam, merlinPublicPipelineOn, merlinNormalVoteNow, merlinVoteCoverApprove, merlinVoteFatal, percivalLoyalStyleTeam } from '../MerlinLoyalStyle';
 import { merlinCover77Now, merlinCover77TeamOk, round77Stats } from '../Round77';
 import { loyalFree80Applies, loyalFree80Team } from '../Round80';
-import { MERLIN_LV_TRACE, merlinLoyalViewApplies, merlinLoyalViewGates80, merlinLoyalViewPick, type MerlinLoyalViewPick } from '../MerlinLoyalView';
+import { merlinLvTraceOf, merlinLoyalViewApplies, merlinLoyalViewGates80, merlinLoyalViewPick, type MerlinLoyalViewPick } from '../MerlinLoyalView';
 import { exactPick53Applies } from '../Round53';
 import { MERLIN_BASE_NO_THUMB, MERLIN_BASE_TRACE, merlinLoyalBaseApplies, merlinLoyalBasePick, merlinSeatLoyalObs, type MerlinBasePick } from '../MerlinLoyalBase';
 import { tierCover82Applies, tierCover82Team } from '../Round82';
@@ -821,9 +821,14 @@ export class ForwardAgent implements AvalonAgent {
    * when the caller wants the reasoning trace (PR3 wiring + tests).
    */
   act(obs: PlayerObservation): AgentAction {
+    const d = this.decide(obs);
+    this.last = d;
     // 共識層的投票、刺殺（consensusLayerRB；關著時回傳同一個物件）
-    return consensusActRB(this.baseline.tuning, obs, this.decide(obs).action);
+    return consensusActRB(this.baseline.tuning, obs, d.action);
   }
+
+  /** 解釋端用（決策不讀）：上一次 `act` 的決定和軌跡（`HeuristicAgent` 每個決定各開一個代理，見 `lastForward`）。 */
+  last: ForwardDecision | null = null;
 
   /**
    * Run the full forward pipeline:
@@ -906,8 +911,11 @@ export class ForwardAgent implements AvalonAgent {
    *
    * 換誰進來：藍方不把自己私下知道有問題的人（梅林看得到的紅、派西維爾的拇指）換進來（基準路徑 2026-05-06「v2 backlog #1」的既有決定），
    * 也不換成自己的確定層認定必敗／被支配的隊；紅方盡量維持隊上看得到的隊友人數。同分用座位代號的雜湊挑（固定、不用亂數、不照座位順序）。
-   * 找不到這樣的換法就維持原隊，和基準路徑一樣——實際上只剩一種情況：5 人局隊長能合法同隊的兩個人剛好都是他看得到的紅／拇指（約六分之一）。
-   * 那一格要「派禁派組合」還是「放一個看得到的紅上注定被否決的提議」，沒有站長裁定，這裡不自己決定。
+   * 找不到這樣的換法只有一種情況：5 人局隊長能合法同隊的兩個人剛好都是他看得到的紅／拇指（約六分之一；例如梅林坐 1 家、紅方坐 3、4 家）。
+   * 會走到這裡的只有梅林：派西維爾的候選隊本來就濾掉禁派組合，他在這一格派 13／14。
+   * `rules488` 位元 32（預設開）：照派坐在同一個位置的忠臣會派的隊（13 或 14，帶一個看得到的紅），禁派組合就沒有例外——
+   * 站長 2026-12-17「跟忠臣派的一樣」、2026-11-20「除非逼不得已…這時只能依據忠臣資訊去派拇指了」；其他角色坐在這裡都只派 13、14，
+   * 留在 12、15 也等於告訴 3、4 家「1 家是梅林」。自我對打這一格藍方變弱（量測見 PR #671；機器刺客讀不出犯禁的人是梅林）。關著：維持原隊（12 或 15）。
    */
   private enforceR1P1Ban(obs: PlayerObservation, action: AgentAction): AgentAction {
     if (action.type !== 'team_select' || r1p1ComboOk(obs, action.teamIds)) return action;
@@ -930,7 +938,12 @@ export class ForwardAgent implements AvalonAgent {
         if (!best || rank < best.rank || (rank === best.rank && h < best.h)) best = { team: trial, rank, h };
       }
     }
-    return best ? { type: 'team_select', teamIds: best.team } : action;
+    if (best) return { type: 'team_select', teamIds: best.team };
+    if (good && privateBar.size > 0 && ((this.baseline.tuning.rules488 ?? 0) & 32) !== 0) {
+      const loyal = this.forecastTeam64(merlinSeatLoyalObs(obs));
+      if (loyal && loyal.length === team.length && r1p1ComboOk(obs, loyal)) return { type: 'team_select', teamIds: loyal };
+    }
+    return action;
   }
 
   private decide0(obs: PlayerObservation): ForwardDecision {
@@ -1673,7 +1686,9 @@ export class ForwardAgent implements AvalonAgent {
     // this seat would, blocking a team whose seen reds could lose the game on the spot. Off the team, also any team that must
     // fail in Merlin's own view (the good vote gates, INV-V1): Edward 2026-10-30 — 正常票內白（在隊上贊成）沒有任何問題，
     // 異常票外白要幾乎沒有。
-    if (merlinNormalVoteNow(this.baseline.tuning, obs)) {
+    // `rules488` 位元 1（Issue #488 B）：藍方聽牌、只有他自己證得出這一隊不可能失敗時，不看比例一律照忠臣投——有幾位騎士的風格是
+    // `merlinNormalVote` < 1（照自己看到的投），不然他們的引擎在這一格照樣一票把自己指出來。比例是 1（正式的預設）時沒有差別。
+    if (merlinNormalVoteNow(this.baseline.tuning, obs) || (obs.myRole === 'merlin' && saveTimeWithheld91(this.baseline.tuning, obs))) {
       _forwardDecideCalls -= 1;
       const asLoyal = this.decide(loyalViewOf(obs));
       if (asLoyal.action.type === 'team_vote') {
@@ -1915,7 +1930,7 @@ export class ForwardAgent implements AvalonAgent {
           if ([...lv.team].sort().join(',') !== [...chosen.teamIds].sort().join(',')) {
             const tLv = ev88On ? ev88(lv.team) : gate83(lv.team);
             if (tLv !== lv.team) return { ...d, action: { type: 'team_select', teamIds: [...tLv] }, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → ${ev88On ? ev88Trace : 'merlin: a gated thumb (the good five still findable, he stays trusted; round 83)'}` } };
-            return { ...d, action: { type: 'team_select', teamIds: [...lv.team] }, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → ${MERLIN_LV_TRACE}` } };
+            return { ...d, action: { type: 'team_select', teamIds: [...lv.team] }, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → ${merlinLvTraceOf(lv.mode)}` } };
           }
         }
       }

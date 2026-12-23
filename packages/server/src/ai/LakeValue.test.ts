@@ -11,7 +11,7 @@ import { leadSwapGuard } from './Round53';
 import { LAKE_SAME, lakePlanNow, lakePlanSwap, lakePlanTeam, lakePlanner, lakeValueChoice, teamIdsOf, type LakeChoice } from './LakeValue';
 import { seatId, seatOfId } from './benchmark/replayObservation';
 import { explainLakeTarget, replayRule } from './explain';
-import { mordredSeats, offMordredSeats } from './LakeTwoFail';
+import { mordredAvoidNow, mordredSeats, offMordredSeats } from './LakeTwoFail';
 import { tuningForOpponent } from './humanProfile';
 import { buildScenario, observationOf, seatChar, seatsOf, type ScenarioAsk } from './scenarios/scenarioSuite';
 import type { AgentAction, PlayerObservation } from './types';
@@ -303,6 +303,14 @@ describe('誰能用、誰不受影響', () => {
     const all = deriveValidLakeTargets(m);
     expect(seats(offMordredSeats(m, all))).not.toMatch(/[125]/);
     expect(offMordredSeats({ ...m, questResults: ['success', 'fail', 'success', 'fail'] }, all)).toEqual(all);
+    // 紅方已兩勝：不顧慮下一湖在誰手上（站長 10/13、11/12），這條例外的理由就沒有了。
+    expect(offMordredSeats({ ...m, questResults: ['fail', 'fail'] }, all)).toEqual(all);
+    const two = spot('345810', '123/234/345/456/125/oox/2567/5679/3567/1567/5670/ooox');
+    expect(seats(mordredSeats(two))).toBe('5');
+    expect(lake(two)).toBe('5');
+    const why = explainLakeTarget(two, seatId(5), deriveValidLakeTargets(two), ON).plain!.choice;
+    expect(why).toContain('5家 在它眼裡一定是莫德雷德');
+    expect(why).not.toMatch(/不往那裡湖|才湖回這一隊/);
     expect(offMordredSeats(m, [seatId(1), seatId(5)])).toEqual([seatId(1), seatId(5)]);
   });
 
@@ -460,20 +468,19 @@ describe('理由照覆盤的寫法', () => {
     expect(text).toMatch(/3、5、0家 那邊開出的失敗比它看得到的紅還多，莫德雷德就在他們裡面/);
   }, SLOW);
 
-  it('梅林湖回莫德雷德那一隊（隊外的人好壞都確定了）：理由說為什麼，不說「不往那裡湖」；挑誰不看名字', () => {
+  it('梅林：理由說「不往那裡湖」就真的沒有湖那一隊（湖回那一隊的例外在 LakeReason.test.ts）', () => {
     let seen = 0;
     for (const [, roles, record] of SPOTS) {
       const obs = spot(roles, record);
-      if (obs.myRole !== 'merlin' || obs.questResults.length >= 4) continue;
+      if (obs.myRole !== 'merlin' || !mordredAvoidNow(obs)) continue;
       const could = mordredSeats(obs);
       const open = deriveValidLakeTargets(obs).filter((id) => !obs.knownEvils.includes(id));
       const c = goodLakeChoice(ON, obs, open)!;
       const text = explainLakeTarget(obs, c.pick.id, deriveValidLakeTargets(obs), ON).plain!.choice;
-      if (!could.includes(c.pick.id)) { if (could.length > 0) expect(text).toContain('這一湖不往那裡湖'); continue; }
+      if (could.length === 0) continue;
       seen++;
-      expect(c.skipped).toEqual([]);
-      expect(text).toContain('才湖回這一隊');
-      expect(text).not.toContain('這一湖不往那裡湖');
+      expect(could).not.toContain(c.pick.id);
+      expect(text).toContain('這一湖不往那裡湖');
     }
     expect(seen).toBeGreaterThan(0);
   }, SLOW);

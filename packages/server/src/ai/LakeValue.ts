@@ -214,8 +214,8 @@ export interface LakeRank {
   quiet: LakeSeat[];
   /** 他的答案能說的也一樣多，只差在被別人派過幾次、誰先被派、下一局誰先當隊長。 */
   twins: LakeSeat[];
-  /** 和 `twins` 分出先後靠的是哪一件事。 */
-  by: 'picked' | 'early' | 'turn';
+  /** 和 `twins` 分出先後靠的是哪一件事，一件事一組（每一家可能不一樣）。 */
+  ties: { by: 'picked' | 'early' | 'turn'; seats: LakeSeat[] }[];
   /** 派西：兩根拇指都能湖時，比較像莫甘娜、先拿掉的那根。 */
   off: LakeSeat | null;
 }
@@ -227,7 +227,7 @@ function pickedBy(obs: PlayerObservation, id: string): [times: number, at: numbe
 }
 
 /** 有用 → （派西）不是拇指 → 像好人（`looks`；不看好壞時：被別人派過最多次）→ 說出最多別人的好壞 → 被別人派過最多次 → 最早被派 → 下一局的尾家、隊長順序。 */
-function bestSeat(seats: readonly LakeSeat[], obs: PlayerObservation, first: number, looks: boolean): LakeRank {
+export function bestSeat(seats: readonly LakeSeat[], obs: PlayerObservation, first: number, looks: boolean): LakeRank {
   const ids = obs.allPlayerIds;
   const turn = (id: string): number => { const k = (ids.indexOf(id) - first + ids.length) % ids.length; return k === 4 ? -1 : k; };
   const isThumb = (s: LakeSeat): boolean => obs.knownWizards?.includes(s.id) ?? false;
@@ -246,8 +246,9 @@ function bestSeat(seats: readonly LakeSeat[], obs: PlayerObservation, first: num
   const like = near.filter((s) => (looks ? s.pRed <= look : times(s) === most));
   const says = Math.max(...like.map((s) => s.tells)) - 1e-9;
   const [pick, ...twins] = like.filter((s) => s.tells >= says).sort((x, y) => times(y) - times(x) || at(x) - at(y) || turn(x.id) - turn(y.id));
-  const by = twins.length === 0 || times(pick) > times(twins[0]) ? 'picked' : at(pick) < at(twins[0]) ? 'early' : 'turn';
-  return { pick, looks, by, thumbs: close.filter((s) => !near.includes(s)), less: near.filter((s) => !like.includes(s)), quiet: like.filter((s) => s.tells < says), twins, off };
+  const byOf = (s: LakeSeat): 'picked' | 'early' | 'turn' => (times(pick) > times(s) ? 'picked' : at(pick) < at(s) ? 'early' : 'turn');
+  const ties = (['picked', 'early', 'turn'] as const).map((by) => ({ by, seats: twins.filter((s) => byOf(s) === by) })).filter((t) => t.seats.length > 0);
+  return { pick, looks, ties, thumbs: close.filter((s) => !near.includes(s)), less: near.filter((s) => !like.includes(s)), quiet: like.filter((s) => s.tells < says), twins, off };
 }
 
 /** 一隊（座位位元）→ 座位。 */
