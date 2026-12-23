@@ -139,7 +139,7 @@ export class ConceptDailyService {
   }
 
   private async compute(date: string): Promise<DayPlan | null> {
-    await this.deps.store.ready();
+    if (!(await this.deps.store.ready())) throw new Error('state file not read yet');
     const saved = this.deps.store.get().days[date];
     if (saved && this.card(saved.cardId)) return saved;
     const concepts = this.concepts();
@@ -194,6 +194,8 @@ export class ConceptDailyService {
       if (!conceptDailyEnabledFor(msg.platform, msg.chatId, cfg)) return [];
       const waitMs = opts.waitMs ?? 3000;
       if (!this.deps.store.isLoaded()) await withTimeout(this.deps.store.ready(), waitMs);
+      // 狀態檔還讀不到：不知道今天發過沒、引用的是哪張卡 → 這一則不回，下一則再看。
+      if (!this.deps.store.isLoaded()) return [];
       const out: ConceptReply[] = [];
       if (cfg.feedbackEnabled) {
         const fb = this.feedbackReply(msg);
