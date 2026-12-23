@@ -46,6 +46,10 @@ on:
         description: '自我對打的人數（5–10；不是 10 時兩邊的 percivalSelfPlay.ts 都要認得 --players）'
         required: false
         default: '10'
+      roles:
+        description: '真人重播換成機器人的角色，逗號分隔；改派西維爾的要加 percival（多一個角色就多跑一點時間）'
+        required: false
+        default: 'loyal,merlin'
       label:
         description: '這次量測的名字（英數與 . _ -）。同名的排隊、不同時跑；等待中的只留最新一筆'
         required: false
@@ -78,6 +82,7 @@ jobs:
       games: ${{ steps.p.outputs.games }}
       shards: ${{ steps.p.outputs.shards }}
       players: ${{ steps.p.outputs.players }}
+      roles: ${{ steps.p.outputs.roles }}
       label: ${{ steps.p.outputs.label }}
       selfplay: ${{ steps.p.outputs.selfplay }}
       human: ${{ steps.p.outputs.human }}
@@ -95,6 +100,7 @@ jobs:
           GAMES: ${{ inputs.games }}
           SHARDS: ${{ inputs.shards }}
           PLAYERS: ${{ inputs.players }}
+          ROLES: ${{ inputs.roles }}
           LABEL: ${{ inputs.label }}
           REPO_URL: ${{ github.server_url }}/${{ github.repository }}
         run: |
@@ -105,6 +111,8 @@ jobs:
           [[ "$GAMES" =~ ^[1-9][0-9]{0,5}$ ]] || die "games 要是正整數（最多 6 位）：$GAMES"
           [[ "$SHARDS" =~ ^[1-9][0-9]?$ ]] && (( SHARDS <= 32 )) || die "shards 要是 1–32：$SHARDS"
           [[ "$PLAYERS" =~ ^([5-9]|10)$ ]] || die "players 要是 5–10：$PLAYERS"
+          role='(loyal|percival|merlin|assassin|morgana|mordred|oberon)'
+          [[ "$ROLES" =~ ^$role(,$role)*$ ]] || die "roles 要是逗號分隔的角色（loyal、percival、merlin、assassin、morgana、mordred、oberon）：$ROLES"
           [[ "$LABEL" =~ ^[A-Za-z0-9._-]{0,60}$ ]] || die "label 只能用英數與 . _ -（最多 60 字）：$LABEL"
           flag='[A-Za-z][A-Za-z0-9_]*(=[A-Za-z0-9._+-]{1,32})?'
           for f in "$BASE_FLAGS" "$CAND_FLAGS"; do
@@ -135,11 +143,11 @@ jobs:
             echo "base_ref=$BASE_REF"; echo "cand_ref=$CAND_REF"
             echo "base_sha=$base_sha"; echo "cand_sha=$cand_sha"
             echo "base_flags=$BASE_FLAGS"; echo "cand_flags=$CAND_FLAGS"
-            echo "mode=$MODE"; echo "seed=$SEED"; echo "games=$GAMES"; echo "shards=$SHARDS"; echo "players=$PLAYERS"; echo "label=$LABEL"
+            echo "mode=$MODE"; echo "seed=$SEED"; echo "games=$GAMES"; echo "shards=$SHARDS"; echo "players=$PLAYERS"; echo "roles=$ROLES"; echo "label=$LABEL"
             echo "selfplay=$selfplay"; echo "human=$human"
           } >> "$GITHUB_OUTPUT"
           echo "基準 $BASE_REF @ $base_sha [${BASE_FLAGS:-無}]；候選 $CAND_REF @ $cand_sha [${CAND_FLAGS:-無}]"
-          echo "mode=$MODE seed=$SEED games=$GAMES players=$PLAYERS；自我對打每一邊 $(( (GAMES + size - 1) / size )) 片、每片最多 $size 局"
+          echo "mode=$MODE seed=$SEED games=$GAMES players=$PLAYERS roles=$ROLES；自我對打每一邊 $(( (GAMES + size - 1) / size )) 片、每片最多 $size 局"
 
   selfplay:
     needs: plan
@@ -258,6 +266,7 @@ jobs:
           ARM: ${{ matrix.arm }}
           TABLE: ${{ matrix.table }}
           FLAGS: ${{ matrix.flags }}
+          ROLES: ${{ needs.plan.outputs.roles }}
           NODE_OPTIONS: --max-old-space-size=1500
         run: |
           set -euo pipefail
@@ -265,7 +274,7 @@ jobs:
           name="h_${ARM}_${TABLE}"
           jq -n --arg arm "$ARM" --arg sha "$(git rev-parse HEAD)" --arg flags "$FLAGS" \
             '{kind: "human", arm: $arm, sha: $sha, flags: $flags}' > "$out/run_$name.json"
-          args=(--roles loyal,merlin --workers 2 --boot 0)
+          args=(--roles "$ROLES" --workers 2 --boot 0)
           [ "$TABLE" = tier ] && args+=(--tier-profile)
           if [ -n "$FLAGS" ]; then
             IFS=, read -ra list <<<"$FLAGS"
@@ -323,6 +332,7 @@ jobs:
           GAMES: ${{ needs.plan.outputs.games }}
           SHARDS: ${{ needs.plan.outputs.shards }}
           PLAYERS: ${{ needs.plan.outputs.players }}
+          ROLES: ${{ needs.plan.outputs.roles }}
           BASE_REF: ${{ needs.plan.outputs.base_ref }}
           BASE_SHA: ${{ needs.plan.outputs.base_sha }}
           BASE_FLAGS: ${{ needs.plan.outputs.base_flags }}
@@ -333,7 +343,7 @@ jobs:
         run: |
           set -euo pipefail
           jq -n --arg node "$(node -v)" '{
-            label: env.LABEL, mode: env.MODE, seed: env.SEED, games: (env.GAMES | tonumber), shards: (env.SHARDS | tonumber), players: (env.PLAYERS | tonumber),
+            label: env.LABEL, mode: env.MODE, seed: env.SEED, games: (env.GAMES | tonumber), shards: (env.SHARDS | tonumber), players: (env.PLAYERS | tonumber), roles: env.ROLES,
             baseRef: env.BASE_REF, baseSha: env.BASE_SHA, baseFlags: env.BASE_FLAGS, candRef: env.CAND_REF, candSha: env.CAND_SHA, candFlags: env.CAND_FLAGS,
             runUrl: env.RUN_URL, node: $node }' > "${RUNNER_TEMP}/meta.json"
           npx tsx scripts/measure/aggregate.ts --in "${RUNNER_TEMP}/in" --out "${RUNNER_TEMP}/summary" --mode "$MODE" --games "$GAMES" \

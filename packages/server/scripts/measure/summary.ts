@@ -11,6 +11,7 @@ export interface MeasureMeta {
   games?: number;
   shards?: number;
   players?: number;
+  roles?: string;
   baseRef?: string;
   baseSha?: string;
   baseFlags?: string;
@@ -122,7 +123,7 @@ export function renderMarkdown(s: MeasureSummary): string {
   }
 
   if (s.human) {
-    out.push('### 真人重播（忠臣與梅林的座位換成機器人，`--roles loyal,merlin --workers 2 --boot 0`）', '');
+    out.push('### 真人重播（表裡的角色換成機器人，`--workers 2 --boot 0`）', '');
     out.push(...humanSection('bot 表（每一桌同一組開關）', s.human.bot), ...humanSection('tier 表（照那一桌的強度層，`--tier-profile`）', s.human.tier));
   }
 
