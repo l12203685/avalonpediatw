@@ -99,7 +99,9 @@ describe('the lake pick', () => {
     const base = lake25();
     const o = { ...base, questResults: ['fail', 'fail'], questHistory: [{ ...base.questHistory[0], result: 'fail', failCount: 1 }, base.questHistory[1]] } as PlayerObservation;
     const all = deriveValidLakeTargets(o);
-    expect(MATES).toContain(pickLakeTarget(o, all, T({ lakeNoTwoFailTeam: 0 })));
+    // 沒有這條規則時：舊的共同資訊湖到隊友；`lakeValue` 自己就不會。
+    expect(MATES).toContain(pickLakeTarget(o, all, T({ lakeNoTwoFailTeam: 0, lakeValue: 0 })));
+    expect(MATES).not.toContain(pickLakeTarget(o, all, T({ lakeNoTwoFailTeam: 0 })));
     expect(MATES).not.toContain(pickLakeTarget(o, all, T()));
   });
   it('a Percival 0家 neither', () => {

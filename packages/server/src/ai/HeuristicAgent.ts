@@ -876,8 +876,7 @@ export class HeuristicAgent implements AvalonAgent {
     }
     // 鐵邏輯（IronGate.ts／IronRead.ts，站長 2026-12-05「從任意第三方去讀每個人的主觀視角，也必須成立」）：任何一條路徑挑出來的
     // 提議與投票，最後一步都要過。沒有開關（INV-IR-LOCK）。
-    // 派完自己拿湖的隊長（`lakeValue` 位元 2，LakeValue.ts；百科 wiki-206「派隊和湖中要合起來想」）：鐵邏輯之前，在差不多乾淨的隊裡挑這一湖最有用的。
-    return enforceIronRules(obs, lakePlanTeam(this.tuning, obs, this.act0(obs)));
+    return enforceIronRules(obs, this.act0(obs));
   }
 
   /**
@@ -888,9 +887,10 @@ export class HeuristicAgent implements AvalonAgent {
    * 資訊流反推／梅林資訊改到後驗時換成兩個世界分數最好的隊：W'_A × 乾淨_A × 梅林位置_A ＋ W'_B × 乾淨_B × 梅林位置_B，再乘 vouch／湖
    * （W' = 世界權重取 β 次方再正規化，β 從交集一個人都沒有的 3 降到湊得滿一隊的 1；交集湊得滿一隊時先從交集挑；強制局 = 整個後驗的乾淨機率 × vouch／湖）。
    * 忠臣的區間判斷法（`loyalInterval`，LoyalInterval.ts；Edward 2026-12-16 S1–S8）：忠臣隊長照錨點切兩條路、派比較重的那條路守住不變量的隊（關著：同一個動作）。
+   * 派完自己拿湖的隊長（`lakeValue` 位元 2，LakeValue.ts；百科 wiki-206「派隊和湖中要合起來想」）：最後在差不多穩的隊裡挑這一湖最有用的。
    */
   private act0(obs: PlayerObservation): AgentAction {
-    return percivalLinesVote(this.tuning, obs, percivalLinesTeam(this.tuning, obs, percivalFlowLeadTeam(this.tuning, obs, percivalR1LeadTeam(this.tuning, obs, loyalIntervalVote(this.tuning, obs, loyalIntervalTeam(this.tuning, obs, this.act1(obs)))))));
+    return lakePlanTeam(this.tuning, obs, percivalLinesVote(this.tuning, obs, percivalLinesTeam(this.tuning, obs, percivalFlowLeadTeam(this.tuning, obs, percivalR1LeadTeam(this.tuning, obs, loyalIntervalVote(this.tuning, obs, loyalIntervalTeam(this.tuning, obs, this.act1(obs))))))));
   }
 
   private act1(obs: PlayerObservation): AgentAction {

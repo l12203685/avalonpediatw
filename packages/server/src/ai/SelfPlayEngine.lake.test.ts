@@ -192,8 +192,8 @@ describe('SelfPlayEngine — pickLadyTarget (smart path)', () => {
   });
 
   it('good holder ascending preference is deterministic by tiebreak when scores tie', () => {
-    // Empty history → all candidates score 0. Ascending sort →
-    // first by allPlayerIds order. validTargets = [P2..P5].
+    // Empty history → everybody is the same. Default (`lakeValue`): the tail of the next round, never the seat number (owner 11/10).
+    // The older model sorted ties by allPlayerIds order.
     const ids = ['P1', 'P2', 'P3', 'P4', 'P5'];
     const obs = makeObs({
       myPlayerId:   'P1',
@@ -204,9 +204,8 @@ describe('SelfPlayEngine — pickLadyTarget (smart path)', () => {
       questHistory: [],
     });
     const validTargets = ['P2', 'P3', 'P4', 'P5'];
-    const target = engine.pickLadyTarget('good', obs, validTargets);
-    // All scores tie at 0 → tiebreak by allPlayerIds index → P2.
-    expect(target).toBe('P2');
+    expect(engine.pickLadyTarget('good', obs, validTargets, PRODUCTION)).toBe('P5');
+    expect(engine.pickLadyTarget('good', obs, validTargets, { ...PRODUCTION, lakeValue: 0 })).toBe('P2');
   });
 
   // ── Evil holder (Edward 2026-04-22 12:39 +08 — allies allowed) ─────────

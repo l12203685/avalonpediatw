@@ -437,7 +437,7 @@ function replayPath(
     const { action, reasoningTrace: trace } = fa0.decide(obs);
     const desc = trace.chosen.description;
     seen(action, desc, typeof trace.summary === 'string' ? trace.summary : '');
-    // `lakeValue` 位元 2（LakeValue.ts）：派完自己拿湖的隊長為了湖換了隊（HeuristicAgent.act，鐵邏輯之前）。
+    // `lakeValue` 位元 2（LakeValue.ts）：派完自己拿湖的隊長為了湖換了隊（HeuristicAgent.act0 最外面那一步）。
     const planned = explainLakePlan(obs, shadow.tuning, real);
     if (planned) return planned;
     // 2026-12-10 `percivalR1Seats`（PercivalR1Lead.ts）：派西 1-1 當隊長的隊在所有層之後換過（HeuristicAgent.act0），前向推理的軌跡看不到。
