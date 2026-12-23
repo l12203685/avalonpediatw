@@ -240,13 +240,14 @@ vote reject    - Vote reject
 
 workflow 還沒合併進 `main` 之前，叫機器人會回「GitHub 回應 404」之類的錯誤（不扣次數）。
 
-同一把 `GITHUB_DISPATCH_TOKEN` 也給伺服器的兩個每日觸發用（GitHub 自己的排程常晚好幾小時，所以由伺服器觸發；Actions: Read and write 就能觸發這個 repo 的任何 workflow，不用另外開權限）：
+同一把 `GITHUB_DISPATCH_TOKEN` 也給伺服器的三個每日觸發用（GitHub 自己的排程常晚好幾小時，所以由伺服器觸發；Actions: Read and write 就能觸發這個 repo 的任何 workflow，不用另外開權限）：
 
 | 變數 | 預設 | 用途 |
 |---|---|---|
 | `NIGHTLY_DISPATCH` | 開 | 設 `off` 停掉每晚觸發牌譜記錄員＋AI騎士 每晚補位（`services/nightlyDispatch.ts`） |
 | `NIGHTLY_DISPATCH_AT` | `18:35` | 每晚觸發的開始時間（台北，HH:MM，到 23:00 為止） |
-| `THREADS_DISPATCH` | 開 | 設 `off` 停掉每天觸發 Threads 每日發文（`services/threadsDispatch.ts`；見 docs/THREADS.md〈誰來觸發〉） |
+| `IMPORT_DISPATCH` | 開 | 設 `off` 停掉每天 03:17 觸發 Discord 牌譜匯入（`services/dailyDispatch.ts`；整併與 Threads 發文接在它後面，停掉就只剩 GitHub 自己的排程與 07:07 的發文備援） |
+| `THREADS_DISPATCH` | 開 | 設 `off` 停掉每天觸發 Threads 每日發文（`services/dailyDispatch.ts`；見 docs/THREADS.md〈誰來觸發〉） |
 | `THREADS_POST_HOUR` | `7` | Threads 一大早的備援幾點觸發（台北，整點 07 分起、到 23:00 為止；每晚整併跑完時 workflow 自己會先發；跟 repo 變數同名，要改兩邊一起改）。正式發不發仍由 repo 變數 `THREADS_PUBLISH` 與起始日決定：起始日／暫停在主控台設，Claude 每天同步進 `packages/server/threads_live.json`（repo 變數 `THREADS_LIVE_FROM` 選用，有設就蓋過）；見 docs/THREADS.md〈正式發的開關〉 |
 
 ---
@@ -782,8 +783,9 @@ const token = 'secret_token'
 | `GITHUB_DISPATCH_REPO` | [`services/signagePlayerDispatch.ts`](../packages/server/src/services/signagePlayerDispatch.ts) | 選填；未設行為請依模組源碼核對 | 否 | 原文件已提及 |
 | `NIGHTLY_DISPATCH` | [`services/nightlyDispatch.ts`](../packages/server/src/services/nightlyDispatch.ts) | 選填；未設行為請依模組源碼核對 | 否 | 原文件已提及 |
 | `NIGHTLY_DISPATCH_AT` | [`services/nightlyDispatch.ts`](../packages/server/src/services/nightlyDispatch.ts) | 選填；未設行為請依模組源碼核對 | 否 | 原文件已提及 |
-| `THREADS_DISPATCH` | [`services/threadsDispatch.ts`](../packages/server/src/services/threadsDispatch.ts) | 選填；未設行為請依模組源碼核對 | 否 | 原文件已提及 |
-| `THREADS_POST_HOUR` | [`services/threadsDispatch.ts`](../packages/server/src/services/threadsDispatch.ts) | 選填；未設行為請依模組源碼核對 | 否 | 原文件已提及 |
+| `IMPORT_DISPATCH` | [`services/dailyDispatch.ts`](../packages/server/src/services/dailyDispatch.ts) | 選填；未設＝開 | 否 | 原文件已提及 |
+| `THREADS_DISPATCH` | [`services/dailyDispatch.ts`](../packages/server/src/services/dailyDispatch.ts) | 選填；未設行為請依模組源碼核對 | 否 | 原文件已提及 |
+| `THREADS_POST_HOUR` | [`services/dailyDispatch.ts`](../packages/server/src/services/dailyDispatch.ts) | 選填；未設行為請依模組源碼核對 | 否 | 原文件已提及 |
 
 ### 發現的主要落差
 
