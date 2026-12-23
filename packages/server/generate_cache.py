@@ -1080,13 +1080,6 @@ class SeatFixResult:
     rules: int = 0  # entries of the file
     seats: int = 0  # seats whose name changed
     games_changed: int = 0
-    # the name a fixed game no longer holds (as the record wrote it) -> games it left: the guard's
-    # allowance, like SplitResult.moves
-    moves: dict[str, int] = field(default_factory=dict)
-    # (game id, identity key) -> (name as the record wrote it, seats lost): a player the record seats twice
-    # in a fixed game who keeps the game on fewer seats (an un-doubled record, GitHub #577); seat_fix_moves
-    # counts it when there is no committed games dataset to compare with
-    undoubled: dict[tuple[str, str], tuple[str, int]] = field(default_factory=dict)
     unknown_ids: list[str] = field(default_factory=list)  # listed games that are not in `games`
     empty_seats: list[str] = field(default_factory=list)  # "<game>:<seat>" where the game seats nobody
 
@@ -1125,15 +1118,6 @@ def apply_seat_fixes(games: list[GameRow], aliases: PlayerAliases = NO_ALIASES) 
                 renamed[seat] = name
                 result.seats += 1
         if renamed != g.seat_players:
-            still = {aliases.identity_key(n) for n in renamed.values()}
-            gone: dict[str, str] = {}
-            for old in g.seat_players.values():
-                key = aliases.identity_key(old)
-                if key not in still:
-                    gone.setdefault(key, old)
-            for old in gone.values():
-                result.moves[old] = result.moves.get(old, 0) + 1
-            result.undoubled.update(_undoubled(gid, g.seat_players, renamed, aliases))
             g = copy.copy(g)
             g.seat_players = renamed
             result.games_changed += 1
@@ -1141,68 +1125,6 @@ def apply_seat_fixes(games: list[GameRow], aliases: PlayerAliases = NO_ALIASES) 
     result.unknown_ids = sorted(gid for gid in by_game if gid not in seen_ids)
     result.empty_seats.sort()
     return (out if result.games_changed else games), result
-
-
-def _undoubled(
-    gid: str, before: Mapping[str, str], after: Mapping[str, str], aliases: PlayerAliases,
-) -> dict[tuple[str, str], tuple[str, int]]:
-    """(gid, identity key) -> (name as `before` writes it, seats lost) for every player `before` (one game's
-    seat_players) seats on two or more seats and `after` on fewer, but at least one: still in the game,
-    counted for it fewer times."""
-    held: Counter = Counter()
-    names: dict[str, str] = {}
-    for name in before.values():
-        if name:
-            key = aliases.identity_key(name)
-            held[key] += 1
-            names.setdefault(key, name)
-    kept = Counter(aliases.identity_key(name) for name in after.values() if name)
-    return {(gid, key): (names[key], n - kept[key]) for key, n in held.items() if n >= 2 and 0 < kept[key] < n}
-
-
-def seat_fix_moves(
-    result: "SeatFixResult | None", aliases: PlayerAliases = NO_ALIASES,
-    previous: Sequence[GameRow] | None = None, games: Sequence[GameRow] = (),
-) -> dict[str, int]:
-    """The guard's allowance from this run's seat fixes (name -> games it may lose): result.moves (a name
-    a fixed game no longer seats) plus, in each fixed game, the seats a player seated twice lost while
-    keeping the game (GitHub #577: the existing cache counted that game twice).
-
-    Given `previous` (the games dataset the existing cache was written from, decoded) and `games` (this
-    run's games, fixes applied), that loss is read from those two only: what the existing cache counted
-    against what this run counts, so a doubling the committed cache already dropped allows nothing on
-    later nights (the Sheet may still be doubled, or already un-doubled by hand), and only seats the
-    fixes name count (net: a fix moving the player to another fixed seat takes none). Players are
-    grouped by this run's aliases, as games_regressions groups the existing cache's rows. An empty
-    `previous` (a dataset that is withheld or does not decode) allows no loss at all; only `previous`
-    None (no dataset to compare with) reads it from the record (result.undoubled). A game no seat
-    fix names allows nothing, and neither does a player who left a fixed game without the fix taking
-    his seat."""
-    if result is None:
-        return {}
-    out = Counter(result.moves)
-    if previous is None:
-        for name, n in result.undoubled.values():
-            out[name] += n
-        return dict(out)
-    fixed: dict[str, set[str]] = defaultdict(set)
-    for fix in aliases.seat_fixes:
-        fixed[fix.game].update(seat for seat, _ in fix.seats)
-    now = {gid: g.seat_players for g in games if (gid := split_game_id(g)) in fixed}
-    for g in previous:
-        gid = split_game_id(g)
-        if gid not in now:
-            continue
-        after = now[gid]
-        for (_, key), (name, n) in _undoubled(gid, g.seat_players, after, aliases).items():
-            # net seats the fixed seats took from that player (a fix that moves him to another fixed seat
-            # takes none)
-            taken = (sum(1 for seat in fixed[gid] if aliases.identity_key(g.seat_players.get(seat, "")) == key)
-                     - sum(1 for seat in fixed[gid] if aliases.identity_key(after.get(seat, "")) == key))
-            allow = min(n, taken)
-            if allow > 0:
-                out[name] += allow
-    return dict(out)
 
 
 def check_seat_fixes(result: "SeatFixResult | None", other_ids: Collection[str] = ()) -> None:
@@ -1350,8 +1272,7 @@ class NameMerge:
     # The aliases whose official name is a player of these games ({source: official name}, file
     # order): build_cache writes them as players.aliases for the readers (bots, API, website search).
     aliases: dict[str, str] = field(default_factory=dict)
-    # player_aliases.json "splits" (apply_player_splits): the result of this call. Counts for the log;
-    # split_moves (split name as written -> seats moved to another person) lets the guard accept the drop.
+    # player_aliases.json "splits" (apply_player_splits): the result of this call. Counts for the log.
     splits: "SplitResult | None" = None
     # player_aliases.json "seatFixes" (apply_seat_fixes): the result of this call.
     seat_fixes: "SeatFixResult | None" = None
@@ -1470,8 +1391,6 @@ class SplitResult:
     rules: int = 0
     seats: int = 0  # seats renamed to a rule's "as" name
     games_changed: int = 0
-    # split name as written in the file -> seats moved away from that player (the guard's allowance)
-    moves: dict[str, int] = field(default_factory=dict)
     per_rule: list[int] = field(default_factory=list)  # seats each rule renamed (file order)
     # ids listed in a rule that are in none of the games (typo, a game not in the stats, an
     # unresolved Discord post id) and listed games where the name is on no seat (or not on "seat")
@@ -1522,7 +1441,6 @@ def apply_player_splits(games: list[GameRow], aliases: PlayerAliases = NO_ALIASE
                     hit_rules.add(i)
                     result.seats += 1
                     result.per_rule[i] += 1
-                    result.moves[rule.name] = result.moves.get(rule.name, 0) + 1
                     break
         for i, rule in listed.get(gid, ()):
             if i not in hit_rules:
@@ -6437,15 +6355,6 @@ def load_previous_games(path: Path) -> dict | None:
     return data if isinstance(data, dict) else None
 
 
-def decode_previous_games(doc: Mapping[str, Any]) -> list[GameRow]:
-    """decode_games_dataset of the committed dataset, or [] when it does not decode (an older layout):
-    seat_fix_moves then allows no un-doubled seat (fails closed)."""
-    try:
-        return decode_games_dataset(doc)
-    except (AttributeError, KeyError, IndexError, TypeError, ValueError):
-        return []
-
-
 def games_dataset_summary(doc: Mapping[str, Any], problems: Sequence[str]) -> str:
     """供日誌與工作摘要使用的一行計數。"""
     text = dump_games_dataset(doc).encode("utf-8")
@@ -6573,6 +6482,19 @@ def _dataset_seats(doc: Mapping[str, Any] | None) -> dict[tuple[str, int], str] 
     return out
 
 
+def _dataset_split_id(gid: str) -> str:
+    """每局資料集的局號 -> split_game_id 的寫法（牌譜分頁補上 S；Discord匯入的 D<hash> 照舊）。"""
+    return "S" + gid if gid.isascii() and gid.isdigit() else gid
+
+
+def dataset_seats_by_game(doc: Mapping[str, Any] | None) -> dict[str, dict[str, str]]:
+    """{split_game_id: {座位: 名字}} of a games dataset；沒有資料集或讀不出來（舊格式）-> {}。"""
+    out: dict[str, dict[str, str]] = defaultdict(dict)
+    for (gid, seat), name in (_dataset_seats(doc) or {}).items():
+        out[_dataset_split_id(gid)][SEATS[seat]] = name
+    return dict(out)
+
+
 def _dataset_game_meta(doc: Mapping[str, Any] | None) -> dict[str, tuple[str, str | None]]:
     """{game id: (date, 分類 or None)} of a games dataset (encode_games_dataset); a 分類 the dataset
     folded into 其他 (not in its vocab) or any unreadable value -> None, so a venue filter fails closed.
@@ -6631,8 +6553,7 @@ def split_renames(
     def picked(rule: PlayerSplit, gid: str, seat: int) -> bool:
         if rule.seat and SEATS[seat] != rule.seat:
             return False
-        split_id = "S" + gid if gid.isascii() and gid.isdigit() else gid
-        if split_id in rule.games:
+        if _dataset_split_id(gid) in rule.games:
             return True
         if gid not in meta:
             return False
@@ -6653,6 +6574,59 @@ def split_renames(
         if all(any(picked(r, gid, seat) for r in rules_by_target[target]) for gid, seat in seats):
             out[old_key] = target
     return out
+
+
+def rule_moves(
+    recorded: Sequence[GameRow], games: Sequence[GameRow], aliases: PlayerAliases = NO_ALIASES,
+    previous: Mapping[str, Mapping[str, str]] | None = None,
+) -> dict[str, int]:
+    """守門的額度（名字 -> 可以少幾局）：從現有快取到這次，站長的座位更正與拆分（player_aliases.json）拿走那個名字幾個座位。
+    單位是座位：紀錄把同一人寫在兩個座位時，快取算他兩局（GitHub #577）。
+
+    逐局比三份座位：`previous`＝現有快取的每局資料集（dataset_seats_by_game）、`recorded`＝這次的紀錄（規則套用前）、
+    `games`＝這次的結果（規則套用後，和 recorded 逐列對應）。某人在一局少的座位要有規則說明才給，而且只看上一版和這次
+    不一樣的座位。說明有兩種，取大的：
+    - 這次紀錄寫的是他，規則換成別人；
+    - 上一版坐的是他，規則指名給這次坐的人（試算表先手動改成跟規則一樣時，紀錄上已經看不出規則做了什麼）。
+    整個人離開那一局時，每個座位都要有說明，只說明得了一部分就不給。
+
+    規則進了快取以後，上一版那個座位已經是規則說的人，所以額度只有一次，他在別局少的照樣擋下；同一局同時有更正和拆分
+    也不會各給一次（GitHub #583）。`previous` 是空的（資料集不見、讀不出來、跟快取對不上）就全都不給；None（快取比
+    每局資料集還舊）才拿紀錄當上一版。同一個局號出現兩次時分不出是哪一局，不給。"""
+    fixed = {(fix.game, seat) for fix in aliases.seat_fixes for seat, _ in fix.seats}
+    if not fixed and not aliases.splits:
+        return {}
+
+    def who(seats: Mapping[str, str]) -> dict[str, str]:
+        return {seat: aliases.identity_key(seats.get(seat, "")) for seat in SEATS}
+
+    ids = Counter(split_game_id(g) for g in games)
+    out: Counter = Counter()
+    for row, g in zip(recorded, games):
+        gid = split_game_id(g)
+        before = row.seat_players if previous is None else previous.get(gid)
+        if not before or ids[gid] > 1:
+            continue
+        was, wrote, now = who(before), who(row.seat_players), who(g.seat_players)
+        taken, named = Counter(), Counter()  # 規則從紀錄拿走的座位、規則指名換人的座位；換到別的座位的扣回來
+        for seat in SEATS:
+            old, new = was[seat], now[seat]
+            if old == new:
+                continue
+            if wrote[seat] != new:
+                taken.update({wrote[seat]: 1, new: -1})
+            if (gid, seat) in fixed or any(
+                    rule.key == old and aliases.identity_key(rule.as_name) == new and rule.seat in ("", seat)
+                    and rule.picks(g) for rule in aliases.splits):
+                named.update({old: 1, new: -1})
+        had, kept = Counter(was.values()), Counter(now.values())
+        for seat, name in before.items():
+            player = was[seat]
+            lost = had.pop(player, 0) - kept[player]  # pop：每人只算一次
+            allow = min(lost, max(taken[player], named[player]))
+            if player and allow > 0 and (kept[player] or allow == lost):
+                out[name] += allow
+    return dict(out)
 
 
 def with_renames(aliases: PlayerAliases, renames: Mapping[str, str] | None) -> PlayerAliases:
@@ -6716,8 +6690,8 @@ def explained_by_splits(
     aliases: PlayerAliases = NO_ALIASES,
 ) -> list[tuple[str, float, float | None]]:
     """`regressions` without the drops the owner's splits explain: a player (matched by identity key,
-    `aliases` = cache_aliases of both caches) may lose up to as many games as this run's splits moved
-    from that name to another person (player_aliases.json "splits"; SplitResult.moves)."""
+    `aliases` = cache_aliases of both caches) may lose up to as many games as the owner's rules took from
+    that name since the existing cache (`split_moves`: rule_moves)."""
     if not split_moves or not regressions:
         return list(regressions)
     allowed: Counter = Counter()
@@ -6759,8 +6733,8 @@ def validate_new_cache(
     name, e.g. a renamed "as" name): compared with that name's row, so the rename is no lost player while
     that row has at least the games of both (a genuine loss still fails).
 
-    `split_moves`: SplitResult.moves of this run (player_aliases.json "splits": split name -> seats now
-    counted for another person). A player may drop by up to that many games (explained_by_splits).
+    `split_moves`: rule_moves of this run (player_aliases.json "splits" and "seatFixes": name -> games they
+    took from that name since `previous`). A player may drop by up to that many games (explained_by_splits).
 
     `rewritten_rows`, `rewritten_duplicates`: GameLogMerge.rewritten_since the day of `previous`.
     A Discord匯入 row rewritten from an edited post (a corrected player id) takes a game away from
@@ -7116,6 +7090,7 @@ def run(
         print(f"  {future_dated} game(s) have a 日期時間 after {as_of.isoformat()} (mistyped in the Sheet?): "
               "counted as undated until the row is fixed")
     # Before build_cache (which does it too) so that only_the_day_changed replays the same names.
+    recorded = games  # as the Sheet has them, before the owner's rules (rule_moves)
     games, names = canonicalize_player_names(games, aliases)
     print(f"  Player names: {names.summary()}")
     name_lines = ([f"- 只差大小寫／全半形的名字：{names.merged_spellings} 個寫法併入 {names.merged_players} 位玩家"]
@@ -7161,17 +7136,11 @@ def run(
     if previous_games is not None and (not previous_key or previous_games.get("key") != previous_key):
         previous_games = None
     renames = split_renames(previous_games, dataset, aliases) if previous and not allow_shrink else {}
-    # The guard's allowance: seats the splits and the seat fixes took away from a name (seat_fix_moves:
-    # also a doubled seat a fixed game lost since the committed dataset, GitHub #577).
-    # A cache written with a dataset (gamesKey) whose dataset is missing, withheld or does not match
-    # compares with nothing (fails closed); only a cache from before the dataset reads the record.
-    previous_rows: list[GameRow] | None = None
-    if previous_games is not None and aliases.seat_fixes and not allow_shrink:
-        previous_rows = decode_previous_games(previous_games)
-    elif previous_key:
-        previous_rows = []
-    split_moves = dict(Counter(names.splits.moves if names.splits else {})
-                       + Counter(seat_fix_moves(names.seat_fixes, aliases, previous_rows, games)))
+    # 守門的額度（rule_moves）：跟寫出現有快取的那份資料集比。快取有 gamesKey、資料集卻不見或對不上 -> 沒得比，全都不給。
+    previous_seats = dataset_seats_by_game(previous_games) if previous_key else None
+    split_moves = rule_moves(recorded, games, aliases, previous_seats)
+    if previous_key and not previous_seats and (aliases.seat_fixes or aliases.splits):
+        name_lines.append("- 現有的每局資料集不見或跟快取對不上：座位更正與拆分這次不給減少的額度（守門比平常嚴）")
     if renames:  # counts only
         name_lines.append(f"- {ALIASES_PATH.name} 的拆分改名：{len(renames)} 個舊名字的每個座位都改由新名字承接"
                           "（守門比對新名字的局數）")

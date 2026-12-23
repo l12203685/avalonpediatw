@@ -1575,6 +1575,22 @@ class EndToEndTest(unittest.TestCase):
     def files(self) -> list[str]:
         return sorted(p for p in os.listdir(self.tmp.name) if p != self.summary.name)
 
+    def owner_rules(self, **doc: object) -> None:
+        """player_aliases.json，從下一次執行起生效。"""
+        gc.ALIASES_PATH.parent.mkdir(parents=True, exist_ok=True)
+        gc.ALIASES_PATH.write_text(json.dumps({"aliases": {}, **doc}), encoding="utf-8")
+
+    def retype(self, row: int, seat: str, name: str) -> None:
+        """牌譜分頁第 `row` 局（split_log 的流水號）的座位 `seat` 改打成 `name`。"""
+        self.tabs["牌譜"][row][LOG_HEADERS.index(gc.PLAYER_COLUMNS[seat])] = name
+
+    def assert_loss_refused(self, *, dataset: bool = True) -> None:
+        if not dataset:
+            self.out.with_name(gc.GAMES_OUTPUT_NAME).unlink()
+        rc, log = self.run_main("--compare", actions=True)
+        self.assertEqual(rc, gc.EXIT_DATA, log)
+        self.assertIn("1 existing player(s) would have fewer games", log)
+
     def test_renamed_split_name_passes_the_guard_and_a_retyped_seat_does_not(self) -> None:
         """The nightly refresh after the owner renamed a split rule's "as" name: the dry run passes (it used
         to exit 4 with "1 of them gone"); a seat of that player retyped to another name still exits 4."""
@@ -1668,6 +1684,75 @@ class EndToEndTest(unittest.TestCase):
         rc, log = self.run_main("--compare", actions=True)
         self.assertEqual(rc, gc.EXIT_DATA, log)
         self.assertIn("1 existing player(s) would have fewer games", log)
+
+    def test_a_seat_fix_allowance_is_given_once_not_every_night(self) -> None:
+        """GitHub #583：試算表一直是原紀錄、更正每晚重套。第一晚 庚 少了 S2 那一局是更正說的，放行；進了快取以後，他在
+        S4 真的少一局就要擋下，不管每局資料集還在（比得出 S2 早就沒有他）還是不見了（沒得比）。"""
+        self.tabs["牌譜"] = split_log()
+        self.assertEqual(self.run_main()[0], 0)
+        self.owner_rules(seatFixes=[{"game": "S2", "seats": {"7": "Orla Pike"}}])
+        rc, log = self.run_main()
+        self.assertEqual(rc, 0, log)
+        self.assertEqual(self.run_main("--compare")[0], 0)  # 隔天試算表沒動：照常通過
+        self.retype(4, "7", "Zed Moss")
+        self.assert_loss_refused()
+        self.assert_loss_refused(dataset=False)
+        self.retype(4, "7", "庚")
+        rc, log = self.run_main("--compare")  # 資料集不見、但沒有人少局：不用額度，照常通過
+        self.assertEqual(rc, 0, log)
+        self.assertIn("每局資料集不見或跟快取對不上", log)
+
+    def test_a_split_allowance_is_given_once_not_every_night(self) -> None:
+        """GitHub #583：拆分也一樣，第一晚把 3 局算給另一個人是規則說的；之後同一位在別局少 3 局要擋下。"""
+        self.tabs["牌譜"] = split_log()
+        self.owner_rules(aliases=SPLIT_DOC["aliases"])
+        self.assertEqual(self.run_main()[0], 0)
+        self.owner_rules(**SPLIT_DOC)
+        rc, log = self.run_main()
+        self.assertEqual(rc, 0, log)
+        self.assertEqual(self.run_main("--compare")[0], 0)
+        for game in (8, 9, 11):
+            self.retype(game, "1", "Zed Moss")
+        self.assert_loss_refused()
+        self.assert_loss_refused(dataset=False)
+
+    def test_a_retyped_seat_in_a_fixed_game_is_not_the_fix(self) -> None:
+        """GitHub #583：S2 把 辛 寫在 7、8 號，更正把 7 號給 庚，快取裡 辛 剩 8 號。之後 8 號被改打成別人：紀錄上更正照樣
+        拿走 7 號，但那一局不見的是 8 號，要擋下。"""
+        self.tabs["牌譜"] = SeatFixTest.doubled_log(40, "2")
+        self.owner_rules(seatFixes=[{"game": "S2", "seats": {"7": "庚"}}])
+        self.assertEqual(self.run_main()[0], 0)
+        self.retype(2, "8", "Zed Moss")
+        self.assert_loss_refused()
+
+    def test_a_fix_and_a_split_in_one_game_explain_both_seats_once(self) -> None:
+        """GitHub #583 第 3 點：S2 把 辛 寫在 7、8 號（快取算兩局）；更正把 7 號給 庚，拆分把 8 號算成另一個人。辛 少兩局都有
+        規則說明，第一晚放行；第二晚起沒有額度。"""
+        self.tabs["牌譜"] = SeatFixTest.doubled_log(40, "2")
+        self.assertEqual(self.run_main()[0], 0)
+        self.owner_rules(seatFixes=[{"game": "S2", "seats": {"7": "庚"}}],
+                         splits={"辛": [{"as": "Zed Ash", "games": ["S2"]}]})
+        rc, log = self.run_main()
+        self.assertEqual(rc, 0, log)
+        self.assertEqual(self.run_main("--compare")[0], 0)
+        self.retype(4, "8", "Zed Moss")
+        self.assert_loss_refused()
+
+    def test_a_fix_of_a_discord_import_game_is_compared_with_that_game(self) -> None:
+        """Discord匯入 的局在資料集裡的局號就是更正用的 D<hash>：一樣只在上一版那一局還算兩次時給一次。"""
+        post = "1571000000000000001"
+        game = gc.split_game_id(gc.merge_game_logs(
+            [LOG_HEADERS], [LOG_HEADERS, log_row(post, "135790", "三紅", SEAT_NAMES)]).games[0])
+        self.assertRegex(game, r"^D[0-9a-f]{10}$")
+        names = SEAT_NAMES[:6] + ["辛"] + SEAT_NAMES[7:]  # 辛 on 7 and 8
+        self.tabs["牌譜"] = split_log()
+        self.tabs[gc.DISCORD_IMPORT_TAB] = [LOG_HEADERS, log_row(post, "135790", "三紅", names, date="2026-07-01")]
+        self.assertEqual(self.run_main()[0], 0)
+        self.owner_rules(seatFixes=[{"game": game, "seats": {"7": "庚"}}])
+        rc, log = self.run_main()
+        self.assertEqual(rc, 0, log)
+        self.retype(4, "8", "Zed Moss")
+        self.assert_loss_refused()
 
     def test_raw_export_uses_current_merged_rows_even_when_cache_unchanged(self) -> None:
         self.assertEqual(self.run_main()[0], 0)
@@ -3098,6 +3183,11 @@ def split_log(n: int = 40) -> list[list[str]]:
     return rows
 
 
+def seats_by_game(games: list) -> dict[str, dict[str, str]]:
+    """What dataset_seats_by_game reads from the dataset of `games` (rule_moves' `previous`)."""
+    return {gc.split_game_id(g): g.seat_players for g in games}
+
+
 def seat1(games: list) -> dict[str, str]:
     return {g.id: g.seat_players["1"] for g in games}
 
@@ -3197,7 +3287,8 @@ class PlayerSplitTest(unittest.TestCase):
         self.assertEqual({k for k, v in names.items() if v == "Orla Pike"}, {"3", "4", "5"})
         self.assertEqual(names["1"], "Tovo Wren")  # not listed: still hers (the alias merges it later)
         self.assertEqual((result.rules, result.seats, result.games_changed), (1, 3, 3))
-        self.assertEqual(result.moves, {"Tovo Wren": 3})  # 4 is typed Tovo Wren, 3 and 5 Ilse Marr: one player
+        # 4 is typed Tovo Wren, 3 and 5 Ilse Marr: one player (the guard adds the spellings up)
+        self.assertEqual(gc.rule_moves(games, split, aliases), {"Ilse Marr": 2, "Tovo Wren": 1})
         self.assertEqual((result.unknown_ids, result.name_absent), ([], []))
         self.assertEqual(seat1(games)["3"], "Ilse Marr")  # the input is untouched
         again, second = gc.apply_player_splits(split, aliases)  # idempotent
@@ -3244,12 +3335,47 @@ class PlayerSplitTest(unittest.TestCase):
         self.assertEqual(rows["Orla Pike"]["totalGames"], 3.0)
         self.assertNotIn("Tovo Wren", rows)
         self.assertEqual(cache["players"]["aliases"], {"Tovo Wren": "Ilse Marr"})
-        games, names = gc.canonicalize_player_names(gc.parse_game_log(split_log()), aliases)
+        recorded = gc.parse_game_log(split_log())
+        games, names = gc.canonicalize_player_names(recorded, aliases)
         self.assertIn("1 split rule(s)", names.summary())
-        self.assertEqual(names.splits.moves, {"Tovo Wren": 3})
+        self.assertEqual(gc.rule_moves(recorded, games, aliases), {"Ilse Marr": 2, "Tovo Wren": 1})
         again, names2 = gc.canonicalize_player_names(games, aliases)  # idempotent as a whole
         self.assertIs(again, games)
         self.assertEqual(names2.splits.seats, 0)
+
+    def test_a_split_is_allowed_only_where_the_previous_dataset_still_had_that_player(self) -> None:
+        """GitHub #583：額度逐局跟上一版每局資料集比。"""
+        recorded = gc.parse_game_log(split_log(8))
+        aliases = gc.parse_player_aliases(SPLIT_DOC)  # S3、S4、S5 的 Ilse Marr（別名 Tovo Wren）算 Orla Pike
+        games, _ = gc.canonicalize_player_names(recorded, aliases)
+        merged, _ = gc.canonicalize_player_names(recorded, gc.parse_player_aliases({"aliases": SPLIT_DOC["aliases"]}))
+
+        def moves(previous: list, rows: list = recorded) -> dict[str, int]:
+            final, _ = gc.canonicalize_player_names(rows, aliases)
+            return gc.rule_moves(rows, final, aliases, seats_by_game(previous))
+
+        self.assertEqual(moves(merged), {"Ilse Marr": 3})  # 拆分後的第一晚
+        self.assertEqual(moves(games), {})  # 之後每晚
+        self.assertEqual(moves(merged[:3]), {"Ilse Marr": 1})  # 上一版還沒有 S4、S5
+        half, _ = gc.canonicalize_player_names(recorded, gc.parse_player_aliases({**SPLIT_DOC, "splits": {
+            "Tovo Wren": [{"as": "Orla Pike", "games": ["S3"]}]}}))
+        self.assertEqual(moves(half), {"Ilse Marr": 2})  # 規則昨天只有 S3，今天加了 S4、S5
+        # 試算表先手動改成跟規則一樣：紀錄上規則沒有事做，上一版那個座位還是她
+        typed = split_log(8)
+        typed[3][LOG_HEADERS.index(gc.PLAYER_COLUMNS["1"])] = "Orla Pike"
+        self.assertEqual(moves(merged, gc.parse_game_log(typed)), {"Ilse Marr": 3})
+        # 同一天試算表把她從 1 號改到 2 號：規則拿走的是 2 號，還是那一局的她
+        typed = split_log(8)
+        typed[3][LOG_HEADERS.index(gc.PLAYER_COLUMNS["1"])] = "乙"
+        typed[3][LOG_HEADERS.index(gc.PLAYER_COLUMNS["2"])] = "Ilse Marr"
+        self.assertEqual(moves(merged, gc.parse_game_log(typed)), {"Ilse Marr": 3})
+        # S4 被改打成規則沒說的人：不是拆分
+        typed = split_log(8)
+        typed[4][LOG_HEADERS.index(gc.PLAYER_COLUMNS["1"])] = "Zed Moss"
+        self.assertEqual(moves(merged, gc.parse_game_log(typed)), {"Ilse Marr": 2})
+        # 同一個流水號打了兩次：分不出是哪一局，不給
+        twice = split_log(8) + [dated("3", s_date(9), "三紅")]
+        self.assertEqual(moves(merged, gc.parse_game_log(twice)), {"Ilse Marr": 2})
 
     def test_guard_accepts_the_drop_the_split_explains(self) -> None:
         prev = fake_cache(players=3)
@@ -3440,12 +3566,12 @@ class SeatFixTest(unittest.TestCase):
         self.assertEqual([dict(g.seat_players) for g in games], before)  # the input too
         self.assertEqual((result.rules, result.seats, result.games_changed), (2, 12, 2))
         # S2: 癸 no longer sits there, and neither does Ilse Marr (seat 1 was hers); S4: nobody left
-        self.assertEqual(result.moves, {"Ilse Marr": 1, "癸": 1})
+        self.assertEqual(gc.rule_moves(games, fixed, aliases), {"Ilse Marr": 1, "癸": 1})
         self.assertEqual((result.unknown_ids, result.empty_seats), ([], []))
         gc.check_seat_fixes(result)  # nothing to refuse
         again, second = gc.apply_seat_fixes(fixed, aliases)  # idempotent
         self.assertIs(again, fixed)
-        self.assertEqual((second.seats, second.moves), (0, {}))
+        self.assertEqual((second.seats, gc.rule_moves(fixed, again, aliases)), (0, {}))
         self.assertEqual(result.summary(), "2 seat fix(es) (player_aliases.json): 12 seat(s) in 2 game(s) set to the "
                                            "name the owner gave")
 
@@ -3486,9 +3612,10 @@ class SeatFixTest(unittest.TestCase):
         self.assertEqual(rows["Orla Pike"], 1.0)
         self.assertEqual((rows["Ilse Marr"], rows["癸"]), (plain["Ilse Marr"] - 1, plain["癸"] - 1))
         self.assertEqual(rows["乙"], plain["乙"])  # moved one seat in S2, still one game
-        games, names = gc.canonicalize_player_names(gc.parse_game_log(log), aliases)
+        recorded = gc.parse_game_log(log)
+        games, names = gc.canonicalize_player_names(recorded, aliases)
         self.assertIn("1 seat fix(es)", names.summary())
-        self.assertEqual(names.seat_fixes.moves, {"Ilse Marr": 1, "癸": 1})
+        self.assertEqual(gc.rule_moves(recorded, games, aliases), {"Ilse Marr": 1, "癸": 1})
         again, names2 = gc.canonicalize_player_names(games, aliases)  # idempotent as a whole
         self.assertIs(again, games)
         self.assertEqual(names2.seat_fixes.seats, 0)
@@ -3516,50 +3643,85 @@ class SeatFixTest(unittest.TestCase):
         aliases = gc.parse_player_aliases(self.doc({"game": "S2", "seats": {"7": "庚"}}))
         fixed, result = gc.apply_seat_fixes(games, aliases)
         self.assertEqual((fixed[1].seat_players["7"], fixed[1].seat_players["8"]), ("庚", "辛"))
-        self.assertEqual(result.moves, {})  # nobody left S2
-        self.assertEqual(gc.seat_fix_moves(result, aliases), {"辛": 1})  # S4 (doubled, not fixed): nothing
+        self.assertEqual(result.seats, 1)
+        self.assertEqual(gc.rule_moves(games, fixed, aliases), {"辛": 1})  # S4 (doubled, not fixed): nothing
+        again, _ = gc.apply_seat_fixes(fixed, aliases)
+        self.assertEqual(gc.rule_moves(fixed, again, aliases), {})  # idempotent: nothing left to allow
+        self.assertEqual(gc.rule_moves(games, games), {})  # no rules
         # one seat of a doubled player plus another player who leaves the game
         aliases = gc.parse_player_aliases(self.doc({"game": "S2", "seats": {"7": "庚", "1": "Orla Pike"}}))
-        _, result = gc.apply_seat_fixes(games, aliases)
-        self.assertEqual(gc.seat_fix_moves(result, aliases), {"辛": 1, "Ilse Marr": 1})
-        _, again = gc.apply_seat_fixes(fixed, gc.parse_player_aliases(self.doc({"game": "S2", "seats": {"7": "庚"}})))
-        self.assertEqual(gc.seat_fix_moves(again, aliases), {})  # idempotent: nothing left to allow
-        self.assertEqual(gc.seat_fix_moves(None, aliases), {})
+        fixed, _ = gc.apply_seat_fixes(games, aliases)
+        self.assertEqual(gc.rule_moves(games, fixed, aliases), {"辛": 1, "Ilse Marr": 1})
+        # both seats of the doubled player: he leaves the game, which the cache counted twice
+        aliases = gc.parse_player_aliases(self.doc({"game": "S2", "seats": {"7": "庚", "8": "Orla Pike"}}))
+        fixed, _ = gc.apply_seat_fixes(games, aliases)
+        self.assertEqual(gc.rule_moves(games, fixed, aliases), {"辛": 2})
 
     def test_undoubling_since_the_previous_dataset_counts_once_and_only_in_fixed_games(self) -> None:
         """The Sheet itself was un-doubled by hand (GitHub #577: S659 / S968 after 2026-12-07) and the
         fix states the same seating: the record shows no doubling any more, the committed games dataset
         does. One seat per player per fixed game, counted once when both show it."""
-        previous = gc.parse_game_log(self.doubled_log(6, "2", "4"))
+        previous = seats_by_game(gc.parse_game_log(self.doubled_log(6, "2", "4")))
         edited = gc.parse_game_log(self.doubled_log(6))  # S2 and S4 typed right now
         aliases = gc.parse_player_aliases(self.doc({"game": "S2", "seats": {"7": "庚"}}))
         fixed, result = gc.apply_seat_fixes(edited, aliases)
         self.assertEqual(result.seats, 0)  # the Sheet already says so
-        self.assertEqual(gc.seat_fix_moves(result, aliases), {})
-        self.assertEqual(gc.seat_fix_moves(result, aliases, previous, fixed), {"辛": 1})  # S4 is not fixed
+        self.assertEqual(gc.rule_moves(edited, fixed, aliases), {})
+        self.assertEqual(gc.rule_moves(edited, fixed, aliases, previous), {"辛": 1})  # S4 is not fixed
         # the record is doubled too: still one seat
         doubled = gc.parse_game_log(self.doubled_log(6, "2"))
-        fixed, result = gc.apply_seat_fixes(doubled, aliases)
-        self.assertEqual(gc.seat_fix_moves(result, aliases, previous, fixed), {"辛": 1})
+        fixed, _ = gc.apply_seat_fixes(doubled, aliases)
+        self.assertEqual(gc.rule_moves(doubled, fixed, aliases, previous), {"辛": 1})
         # a player who left the game entirely is no un-doubling (only a seat the fix took counts)
-        gone = self.doubled_log(6)
-        gone[2][LOG_HEADERS.index(gc.PLAYER_COLUMNS["8"])] = "Orla Pike"
-        fixed, result = gc.apply_seat_fixes(gc.parse_game_log(gone), aliases)
-        self.assertEqual(gc.seat_fix_moves(result, aliases, previous, fixed), {})
+        rows = self.doubled_log(6)
+        rows[2][LOG_HEADERS.index(gc.PLAYER_COLUMNS["8"])] = "Orla Pike"
+        gone = gc.parse_game_log(rows)
+        fixed, _ = gc.apply_seat_fixes(gone, aliases)
+        self.assertEqual(gc.rule_moves(gone, fixed, aliases, previous), {})
         # net seats: a fix that moves 辛 to another fixed seat takes none (seat 8, not fixed, retyped by hand)
         swap = gc.parse_player_aliases(self.doc({"game": "S2", "seats": {"1": "辛", "7": "Ilse Marr"}}))
         rows = self.doubled_log(6, "2")
         rows[2][LOG_HEADERS.index(gc.PLAYER_COLUMNS["8"])] = "Zed Moss"
-        fixed, result = gc.apply_seat_fixes(gc.parse_game_log(rows), swap)
-        self.assertEqual(gc.seat_fix_moves(result, swap, previous, fixed), {})
+        retyped = gc.parse_game_log(rows)
+        fixed, _ = gc.apply_seat_fixes(retyped, swap)
+        self.assertEqual(gc.rule_moves(retyped, fixed, swap, previous), {})
         # a committed dataset that is withheld or does not decode allows nothing (fails closed)
-        fixed, result = gc.apply_seat_fixes(doubled, aliases)
-        self.assertEqual(gc.seat_fix_moves(result, aliases, [], fixed), {})
-        self.assertEqual(gc.decode_previous_games({"fields": []}), [])
+        fixed, _ = gc.apply_seat_fixes(doubled, aliases)
+        self.assertEqual(gc.rule_moves(doubled, fixed, aliases, {}), {})
+        self.assertEqual(gc.dataset_seats_by_game({"fields": []}), {})
         # only a seat the fixes name: S2 is fixed elsewhere (seat 1), its seat 7 was retyped by hand
         other = gc.parse_player_aliases(self.doc({"game": "S2", "seats": {"1": "Orla Pike"}}))
-        fixed, result = gc.apply_seat_fixes(edited, other)
-        self.assertEqual(gc.seat_fix_moves(result, other, previous, fixed), {"Ilse Marr": 1})
+        fixed, _ = gc.apply_seat_fixes(edited, other)
+        self.assertEqual(gc.rule_moves(edited, fixed, other, previous), {"Ilse Marr": 1})
+
+    def test_a_player_who_leaves_a_fixed_game_is_allowed_once(self) -> None:
+        """GitHub #583：額度只在上一版那一局還有這個人、這次沒有時才給。"""
+        recorded = gc.parse_game_log(split_log(6))
+        aliases = gc.parse_player_aliases(self.doc({"game": "S2", "seats": {"7": "Orla Pike"}}))
+        fixed, _ = gc.apply_seat_fixes(recorded, aliases)
+        self.assertEqual(gc.rule_moves(recorded, fixed, aliases, seats_by_game(recorded)), {"庚": 1})
+        self.assertEqual(gc.rule_moves(recorded, fixed, aliases, seats_by_game(fixed)), {})  # 之後每晚
+        self.assertEqual(gc.rule_moves(recorded, fixed, aliases, seats_by_game(recorded[:1])), {})  # S2 是新的一局
+        # 更正改寫成另一個人：上一版坐 7 號的 Orla Pike 也是更正拿走的，紀錄上的 庚 早就不算了
+        changed = gc.parse_player_aliases(self.doc({"game": "S2", "seats": {"7": "Zed Ash"}}))
+        again, _ = gc.apply_seat_fixes(recorded, changed)
+        self.assertEqual(gc.rule_moves(recorded, again, changed, seats_by_game(fixed)), {"Orla Pike": 1})
+
+    def test_one_game_with_a_fix_and_a_split_counts_each_seat_once(self) -> None:
+        """GitHub #583 第 3 點：快取裡 辛 坐 S2 的 7、8 號；更正把 7 號給 庚，拆分把 3 號的 丙 算成 辛，8 號被手動改掉。辛 只少
+        一局，而且不是規則拿走的（一拿一還）；以前「離開那一局」和「重複座位」各給一次，共 2 局。"""
+        previous = seats_by_game(gc.parse_game_log(self.doubled_log(6, "2")))
+        rows = self.doubled_log(6, "2")
+        doc = {**self.doc({"game": "S2", "seats": {"7": "庚"}}), "splits": {"丙": [{"as": "辛", "games": ["S2"]}]}}
+        aliases = gc.parse_player_aliases(doc)
+        recorded = gc.parse_game_log(rows)
+        games, _ = gc.canonicalize_player_names(recorded, aliases)
+        self.assertEqual([games[1].seat_players[s] for s in "378"], ["辛", "庚", "辛"])
+        self.assertEqual(gc.rule_moves(recorded, games, aliases, previous), {"丙": 1})  # 辛 還是兩個座位
+        rows[2][LOG_HEADERS.index(gc.PLAYER_COLUMNS["8"])] = "Zed Moss"
+        recorded = gc.parse_game_log(rows)
+        games, _ = gc.canonicalize_player_names(recorded, aliases)
+        self.assertEqual(gc.rule_moves(recorded, games, aliases, previous), {"丙": 1})
 
     def test_the_repo_file_has_a_seat_fixes_section(self) -> None:
         doc = json.loads(gc.ALIASES_PATH.read_text(encoding="utf-8"))
