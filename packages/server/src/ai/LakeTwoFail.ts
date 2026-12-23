@@ -13,10 +13,11 @@
 import type { AgentTuning } from './AgentTuning';
 import type { PlayerObservation } from './types';
 
-/** 一支要避開的兩張失敗任務隊：`others` 是自己以外的隊員，`mine` 是持湖者在不在隊上。 */
+/** 一支要避開的兩張失敗任務隊：`others` 是自己以外的隊員，`mine` 是持湖者在不在隊上，`fails` 是那一局實際開出的失敗張數（白話照實寫，#600）。 */
 export interface TwoFailTeam {
   others: string[];
   mine: boolean;
+  fails: number;
 }
 
 /** 照位元算出的兩張失敗任務隊（一支一筆，白話逐隊說）。 */
@@ -32,7 +33,7 @@ export function twoFailTeams(obs: PlayerObservation, bits: number): TwoFailTeam[
     // 第 4 局五人隊兩張失敗時其他四人可能兩好兩壞，這條推不出來（也不是 wiki-147 十 說的局面），不擋。
     if (q.team.length - (mine ? 1 : 0) - fails > 1) continue;
     if ((mine && (bits & 1) === 0) || (!mine && (bits & 2) === 0)) continue;
-    out.push({ others: obs.allPlayerIds.filter((id) => id !== me && q.team.includes(id)), mine });
+    out.push({ others: obs.allPlayerIds.filter((id) => id !== me && q.team.includes(id)), mine, fails });
   }
   return out;
 }

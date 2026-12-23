@@ -99,10 +99,15 @@ const keyOf = (team: readonly string[]): string => [...team].sort().join(',');
 
 /** 現行那一支是照派成功的隊（`merlinReuseNorm`）或順著全場帶的那根拇指（`merlinFlowFollow`）。 */
 export function reuseOrFlow80(tuning: Readonly<AgentTuning>, obs: PlayerObservation, cur: readonly string[], publicAllowed: (team: readonly string[]) => boolean): boolean {
+  return reuseOrFlowKind80(tuning, obs, cur, publicAllowed) !== null;
+}
+
+/** 同上，說得出是哪一種：`flow` = 順著全場帶的那根拇指、`reuse` = 照派成功的隊、null = 都不是。 */
+export function reuseOrFlowKind80(tuning: Readonly<AgentTuning>, obs: PlayerObservation, cur: readonly string[], publicAllowed: (team: readonly string[]) => boolean): 'flow' | 'reuse' | null {
   const flow = merlinFlowRed(tuning, obs);
-  if (flow !== null && cur.includes(flow)) return true;
+  if (flow !== null && cur.includes(flow)) return 'flow';
   const norm = merlinReuseNormTeam(tuning, obs, cur.length, publicAllowed);
-  return norm !== null && keyOf(norm) === keyOf(cur);
+  return norm !== null && keyOf(norm) === keyOf(cur) ? 'reuse' : null;
 }
 
 export type TeamGate80 = (team: readonly string[]) => boolean;

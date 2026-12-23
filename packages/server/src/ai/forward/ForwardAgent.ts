@@ -116,7 +116,7 @@ import { merlinKeyApprove41Now } from '../BlueRound41';
 import { merlinKnownReds, merlinLoyalStyleTeam, merlinPublicPipelineOn, merlinNormalVoteNow, merlinVoteCoverApprove, merlinVoteFatal, percivalLoyalStyleTeam } from '../MerlinLoyalStyle';
 import { merlinCover77Now, merlinCover77TeamOk, round77Stats } from '../Round77';
 import { loyalFree80Applies, loyalFree80Team } from '../Round80';
-import { MERLIN_LV_TRACE, merlinLoyalViewApplies, merlinLoyalViewGates80, merlinLoyalViewPick, type MerlinLoyalViewPick } from '../MerlinLoyalView';
+import { merlinLvTraceOf, merlinLoyalViewApplies, merlinLoyalViewGates80, merlinLoyalViewPick, type MerlinLoyalViewPick } from '../MerlinLoyalView';
 import { exactPick53Applies } from '../Round53';
 import { MERLIN_BASE_NO_THUMB, MERLIN_BASE_TRACE, merlinLoyalBaseApplies, merlinLoyalBasePick, merlinSeatLoyalObs, type MerlinBasePick } from '../MerlinLoyalBase';
 import { tierCover82Applies, tierCover82Team } from '../Round82';
@@ -821,9 +821,14 @@ export class ForwardAgent implements AvalonAgent {
    * when the caller wants the reasoning trace (PR3 wiring + tests).
    */
   act(obs: PlayerObservation): AgentAction {
+    const d = this.decide(obs);
+    this.last = d;
     // 共識層的投票、刺殺（consensusLayerRB；關著時回傳同一個物件）
-    return consensusActRB(this.baseline.tuning, obs, this.decide(obs).action);
+    return consensusActRB(this.baseline.tuning, obs, d.action);
   }
+
+  /** 解釋端用（決策不讀）：上一次 `act` 的決定和軌跡（`HeuristicAgent` 每個決定各開一個代理，見 `lastForward`）。 */
+  last: ForwardDecision | null = null;
 
   /**
    * Run the full forward pipeline:
@@ -1925,7 +1930,7 @@ export class ForwardAgent implements AvalonAgent {
           if ([...lv.team].sort().join(',') !== [...chosen.teamIds].sort().join(',')) {
             const tLv = ev88On ? ev88(lv.team) : gate83(lv.team);
             if (tLv !== lv.team) return { ...d, action: { type: 'team_select', teamIds: [...tLv] }, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → ${ev88On ? ev88Trace : 'merlin: a gated thumb (the good five still findable, he stays trusted; round 83)'}` } };
-            return { ...d, action: { type: 'team_select', teamIds: [...lv.team] }, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → ${MERLIN_LV_TRACE}` } };
+            return { ...d, action: { type: 'team_select', teamIds: [...lv.team] }, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → ${merlinLvTraceOf(lv.mode)}` } };
           }
         }
       }

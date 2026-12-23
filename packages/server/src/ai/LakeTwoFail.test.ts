@@ -71,11 +71,18 @@ describe('the filter', () => {
   });
   it('the filter reports each two-fail team it used, only for the enabled bits (the plain text explains them one by one)', () => {
     const all = deriveValidLakeTargets(lake25());
-    expect(lakeTwoFailFilter(T(), lake25(), all).teams).toEqual([{ others: MATES, mine: true }]);
+    expect(lakeTwoFailFilter(T(), lake25(), all).teams).toEqual([{ others: MATES, mine: true, fails: 2 }]);
     // bit 2 only: the holder's own team is not used, so it is not explained either
     expect(lakeTwoFailFilter(T({ lakeNoTwoFailTeam: 2 }), lake25(), all).teams).toEqual([]);
     const notOn = lake25({}, ['P6', 'P1', 'P2'], 'P6');
-    expect(lakeTwoFailFilter(T({ lakeNoTwoFailTeam: 2 }), notOn, deriveValidLakeTargets(notOn)).teams).toEqual([{ others: ['P1', 'P2', 'P6'], mine: false }]);
+    expect(lakeTwoFailFilter(T({ lakeNoTwoFailTeam: 2 }), notOn, deriveValidLakeTargets(notOn)).teams).toEqual([{ others: ['P1', 'P2', 'P6'], mine: false, fails: 2 }]);
+  });
+  it('a team with three fail cards reports three (the plain text says the real count, #600)', () => {
+    const three = lake25({ questHistory: [
+      { round: 1, team: ['P5', 'P6', 'P7'], result: 'success', failCount: 0 },
+      { round: 2, team: ['P10', 'P1', 'P2', 'P3'], result: 'fail', failCount: 3 },
+    ] } as Partial<PlayerObservation>);
+    expect(lakeTwoFailFilter(T(), three, deriveValidLakeTargets(three)).teams).toEqual([{ others: MATES, mine: true, fails: 3 }]);
   });
   it('every candidate filtered out: the original list', () => {
     expect(noTwoFailTeamTargets(lake25(), MATES, 1)).toEqual(MATES);

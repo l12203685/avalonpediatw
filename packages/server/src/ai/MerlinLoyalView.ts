@@ -28,8 +28,8 @@ import { AVALON_CONFIG } from '@avalon/shared';
 import type { AgentTuning } from './AgentTuning';
 import type { PlayerObservation } from './types';
 import {
-  loyalViewGate, percivalExplainBreak, percivalPublicSupport, percivalPublicSupportScore, publicLoyalView,
-  type LoyalPublicView, type PercivalPublicBlock, type PercivalPublicSupport, type PercivalScored,
+  loyalViewGate, percivalExplainBreak, percivalPublicSupport, percivalPublicSupportScore, publicLoyalView, publicSupportTexts,
+  type LoyalPublicView, type PercivalPublicBlock, type PercivalScored,
 } from './PercivalFlowLead';
 import { reuseOrFlow80, type TeamGate80, type TeamGates80 } from './Round80';
 import { merlinBaseCells, merlinBaseRobust, merlinBaseRobustClaim } from './MerlinLoyalBase';
@@ -59,6 +59,13 @@ export const MERLIN_LV_STRICT_C7 = 16;
 export const MERLIN_LV_UNGATED_80 = 32;
 /** `reasoningTrace.summary` 的標籤（`explainPlain` 的 TEAM_STEPS 照它翻白話）。 */
 export const MERLIN_LV_TRACE = 'merlin: a team the loyal of his seat could justify (2026-12-16 loyal view)';
+/**
+ * 能力避開（`mode === 'ability'`）換隊時的標籤：這時派的不是「只看公開紀錄的忠臣也派得出來」的隊，不能共用上面那個標籤
+ * （直接照標籤翻白話的地方會說錯；#613）。
+ */
+export const MERLIN_LV_ABILITY_TRACE = 'merlin: his own sight keeps the reds he sees off, no team the loyal of his seat could justify is free of them (2026-12-16 loyal view)';
+/** 這一步換了隊時寫進 `reasoningTrace.summary` 的標籤。 */
+export const merlinLvTraceOf = (mode: MerlinLoyalViewPick['mode']): string => (mode === 'ability' ? MERLIN_LV_ABILITY_TRACE : MERLIN_LV_TRACE);
 
 /** 診斷計數（不影響決策）。 */
 export const merlinLoyalViewStats = { applies: 0, kept: 0, toLoyal: 0, fromGated: 0, fromBite: 0, fromThumb: 0, ability: 0, explain: 0 };
@@ -244,10 +251,6 @@ export function merlinLoyalViewPick(
 
 // ── 白話（覆盤的寫法：只寫公開紀錄的邏輯，不寫機率、不寫只有梅林知道的事） ──
 
-function seatNo(obs: PlayerObservation, id: string): number {
-  const n = obs.allPlayerIds.indexOf(id) + 1;
-  return n === 10 ? 0 : n;
-}
 function seatsText(obs: PlayerObservation, list: readonly string[]): string {
   if (list.length === 0) return '沒有人';
   const ds = list.map((id) => obs.allPlayerIds.indexOf(id) + 1).sort((x, y) => x - y).map((n) => (n === 10 ? 0 : n));
@@ -257,13 +260,8 @@ function teamDigits(obs: PlayerObservation, team: readonly string[]): string {
   return team.map((id) => obs.allPlayerIds.indexOf(id) + 1).sort((x, y) => x - y).map((n) => (n === 10 ? 0 : n)).join('');
 }
 
-/** 公開紀錄裡隊上的人支持過彼此的動作（派過、外白過、一起過了沒有失敗的任務），最多三條。 */
-function supportText(obs: PlayerObservation, team: readonly string[]): string {
-  const acts = percivalPublicSupport(obs, team).map((s: PercivalPublicSupport) => (s.passed
-    ? `${seatNo(obs, s.seat)}家和${seatsText(obs, s.with)}一起過了第${s.round}局的${teamDigits(obs, s.team)}`
-    : `${seatNo(obs, s.seat)}家${s.led ? '派過' : '外白過'}${s.round}-${s.attempt}的${teamDigits(obs, s.team)}`));
-  return [...new Set(acts)].slice(0, 3).join('、');
-}
+/** 公開紀錄裡隊上的人支持過彼此的動作，最多三條。 */
+const supportText = (obs: PlayerObservation, team: readonly string[]): string => publicSupportTexts(obs, percivalPublicSupport(obs, team)).slice(0, 3).join('，');
 
 /** C6 擋掉的隊為什麼派不出來（公開邏輯）。 */
 function blockText(obs: PlayerObservation, g: PercivalPublicBlock): string {
@@ -278,9 +276,11 @@ function blockText(obs: PlayerObservation, g: PercivalPublicBlock): string {
 export function merlinLoyalViewPlain(obs: PlayerObservation, p: MerlinLoyalViewPick): string {
   const parts: string[] = [];
   const team = `派${seatsText(obs, p.team)}`;
-  const block = p.fromBlock ?? p.gatedOut;
+  // 被擋的隊就是最後派的這一隊（沒有別的隊可派的退路）時不寫「所以不派X；派X」（#613）。
+  const blocked = p.fromBlock ?? p.gatedOut;
+  const block = blocked && keyOf(blocked.team) !== keyOf(p.team) ? blocked : null;
   if (block && block.bites.length > 0) parts.push(blockText(obs, block));
-  else if (p.fromBlock && p.mode === 'loyal') parts.push(blockText(obs, p.fromBlock));
+  else if (block && p.fromBlock && p.mode === 'loyal') parts.push(blockText(obs, p.fromBlock));
   const sup = supportText(obs, p.team);
   // 能力避開、照舊：不說「只看公開紀錄也派得出來」（不一定成立），也不寫為什麼不帶誰（那是他看得到的）。只寫公開紀錄支持這隊的地方、不鐵咬。
   if (p.mode !== 'loyal') {
