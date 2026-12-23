@@ -128,7 +128,7 @@ function oneThumbTeams(o: PlayerObservation): string[][] {
 function checkSeats(o: PlayerObservation) {
   const p = percivalFlowPick(NEW, o)!;
   const [A, B] = p.worlds.thumbs;
-  const seen = { keepExplained: 0, keepTheta: 0, swapMerlin: 0, swapMorgana: 0, gated: 0 };
+  const seen = { keepExplained: 0, keepTheta: 0, swapMerlin: 0, swapMorgana: 0, gated: 0, asClean: 0 };
   for (const base of oneThumbTeams(o)) {
     const c = percivalThumbSeatCheck(NEW, o, base);
     const s0 = p.scoreOf(base);
@@ -176,6 +176,7 @@ function checkSeats(o: PlayerObservation) {
     expect(percivalFlowLeadTeam(T(15), o, a, { record: false })).toBe(a);
     // 理由：只講邏輯、不寫機率；沒換就沒有理由要寫。
     const txt = percivalThumbSeatPlain(o, c!);
+    if (c!.swapIn === null || believedMorgana) expect(c!.asClean).toBe(false);
     if (c!.swapIn === null) { expect(txt).toBeNull(); continue; }
     expect(txt!.plain).not.toMatch(PROB_WORDS);
     expect(txt!.plain).toContain('藏梅林優先');
@@ -183,9 +184,11 @@ function checkSeats(o: PlayerObservation) {
     expect(txt!.plain).toContain(believedMorgana ? '莫甘娜' : '能不派梅林就不派');
     if (believedMorgana) expect(txt!.plain).not.toContain('比較沒把握');
     else {
-      // 說明寫「換成他比較沒把握」：他是梅林的世界裡真的每次都是（靠 θ 才換）。
-      expect(txt!.plain).toContain(`換成${ch(c!.swapIn)}家比較沒把握，但比讓刺客看出梅林划算`);
-      expect(p.scoreOf(c!.team)!.clean[kX], seats(base)).toBeLessThan(s0.clean[kX] - 1e-9);
+      // 他是梅林的世界裡，換完一樣穩就寫一樣穩；不然照實寫「比較沒把握」（靠 θ 才換）。
+      const same = p.scoreOf(c!.team)!.clean[kX] > s0.clean[kX] - 1e-9;
+      expect(c!.asClean, seats(base)).toBe(same);
+      if (same) seen.asClean++;
+      expect(txt!.plain).toContain(`換成${ch(c!.swapIn)}家${same ? '這隊一樣穩' : '比較沒把握，但比讓刺客看出梅林划算'}`);
       expect(txt!.plain.includes('兩根姆指我還分不出來')).toBe(even);
     }
   }
@@ -223,6 +226,22 @@ describe('the thumb-seat check at blue two wins (bit 16; wiki-207 二): the publ
     expect(seen.swapMerlin).toBeGreaterThan(0);
     expect(seen.keepTheta).toBeGreaterThan(0);
     expect(seen.swapMorgana).toBe(0);
+  });
+
+  it('R4 2:1 after a two-fail mission: the reds left over cannot sink the team, so Merlin comes off at no cost — and the text says "just as safe", not "less certain"', () => {
+    // 4 家派西當隊長，拇指 5（梅林）、6（莫甘娜）。第 1 局 7、8、9 兩張失敗；第 2 局 1、2、3、4 成功；第 3 局 1、2、3、0 成功。
+    // 5 是梅林的世界：7、8、9 至少兩紅、6 是紅，1、2、3、0 最多一紅；第 4 局要兩張失敗才失敗。
+    const o = obsOf({ roles: '768945', record: ['789 1+ 2+ 6+', 'xxo', '1234 5+ 0+', 'oooo', '0>1 o', '1230 4+ 5+', 'oooo', '1>2 o'] }, { kind: 'team', seat: '4' });
+    const p = percivalFlowPick(NEW, o)!;
+    const k = p.worlds.thumbs.indexOf('P5');
+    expect(p.worlds.weight[k]).toBeGreaterThan(0.5);
+    const c = percivalThumbSeatCheck(NEW, o, ids('12345'))!;
+    expect(c).toMatchObject({ thumb: 'P5', why: 'merlin', explained: false, swapIn: 'P10', asClean: true });
+    for (const t of [ids('12345'), c.team]) expect(p.scoreOf(t)!.clean[k], seats(t)).toBeCloseTo(1, 12);
+    const txt = percivalThumbSeatPlain(o, c)!.plain;
+    expect(txt).toContain('換成0家這隊一樣穩');
+    expect(txt).not.toContain('比較沒把握');
+    expect(checkSeats(o).asClean).toBeGreaterThan(0);
   });
 
   it('a thumb the public certainty layer already knows is good costs nothing: he stays, even with no clean mission team of his on it', () => {

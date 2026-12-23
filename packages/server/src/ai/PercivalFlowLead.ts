@@ -1268,6 +1268,8 @@ export interface PercivalThumbSeat {
   why: 'morgana' | 'merlin' | 'even' | 'win';
   /** 他在這隊上有公開理由（隊裡留著一整支他上過、沒出失敗牌的任務隊），或公開確定層認定他鐵藍：帶他不打折。 */
   explained: boolean;
+  /** 換掉比較像梅林（或分不出來）的拇指時：他是梅林的世界裡，換完的隊一樣穩；false = 比較沒把握，靠 θ 才換（說明照實寫）。沒換、其他理由 = false。 */
+  asClean: boolean;
   /** 好人已經兩勝（第 3 局 2:0、第 4 局 2:1）。 */
   blueMatch: boolean;
 }
@@ -1326,7 +1328,7 @@ export function percivalThumbSeatCheck(tuning: Readonly<Partial<AgentTuning>>, o
   const s0 = p.scoreOf(base);
   if (!s0) return null;
   const v0 = value(s0);
-  const keep: PercivalThumbSeat = { base: [...base], team: [...base], thumb: X, swapIn: null, why, explained, blueMatch };
+  const keep: PercivalThumbSeat = { base: [...base], team: [...base], thumb: X, swapIn: null, why, explained, asClean: false, blueMatch };
   const better = percivalFlowBetter(obs);
   type Cand = Pick<PercivalScored, 'team' | 'kind' | 'score' | 'fromCommon'>;
   const cleaner: Cand[] = [];
@@ -1348,13 +1350,12 @@ export function percivalThumbSeatCheck(tuning: Readonly<Partial<AgentTuning>>, o
     best = percivalExplainBreak(best, cands, (t) => percivalPublicSupportScore(obs, t, [mor]), [], better);
   }
   const swapIn = best.team.find((id) => !base.includes(id)) ?? null;
-  return swapIn === null ? keep : { ...keep, team: best.team, swapIn };
+  if (swapIn === null) return keep;
+  const asClean = !winOnly && !morgana && scoreBucket(p.scoreOf(best.team)!.clean[k]) >= scoreBucket(s0.clean[k]);
+  return { ...keep, team: best.team, swapIn, asClean };
 }
 
-/**
- * 給人看的理由（純邏輯，不寫機率；`explain.ts` 用）：拇指那一格為什麼換。沒換 = null。
- * 他是梅林的世界裡他一定是好人，換成誰都比較沒把握（換上來的人也確定是好人的話，鐵邏輯本來就不准原本的隊漏掉他），所以照實寫是靠 θ 才換。
- */
+/** 給人看的理由（純邏輯，不寫機率；`explain.ts` 用）：拇指那一格為什麼換。沒換 = null。 */
 export function percivalThumbSeatPlain(obs: PlayerObservation, c: PercivalThumbSeat): { rule: string; plain: string } | null {
   if (c.swapIn === null) return null;
   const x = seatText(obs, c.thumb);
@@ -1367,7 +1368,7 @@ export function percivalThumbSeatPlain(obs: PlayerObservation, c: PercivalThumbS
     ? `這隊只看開不開藍：把${x}換成${y}，照我的讀法這隊比較穩`
     : c.why === 'morgana'
       ? `兩根姆指裡我比較相信${x}是莫甘娜，帶著他這隊就多一個紅方；只換這一格，換成${y}，其他人不動（公開資訊會派錯時用最小幅度修正）`
-      : `${c.why === 'even' ? `兩根姆指我還分不出來，${x}可能是梅林、也可能是莫甘娜；就算他是梅林，` : `兩根姆指裡${x}比較像梅林，但`}能不派梅林就不派（少一個忠臣的位置，也容易讓刺客看出資訊從哪裡來），這隊又不是照派他上過、沒有失敗牌的隊，帶他沒有現成的理由；換成${y}比較沒把握，但比讓刺客看出梅林划算，所以只換這一格`;
+      : `${c.why === 'even' ? `兩根姆指我還分不出來，${x}可能是梅林、也可能是莫甘娜；就算他是梅林，` : `兩根姆指裡${x}比較像梅林，但`}能不派梅林就不派（少一個忠臣的位置，也容易讓刺客看出資訊從哪裡來），這隊又不是照派他上過、沒有失敗牌的隊，帶他沒有現成的理由；換成${y}${c.asClean ? '這隊一樣穩' : '比較沒把握，但比讓刺客看出梅林划算'}，所以只換這一格`;
   return {
     rule: `派西檢查拇指那一格（percivalFlowLate 位元 16）：${where}；原本的隊 ${from}；${why}`,
     plain: `派西維爾先照公開資訊組隊（${from}）。${c.blueMatch ? '好人已經兩勝，這一局藏梅林優先。' : ''}${why}。`,
