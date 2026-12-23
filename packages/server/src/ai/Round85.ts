@@ -19,7 +19,7 @@
  *     替代的隊仍然要過隊長的邏輯閘門與投票規則（呼叫端的 `ok`）、隊長自己湖的宣告（`goodVouchTeamConstraint`）、自己的投票規則（`ownVoteRejects`）。
  *     第 30 回合的 `loyalR2Reuse` 是同一個做法用在第 2 局（第 1 局成功之後），所以第 2 局那一半直接用那個開關量，不另寫。
  *   - `r1Split85Scope`（位元）：1 = 梅林也做；2 = 不只前一局——之前任何一局出了失敗牌、包含整個第 1 局的隊都算；4 = 強制局也做；
- *     8 = 隊長自己的乾淨票對拆開的隊拿原本那一隊當尺（`r1SplitBar85`，2026-12-23）。
+ *     8 = 隊長自己的乾淨票對拆開的隊拿原本那一隊當尺（`r1SplitBar85`，2026-12-23）；共識層會逼隊長自己投反對的拆法也跳過。
  *
  * 站長 2026-11-26 補充（原話）：「模擬瓦的非尾派忠臣/派西維爾也應該要找前一局開紅的」——非尾派（第 1–4 次提議）的忠臣／派西隊長，前一局任務失敗（開紅）之後，
  * 提議要用到失敗那一隊的資訊：帶其中一部分的人把他們拆開測，不是完全不碰。
@@ -42,6 +42,7 @@ import type { AgentTuning } from './AgentTuning';
 import { bayesOptionsOf, bayesTeamClean } from './belief/BayesBelief';
 import { goodVouchTeamConstraint } from './GoodLakeFollowUp';
 import { innerBlackedThisRound, ownVoteRejects } from './GoodLeadConsistent';
+import { consensusActRB } from './consensus/ConsensusTeam';
 
 /** 自我對打的計數（只給 `sp.ts` 印；不影響決策）。 */
 export const round85Stats = { spots: 0, split: 0, keptMath: 0, noAlt: 0, fSpots: 0, fTest: 0, fKeptMath: 0, fNoAlt: 0 };
@@ -110,6 +111,15 @@ export function r1SplitBar85(tuning: Readonly<AgentTuning>, obs: PlayerObservati
 }
 
 /**
+ * 最後一層（共識層的五格規則：不放偏紅、鐵紅，鐵藍必選）會不會逼隊長自己對這一隊投反對。那一層在「隊長照樣贊成自己的隊」後面，
+ * 平常派的隊先照它排過；拆開的隊沒有，所以先問同一個函式，不派自己會投反對的隊。
+ */
+function consensusRejects(tuning: Readonly<AgentTuning>, obs: PlayerObservation, team: readonly string[]): boolean {
+  const v = consensusActRB(tuning, { ...obs, gamePhase: 'team_vote', proposedTeam: [...team] }, { type: 'team_vote', vote: true });
+  return v.type === 'team_vote' && !v.vote;
+}
+
+/**
  * `r1Split85`：範圍內、`team` 包含整個第 1 局的隊時，回傳「含自己、不含整個第 1 局的隊」裡 P(沒有紅) 最高、過得了 `ok` 的那一隊（≥ λ × 原本那一隊）；
  * 不改 → null。`ok` = 隊長的邏輯閘門、投票規則、湖的禁止名單（呼叫端給）。
  */
@@ -141,7 +151,7 @@ export function r1Split85Team(
     if (p < lambda * base) { round85Stats.keptMath++; return null; }
     if (!ok(t)) continue;
     if (vouch && (vouch.banned.some((id) => t.includes(id)) || vouch.required.some((id) => !t.includes(id)))) continue;
-    if (ownVoteRejects(tuning, obs, t)) continue;
+    if (ownVoteRejects(tuning, obs, t) || (((tuning.r1Split85Scope ?? 0) & 8) !== 0 && consensusRejects(tuning, obs, t))) continue;
     round85Stats.split++;
     return t;
   }
