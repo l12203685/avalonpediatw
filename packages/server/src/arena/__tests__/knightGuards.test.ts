@@ -159,7 +159,8 @@ describe('藍方聽牌時只有自己證得出來的外白 — residualBlueVote�
     if (a.type !== 'team_vote') throw new Error(a.type);
     return a.vote;
   };
-  const engineVote = (o: PlayerObservation, rules488: number): boolean => act(new HeuristicAgent(o.myPlayerId, undefined, undefined, { ...DEFAULT_AGENT_TUNING, rules488 }), o);
+  const engineVote = (o: PlayerObservation, rules488: number, style: Partial<typeof DEFAULT_AGENT_TUNING> = {}): boolean =>
+    act(new HeuristicAgent(o.myPlayerId, undefined, undefined, { ...DEFAULT_AGENT_TUNING, ...style, rules488 }), o);
   /** `layer`：沒有心情（殘差層）、溫度高的心情（`moodAct` 的票）、改用簡單判斷（`shallowAction`，簡單判斷也照 `wants`）。 */
   const knightVote = (o: PlayerObservation, rules488: number, layer: 'residual' | 'mood' | 'shallow', wants: (o: PlayerObservation) => boolean): boolean => {
     const k = knight(o.myPlayerId, voting(wants), { rules488 });
@@ -172,6 +173,13 @@ describe('藍方聽牌時只有自己證得出來的外白 — residualBlueVote�
     }
     return act(k, o);
   };
+
+  it('a knight whose style is to vote on what he sees (merlinNormalVote 0) votes as the loyal in this cell too; bit 1 off = the approve goes out', () => {
+    for (const o of [five('merlin'), ten]) {
+      expect(engineVote(o, DEFAULT_AGENT_TUNING.rules488, { merlinNormalVote: 0 })).toBe(false);
+      expect(engineVote(o, DEFAULT_AGENT_TUNING.rules488 & ~1, { merlinNormalVote: 0 })).toBe(true);
+    }
+  });
 
   for (const layer of ['residual', 'mood', 'shallow'] as const) {
     it.each([['5p 2:0', five('merlin')], ['10p R4 2:1', ten]] as const)(`KnightAgent.act (${layer}), %s: a layer that approves on what only Merlin sees: bit 1 on = still a reject, off = the approve goes out`, (_name, o) => {

@@ -1714,7 +1714,8 @@ export interface AgentTuning extends ConsensusTuningRB {
    * 2026-12-17「跟忠臣派的一樣」；百科 wiki-38〈哪些人適合開外白〉、wiki-148〈自派自黑？〉與 4.5、wiki-207。
    *   1 = 「省時間」的贊成（`saveTime91` 位元 1）：藍方聽牌時，梅林／派西維爾在隊外要坐在同一個位置、只看公開紀錄的忠臣也證得出「不可能失敗」才贊成
    *       （wiki-207「藍方聽牌：隱藏優先」；5、6 人局梅林看得到全部紅方，第 3 局起每一支乾淨的隊他都在隊外贊成）。在隊上的贊成、紅方兩勝時照舊。
-   *       引擎因此不投的贊成，AI騎士 的殘差層、心情要同一位騎士當忠臣也會贊成才改得回來（`arena/knightAgent.layerView`）。
+   *       引擎因此不投的贊成，AI騎士 的殘差層、心情要同一位騎士當忠臣也會贊成才改得回來（`arena/knightAgent.layerView`）；
+   *       `merlinNormalVote` < 1 的騎士在這一格也一律照忠臣投。
    *   2 = 第 1 局第 1 次提議的禁派組合，AI騎士 的殘差層、心情換隊也換不進來（`arena/knightAgent.ts`；引擎自己的隊已經過 `ForwardAgent.enforceR1P1Ban`）。
    *   4 = 引擎之後的步驟（共識層、忠臣的區間判斷、派西的五條線）不把「自己派、自己也在上面的隊」改成反對（`keepOwnTeamApprove488`；自派自黑：
    *       不想讓這些人出任務，派的時候就不派）。

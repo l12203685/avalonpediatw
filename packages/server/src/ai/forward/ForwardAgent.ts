@@ -69,7 +69,7 @@ import { r4MatchPointNow } from '../R4MatchPoint';
 import { goodReuseExactTeam } from '../GoodReuseExact';
 import { enforceObserverRules, observerTeamBreach, observerVoteBreach } from '../ObserverRules';
 import { IRON_TRACE, enforceIronRules } from '../IronGate';
-import { nearTieTeam91, saveTimeRedLead91, saveTimeVote91 } from '../Realism91';
+import { nearTieTeam91, saveTimeRedLead91, saveTimeVote91, saveTimeWithheld91 } from '../Realism91';
 import { infoTeam92, tablePlanTeam92 } from '../Round92';
 import { exactCopyTeam93, ironBiteTeam93, redSpreadTeam93 } from '../Round93';
 import { r12MixTeam94, r12RespectTeam94, redBreakTeam94 } from '../Round94';
@@ -1669,7 +1669,9 @@ export class ForwardAgent implements AvalonAgent {
     // this seat would, blocking a team whose seen reds could lose the game on the spot. Off the team, also any team that must
     // fail in Merlin's own view (the good vote gates, INV-V1): Edward 2026-10-30 — 正常票內白（在隊上贊成）沒有任何問題，
     // 異常票外白要幾乎沒有。
-    if (merlinNormalVoteNow(this.baseline.tuning, obs)) {
+    // `rules488` 位元 1（Issue #488 B）：藍方聽牌、只有他自己證得出這一隊不可能失敗時，不看比例一律照忠臣投——有幾位騎士的風格是
+    // `merlinNormalVote` < 1（照自己看到的投），不然他們的引擎在這一格照樣一票把自己指出來。比例是 1（正式的預設）時沒有差別。
+    if (merlinNormalVoteNow(this.baseline.tuning, obs) || (obs.myRole === 'merlin' && saveTimeWithheld91(this.baseline.tuning, obs))) {
       _forwardDecideCalls -= 1;
       const asLoyal = this.decide(loyalViewOf(obs));
       if (asLoyal.action.type === 'team_vote') {
