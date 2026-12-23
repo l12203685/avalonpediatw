@@ -33,10 +33,8 @@ import { evilCountFor, popcount } from './worlds';
 
 /** 差多少才投異常票、這隊本身要多好（整的大原則，不是照某一版後驗調的）。 */
 export const TAIL_FIRST = {
-  /** 放行和等下去要差這麼多才投異常票（內黑、外白）：差不多的時候照正常票，不多給線索。 */
+  /** 放行和等下去要差這麼多才投異常票：差不多的時候照正常票，不多給線索。紅方兩勝時輸這一局就結束，內黑和最後機會的外白不留這個差距，哪個可靠選哪個。 */
   edge: 0.15,
-  /** 紅方兩勝時輸這一局就結束：內黑、最後機會的外白，差一點就算。 */
-  edgeKey: 0.05,
   /** 看不出這隊會失敗。 */
   clear: 0.9,
   /** 外白放行的隊自己要夠好＝多半不會失敗（只是不信任尾家還不夠，wiki-207）。 */
@@ -206,10 +204,10 @@ type Verdict = Pick<TailFirstVerdict, 'vote' | 'why'>;
 /** 尾家可信，而且他派的隊會比這隊可靠。 */
 const tailTrusted = (r: TailFirstRead, tail: LaterLeader): boolean => tail.red <= TAIL_FIRST.trust * r.base && tail.safe > r.go;
 
-/** 在隊上：預設贊成；等下去明顯比較可靠才內黑。 */
+/** 在隊上：預設贊成；等下去比較可靠（紅方還沒兩勝時要明顯）才內黑。 */
 function onTeam(obs: PlayerObservation, r: TailFirstRead): Verdict {
   const gain = r.wait - r.go;
-  if (gain < TAIL_FIRST.edgeKey || r.go >= TAIL_FIRST.clear) return { vote: true, why: 'normalOn' };
+  if (gain < 1e-9 || r.go >= TAIL_FIRST.clear) return { vote: true, why: 'normalOn' };
   if (!r.key && gain < TAIL_FIRST.edge) return { vote: true, why: 'calmOn' };
   if (!r.decides) return { vote: true, why: 'idleOn' };
   if (r.later.some((l) => l.id === obs.myPlayerId && l.safe > r.go)) return { vote: false, why: 'keepOwn' };
@@ -224,7 +222,7 @@ function offTeam(obs: PlayerObservation, r: TailFirstRead): Verdict {
   if (r.go >= TAIL_FIRST.clear && r.value >= 0) return { vote: true, why: 'clear' };
   const good = r.go >= TAIL_FIRST.good && r.value >= TAIL_FIRST.edge;
   // 紅方兩勝、後面的隊長都可疑：只剩尾家時比過他就夠，前面還有別的隊長時這隊要接近最乾淨。
-  const last = r.key && r.value >= TAIL_FIRST.edgeKey && r.later.every(doubt) && (r.later.length === 1 || r.go >= TAIL_FIRST.near * r.best);
+  const last = r.key && r.value > 1e-9 && r.later.every(doubt) && (r.later.length === 1 || r.go >= TAIL_FIRST.near * r.best);
   if (good || last) {
     if (r.later.some((l) => l.id === obs.myPlayerId)) return { vote: false, why: 'ownTurn' };
     if (obs.myRole === 'percival' && (obs.knownWizards ?? []).includes(tail.id) && tail.red > 0.2 && tail.red < 0.8) return { vote: false, why: 'thumbTail' };
