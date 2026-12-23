@@ -12,6 +12,7 @@ import { branchGame, branchKindLabel, branchOptions, branchTargets, lakeBranchAp
 import { firstLakeFact, lakeHumanAggFor } from '../bots/simulation/human';
 import { parseStoredSession, snapshotFromFile, snapshotToFileText } from '../bots/simulation/persist';
 import { SimEngine, whyRowsOf, type SimRequest, type SimSession, type SimWhyRow, type SimChoiceRow } from '../bots/simulation/session';
+import { formatReveal } from '../bots/simulation/replies';
 import { decisionObservation, type AiPickPoint, type AiPicks } from '../bots/simulation/aiRead';
 import { seatId } from '../ai/benchmark/replayObservation';
 import type { SimGame } from '../bots/simulation/scenario';
@@ -90,28 +91,31 @@ describe('parsing the one-line answer /派 隊伍 成功湖z 一張湖x 兩張�
     expect(propose({ [SIM_OPTIONS.TEAM]: '2390 成功湖3 隊外', [SIM_OPTIONS.WHY]: '他第一局怪' })).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 0, seat: 3 }], why: '他第一局怪' });
     expect(propose({ [SIM_OPTIONS.TEAM]: '2390 兩張湖5 隊外' })).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 2, seat: 5 }], why: '隊外' });
     expect(propose({ [SIM_OPTIONS.TEAM]: '469', [SIM_OPTIONS.WHY]: '保守' })).toEqual({ kind: 'propose', team: [4, 6, 9], why: '保守' });
+    // 填了 為什麼:：隊伍那一格的整句（plainWhy）不留，不是 2-5＋湖 的題目才不會拿它蓋掉填的那一句。
+    expect(propose({ [SIM_OPTIONS.TEAM]: '1450 湖3 說好', [SIM_OPTIONS.WHY]: '保守' })).toEqual({ kind: 'propose', team: [1, 4, 5, 10], branchSlips: [{ kind: 'noResult', seat: '3' }], why: '保守' });
   });
 });
 
 describe('/派 連湖寫錯一組 (#574): say what is wrong, keep the rest, never save the broken part as the why', () => {
   it('湖3 without a result; 成功湖 without a seat (the 1 of 1張 is not its seat); 湖11 is not a seat', () => {
     // a. 只寫湖、沒寫成功／一張／兩張：不是為什麼。
-    // plainWhy：只有寫錯的湖時留著整句（不是 2-5＋湖 的題目，那是一句為什麼）。
+    // plainWhy：有寫錯的湖時留著整句（不是 2-5＋湖 的題目，那是一句為什麼；#585：同一行有寫對的湖也一樣）。
     expect(parseSimCommand('/派 2390 湖3')).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branchSlips: [{ kind: 'noResult', seat: '3' }], plainWhy: '湖3' });
     expect(parseSimCommand('/派 2390 湖3 因為…')).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branchSlips: [{ kind: 'noResult', seat: '3' }], why: '因為...', plainWhy: '湖3 因為...' });
     // b. 成功湖漏了座位：1張 的 1 不是成功湖的座位；一張湖2 照收。
-    expect(parseSimCommand('/派 2390 成功湖 1張湖2')).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 1, seat: 2 }], branchSlips: [{ kind: 'noSeat', fails: 0 }] });
+    expect(parseSimCommand('/派 2390 成功湖 1張湖2')).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 1, seat: 2 }], branchSlips: [{ kind: 'noSeat', fails: 0 }], plainWhy: '成功湖 1張湖2' });
     // c. 無效座位：講出來，後面有效的兩張湖5 照收、不變成為什麼。
     expect(parseSimCommand('/派 2390 成功湖3 一張湖11 兩張湖5')).toEqual({
       kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 0, seat: 3 }, { fails: 2, seat: 5 }], branchSlips: [{ kind: 'badSeat', fails: 1, seat: '11' }],
+      plainWhy: '成功湖3 一張湖11 兩張湖5',
     });
-    expect(parseSimCommand('/派 2390 成功湖3 一張湖12')).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 0, seat: 3 }], branchSlips: [{ kind: 'badSeat', fails: 1, seat: '12' }] });
+    expect(parseSimCommand('/派 2390 成功湖3 一張湖12')).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 0, seat: 3 }], branchSlips: [{ kind: 'badSeat', fails: 1, seat: '12' }], plainWhy: '成功湖3 一張湖12' });
     // 空一格的 `1 張湖2` 也是下一組；`2 張三` 不是（後面沒有湖）。
-    expect(parseSimCommand('/派 2390 成功湖 1 張湖2')).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 1, seat: 2 }], branchSlips: [{ kind: 'noSeat', fails: 0 }] });
+    expect(parseSimCommand('/派 2390 成功湖 1 張湖2')).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 1, seat: 2 }], branchSlips: [{ kind: 'noSeat', fails: 0 }], plainWhy: '成功湖 1 張湖2' });
     expect(parseSimCommand('/派 2390 成功湖2 張三可疑')).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 0, seat: 2 }], why: '張三可疑' });
     expect(parseSimCommand('/派 2390 成功湖2張三可疑')).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 0, seat: 2 }], why: '張三可疑' });
     // 沒寫結果、座位也不對：先講座位不對。
-    expect(parseSimCommand('/派 2390 湖11 兩張湖5')).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 2, seat: 5 }], branchSlips: [{ kind: 'badSeat', seat: '11' }] });
+    expect(parseSimCommand('/派 2390 湖11 兩張湖5')).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 2, seat: 5 }], branchSlips: [{ kind: 'badSeat', seat: '11' }], plainWhy: '湖11 兩張湖5' });
     // 寫對的照舊。
     expect(parseSimCommand('/派 2390 成功湖31張湖2')).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 0, seat: 3 }, { fails: 1, seat: 2 }] });
     expect(parseSimCommand('/派 2390 成功湖3 張三可疑')).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 0, seat: 3 }], why: '張三可疑' });
@@ -148,6 +152,149 @@ describe('/派 連湖寫錯一組 (#574): say what is wrong, keep the rest, neve
     const plain = (await say(e, '/派 1450 湖3 說好', other)) ?? '';
     expect(plain).not.toMatch(/沒收|湖沒算/u);
     expect(choices.map((r) => r.why)).toEqual(['湖3 說好']);
+  });
+});
+
+describe('/派 連湖的少見寫法 (#585、#574 第 2、4 點)', () => {
+  it('湖112張湖5: the digit before 張…湖 belongs to the next result, so 11 is not a seat and 兩張湖5 is kept', () => {
+    // 不空格也讀得出座位不對，後面寫對的照收（以前整段變成為什麼）。
+    expect(parseSimCommand('/派 2390 湖112張湖5')).toEqual({
+      kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 2, seat: 5 }], branchSlips: [{ kind: 'badSeat', seat: '11' }], plainWhy: '湖112張湖5',
+    });
+    expect(parseSimCommand('/派 2390 成功湖3 一張湖112張湖5')).toEqual({
+      kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 0, seat: 3 }, { fails: 2, seat: 5 }], branchSlips: [{ kind: 'badSeat', fails: 1, seat: '11' }],
+      plainWhy: '成功湖3 一張湖112張湖5',
+    });
+    // 湖12張湖5 = 湖1（沒寫結果）、兩張湖5；湖102張湖5 的 10 是 0家。
+    expect(parseSimCommand('/派 2390 湖12張湖5')).toEqual({
+      kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 2, seat: 5 }], branchSlips: [{ kind: 'noResult', seat: '1' }], plainWhy: '湖12張湖5',
+    });
+    expect(parseSimCommand('/派 2390 湖102張湖5')).toMatchObject({ branches: [{ fails: 2, seat: 5 }], branchSlips: [{ kind: 'noResult', seat: '10' }] });
+    // 3張 不是結果：13 整個是打的座位，不是 1家。
+    expect(parseSimCommand('/派 2390 湖13張湖5')).toMatchObject({ branchSlips: [{ kind: 'badSeat', seat: '13' }] });
+    // 10 一定是 0家，兩邊一樣：不拆成 1＋「0張／0失敗」（只寫「失敗湖5」的人，成功湖10 不能悄悄變成 成功湖5）。
+    expect(parseSimCommand('/派 2390 湖10張湖5')).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branchSlips: [{ kind: 'noResult', seat: '10' }], why: '張湖5', plainWhy: '湖10張湖5' });
+    expect(parseSimCommand('/派 2390 成功湖10 失敗湖5')).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 0, seat: 10 }], why: '失敗湖5' });
+    expect(parseSimCommand('/派 2390 成功湖10失敗湖5')).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 0, seat: 10 }], why: '失敗湖5' });
+    expect(parseSimCommand('/派 2390 一張湖10張湖5')).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 1, seat: 10 }], why: '張湖5' });
+    expect(parseSimCommand('/派 2390 一張湖102張湖5')).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 1, seat: 10 }, { fails: 2, seat: 5 }] });
+  });
+
+  it('成功湖13張: 13 is not seat 1; a colon between 湖 and the seat is read', () => {
+    // 以前讀成 成功湖1、為什麼「3張」：座位後面緊接著的數字只有 0–2（下一組的 1張、2張）才放行。
+    const typo = parseSimCommand('/派 2390 成功湖13張');
+    expect(typo).toMatchObject({ kind: 'propose', team: [2, 3, 9, 10], branchSlips: [{ kind: 'badSeat', fails: 0, seat: '13' }] });
+    expect(typo).not.toHaveProperty('branches');
+    expect(parseSimCommand('/派 2390 成功湖12張湖5')).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 0, seat: 1 }, { fails: 2, seat: 5 }] });
+    // /派 連湖的下一組一定有「湖」：2張 後面沒有湖就不是下一組，12 整個是打的座位（以前讀成 成功湖1、為什麼「2張…」）。
+    expect(parseSimCommand('/派 2390 成功湖12張')).toMatchObject({ branchSlips: [{ kind: 'badSeat', fails: 0, seat: '12' }] });
+    expect(parseSimCommand('/派 2390 成功湖12張')).not.toHaveProperty('branches');
+    expect(parseSimCommand('/派 2390 成功湖12張三可疑')).toEqual({
+      kind: 'propose', team: [2, 3, 9, 10], branchSlips: [{ kind: 'badSeat', fails: 0, seat: '12' }], why: '張三可疑', plainWhy: '成功湖12張三可疑',
+    });
+    // 不空格又漏寫後面幾組的「湖」也一樣：回「沒有 31 家」請他重打（以前收成功湖3，其餘悄悄變成為什麼）。
+    expect(parseSimCommand('/派 2390 成功湖31張22張5')).toMatchObject({ branchSlips: [{ kind: 'badSeat', fails: 0, seat: '31' }] });
+    expect(parseSimCommand('/派 2390 成功湖31張22張5')).not.toHaveProperty('branches');
+    // 座位寫了「家」就到那裡為止：後面的數字是別的字，「家」不會掉進為什麼。
+    expect(parseSimCommand('/派 2390 成功湖0家2張')).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 0, seat: 10 }], why: '2張' });
+    expect(parseSimCommand('/派 2390 成功湖1家35')).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 0, seat: 1 }], why: '35' });
+    // 湖和座位中間的冒號、等號。
+    expect(parseSimCommand('/派 2390 成功湖:3')).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 0, seat: 3 }] });
+    expect(parseSimCommand('/派 2390 成功湖：3 一張湖=2 因為…')).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 0, seat: 3 }, { fails: 1, seat: 2 }], why: '因為...' });
+    expect(parseSimCommand('/派 2390 成功湖:11')).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branchSlips: [{ kind: 'badSeat', fails: 0, seat: '11' }], plainWhy: '成功湖:11' });
+    expect(parseSimCommand('/派 2390 湖:3')).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branchSlips: [{ kind: 'noResult', seat: '3' }], plainWhy: '湖:3' });
+    // 舊的 /湖 寫法照舊。
+    expect(parseSimCommand('/湖 全藍31失敗5')).toEqual({ kind: 'lake', seat: 3, branches: [{ fails: 0, seat: 3 }, { fails: 1, seat: 5 }] });
+  });
+
+  it('plainWhy is everything after the team, also when a group starts with a spaced digit (2 張湖5) or follows a 、', () => {
+    // 以前用「空白後面接中文」找那一句，「2 張湖5」的 2 會不見。
+    expect(parseSimCommand('/派 1450 2 張湖5 湖3 說好')).toEqual({
+      kind: 'propose', team: [1, 4, 5, 10], branches: [{ fails: 2, seat: 5 }], branchSlips: [{ kind: 'noResult', seat: '3' }], why: '說好', plainWhy: '2 張湖5 湖3 說好',
+    });
+    expect(parseSimCommand('/派 1450 1 張湖11 說好')).toEqual({
+      kind: 'propose', team: [1, 4, 5, 10], branchSlips: [{ kind: 'badSeat', fails: 1, seat: '11' }], why: '說好', plainWhy: '1 張湖11 說好',
+    });
+    expect(parseSimCommand('/派 1450、1張湖11 說好')).toMatchObject({ team: [1, 4, 5, 10], plainWhy: '1張湖11 說好' });
+    expect(parseSimCommand('/派 14501張湖11 說好')).toMatchObject({ team: [1, 4, 5, 10], plainWhy: '1張湖11 說好' });
+  });
+
+  it('a message full of spaces does not freeze the parser', () => {
+    // LINE 一則可以有 5,000 字。以前這兩則就要算好幾秒，空白多一倍慢約 10 倍，整台伺服器跟著停住。
+    const started = performance.now();
+    expect(parseSimCommand(`/派 2390 成功湖2張${' '.repeat(1_500)}x`)).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 0, seat: 2 }], why: '張 x' });
+    expect(parseSimCommand(`/湖 兩張${' '.repeat(300)}x 3`)).toMatchObject({ kind: 'usage', command: 'lake' });
+    expect(performance.now() - started).toBeLessThan(1_000);
+    // 空白、換行只是併成一格，讀法不變。
+    expect(parseSimCommand('/派 2390\n兩張   湖  5\n說   好')).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 2, seat: 5 }], why: '說 好' });
+  });
+
+  it('the replies: 2-5＋湖 says which group was dropped; elsewhere the whole line stays the why', async () => {
+    const choices: SimChoiceRow[] = [];
+    const e = engine({ choiceSink: (r) => choices.push(...r) });
+    const me: SimRequest = { platform: 'line', chatId: 'U8', userId: 'U8' };
+    await say(e, '/模擬 M0000 2-5', me);
+    const stuck = (await say(e, '/派 1450 湖112張湖5', me)) ?? '';
+    expect(stuck).toContain('2-5＋湖：兩張湖 5家（沒答：成功、一張）');
+    expect(stuck).toContain('（沒收：湖11：沒有 11 家）');
+    const thirteen = (await say(e, '/派 1450 成功湖13張', me)) ?? '';
+    expect(thirteen).toContain('湖還沒答：同一行重打');
+    expect(thirteen).toContain('（沒收：成功湖13：沒有 13 家）');
+    expect(await say(e, '/派 1450 成功湖:3', me)).toContain('2-5＋湖：成功湖 3家（沒答：一張、兩張）');
+    // 2-5＋湖：寫錯的那一組不是為什麼，後面那一句才是。
+    choices.length = 0;
+    const mixed = (await say(e, '/派 1450 湖3 兩張湖5 說好', me)) ?? '';
+    expect(mixed).toContain('2-5＋湖：兩張湖 5家（沒答：成功、一張）');
+    expect(mixed).toContain('（沒收：湖3 沒寫哪種結果');
+    expect(choices.map((r) => r.why)).toEqual(['說好', '說好']);
+    // 群組不回顯打的座位。
+    const g: SimRequest = { platform: 'line', chatId: 'G8', userId: 'A', shared: true };
+    await say(e, '/模擬 M0000 2-5', g);
+    const hidden = (await say(e, '/派 1450 湖112張湖5', g)) ?? '';
+    expect(hidden).toContain('含湖：兩張');
+    expect(hidden).toContain('（沒收：湖?：座位不對）');
+    expect(hidden).not.toContain('11');
+    // 不是 2-5＋湖 的題目（#585）：同一行有一組寫對的湖，整句還是為什麼（以前只存「說好」）；湖沒算照舊講。
+    const other: SimRequest = { platform: 'line', chatId: 'U9', userId: 'U9' };
+    await say(e, '/模擬 M0000 2-4', other);
+    choices.length = 0;
+    const plain = (await say(e, '/派 1450 湖3 兩張湖5 說好', other)) ?? '';
+    expect(plain).toContain('你派 1450');
+    expect(plain).toContain('（這題不是 2-5＋湖，湖沒算）');
+    expect(plain).not.toContain('沒收');
+    expect(choices.map((r) => r.why)).toEqual(['湖3 兩張湖5 說好']);
+    choices.length = 0;
+    await say(e, '/派 1450 2 張湖5 湖3 說好', other);
+    expect(choices.map((r) => r.why)).toEqual(['2 張湖5 湖3 說好']);
+    // 寫對的湖後面接一句：照舊只存那一句。
+    choices.length = 0;
+    await say(e, '/派 1450 成功湖3 隊外最可疑', other);
+    expect(choices.map((r) => r.why)).toEqual(['隊外最可疑']);
+    // Discord 填了 為什麼:：用填的那一句，不是隊伍那一格的整句。
+    choices.length = 0;
+    const cmd = simCommandFromInteraction({
+      commandName: COMMANDS.SIM_PROPOSE,
+      options: { getString: (n: string) => (n === SIM_OPTIONS.TEAM ? '1450 湖3 說好' : n === SIM_OPTIONS.WHY ? '保守' : null), getInteger: () => null },
+    } as never)!;
+    (await e.handle(cmd, other))?.commit();
+    expect(choices.map((r) => r.why)).toEqual(['保守']);
+  });
+
+  it('/公布 of a lake exercise: 「你湖」 only for the one who laked; a co-answer or a co-answering viewer reads 「這題湖」', async () => {
+    const lake = (viewer: boolean, answer: boolean) => formatReveal({
+      exerciseId: 'M0000-L1', game: MID, seat: 10, answers: [], platform: 'line', coAnswer: viewer,
+      lake: { holderSeat: 10, realTarget: 4, realRed: false, claim: 'good', mine: { target: 3, red: true, coAnswer: answer } },
+    });
+    expect(lake(false, false)).toContain('你湖 3家（紅）');
+    expect(lake(true, false)).toContain('這題湖 3家（紅）');
+    expect(lake(true, false)).not.toContain('你湖');
+    expect(lake(false, true)).toContain('這題湖 3家（紅）');
+    // 1 對 1 照舊。
+    const e = engine();
+    const me: SimRequest = { platform: 'line', chatId: 'U10', userId: 'U10' };
+    await say(e, '/模擬 M0000 L1', me);
+    await say(e, '/湖 3', me);
+    expect(await say(e, '/公布', me)).toContain('你湖 3家（紅）');
   });
 });
 
