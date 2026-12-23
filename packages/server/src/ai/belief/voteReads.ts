@@ -22,13 +22,25 @@ export function sameCore(a: readonly string[], b: readonly string[]): boolean {
   return same(a, b) >= Math.max(3, a.length - 1);
 }
 
+/** 這一隊的隊長派的時候有沒有自己的來源：坐過失敗的任務（知道自己出了什麼牌）、持過湖。 */
+function ownSource(obs: Obs, v: VoteRecord): boolean {
+  return (obs.questHistory ?? []).some((q) => q.round < v.round && failCards(q) > 0 && q.team.includes(v.leader))
+    || (obs.lakeHistory ?? []).some((l) => l.round < v.round && l.holderId === v.leader);
+}
+
+/** 照派剛開過全藍的那一支隊（最近一次）：大家都會做的動作。 */
+function cleanCopy(obs: Obs, v: VoteRecord): boolean {
+  const clean = (obs.questHistory ?? []).filter((q) => q.round < v.round && failCards(q) === 0);
+  const last = clean[clean.length - 1];
+  return last !== undefined && last.team.every((id) => v.team.includes(id));
+}
+
 /**
  * 每一次提議（和它的票）算幾份證據：同一個核心第 k 次 = 1／√k；隊長有自己的來源（坐過失敗的任務、持過湖）時，
- * 他第一次派這個核心算滿一份。照派剛開過全藍的那一支隊是大家都會做的動作，再乘 `defaultMove`。
+ * 他第一次派這個核心算滿一份（拿到來源之前派過也算派過：從那時重新算一份，真人牌譜讀得比較不準）。
+ * 照派剛開過全藍的那一支隊是大家都會做的動作，再乘 `defaultMove`。
  */
 export function sourceWeights(records: readonly VoteRecord[], obs: Obs): Float64Array {
-  const quests = obs.questHistory ?? [];
-  const lakes = obs.lakeHistory ?? [];
   return Float64Array.from(records, (v, ix) => {
     let k = 1;
     let mine = false;
@@ -38,14 +50,8 @@ export function sourceWeights(records: readonly VoteRecord[], obs: Obs): Float64
       k++;
       if (u.leader === v.leader) mine = true;
     }
-    const before = quests.filter((q) => q.round < v.round);
-    const clean = before.filter((q) => failCards(q) === 0);
-    const last = clean[clean.length - 1];
-    const copy = last !== undefined && last.team.every((id) => v.team.includes(id));
-    if (k === 1 && !copy) return 1;
-    const own = !mine && (before.some((q) => failCards(q) > 0 && q.team.includes(v.leader))
-      || lakes.some((l) => l.round < v.round && l.holderId === v.leader));
-    if (own) return 1;
+    const copy = cleanCopy(obs, v);
+    if ((k === 1 && !copy) || (!mine && ownSource(obs, v))) return 1;
     return (copy ? SOURCE_RULE.defaultMove : 1) / Math.sqrt(k);
   });
 }
@@ -98,11 +104,23 @@ export interface VoteReadContext {
   thumbs?: readonly string[];
 }
 
-/** 一次任務之後，某個座位第一次派隊、怎麼處理那支失敗的隊。 */
-function biteReads(obs: ReadObs, weights: Float64Array): VoteRead[] {
+/**
+ * 一次任務之後，某個座位第一次派隊、怎麼處理那支失敗的隊。同一次失敗、指著同樣的人，第 k 個人說只算 1／√k 份（〈跟風〉）；
+ * 有自己的來源（坐過失敗的任務、持過湖）的人不是跟著說，算滿一份。只數失敗之後的：咬是反對那支隊，不是照派失敗之前的核心。
+ */
+function biteReads(obs: ReadObs): VoteRead[] {
   const out: VoteRead[] = [];
   const seen = new Set<string>();
-  obs.voteHistory.forEach((v, ix) => {
+  const said = new Map<string, number>();
+  const push = (v: VoteRecord, r: VoteRead): void => {
+    const key = `${v.round}|${r.not ? 'trust' : 'doubt'}|${[...r.ids].sort().join(',')}`;
+    const k = (said.get(key) ?? 0) + 1;
+    said.set(key, k);
+
+    const w = ownSource(obs, v) ? 1 : (cleanCopy(obs, v) ? SOURCE_RULE.defaultMove : 1) / Math.sqrt(k);
+    out.push({ ...r, k: r.k * w });
+  };
+  obs.voteHistory.forEach((v) => {
     const last = obs.questHistory.find((q) => q.round === v.round - 1);
     if (v.leader === obs.myPlayerId || v.attempt >= 5 || !last || !missionFailed(last)) return;
     const key = `${last.round}|${v.leader}`;
@@ -114,13 +132,13 @@ function biteReads(obs: ReadObs, weights: Float64Array): VoteRead[] {
     const kept = others.filter((id) => v.team.includes(id));
     const bite = failCards(last) === 1 ? bite96(obs.questHistory, v) : null;
     if (bite) {
-      out.push({ ...base, kind: 'bite', ids: bite.bitten, k: weights[ix] * VOTE_READS.bite * (biteLog96(false, true, bite.leaderOn, bite.plus31) - biteLog96(false, false, bite.leaderOn, bite.plus31)) });
+      push(v, { ...base, kind: 'bite', ids: bite.bitten, k: VOTE_READS.bite * (biteLog96(false, true, bite.leaderOn, bite.plus31) - biteLog96(false, false, bite.leaderOn, bite.plus31)) });
     } else if (failCards(last) >= 2) {
       // 兩張失敗：那張表不適用；只帶其中一個 = 普通的信任票。
-      if (kept.length === 1) out.push({ ...base, kind: 'trustOne', ids: kept, not: true, k: weights[ix] * VOTE_READS.trustOne });
+      if (kept.length === 1) push(v, { ...base, kind: 'trustOne', ids: kept, not: true, k: VOTE_READS.trustOne });
     } else if (on) {
       const dropped = others.filter((id) => !v.team.includes(id));
-      if (dropped.length > 0 && kept.length > 0) out.push({ ...base, kind: 'insideDrop', ids: dropped, k: weights[ix] * VOTE_READS.insideDrop });
+      if (dropped.length > 0 && kept.length > 0) push(v, { ...base, kind: 'insideDrop', ids: dropped, k: VOTE_READS.insideDrop });
     }
   });
   return out;
@@ -138,7 +156,7 @@ function leadersAfter(obs: ReadObs, v: VoteRecord): string[] {
 function whiteReads(obs: ReadObs, ctx: VoteReadContext, weights: Float64Array): VoteRead[] {
   const out: VoteRead[] = [];
   const me = obs.myPlayerId;
-  const pushed = new Set<string>();
+  const pushed: string[][] = [];
   obs.voteHistory.forEach((v, ix) => {
     if (v.attempt >= 5 || v.leader === me) return;
     const whites = outsideWhites(v).filter((id) => id !== me);
@@ -159,11 +177,10 @@ function whiteReads(obs: ReadObs, ctx: VoteReadContext, weights: Float64Array): 
     const known = whites.filter((id) => ctx.certain?.has(id));
     if ((ctx.bits & EVIDENCE.lone) !== 0 && known.length > 0 && !v.team.some((id) => ctx.certain?.has(id))) {
       const seats = v.team.filter((id) => id !== me);
-      const key = [...seats].sort().join(',');
       const own = (id: string): boolean => obs.questHistory.some((q) => q.round < v.round && q.team.includes(id));
       const plain = seats.filter((id) => !own(id));
-      if (!pushed.has(key) && seats.length > 0) out.push({ kind: 'exposed', tag, actor: known[0], side: 'red', ids: plain.length > 0 ? plain : seats, k: weights[ix] * VOTE_READS.exposed, keep: false });
-      pushed.add(key);
+      if (!pushed.some((t) => sameCore(v.team, t)) && seats.length > 0) out.push({ kind: 'exposed', tag, actor: known[0], side: 'red', ids: plain.length > 0 ? plain : seats, k: weights[ix] * VOTE_READS.exposed, keep: false });
+      pushed.push(v.team);
     }
   });
   return out;
@@ -204,7 +221,7 @@ export function voteReads(obs: ReadObs, ctx: VoteReadContext): VoteRead[] {
   if (obs.playerCount !== 10) return [];
   const w = (ctx.bits & EVIDENCE.copies) !== 0 ? sourceWeights(obs.voteHistory, obs) : new Float64Array(obs.voteHistory.length).fill(1);
   return [
-    ...((ctx.bits & EVIDENCE.bites) !== 0 ? biteReads(obs, w) : []),
+    ...((ctx.bits & EVIDENCE.bites) !== 0 ? biteReads(obs) : []),
     ...((ctx.bits & (EVIDENCE.pushes | EVIDENCE.lone)) !== 0 ? whiteReads(obs, ctx, w) : []),
     ...((ctx.bits & EVIDENCE.lone) !== 0 ? loneReads(obs, ctx, w) : []),
   ].filter((r) => r.k > 0);
