@@ -334,13 +334,21 @@ export function respondAllowed(tuning: Readonly<AgentTuning>, obs: PlayerObserva
   };
 }
 
-/** 區間判斷法、派西的候選：留下合的；全部不合時照舊。`why` = 沒留下的是哪一條（沒有在篩 = null）。 */
-export function respondPool<T>(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, items: T[], teamOf: (x: T) => readonly string[]): { items: T[]; why: RespondSet['why'] | null } {
+/** 區間判斷法、派西的候選要不要篩（位元 4）。 */
+export function respondPools(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation): boolean {
+  return ((tuning.respondLead ?? 0) & RESPOND_POOLS) !== 0 && respondApplies(tuning, obs);
+}
+
+/**
+ * 區間判斷法、派西的候選：留下合的；全部不合時照舊。`why` = 沒留下的是哪一條（沒有在篩 = null）。
+ * 派西先選世界再挑隊，會看上只在那個世界乾淨的隊：`pick`（不篩時挑的隊）合就照舊、不篩；不合才換，而且只在合的隊裡差不多乾淨的那些裡換。
+ */
+export function respondPool<T>(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, items: T[], teamOf: (x: T) => readonly string[], pick: readonly string[] | null = null): { items: T[]; why: RespondSet['why'] | null } {
   const all = { items, why: null };
-  if (((tuning.respondLead ?? 0) & RESPOND_POOLS) === 0 || !respondApplies(tuning, obs)) return all;
+  if (!respondPools(tuning, obs)) return all;
   const set = respondSet(tuning, obs, items.map(teamOf));
-  if (!set) return all;
-  const ok = items.filter((x) => set.ok(teamOf(x)));
+  if (!set || (pick && set.ok(pick))) return all;
+  const ok = items.filter((x) => set.ok(teamOf(x)) && (obs.myRole === 'loyal' || set.band.has(key(teamOf(x)))));
   // e、f：差不多乾淨的隊裡先後排得出來時，只留排在前面的。
   const first = set.prefWhy && obs.myRole === 'loyal' ? ok.filter((x) => set.band.has(key(teamOf(x))) && set.pref(teamOf(x)) === set.maxPref) : ok;
   return ok.length === 0 ? all : { items: first.length > 0 ? first : ok, why: set.why };

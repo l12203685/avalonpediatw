@@ -41,7 +41,7 @@
  *   - 紅藍紅的第 4 局（`wcRbrR4WC` 開）：不整隊照派第 2 局的隊（同篇【經驗】；忠臣隊長的 `r4KeepGuard` 同一條）。
  * 其他時候回傳原本的動作。最後一步仍是 `enforceIronRules`。
  */
-import { respondPool, type RespondWhy } from './RespondLead';
+import { respondPool, respondPools, type RespondWhy } from './RespondLead';
 import { AVALON_CONFIG } from '@avalon/shared';
 import type { AgentTuning } from './AgentTuning';
 import type { AgentAction, PlayerObservation } from './types';
@@ -654,7 +654,7 @@ function validLean(x: number | undefined): boolean { return typeof x === 'number
 export function percivalFlowPick(
   tuning: Readonly<Partial<AgentTuning>>,
   obs: PlayerObservation,
-  opts: { loyalView?: boolean; params?: PercivalFlowParams } = {},
+  opts: { loyalView?: boolean; params?: PercivalFlowParams; /** false = 不看回應上家（`respondLead`）。 */ respond?: boolean } = {},
 ): PercivalFlowPick | null {
   const thumbs = thumbsOf(obs);
   if (!thumbs) return null;
@@ -842,7 +842,8 @@ export function percivalFlowPick(
   const okPub = pubView ? finiteAll.filter((s) => blockOf(s.team) === null) : finiteAll;
   // 第 1、2 局：只在回應上家說得通的隊裡挑（`respondLead`，RespondLead.ts）。
   const asked = okPub.length > 0 ? okPub : finiteAll;
-  const { items: finite, why: respondWhy } = respondPool(tuning, obs, asked, (s) => s.team);
+  const unanswered = opts.respond !== false && respondPools(tuning, obs) ? percivalFlowPick(tuning, obs, { params: opts.params, respond: false }) : null;
+  const { items: finite, why: respondWhy } = unanswered ? respondPool(tuning, obs, asked, (s) => s.team, unanswered.team) : { items: asked, why: null };
   const better = percivalFlowBetter(obs);
   const best: Partial<Record<PercivalTeamKind, PercivalScored>> = {};
   const bestRaw: Partial<Record<PercivalTeamKind, PercivalScored>> = {};
@@ -974,7 +975,7 @@ export function percivalFlowPick(
     const within = hard && hard.worlds.length === post.worlds.length && hard.worlds.every((w, i) => w === post.worlds[i]) ? hard.wts : undefined;
     for (const k of [0, 1] as const) {
       const mor = k === 0 ? B : A;
-      ivViews[k] = intervalView(post, obs, { teams: finite.filter((s) => !s.team.includes(mor)).map((s) => s.team), need, filter: (w) => inWorldK(w, k), within });
+      ivViews[k] = intervalView(post, obs, { teams: asked.filter((s) => !s.team.includes(mor)).map((s) => s.team), need, filter: (w) => inWorldK(w, k), within });
     }
     const v = ivViews[committed!];
     // S7 照實說：同一份讀法、但每個動作只算一次（位元 32）時，多壞那條路的份量（只給白話用；挑隊照 `post`）。
@@ -1099,16 +1100,9 @@ export function percivalFlowPick(
     const blk = blockOf(topAll.team);
     if (blk && better(topAll, robustFor ?? avoidedFor ?? explainedFor ?? chosen)) gatedOut = blk;
   }
-  // 回應上家說明用：同一條路線本來會選的隊，被拿掉了才記。
-  let respondOut: PercivalFlowPick['respondOut'] = null;
-  if (respondWhy && finite.length < asked.length) {
-    const routed = committed !== null
-      ? asked.filter((s) => !ivScore || !s.team.includes(committed === 0 ? B : A)).map((s) => ({ ...s, score: ivScore ? ivScore(s) : inWorld(s, committed!) }))
-      : asked;
-    const topAsked = routed.reduce((m, s) => (better(s, m) ? s : m));
-    const rw = respondWhy(topAsked.team);
-    if (rw && better(topAsked, robustFor ?? avoidedFor ?? explainedFor ?? chosen)) respondOut = { team: topAsked.team, why: rw };
-  }
+  // 回應上家說明用：不篩時會選的隊，因為哪一條沒有留在候選裡。
+  const outWhy = respondWhy && unanswered ? respondWhy(unanswered.team) : null;
+  const respondOut: PercivalFlowPick['respondOut'] = outWhy ? { team: unanswered!.team, why: outWhy } : null;
   const rbrTop = rbrScored.filter((s) => Number.isFinite(s.score))
     .map((s) => (committed !== null ? { ...s, score: inWorld(s, committed) } : s))
     .reduce<PercivalScored | null>((m, s) => (!m || better(s, m) ? s : m), null);
