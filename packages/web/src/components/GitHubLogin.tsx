@@ -98,13 +98,16 @@ export function GuestGitHubLogin({ hint, testId, label }: { hint?: string; testI
   );
 }
 
-/** 一行字：「已用 GitHub 帳號 @login 登入」（用別的方式登入但綁了 GitHub → 「已綁定 GitHub 帳號 @login」）。沒綁 → 不渲染。 */
+/**
+ * 「已用 GitHub 帳號 @login 登入」（用別的方式登入但綁了 GitHub → 「已綁定 GitHub 帳號 @login」）。沒綁 → 不渲染。
+ * 沒給 className 是放在標題右邊的樣子：窄的時候折成兩行，最高也只到標題那一行（28px），再長就切掉。
+ */
 export function GitHubSignedInNote({ className, testId }: { className?: string; testId?: string }): JSX.Element | null {
   const gh = useGitHubStatus();
   if (!gh.linked || !gh.login) return null;
   return (
-    <p className={className ?? 'flex items-center gap-1.5 text-xs text-zinc-300'} data-testid={testId ?? 'github-signed-in-note'}>
-      <GitHubMark size={13} />
+    <p className={className ?? 'flex max-h-7 min-w-0 items-center gap-1.5 overflow-hidden text-xs leading-[1.16] text-zinc-300'} data-testid={testId ?? 'github-signed-in-note'}>
+      <GitHubMark size={13} className="flex-shrink-0" />
       {gh.signedInWithGitHub ? gitHubSignedInText(gh.login) : `已綁定 GitHub 帳號 @${gh.login}`}
     </p>
   );

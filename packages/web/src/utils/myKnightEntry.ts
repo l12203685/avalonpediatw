@@ -1,4 +1,4 @@
-import { classifyToken } from '@avalon/shared';
+import { classifyToken, decodeJwtPayload } from '@avalon/shared';
 
 /**
  * 首頁右邊「我的騎士」小卡（站長 2026-12-14：「我的騎士 可以放在首頁右邊 跟一起做AI 那塊放在一起」）。
@@ -36,27 +36,16 @@ export function myKnightEntryView(
   return { kind: 'knight', name: me.knight.displayName, pending: Array.isArray(games) ? games.length : null };
 }
 
-/** JWT 的到期時間（毫秒）；讀不出來 = null。不驗簽，只拿來猜要不要先留位置。 */
-function tokenExpiresAt(token: string): number | null {
-  try {
-    const body = (token.split('.')[1] ?? '').replace(/-/g, '+').replace(/_/g, '/');
-    const exp = (JSON.parse(atob(body)) as { exp?: unknown }).exp;
-    return typeof exp === 'number' ? exp * 1000 : null;
-  } catch {
-    return null;
-  }
-}
-
 /**
- * 本機存的 token 看起來是不是正式帳號（剛進站、還不知道是誰時用它猜）。
+ * 本機存的 token 看起來是不是正式帳號（剛進站、還不知道是誰時用它猜；不驗簽）。
  * 訪客的不算；站內發的過期了也不算（等一下會退回訪客）；Google 登入的由 Firebase 自己換新，不看到期。
  */
 export function myKnightTokenLikely(token: string | null | undefined, now: number): boolean {
   const kind = classifyToken(token);
   if (kind === 'firebase-id') return true;
   if (kind !== 'custom-jwt' || !token) return false;
-  const exp = tokenExpiresAt(token);
-  return exp === null || exp > now;
+  const exp = decodeJwtPayload(token)?.exp; // 秒；沒寫到期時間就當還有效
+  return typeof exp !== 'number' || exp * 1000 > now;
 }
 
 /**

@@ -4,7 +4,8 @@
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { arrivingLoginToken } from '../../../web/src/services/auth';
 import { myKnightAccountKey, myKnightEntrySlot, myKnightEntryView, myKnightTokenLikely } from '../../../web/src/utils/myKnightEntry';
 
 const WEB = join(__dirname, '..', '..', '..', 'web', 'src');
@@ -67,6 +68,32 @@ describe('myKnightEntrySlot（讀取中先留位置）', () => {
     expect(myKnightTokenLikely(jwt({ iss: 'https://securetoken.google.com/x', sub: 'f1', exp: NOW / 1000 - 3600 }), NOW)).toBe(true);
     expect(myKnightTokenLikely(null, NOW)).toBe(false);
     expect(myKnightTokenLikely('not-a-token', NOW)).toBe(false);
+  });
+
+  // #663：剛從 Discord／LINE／GitHub 登入回來，本機存的還是登入前那一顆（訪客），要看網址帶回來的
+  it('剛登入回來的 token：網址的、綁定後重新載入前暫存的；只看，不拿走', () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null });
+    const at = (search: string): string | null => { vi.stubGlobal('window', { location: { search } }); return arrivingLoginToken(); };
+    const token = jwt({ sub: 'u1', provider: 'github', exp: NOW / 1000 + 60 });
+    expect(at('')).toBeNull();
+    expect(at('?link_ok=1&provider=line')).toBeNull();
+    const back = `?oauth_token=${encodeURIComponent(token)}&provider=github`;
+    expect(myKnightTokenLikely(at(back), NOW)).toBe(true);
+    expect(at(back)).toBe(token);
+    store.set('avalon_bind_refresh_token', token);
+    expect(at('')).toBe(token);
+    expect(store.size).toBe(1);
+    vi.stubGlobal('localStorage', { getItem: () => { throw new Error('blocked'); } });
+    expect(at('')).toBeNull();
+    vi.unstubAllGlobals();
+  });
+
+  it('首頁三步驟不被往下推：小卡先看剛登入回來的 token；GitHub 那行字放在標題右邊、不另外佔一行（#663）', () => {
+    const e = readFileSync(join(WEB, 'components', 'start', 'MyKnightEntry.tsx'), 'utf8');
+    expect(e).toContain('myKnightTokenLikely(arrivingLoginToken() ?? getStoredToken(), Date.now())');
+    const c = readFileSync(join(WEB, 'components', 'start', 'ContributeBlock.tsx'), 'utf8');
+    expect(c).toMatch(/<div className="flex items-center gap-3">\s*<h2 id="contribute-block-title"[\s\S]*?<\/h2>\s*<GitHubSignedInNote testId="start-github-signed-in" \/>\s*<\/div>/);
   });
 
   it('正式帳號：還沒讀到先留位置，讀到了畫讀到的，讀不到收起來；換帳號不畫上一個的', () => {
