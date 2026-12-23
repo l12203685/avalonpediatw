@@ -1741,8 +1741,6 @@ export interface AgentTuning extends ConsensusTuningRB {
   branch92: number;
   /** 第 92 回合 `branch92Rule`：0 每個分支點；1 只在第 2 局；2 只在第 1 局；3 第 1 局失敗後的第 2 局 τ、成功後 −τ。 */
   branch92Rule: number;
-  /** 第 92 回合 `tablePlan92` = δ（站長 12/01「沒有大局觀 很像各玩各的」）：忠臣／派西隊長第 1–3 局第 1–4 次提議，模擬接下來到第 5 次的隊長公開視角的隊，在乾淨機率 ≥ δ × 原本的隊裡挑整局合起來看過最多座位的。 */
-  tablePlan92: number;
   /** 第 92 回合 `redPlan92`（位元；紅方大局觀，站長 12/01「紅方也要有大局觀」「紅方湖中也要考慮下一湖交給誰」）：1 = 紅方持湖把下一個持湖者算進去（照兩邊都強的真人比例交給隊友，其他照公開視角的忠臣挑）。 站長裁定 2026-12-02（#301 選 C）：預設 1，真人桌、機器人桌都開（取代 10/13「盡量湖隊友」；和 `redLakeDisguise50` 任一個成立就照忠臣挑）。 */
   redPlan92: number;
   /** 第 93 回合 `ironBite93`（位元；練習局回饋 12/2「鐵咬 機器人當成很正常」）：1 = 忠臣／派西隊長、2 = 紅方隊長；上一局 1 張失敗的隊留下 |T|−1 人（鐵咬）時照真人比例（隊長在 T 裡／不在 T 裡分開）保留，其他時候改派不是鐵咬的隊。 */
@@ -1759,12 +1757,6 @@ export interface AgentTuning extends ConsensusTuningRB {
   redBreakScope94: number;
   /** 第 94 回合 `knightRideGuard94`（0／1）：AI騎士 紅方座位的殘差層不把引擎沒騎著的公開乾淨核心換成騎著核心的隊。站長裁定 2026-12-03（#371 第 95 回合 2A）：預設 1。 */
   knightRideGuard94: number;
-  /** 第 94 回合 `r12Respect94` = δ（練習局回饋 12/2「不照派不代表要完全打對立」）：藍方第 1 局 1-2 的隊和 1-1 完全相反（或 1-3 走第三條路）時，在乾淨機率 ≥ δ × 原本的隊裡改派剛好留一個前面隊上的人（尊重）的隊。 */
-  r12Respect94: number;
-  /** 第 94 回合 `r12RespectRoles94`（位元）：1 = 忠臣、2 = 派西、4 = 梅林；0 = 三個都算。 */
-  r12RespectRoles94: number;
-  /** 第 94 回合 `r12RespectScope94`（位元）：1 = 1-2、2 = 1-3；0 = 只有 1-2。 */
-  r12RespectScope94: number;
   /** 第 94 回合 `r12Mix94` = δ（站長 12/02 的 1-2 模型）：1-2 的隊長照真人同角色、同私人資訊的分類比例抽一類，引擎的隊不是這一類就換成這一類裡最好的隊（藍方乾淨機率 ≥ δ × 原本的隊）。站長裁定 2026-12-03（#371 第 95 回合 3A）：預設 0.5、`r12MixSide94=2`（只開紅方）。 */
   r12Mix94: number;
   /** 第 94 回合 `r12MixSide94`（位元）：1 = 藍方、2 = 紅方；0 = 兩邊。 */
@@ -2559,7 +2551,6 @@ export const AGENT_TUNING_KEYS: readonly AgentTuningKey[] = [
   'branch92Rule',
   'recursiveRead92',
   'r1HideBelief92',
-  'tablePlan92',
   'redPlan92',
   'ironBite93',
   'redSpread93',
@@ -2568,9 +2559,6 @@ export const AGENT_TUNING_KEYS: readonly AgentTuningKey[] = [
   'redBreak94',
   'redBreakScope94',
   'knightRideGuard94',
-  'r12Respect94',
-  'r12RespectRoles94',
-  'r12RespectScope94',
   'r12Mix94',
   'r12MixSide94',
   'neiHeiRead95',
@@ -3035,7 +3023,6 @@ export const LEGACY_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   branch92Rule: 0,
   recursiveRead92: 0,
   r1HideBelief92: 0,
-  tablePlan92: 0,
   redPlan92: 0,
   ironBite93: 0,
   redSpread93: 0,
@@ -3044,9 +3031,6 @@ export const LEGACY_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   redBreak94: 0,
   redBreakScope94: 0,
   knightRideGuard94: 0,
-  r12Respect94: 0,
-  r12RespectRoles94: 0,
-  r12RespectScope94: 0,
   r12Mix94: 0,
   r12MixSide94: 0,
   neiHeiRead95: 0,
@@ -3672,7 +3656,6 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   branch92Rule: 0,
   recursiveRead92: 0,
   r1HideBelief92: 0,
-  tablePlan92: 0,
   redPlan92: 1, // 站長裁定 2026-12-02（#301 選 C：真人桌、機器人桌都開）
   ironBite93: 0,
   redSpread93: 0.95, // 站長裁定 2026-12-02（#303 選 C：照派兩種桌都大幅減少；紅方隊長跟著前面的隊 16.5% → 約 7.5%，真人 11%；紅方勝率中性）
@@ -3681,9 +3664,6 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   redBreak94: 0,
   redBreakScope94: 0,
   knightRideGuard94: 1, // 站長裁定 2026-12-03（#371 第 95 回合 2A：AI騎士 殘差層護欄開；練習房 3,000 局紅方 +0.00 [−0.82, +0.82]，「全部騎著核心」80.0 → 25.5%，真人 16–20%）
-  r12Respect94: 0,
-  r12RespectRoles94: 0,
-  r12RespectScope94: 0,
   r12Mix94: 0.5, // 站長裁定 2026-12-03（#371 第 95 回合 3A：紅方 1-2 照真人同角色、同資訊的比例；自我對打紅方 +0.40 [−0.69, +1.49]、ACD 三紅 +0.49 ± 0.91，中性）
   r12MixSide94: 2, // 同上：只開紅方（藍方 1-2 照 #371 第 94 回合 3A 先不開）
   neiHeiRead95: 0,
@@ -4156,7 +4136,6 @@ export const AGENT_TUNING_ENV: Readonly<Record<AgentTuningKey, string>> = Object
   branch92Rule: 'AVALON_TUNING_BRANCH_RULE_92',
   recursiveRead92: 'AVALON_TUNING_RECURSIVE_READ_92',
   r1HideBelief92: 'AVALON_TUNING_R1_HIDE_BELIEF_92',
-  tablePlan92: 'AVALON_TUNING_TABLE_PLAN_92',
   redPlan92: 'AVALON_TUNING_RED_PLAN_92',
   ironBite93: 'AVALON_TUNING_IRON_BITE_93',
   redSpread93: 'AVALON_TUNING_RED_SPREAD_93',
@@ -4165,9 +4144,6 @@ export const AGENT_TUNING_ENV: Readonly<Record<AgentTuningKey, string>> = Object
   redBreak94: 'AVALON_TUNING_RED_BREAK_94',
   redBreakScope94: 'AVALON_TUNING_RED_BREAK_SCOPE_94',
   knightRideGuard94: 'AVALON_TUNING_KNIGHT_RIDE_GUARD_94',
-  r12Respect94: 'AVALON_TUNING_R12_RESPECT_94',
-  r12RespectRoles94: 'AVALON_TUNING_R12_RESPECT_ROLES_94',
-  r12RespectScope94: 'AVALON_TUNING_R12_RESPECT_SCOPE_94',
   r12Mix94: 'AVALON_TUNING_R12_MIX_94',
   r12MixSide94: 'AVALON_TUNING_R12_MIX_SIDE_94',
   neiHeiRead95: 'AVALON_TUNING_NEI_HEI_READ_95',
@@ -5023,12 +4999,12 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     if (!Number.isFinite(value) || value < 0 || value > 5) throw new Error(`${name} needs a number in [0, 5], got "${raw}"`);
     return { [name]: value } as Partial<AgentTuning>;
   }
-  if (name === 'redBreak94' || name === 'r12Respect94' || name === 'r12Mix94') {
+  if (name === 'redBreak94' || name === 'r12Mix94') {
     const value = raw === undefined ? 0.5 : Number.parseFloat(raw);
     if (!Number.isFinite(value) || value < 0 || value > 1) throw new Error(`${name} needs a number in [0, 1], got "${raw}"`);
     return { [name]: value } as Partial<AgentTuning>;
   }
-  if (name === 'redBreakScope94' || name === 'r12RespectScope94' || name === 'r12MixSide94') {
+  if (name === 'redBreakScope94' || name === 'r12MixSide94') {
     const value = raw === undefined ? 0 : Number.parseInt(raw, 10);
     if (!Number.isInteger(value) || value < 0 || value > 3) throw new Error(`${name} needs an integer 0–3, got "${raw}"`);
     return { [name]: value } as Partial<AgentTuning>;
@@ -5216,11 +5192,6 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     if (value !== 0 && value !== 1) throw new Error(`knightRideGuard94 needs 0 or 1, got "${raw}"`);
     return { knightRideGuard94: value };
   }
-  if (name === 'r12RespectRoles94') {
-    const value = raw === undefined ? 0 : Number.parseInt(raw, 10);
-    if (!Number.isInteger(value) || value < 0 || value > 7) throw new Error(`r12RespectRoles94 needs an integer 0–7, got "${raw}"`);
-    return { r12RespectRoles94: value };
-  }
   if (name === 'ironBite93') {
     const value = raw === undefined ? 3 : Number.parseInt(raw, 10);
     if (!Number.isInteger(value) || value < 0 || value > 3) throw new Error(`ironBite93 needs an integer 0–3, got "${raw}"`);
@@ -5240,11 +5211,6 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     const value = raw === undefined ? 0.8 : Number.parseFloat(raw);
     if (!Number.isFinite(value) || value < 0 || value > 1) throw new Error(`redSpread93 needs a number in [0, 1], got "${raw}"`);
     return { redSpread93: value };
-  }
-  if (name === 'tablePlan92') {
-    const value = raw === undefined ? 0.8 : Number.parseFloat(raw);
-    if (!Number.isFinite(value) || value < 0 || value > 1) throw new Error(`tablePlan92 needs a number in [0, 1], got "${raw}"`);
-    return { tablePlan92: value };
   }
   if (name === 'branch92') {
     const value = raw === undefined ? 0.5 : Number.parseFloat(raw);

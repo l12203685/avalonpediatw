@@ -553,6 +553,19 @@ function rbrStepTxt(m: RegExpMatchArray, obs?: PlayerObservation): string {
   return `紅藍紅：第 2 局的隊如果全好，第 3 局照派就會開藍；走到紅藍紅，第 2 局的隊幾乎一定藏著紅方，所以不整隊照派${who}（〈聽牌與決勝局〉）`;
 }
 
+/** 第 1、2 局回應上家（`respondLead`，RespondLead.ts）換隊的原因。 */
+const RESPOND_TXT: Readonly<Record<string, string>> = {
+  regions: '第一隊把其他座位切成差不多大的區間，後面的人比較好回應',
+  copy: '這一局提過、還沒成功的隊不照派，也不只是把隊長換成自己',
+  oppose: '上家看起來像紅方，不帶他，他的人自己站得住才留',
+  extend: '上家看起來是好人，留他的人，再帶一個新的人',
+  respect: '還看不出上家是誰，他的人留一個、不全留',
+  reversed: '沒有理由認定上家是紅方，不整組反對，留他一個人',
+  carried: '這個人這一局已經被三個隊長帶過，換一個人試',
+  support: '成功的隊要加人，先加支持過這一隊的人',
+  stance: '再沒過就是強制局，先對下一家和下一局的尾家表態',
+};
+
 const TEAM_STEPS: ReadonlyArray<[RegExp, string | StepFn]> = [
   [/^R4 match point: at most one uncertain/, '紅方已經兩勝、第 4 局要兩張失敗：挑最不會讓兩個紅方同車的隊，可以容許一個不確定的人（〈聽牌與決勝局〉）'],
   [/^one of the reasonable teams of my own view/, '從它覺得接近最乾淨的幾支隊伍裡挑一支（越可能真的出任務，挑得越嚴）'],
@@ -580,11 +593,9 @@ const TEAM_STEPS: ReadonlyArray<[RegExp, string | StepFn]> = [
   [/^percival loyal-style team/, '照只看公開紀錄的忠臣的樣子派隊，藏住派西維爾'],
   [/^percival thumb plan/, '照它的拇指計畫決定放哪根拇指'],
   [/^a team chosen for what its result will tell/, '挑一支任務結果最能說明問題的隊（出完任務最能看出誰是紅方）'],
-  [/^a team that completes the table's search/, '挑一支能補上這一局還沒試過的組合的隊'],
   [/^a team that shows the table where I think the good players are/, '挑一支能讓大家看出它認為誰是好人的隊'],
   [/^a red leader spreads from the round's earlier teams/, '紅方隊長從這一局前面的隊伍裡換人，不跟著疊同樣的人'],
   [/^a 1-2 choice drawn at the human rate/, '照真人在這個位置的習慣比例，抽籤決定換一兩個人'],
-  [/^keeps one of the earlier R1 teams/, '保留第 1 局前面某個提議的隊（尊重前人）'],
   [/^a red breaks away from the clean core with a partner/, '紅方帶著一位夥伴離開大家公認的乾淨核心'],
   [/^consensus layer/, '照全桌公開紀錄的共識再修正人選'],
   [/^information core/, '在風險、能得到的資訊量和訊號清楚度之間取捨'],
@@ -605,6 +616,7 @@ const TEAM_STEPS: ReadonlyArray<[RegExp, string | StepFn]> = [
   [/^picked as if it goes/, '當作這隊真的會出任務來挑'],
   [/^re-read on the real proposal/, '照實際的提議重新讀一次'],
   [/^a team that cannot fail/, '挑一支一定不會失敗的隊（省提議次數）'],
+  [/^answers the leaders before him: (\w+) \(respondLead\)/, (m) => RESPOND_TXT[m[1]] ?? RESPOND_TXT.respect],
   // `ForwardAgent.decide` 最後幾道關卡換掉動作時記在摘要裡的字樣。
   [/^R1 first proposal: not a banned seat combo/, '第 1 局第 1 次派隊不能派站長明文禁止的固定座位組合，所以隊長留在隊上、換掉一個隊員'],
   [/^表壞認定規則/, '最後過「表壞認定」這一關：任何人看了都會把它當成紅方的派法不做'],

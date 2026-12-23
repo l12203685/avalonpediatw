@@ -5,8 +5,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_AGENT_TUNING, parseTuningFlag, type AgentTuning } from './AgentTuning';
 import { HeuristicAgent } from './HeuristicAgent';
+import { shareOwnViewOffsets } from './belief/BayesBelief';
 import { withSeededRandom } from './benchmark/agreement';
 import { buildReplayObservation } from './benchmark/replayObservation';
+import { replayRule } from './explain';
+import { unknownTeamSteps } from './explainPlain';
 import { overridesForTable } from './humanProfile';
 import { respondApplies, respondRead } from './RespondLead';
 import { buildScenario, observationOf } from './scenarios/scenarioSuite';
@@ -69,13 +72,126 @@ describe('第 1、2 局對上家的回應（完整路徑）', () => {
   it.each([['156', '279'], ['137', '289']])('%s 之後忠臣 2 不整組反對（%s）', (rec) => {
     every({ roles: '890653', record: [rec], seat: '2' }, (t, w) => { expect(shares(t.replace('2', ''), rec), `${w} ${t}`).toBeGreaterThan(0); });
   });
-  it('2 已經被三個隊長帶過 → 第 4 次提議不再帶 2', () => {
-    every(T15a, (t, w) => { expect(t, w).not.toContain('2'); });
+  it('2670、2467、2678 之後忠臣 9 不派 2679（只把隊長換成自己）', () => {
+    // 不帶 2 的隊都明顯比較差（d 的例外），所以 2 可以留，但不能是同一隊換隊長。
+    every(T15a, (t, w) => { expect(t, w).not.toBe('2679'); });
   });
   it('1268、1247 之後忠臣 8 不重派 1268', () => {
     every(T15c, (t, w) => { expect(['1268', '1247'], w).not.toContain(t); });
   });
   it('1 已經在這一局三支隊上 → 忠臣 9 不派第四次', () => {
     every(T15e, (t, w) => { expect(t, w).not.toContain('1'); });
+  });
+  it('2467、4578 之後忠臣 8 不重派 7 剛派的 4578（還是帶著成功的 458）', () => {
+    every({ roles: '164923', record: ['127', '270', '369', '478', '458', 'ooo', '2467', '4578'], seat: '8' }, (t, w) => {
+      expect(t, w).not.toBe('4578');
+      expect(shares(t, '458'), `${w} ${t}`).toBe(3);
+    });
+  });
+  it.each(['314928', '384921', '319824'])('125 之後派西 2 不照派 125（1 是拇指；%s）', (roles) => {
+    every({ roles, record: ['125'], seat: '2' }, (t, w) => { expect(t, w).not.toBe('125'); });
+  });
+  it('1-4：三個隊長都帶過 7 → 4 不再帶 7', () => {
+    every({ roles: '890651', record: ['127', '237', '378'], seat: '4' }, (t, w) => { expect(t, w).not.toContain('7'); });
+  });
+  it('578 成功之後 7 加人：加派過 157 的 1，不加派了反邊的人', () => {
+    every({ roles: '234906', record: ['157', '246', '390', '460', '578', 'ooo', '5678'], seat: '7' }, (t, w) => { expect(t, w).toBe('1578'); });
+  });
+  it('成功的隊加自己：第三個人也派得出來（5678、1578 之後 9 家 → 5789）', () => {
+    every({ roles: '234106', record: ['157', '246', '390', '460', '578', 'ooo', '5678', '1578', '2578'], seat: '9' }, (t, w) => { expect(t, w).toBe('5789'); });
+  });
+  it('上家讀起來像紅方（隊上兩個人都反對他的隊）→ 1-2 可以整組反對，而且不帶他', () => {
+    const s: Spot = { roles: '390651', record: ['147 47-'], seat: '2' };
+    const out: string[] = [];
+    every(s, (t, w) => { expect(t, w).not.toContain('1'); out.push(t); });
+    expect(out.some((t) => shares(t, '147') === 0)).toBe(true);
+    const { obs } = observe(s);
+    expect(respondRead(TABLES.機器人桌, obs)[0].identity).toBe('red');
+  });
+  it('第 1、2 局任何一次提議：不照派、不只是把隊長換成自己', () => {
+    for (const seat of ['3', '4']) {
+      const record = seat === '3' ? ['147', '268'] : ['147', '268', '359'];
+      every({ roles: '190652', record, seat }, (t, w) => {
+        for (const r of record) {
+          expect(t, w).not.toBe(r);
+          if (!r.includes(seat)) expect(shares(t, r.slice(1)), `${w} ${t}`).toBeLessThan(2);
+        }
+      });
+    }
+  });
+});
+
+describe('1-1：把其他座位切成差不多大的區間', () => {
+  it('忠臣 1 的隊比關掉時分得平均，也不會每次都一樣', () => {
+    // 每一隊最大的區間減最小的區間，40 次開局的平均；關掉位元 16 當對照。
+    const spread = (t: string): number => {
+      const at = [...t.replace('0', '')].map(Number).concat(t.includes('0') ? [10] : []);
+      const gaps = at.map((x, i) => (at[i + 1] ?? 11) - x - 1);
+      return Math.max(...gaps) - Math.min(...gaps);
+    };
+    for (const t of Object.values(TABLES)) {
+      const run = (bits: number): string[] => Array.from({ length: 40 }, (_, i) => send({ roles: '890652', record: [], seat: '1' }, { ...t, respondLead: bits }, NAMES[i % 3], `r${i}`));
+      const on = run(63);
+      const off = run(63 - 16);
+      const mean = (xs: string[]): number => xs.reduce((a, x) => a + spread(x), 0) / xs.length;
+      expect(new Set(on).size).toBeGreaterThan(4);
+      expect(mean(on)).toBeLessThan(mean(off) - 1);
+      // 5、0 少帶，不是不帶的硬規則。
+      const ends = (xs: string[]): number => xs.filter((x) => /[50]/.test(x)).length;
+      expect(ends(on)).toBeLessThan(ends(off));
+    }
+  });
+});
+
+describe('範圍', () => {
+  it('關著、強制局、第 3 局、紅方、旁觀的公開視角都不走', () => {
+    const { obs } = observe(T26a);
+    const bot = TABLES.機器人桌;
+    expect(respondApplies(bot, obs)).toBe(true);
+    expect(respondApplies({ ...bot, respondLead: 0 }, obs)).toBe(false);
+    expect(respondApplies({ ...bot, respondLead: 2 }, obs)).toBe(false);
+    expect(respondApplies({ ...TABLES.真人桌, respondLead: 2 }, obs)).toBe(true);
+    expect(respondApplies({ ...TABLES.真人桌, respondLead: 1 }, obs)).toBe(false);
+    expect(respondApplies(bot, { ...obs, failCount: 4 })).toBe(false);
+    expect(respondApplies(bot, { ...obs, currentRound: 3 })).toBe(false);
+    expect(respondApplies(bot, { ...obs, publicLoyalView: true })).toBe(false);
+    expect(respondApplies(bot, { ...obs, myRole: 'assassin', myTeam: 'evil', seatTeam: 'evil' } as PlayerObservation)).toBe(false);
+  });
+  it('強制局和第 3 局派的隊跟關著時一樣', () => {
+    const spots: Spot[] = [
+      { roles: '324059', record: ['137', '249', '359', '479'], seat: '5' },
+      { roles: '890651', record: ['147', '258', '369', '470', '157', 'ooo', '1567 23+', 'oooo'], seat: '7' },
+    ];
+    for (const s of spots) for (const t of Object.values(TABLES)) expect(send(s, t)).toBe(send(s, { ...t, respondLead: 0 }));
+  });
+  it('開關解析', () => {
+    expect(parseTuningFlag('respondLead')).toEqual({ respondLead: 63 });
+    expect(parseTuningFlag('respondLead=5')).toEqual({ respondLead: 5 });
+    expect(() => parseTuningFlag('respondLead=64')).toThrow();
+  });
+});
+
+describe('說明', () => {
+  it('重播和實際派的隊一致，白話只講邏輯', () => {
+    const spots: Spot[] = [T26a, T15a, T15c, T15e, { roles: '890653', record: ['156'], seat: '2' }, { roles: '890653', record: ['137'], seat: '2' },
+      { roles: '890652', record: [], seat: '1' }, { roles: '314928', record: ['125'], seat: '2' }];
+    let shown = 0;
+    for (const s of spots) for (const t of Object.values(TABLES)) for (const names of NAMES) {
+      const { obs, start } = observe(s, names);
+      const agent = new HeuristicAgent(obs.myPlayerId, undefined, undefined, t);
+      agent.onGameStart(start);
+      const real = withSeededRandom('s0', () => agent.act(obs));
+      const snap = structuredClone(obs);
+      shareOwnViewOffsets(obs, snap); // 正式路徑（GameServer）拍照時也這樣做
+      const r = withSeededRandom('replay', () => replayRule(snap, agent, real, { forwardActive: true }))!;
+      expect(r.mismatch, `${s.record} ${names} ${r.rule}`).toBe(false);
+      // 後面還有區間判斷法、派西的兩個世界：理由由那一步說。
+      if (!(r.summary ?? '').includes('(respondLead)') || /區間判斷|兩個世界/.test(`${r.rule}${r.plain}`)) continue;
+      shown++;
+      expect(r.plain).toMatch(/看不出上家|上家看起來|不照派|不整組反對|三個隊長|切成差不多大/);
+      expect(unknownTeamSteps(r.summary!)).toEqual([]);
+      expect(r.plain).not.toMatch(/%|\d\.\d|respond/);
+    }
+    expect(shown).toBeGreaterThan(5);
   });
 });

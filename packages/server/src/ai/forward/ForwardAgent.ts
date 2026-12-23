@@ -71,9 +71,9 @@ import { goodReuseExactTeam } from '../GoodReuseExact';
 import { enforceObserverRules, observerTeamBreach, observerVoteBreach } from '../ObserverRules';
 import { IRON_TRACE, enforceIronRules } from '../IronGate';
 import { nearTieTeam91, saveTimeRedLead91, saveTimeVote91 } from '../Realism91';
-import { infoTeam92, tablePlanTeam92 } from '../Round92';
+import { infoTeam92 } from '../Round92';
 import { exactCopyTeam93, ironBiteTeam93, redSpreadTeam93 } from '../Round93';
-import { r12MixTeam94, r12RespectTeam94, redBreakTeam94 } from '../Round94';
+import { r12MixTeam94, redBreakTeam94 } from '../Round94';
 import { neiHeiConsistencyTeam95 } from '../Round95';
 import { ownViewRiskTeam96, signalTeam96 } from '../Round96';
 import { engineCopyGuardTeam98, overFailPairCard98 } from '../Round98';
@@ -968,11 +968,9 @@ export class ForwardAgent implements AvalonAgent {
           let act = infoTeam92(this.baseline.tuning, obs, alt.action, respondAllowed(this.baseline.tuning, obs, alt.action.teamIds.length, allowed));
           if (act === alt.action && !respondApplies(this.baseline.tuning, obs)) act = exactCopyTeam93(this.baseline.tuning, obs, alt.action, allowed);
           let summary = act === alt.action ? `${alt.reasoningTrace.summary} → picked as if it goes (round 56)` : `${alt.reasoningTrace.summary} → picked as if it goes (round 56) → re-read on the real proposal (rounds 92/93)`;
-          // Round 94 `r12Mix94` / `r12Respect94` (default off): the as-if-forced pick reads failCount 4, so the R1 1-2 / 1-3 choice is applied here with the real record.
+          // Round 94 `r12Mix94`: the as-if-forced pick reads failCount 4, so the R1 1-2 / 1-3 choice is applied here with the real record.
           const mx = r12MixTeam94(this.baseline.tuning, obs, act, allowed);
           if (mx !== act) { act = mx; summary = `${summary} → a 1-2 choice drawn at the human rate (round 94)`; }
-          const rr = r12RespectTeam94(this.baseline.tuning, obs, act, allowed);
-          if (rr !== act) { act = rr; summary = `${summary} → keeps one of the earlier R1 teams (round 94)`; }
           // Round 95 `neiHeiConsistency95` (default off): not the in-team rejecter together with all the others of the team he rejected.
           const nc = neiHeiConsistencyTeam95(this.baseline.tuning, obs, act, allowed);
           if (nc !== act) { act = nc; summary = `${summary} → consistent with an in-team reject (round 95)`; }
@@ -1161,13 +1159,6 @@ export class ForwardAgent implements AvalonAgent {
           && !lakeBar.some((id) => team.includes(id)) && (!plan39 || percivalThumbPlanAllows(plan39, obs, team)) && r1p1ComboOk(obs, team)));
         if (it !== d.action) return { ...d, action: it, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → a team chosen for what its result will tell (round 92)` } };
       }
-      // Round 92 `tablePlan92` (Round92.ts; site owner 12/01「現在的AI騎士都沒有大局觀 很像各玩各的」): the leader simulates the next leaders'
-      // public-view teams up to the forced 5th and, among nearly-as-clean teams, covers the seats the round's search would otherwise miss (off: unchanged).
-      if (d.action.type === 'team_select') {
-        const tp = tablePlanTeam92(this.baseline.tuning, obs, d.action, (team) => this.repairGateOk39(obs, team)
-          && !lakeBar.some((id) => team.includes(id)) && (!plan39 || percivalThumbPlanAllows(plan39, obs, team)));
-        if (tp !== d.action) return { ...d, action: tp, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → a team that completes the table's search this round (round 92)` } };
-      }
       // Round 93 `ironBite93` / `redSpread93` (Round93.ts; practice feedback 12/2「鐵咬 機器人當成很正常」「紅方大家想的都一樣」): a team that keeps all but one
       // of a one-fail team is kept only at the strong-human rate (in-team / out-of-team apart), and a red leader whose team nearly repeats an earlier
       // proposal of the round spreads to a plausible team the round has not tried (off: unchanged). The same gates as above.
@@ -1183,15 +1174,12 @@ export class ForwardAgent implements AvalonAgent {
         if (xc !== d.action) return { ...d, action: xc, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → not a pure copy of the last team; respect first (round 93)` } };
         const rs = redSpreadTeam93(this.baseline.tuning, obs, d.action, allowed93);
         if (rs !== d.action) return { ...d, action: rs, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → a red leader spreads from the round's earlier teams (round 93)` } };
-        // Round 94 `redBreak94` / `r12Respect94` (Round94.ts; practice feedback 12/2「至少要有一個紅拆出去」「不照派不代表要完全打對立」): once a teammate has
-        // ridden the publicly clean core this round, this red leader breaks away with one partner; a blue R1 leader whose team holds nobody of the
-        // earlier R1 teams keeps exactly one of them (respect) when that costs little (off: unchanged).
+        // Round 94 `redBreak94` (Round94.ts; practice feedback 12/2「至少要有一個紅拆出去」): once a teammate has
+        // ridden the publicly clean core this round, this red leader breaks away with one partner (off: unchanged).
         const rb = redBreakTeam94(this.baseline.tuning, obs, d.action);
         if (rb !== d.action) return { ...d, action: rb, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → a red breaks away from the clean core with a partner (round 94)` } };
         const mx = keepThumb ? d.action : r12MixTeam94(this.baseline.tuning, obs, d.action, allowed93);
         if (mx !== d.action) return { ...d, action: mx, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → a 1-2 choice drawn at the human rate for this role and private information (round 94)` } };
-        const rr = keepThumb ? d.action : r12RespectTeam94(this.baseline.tuning, obs, d.action, allowed93);
-        if (rr !== d.action) return { ...d, action: rr, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → keeps one of the earlier R1 teams (respect; round 94)` } };
         // Round 95 `neiHeiConsistency95` (Round95.ts; practice feedback 12/2「不吃我資訊就別派我」): a loyal / Percival leader does not send the seat that
         // rejected a team it was on together with all the others of that team (believe him: drop them; doubt him: drop him). Off: unchanged.
         const nc = neiHeiConsistencyTeam95(this.baseline.tuning, obs, d.action, allowed93);

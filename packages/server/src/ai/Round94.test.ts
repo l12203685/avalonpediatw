@@ -6,7 +6,7 @@ import { DEFAULT_AGENT_TUNING, LEGACY_AGENT_TUNING, parseTuningFlag, type AgentT
 import { buildScenario, observationOf, type ScenarioAsk, type ScenarioFixture } from './scenarios/scenarioSuite';
 import { withSeededRandom } from './benchmark/agreement';
 import { bayesOptionsOf, bayesRedShare } from './belief/BayesBelief';
-import { R12_MIX_94, cleanCore94, knightRideBreach94, r12Cell94, r12Class94, r12MixTeam94, r12RespectTeam94, redBreakTeam94 } from './Round94';
+import { R12_MIX_94, cleanCore94, knightRideBreach94, r12Cell94, r12Class94, r12MixTeam94, redBreakTeam94 } from './Round94';
 
 // 練習局 12/2（匿名）：1 忠、2 莫德雷德、3 派西、4 忠、5 梅林、6 忠、7 刺客、8 忠、9 莫甘娜、0 奧伯倫
 const ROLES = '792035';
@@ -24,7 +24,7 @@ const ALLOW = (): boolean => true;
 
 describe('round 94 knobs', () => {
   it('defaults (站長裁定 2026-12-03 #371：knightRideGuard94、紅方 r12Mix94 開，其餘關) and parse', () => {
-    for (const k of ['redBreak94', 'redBreakScope94', 'r12Respect94', 'r12RespectRoles94', 'r12RespectScope94'] as const) expect(DEFAULT_AGENT_TUNING[k]).toBe(0);
+    for (const k of ['redBreak94', 'redBreakScope94'] as const) expect(DEFAULT_AGENT_TUNING[k]).toBe(0);
     expect([DEFAULT_AGENT_TUNING.knightRideGuard94, DEFAULT_AGENT_TUNING.r12Mix94, DEFAULT_AGENT_TUNING.r12MixSide94]).toEqual([1, 0.5, 2]);
     for (const k of ['knightRideGuard94', 'r12Mix94', 'r12MixSide94'] as const) expect(LEGACY_AGENT_TUNING[k]).toBe(0);
     expect(parseTuningFlag('redBreak94')).toEqual({ redBreak94: 0.5 });
@@ -96,21 +96,14 @@ describe('r12Class94 (owner 12/2 model)', () => {
   });
 });
 
-describe('r12Mix94 / r12Respect94', () => {
+describe('r12Mix94', () => {
   it('cells: Merlin counts seen reds on 1-1; Percival thumbs; reds teammates', () => {
     const obs = obsAt(R1.slice(0, 1), { kind: 'team', seat: '2' });
     expect(r12Cell94(obs, team('168'), 'P1')).toBe('redNone');
   });
-  it('off: unchanged; on: always a 3-player team with the leader', () => {
+  it('off: unchanged', () => {
     const obs = obsAt(R1.slice(0, 2), { kind: 'team', seat: '3' });
     const a = { type: 'team_select' as const, teamIds: team('340') };
     expect(r12MixTeam94(T({}), obs, a, ALLOW)).toBe(a);
-    expect(r12RespectTeam94(T({}), obs, a, ALLOW)).toBe(a);
-    // 1-3 third path (340 vs 168 ∪ 279) → keeps exactly one of them
-    const r = r12RespectTeam94(T({ r12Respect94: 0.3, r12RespectScope94: 2 }), obs, a, ALLOW);
-    const t = r.type === 'team_select' ? r.teamIds : [];
-    expect(t).toContain('P3');
-    expect(t.filter((id) => team('16829').includes(id) || id === 'P7')).toHaveLength(1);
-    expect(sorted(t)).not.toEqual(sorted(team('340')));
   });
 });

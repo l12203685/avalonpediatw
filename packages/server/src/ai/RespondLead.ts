@@ -22,7 +22,7 @@ import { PERCIVAL_R1_SELF_WEIGHTS } from './PercivalR1Lead';
 import { provenReds } from './ProvenRed';
 import { hash01 } from './Realism91';
 import { goLike56Applies } from './Round56';
-import { missionInfo92 } from './Round92';
+import { missionInfo92, percivalR1Banned } from './Round92';
 import { combos, isExactCopy93, key } from './Round93';
 
 /** 開關 `respondLead` 的位元。 */
@@ -186,12 +186,17 @@ function supportersOf(obs: PlayerObservation, core: readonly string[]): Set<stri
   return out;
 }
 
+/** 有沒有要回應的東西：這一局前面的提議，或前面成功的隊。 */
+function hasContext(obs: PlayerObservation): boolean {
+  return earlierOf(obs).length > 0 || succeededTeams(obs).length > 0;
+}
+
 /**
  * 這一次提議的候選集合。`teams` = 過了閘門的隊；`floor` = 最乾淨的合格隊不到最乾淨的隊的 `RESPOND_BAND` 倍就放寬
- * （派西先選世界再挑隊，那裡只看合不合，不看乾淨）。沒有前面的提議、也沒有要排的先後時照樣回傳（每一隊都合）。
+ * （派西先選世界再挑隊，那裡只看合不合，不看乾淨）。沒有要回應的東西時 null。
  */
 export function respondSet(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, teams: readonly (readonly string[])[], floor = true): RespondSet | null {
-  if (!respondApplies(tuning, obs) || teams.length === 0) return null;
+  if (!respondApplies(tuning, obs) || teams.length === 0 || !hasContext(obs)) return null;
   const post = bayesWorlds(obs, bayesOptionsOf(tuning));
   if (post.worlds.length === 0) return null;
   const bits = tuning.respondLead ?? 0;
@@ -209,9 +214,12 @@ export function respondSet(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerOb
   const coreAndMe = (team: readonly string[]): boolean => cores.some((c) => !c.includes(me) && c.length === team.length - 1 && c.every((id) => team.includes(id)));
 
   // a
+  // 派西只看上家那一隊有沒有換隊長照派：再前面的拇指派的隊「拿掉他本人、照他的資訊派」是派西的平滑派法（Edward 2026-12-11 的例子：0 ＋ 2、3 ＋ 4）。
   const used = new Set(earlier.map((v) => key(v.team)));
+  const others = earlier.filter((v) => v.leader !== me);
+  const swapFrom = obs.myRole === 'percival' ? others.slice(-1) : others;
   const copied = (team: readonly string[]): boolean => !coreAndMe(team)
-    && (used.has(key(team)) || earlier.some((v) => v.leader !== me && isExactCopy93(team, me, v)));
+    && (used.has(key(team)) || swapFrom.some((v) => isExactCopy93(team, me, v)));
   const cands: Cand[] = teams.map((t) => {
     const mi = missionInfo92(round, post.worlds, post.wts, t.reduce((m, id) => m | post.bitOf(id), 0));
     const ev = missionInfo92(round, evidence.worlds, evidence.wts, t.reduce((m, id) => m | evidence.bitOf(id), 0));
@@ -273,24 +281,25 @@ export function respondSet(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerOb
   return { reads, level, ok: (t) => why(t) === null, why, pref, band: new Set(band.map((c) => c.k)), best, maxPref, prefWhy };
 }
 
-/** 帶自己、過了閘門的隊。 */
-function gatedTeams(obs: PlayerObservation, size: number, allowed: Allowed): string[][] {
+/** 帶自己、過了閘門的隊（派西第 1 局不帶拇指的裁定照守，和 `infoTeam92` 同一條）。 */
+function gatedTeams(tuning: Readonly<AgentTuning>, obs: PlayerObservation, size: number, allowed: Allowed): string[][] {
   const me = obs.myPlayerId;
-  return combos(obs.allPlayerIds.filter((id) => id !== me), size - 1).map((fill) => [me, ...fill]).filter(allowed);
+  const barred = obs.myRole === 'percival' ? percivalR1Banned(obs, tuning) : new Set<string>();
+  return combos(obs.allPlayerIds.filter((id) => id !== me && !barred.has(id)), size - 1).map((fill) => [me, ...fill]).filter(allowed);
 }
 
 /** 後面的步驟（資訊量）用的關卡：原本的閘門，再加「合、而且差不多乾淨」。不適用時就是原本的閘門。 */
 export function respondAllowed(tuning: Readonly<AgentTuning>, obs: PlayerObservation, size: number, allowed: Allowed): Allowed {
-  if (!respondApplies(tuning, obs)) return allowed;
+  if (!respondApplies(tuning, obs) || !hasContext(obs)) return allowed;
   let set: RespondSet | null | undefined;
   return (team) => {
-    if (set === undefined) set = respondSet(tuning, obs, gatedTeams(obs, size, allowed));
+    if (set === undefined) set = respondSet(tuning, obs, gatedTeams(tuning, obs, size, allowed));
     return allowed(team) && (!set || set.band.has(key(team)));
   };
 }
 
 /** 區間判斷法、派西的候選：留下合的；全部不合時照舊。 */
-export function respondPool<T>(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, items: readonly T[], teamOf: (x: T) => readonly string[]): readonly T[] {
+export function respondPool<T>(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, items: T[], teamOf: (x: T) => readonly string[]): T[] {
   if (((tuning.respondLead ?? 0) & RESPOND_POOLS) === 0 || !respondApplies(tuning, obs)) return items;
   const set = respondSet(tuning, obs, items.map(teamOf), obs.myRole === 'loyal');
   if (!set) return items;
@@ -335,13 +344,12 @@ export function respondLeadTeam(tuning: Readonly<AgentTuning>, obs: PlayerObserv
   const round = obs.currentRound ?? 1;
   const size = AVALON_CONFIG[obs.playerCount]?.questTeams[round - 1] ?? 0;
   if (action.teamIds.length !== size) return same;
-  const teams = gatedTeams(obs, size, allowed);
   if (round === 1 && earlierOf(obs).length === 0) {
     if (((tuning.respondLead ?? 0) & RESPOND_REGIONS) === 0 || obs.myRole !== 'loyal') return same;
-    const t = regionsTeam(tuning, obs, teams);
+    const t = regionsTeam(tuning, obs, gatedTeams(tuning, obs, size, allowed));
     return t && key(t) !== key(action.teamIds) ? { action: { type: 'team_select', teamIds: t }, why: 'regions', set: null } : same;
   }
-  const set = respondSet(tuning, obs, teams);
+  const set = respondSet(tuning, obs, gatedTeams(tuning, obs, size, allowed));
   if (!set) return same;
   respondStats.seen++;
   const why = set.why(action.teamIds) ?? (set.prefWhy && set.pref(action.teamIds) < set.maxPref
