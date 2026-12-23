@@ -7,7 +7,7 @@ import { buildScenario, observationOf, type ScenarioAsk, type ScenarioFixture } 
 import { bayesOptionsOf, bayesWorlds } from '../belief/BayesBelief';
 import { publicView93 } from '../Round93';
 import { abilityReads, consensusOf, consensusTerms, dirtyIn, redShare, sourceStates, spectrumBin, tiltPost, topGood, type Post } from './ConsensusLayer';
-import { classOf, consensusActRB, consensusLakeRB, consensusStats, consensusTeamRB, machineOf, ruleVector, teamViolates } from './ConsensusTeam';
+import { classOf, consensusActRB, consensusLakeRB, consensusStats, consensusTeamRB, consensusTierGuard, machineOf, ruleVector, teamViolates } from './ConsensusTeam';
 import { avoids, machineStats, spectrumMachine, type SeatState } from './SpectrumMachine';
 import { setIronProviderRB, verdictsFromIronRead, type IronReadLike } from './ironInterface';
 import { CONSENSUS_DEFAULTS_RB, CONSENSUS_TUNING_KEYS_RB } from './consensusTuning';
@@ -284,6 +284,34 @@ describe('consensus team pick', () => {
       const vec = r.teamIds.filter((id) => id !== obs.myPlayerId).map((id) => classOf(m.seats.get(id))).sort((x, y) => x - y);
       expect(vec).toEqual(ruleVector(m, obs.allPlayerIds, obs.myPlayerId, 4));
     }
+  });
+
+  it('consensusTierGuard (a later step that picks a team again): a swap inside a tier is free, a swap for a worse tier is not; null where the layer does not look', () => {
+    const obs = obsAt(REC, { kind: 'team', seat: '1' });
+    const tu = T({});
+    const cls = (id: string): number => classOf(machineOf(tu, obs, 'loyal').seats.get(id));
+    const tier = (id: string): number => Math.floor(cls(id) / 2);
+    const others = obs.allPlayerIds.filter((id) => id !== obs.myPlayerId).sort((x, y) => cls(x) - cls(y));
+    const seen = { better: 0, worse: 0, ahead: 0 };
+    for (const from of [others.slice(0, 3), others.slice(3, 6), others.slice(6, 9)]) {
+      const ok = consensusTierGuard(tu, obs, [obs.myPlayerId, ...from])!;
+      expect(ok([obs.myPlayerId, ...from])).toBe(true);
+      for (const out of from) for (const inn of others.filter((id) => !from.includes(id))) {
+        expect(ok([obs.myPlayerId, ...from.filter((id) => id !== out), inn])).toBe(tier(inn) <= tier(out));
+        if (tier(inn) < tier(out)) seen.better++;
+        if (tier(inn) > tier(out)) seen.worse++;
+        // same tier, but the one coming in is read as ahead of the public record and unverified: order only
+        if (tier(inn) === tier(out) && cls(inn) > cls(out)) seen.ahead++;
+      }
+    }
+    expect(Math.min(seen.better, seen.worse, seen.ahead)).toBeGreaterThan(0);
+    // a team without the leader (someone else's team re-sent): measured against what the rule itself would pick
+    const noMe = consensusTierGuard(tu, obs, others.slice(5, 9))!;
+    expect(noMe([obs.myPlayerId, ...others.slice(0, 3)])).toBe(true);
+    expect(noMe([obs.myPlayerId, ...others.slice(6, 9)])).toBe(false);
+    expect(consensusTierGuard(T({ consensusLayerRB: 0 }), obs, team('1459'))).toBeNull();
+    expect(consensusTierGuard(tu, { ...obs, publicLoyalView: true } as PlayerObservation, team('1459'))).toBeNull();
+    expect(consensusTierGuard(tu, { ...obs, myRole: 'assassin', myTeam: 'evil', seatTeam: 'evil' } as PlayerObservation, team('1459'))).toBeNull();
   });
 
   it('Merlin: never a seen red; red: carries enough reds', () => {
