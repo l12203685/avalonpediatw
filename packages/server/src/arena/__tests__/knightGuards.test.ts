@@ -122,6 +122,27 @@ describe('第 1 局第 1 次提議的禁派組合 — residualTeam、心情（Is
       expect(sent(2).filter((t) => banned.includes(t)), `bit on, mood ${mood}`).toEqual([]);
     }
   });
+
+  it('KnightAgent.act: the shallow judgement of a tilted mood cannot send a banned combo either; bit off = the banned one goes out', () => {
+    const red = { myTeam: 'evil' as const, myRole: 'assassin' as PlayerObservation['myRole'], knownEvils: ['P9'], allEvilIds: ['P1', 'P9'] };
+    for (const seat of [{}, red]) {
+      const o = obs({ ...FIRST, ...seat });
+      const sent = (rules488: number): string[] => {
+        const k = knight('P1', stubPolicy([OTHER]), { rules488 });
+        k.onGameStart(o);
+        Object.assign(k as unknown as Record<string, unknown>, {
+          chatMood: { config: { aspects: ['logic'] }, view: () => ({ level: 'tilt', intensity: 1, grudge: new Map(), trust: new Map() }) },
+          shallow: { onGameStart: () => undefined, act: () => ({ type: 'team_select', teamIds: BAN }) },
+        });
+        return Array.from({ length: 12 }, (_, i) => {
+          const a = withSeededRandom(`ban-shallow-${i}`, () => k.act(o));
+          return a.type === 'team_select' ? key(a.teamIds) : '';
+        });
+      };
+      expect(sent(0)).toContain(key(BAN));
+      expect(sent(2)).not.toContain(key(BAN));
+    }
+  });
 });
 
 describe('藍方聽牌時只有自己證得出來的外白 — residualBlueVote、心情、簡單判斷（Issue #488 B）', () => {

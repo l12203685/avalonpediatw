@@ -403,7 +403,7 @@ export class KnightAgent extends HeuristicAgent {
       case 'team_select': {
         if (engine.type !== 'team_select' || s.teamIds.length !== engine.teamIds.length) return null;
         const same = teamKey(s.teamIds) === teamKey(engine.teamIds);
-        return !same && (residualCopyBreach(obs, s.teamIds, engine.teamIds) || blueTeamBreach(this.tuning, obs, s.teamIds, engine.teamIds)) ? null : s;
+        return !same && (residualCopyBreach(obs, s.teamIds, engine.teamIds) || bannedFirstTeam(this.tuning, obs, s.teamIds) || blueTeamBreach(this.tuning, obs, s.teamIds, engine.teamIds)) ? null : s;
       }
       case 'team_vote':
         if (engine.type !== 'team_vote' || obs.failCount >= 4) return null;
