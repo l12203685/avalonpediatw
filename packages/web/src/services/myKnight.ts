@@ -4,6 +4,7 @@
 
 import { CHAT_MOOD_RANGES, DEFAULT_CHAT_MOOD, type ChatMoodConfig } from '@avalon/shared';
 import type { PracticeGameSummary, PracticeTraceEntry, PracticeTracePayload } from './practice';
+import { authHeaders } from './apiRequest';
 import { SERVER_URL } from './serverUrl';
 
 export type ClaimStatus = 'pending' | 'approved' | 'rejected';
@@ -208,8 +209,7 @@ async function knightFetch<T>(
   const res = await fetch(`${SERVER_URL}${path}`, {
     ...init,
     headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
+      ...authHeaders(token),
       ...(init.headers ?? {}),
     },
   });
