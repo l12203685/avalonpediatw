@@ -5,6 +5,7 @@
 import { CONFIGS, decodeConfig } from '../../src/arena/fullCoverage';
 import { CLASSES_11, CLASSES_12, CLASSES_13 } from './acdLines';
 import type { AcdGame } from './acdPlay';
+import { meanCi, type MeanCi } from '../measure/pair';
 
 export const ACD_SCHEMA = 1;
 /** 和 151,200 = 2^5·3^3·5^2·7 互質：位置 → 配置是一對一。 */
@@ -179,18 +180,7 @@ export function weightedSplit(m: MergedLine, subset: AcdSubset): WeightedSplit {
   return { games, coverage: cov, threeRed: acc.R / d, merlinKilled: acc.K / d, threeBlue: acc.B / d };
 }
 
-const Z = 1.959964;
-
-export interface MeanCi { mean: number; low: number; high: number; n: number }
-
-export function meanCi(xs: readonly number[]): MeanCi {
-  const n = xs.length;
-  if (n === 0) return { mean: 0, low: 0, high: 0, n: 0 };
-  const mean = xs.reduce((a, b) => a + b, 0) / n;
-  const v = n > 1 ? xs.reduce((a, b) => a + (b - mean) * (b - mean), 0) / (n - 1) : 0;
-  const half = Z * Math.sqrt(v / n);
-  return { mean, low: mean - half, high: mean + half, n };
-}
+export { meanCi, type MeanCi };
 
 export interface LineSummary {
   id: string;
