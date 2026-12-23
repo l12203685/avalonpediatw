@@ -497,6 +497,8 @@ export interface PercivalFlowPick {
   rbrBlocked: string[] | null;
   /** 任意一隊的分數（不能派的隊 = null）；測試、說明用。 */
   scoreOf: (team: readonly string[]) => PercivalScored | null;
+  /** 帶拇指要付的代價（θ；兩根都不帶、已經公開是藍、照派他上過的乾淨隊、只看開不開藍的局 = 1）。 */
+  thetaOf: (team: readonly string[]) => number;
   /**
    * 2026-12-15 拇指世界的一致性讀法（`loyalFlowView` 位元 16 開著、這個決定在範圍裡時；`percivalConsistencyItems`）：
    * 已經乘進後驗，這裡只給說明用（「如果 3 是梅林……如果 3 是莫甘娜……」）。沒有 = 空。
@@ -1265,6 +1267,7 @@ export function percivalFlowPick(
     // 紅藍紅有沒有改到決定：和避開有爭議的座位之前的隊比（避開後的隊分數比較低，第 4 輪審查）；第 4 局 1:2 照那一格自己的順序比（`rbrTaken`）。
     rbrBlocked: rbrR2 && (rbrTaken ?? (!!rbrTop && better(rbrTop, avoidedFor ?? chosen))) ? rbrR2 : null,
     scoreOf: (team) => (legal(team) ? evaluate(team) : null),
+    thetaOf: (team) => slotOn(team, 0) * slotOn(team, 1),
     reads,
     bestIn: [bestInWorld(0), bestInWorld(1)],
     cells,

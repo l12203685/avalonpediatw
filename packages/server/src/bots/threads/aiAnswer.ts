@@ -267,7 +267,7 @@ export function threadsAiAnswer(game: SimGame, target: AiAnswerTarget, opts: AiA
 
 function policyOf(opts: AiAnswerOptions, seed: string): ThreadsAiAnswer['policy'] {
   return {
-    agent: 'ForwardAgent(HeuristicAgent)',
+    agent: 'HeuristicAgent',
     tuning: 'DEFAULT_AGENT_TUNING',
     tuningHash: tuningHash(),
     gitSha: opts.gitSha ?? null,
@@ -295,9 +295,8 @@ function answerTeam(game: SimGame, target: AiAnswerTarget, opts: AiAnswerOptions
   const proposal = game.proposals[target.proposal as number];
   const point: DecisionPoint = { kind: 'team_select', proposal: proposal.globalIndex };
   const obs = decisionObservation(game, target.seat, point);
-  const { agent, base, tuning } = defaultBot(game, target.seat);
-  const decision = agent.decide(obs);
-  const action = decision.action;
+  const { agent, tuning } = defaultBot(game, target.seat);
+  const action = agent.act(obs);
   const aiSeats = action.type === 'team_select' ? sorted(action.teamIds.map(seatOfId)) : [];
   const realSeats = sorted(proposal.teamSeats);
   const round = proposal.round;
@@ -338,10 +337,10 @@ function answerTeam(game: SimGame, target: AiAnswerTarget, opts: AiAnswerOptions
   const reasons: AiAnswerReason[] = [];
   const knowledge = describeKnowledge(obs);
   if (knowledge) reasons.push({ source: 'knowledge', label: '角色資訊', text: knowledge });
-  const replay = action.type === 'team_select' ? withSeededRandom(seed, () => replayRule(obs, base, action, { forwardActive: true })) : undefined;
+  const replay = action.type === 'team_select' ? withSeededRandom(seed, () => replayRule(obs, agent, action, { forwardActive: true })) : undefined;
   if (replay) reasons.push({ source: 'rule', label: '決策路徑（explain 對照前向推理軌跡）', text: replay.mismatch ? `${replay.rule}（重算和實際不同，僅供參考）` : replay.rule });
-  const tr = decision.reasoningTrace;
-  reasons.push({ source: 'trace', label: '前向推理軌跡（內部標籤原文，座位換成 N家）', text: traceText(tr.summary, aiSeats, tr.usedFallback ? tr.fallbackReason ?? '未知' : null) });
+  const tr = agent.lastForward?.forward.last?.reasoningTrace;
+  if (tr) reasons.push({ source: 'trace', label: '前向推理軌跡（內部標籤原文，座位換成 N家）', text: traceText(tr.summary, aiSeats, tr.usedFallback ? tr.fallbackReason ?? '未知' : null) });
   if (action.type === 'team_select') {
     const review = explainTeamProposal(obs, action.teamIds);
     reasons.push({ source: 'review', label: '網站賽後回顧的說明（嫌疑分是金字塔分數，跟 belief 的貝氏機率是不同的量）', text: review.reason });
@@ -429,14 +428,14 @@ function answerTeam(game: SimGame, target: AiAnswerTarget, opts: AiAnswerOptions
 
 function answerAssassination(game: SimGame, target: AiAnswerTarget, opts: AiAnswerOptions, seed: string): ThreadsAiAnswer {
   const obs = decisionObservation(game, target.seat, { kind: 'assassination' });
-  const { agent, base, tuning } = defaultBot(game, target.seat);
+  const { agent, tuning } = defaultBot(game, target.seat);
   const action: AgentAction = agent.act(obs);
   const aiTarget = action.type === 'assassinate' ? seatOfId(action.targetId) : 0;
   const realTarget = game.assassinTargetSeat ?? 0;
   const merlinSeat = game.seatRoles.indexOf('merlin') + 1;
 
   // 刺殺排序用的分數（模型路徑）→ 機率（softmax）；前排＝分層之後真的會被刺的那一群。
-  const readout = base.assassinationReadout(obs);
+  const readout = agent.assassinationReadout(obs);
   const probs = new Map<number, number>();
   const items: AiAnswerOption[] = [];
   let order: number[] = [];
@@ -469,7 +468,7 @@ function answerAssassination(game: SimGame, target: AiAnswerTarget, opts: AiAnsw
   const knowledge = describeKnowledge(obs);
   if (knowledge) reasons.push({ source: 'knowledge', label: '角色資訊', text: knowledge });
   if (action.type === 'assassinate') {
-    const replay = replayRule(obs, base, action, { forwardActive: true });
+    const replay = replayRule(obs, agent, action, { forwardActive: true });
     if (replay) reasons.push({ source: 'rule', label: '決策路徑（explain 對照前向推理軌跡）', text: replay.mismatch ? `${replay.rule}（重算和實際不同，僅供參考）` : replay.rule });
     const review = explainAssassination(obs, action.targetId, undefined, tuning);
     if (review.rule) reasons.push({ source: 'rule', label: '刺殺分層規則', text: review.rule });

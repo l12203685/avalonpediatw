@@ -25,6 +25,7 @@ import { failCards, missionFailed } from './missionFacts';
 import { r4MatchPointNow } from './R4MatchPoint';
 import { leaderAhead, tailLeaderOf } from './GoodVoteAlt';
 import { failsNeeded, leadsLaterThisRound } from './BlueRound38';
+import type { TeamFloorSwap } from './TeamFloor';
 
 /** 一步決策的白話理由（三段都是完整的句子）。 */
 export interface PlainReason {
@@ -860,6 +861,24 @@ export function plainMissionsOn(obs: PlayerObservation, team: readonly string[])
     rows.push(on.length === 0 ? `${head} 一個都沒帶` : `${head} ${on.length === 1 ? '只帶' : '帶了'} ${plainSeats(obs, on)}`);
   }
   return rows.join('，');
+}
+
+/** 最後一步把隊換成比較穩的那一隊（`teamFloor`，TeamFloor.ts）：這一局怕什麼 → 為什麼不派原本那一隊。 */
+export function plainTeamFloor(obs: PlayerObservation, s: TeamFloorSwap): string {
+  const to = plainSeats(obs, s.to);
+  const from = plainSeats(obs, s.from);
+  const fear = {
+    oneRed: '紅方已經兩勝，這一局隊上有一個壞人就輸，只求整隊最穩',
+    twoReds: '紅方已經兩勝，這一局兩個壞人同隊就輸，只求不讓兩個壞人同隊',
+    forced: '強制局派了就出任務，只求這一局過',
+    blueAhead: '好人已經兩勝，這一局過了就進刺殺',
+    ordinary: '每一次派隊都要是真的可以出任務的隊',
+  }[s.stake.fear];
+  if (s.why === 'proven') return `照它自己確定的事（任務結果、湖、自己的角色看到的），${to} ${s.stake.need >= 2 ? '最多只有一個壞人，一定會過' : '全是好人'}，所以派這一隊，不派原本想的 ${from}`;
+  if (s.why === 'follow') return `${fear}：${to} 和它自己挑的隊差不多穩，又是 ${plainSeat(obs, s.leader!)}帶著它派過、隊上的人後來也沒有推翻的隊，就照這一隊派`;
+  const thumb = (obs.knownWizards ?? []).filter((id) => s.to.includes(id) && !s.from.includes(id));
+  const missions = plainMissionsOn(obs, s.to);
+  return `${fear}。把任務結果、派隊、投票一起看，原本想的 ${from} 比 ${to} 明顯危險，所以改派 ${to}${missions ? `：${missions}` : ''}${thumb.length > 0 ? `；拇指 ${plainSeats(obs, thumb)} ${s.stake.fear === 'oneRed' ? '也帶上，這一局先求過任務，再想怎麼藏梅林' : '已經確定是好人，可以帶'}` : ''}`;
 }
 
 /** 紅方派隊／投票：隊上有沒有它認得的隊友；規則那一句（`said`）已經說了有沒有的，只補是誰、不再說一次（'' = 不用補）。 */

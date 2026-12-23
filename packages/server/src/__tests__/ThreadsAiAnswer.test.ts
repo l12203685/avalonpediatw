@@ -120,7 +120,7 @@ function checkSchema(a: ThreadsAiAnswer): void {
   expect(a.pick.seats.length).toBeGreaterThan(0);
   expect(a.real.seats.length).toBeGreaterThan(0);
   expect(a.real.sameAsAi).toBe(a.real.seats.join() === a.pick.seats.join());
-  expect(a.policy.agent).toBe('ForwardAgent(HeuristicAgent)');
+  expect(a.policy.agent).toBe('HeuristicAgent');
   expect(a.policy.tuning).toBe('DEFAULT_AGENT_TUNING');
   expect(a.policy.tuningHash).toMatch(/^[0-9a-f]{10}$/);
   expect(a.policy.seed.length).toBeGreaterThan(0);
@@ -208,9 +208,9 @@ describe('threadsAiAnswer — assassination', () => {
   it('the readout ranks exactly like the agent: the best front-tier score is the target, terms add up', () => {
     const { game, target } = resolve(KILL_ID);
     const obs = decisionObservation(game, target.seat, { kind: 'assassination' });
-    const { agent, base } = defaultBot(game, target.seat);
+    const { agent } = defaultBot(game, target.seat);
     const action = agent.act(obs);
-    const readout = base.assassinationReadout(obs);
+    const readout = agent.assassinationReadout(obs);
     expect(readout).not.toBeNull();
     if (!readout || action.type !== 'assassinate') return;
     const best = [...readout.front].sort((x, y) => (readout.scores.get(y) ?? 0) - (readout.scores.get(x) ?? 0) || obs.allPlayerIds.indexOf(x) - obs.allPlayerIds.indexOf(y))[0];

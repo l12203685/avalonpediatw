@@ -1,0 +1,224 @@
+/**
+ * 最後送出的隊不能比自己算得最穩的隊差太多（`teamFloor`，TeamFloor.ts；#678）。
+ * 局面都是百科影片、真人牌譜的例子（只有座位；0 = 10 號位），走騎士在房間裡的整條路徑（HeuristicAgent.act），三張桌都跑。
+ */
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_AGENT_TUNING, LEGACY_AGENT_TUNING, parseTuningFlag, type AgentTuning } from './AgentTuning';
+import { HeuristicAgent } from './HeuristicAgent';
+import { FLOOR_LOYAL_KEY, FLOOR_LOYAL_REST, FLOOR_PERCIVAL, FLOOR_PROVEN, roundStake, teamFloor, teamFloorSwap } from './TeamFloor';
+import { safeChance } from './R4MatchPoint';
+import { bayesOptionsOf } from './belief/BayesBelief';
+import { buildReplayObservation, seatId, seatOfId } from './benchmark/replayObservation';
+import { withSeededRandom } from './benchmark/agreement';
+import { explainSnapshot, replayRule } from './explain';
+import { overridesForTable } from './humanProfile';
+import { defaultBot } from '../bots/simulation/aiRead';
+import { answerScenario, buildScenario, observationOf, seatChar, type BuiltScenario, type ScenarioFixture } from './scenarios/scenarioSuite';
+import type { AgentAction, PlayerObservation } from './types';
+
+const SLOW = 180_000;
+const TABLES: Record<string, AgentTuning> = {
+  bot: DEFAULT_AGENT_TUNING,
+  human: { ...DEFAULT_AGENT_TUNING, ...overridesForTable('avgHuman') },
+  practice: { ...DEFAULT_AGENT_TUNING, ...overridesForTable('avgHuman', { practice: true }) },
+};
+const NAMES = Object.keys(TABLES);
+
+/** 牌譜寫法 → 問某一家這時候派哪一隊（`roles` = 刺娜德奧派梅）。 */
+const spot = (roles: string, record: string, seat?: string): BuiltScenario => buildScenario({
+  id: 'floor', cls: 'floor', title: '', source: '', roles, record: record.split(',').map((x) => x.trim()), ask: { kind: 'team', ...(seat ? { seat } : {}) }, expect: [],
+} as ScenarioFixture);
+const digits = (seats: readonly number[]): string => [...seats].sort((a, b) => a - b).map(seatChar).join('');
+const ids = (team: string): string[] => [...team].map((c) => seatId(c === '0' ? 10 : Number(c)));
+const sent = (b: BuiltScenario, table: string, over: Partial<AgentTuning> = {}): string => digits(answerScenario(b, { ...TABLES[table], ...over }, '').team!);
+const chance = (b: BuiltScenario, table: string, team: string): number => {
+  const obs = observationOf(b);
+  return safeChance(obs, ids(team), roundStake(obs).need, bayesOptionsOf(TABLES[table])) ?? 0;
+};
+const R4RED = '136, 139 2+, 237 1+, 458, 569, ooo, 2569, 2378, 1237 8+, 5690, 1370, ooox, 0>5 o, 1378, 2569, 1378, 4569 1+, 2569, ooox, 5>9 o, 13678 8-, 34678 8-, 13678 24+, ooooo, 9>1 o, 13689 368- 50+, 13689 368- 50+, 12368 268- 50+';
+const V03 = '1236, 1237, 0128, 0129, 0123, oooo, 0>1 o, 1234, 1239, 2349, 1246';
+const N876 = '147, 260, 357, 347, 457, ooo, 3457 7- 6+, 4570 2+, 4578, 4590 0-, 4570, ooox, 0>5 x, 1234 34-, 1240 4-, 3468, 2460 6- 7+, 1567, ooxx, 5>8 o, 23460 240-, 24790 290-, 23468 2-, 24679 246- 5+, 23460, ooooo, 8>4 o';
+const V96 = '125, 269, 389, 457, 359, ooo, 2370 6+ 0-, 3579, 3589, 3590, 3590, ooox, 0>4 o, 1349, 2369, 3469 6-, 3479, 3457, ooxx, 4>9 o, 23689 9-, 26789 29-, 23689 9-, 24689 1357+, oooox, 9>6 o, 24690 24-, 12469 2469-, 24569 469-, 13469 469-';
+
+/** 名字、局面、哪一家（空 = 下一個隊長）、以前派的（不准再派）。 */
+const SPOTS: { id: string; roles: string; record: string; seat?: string; not: string[]; exact?: string }[] = [
+  { id: 'W61 忠臣 2，2:2', roles: '059167', record: R4RED, seat: '2', not: ['12467'], exact: '23678' },
+  { id: 'N11-55 忠臣 3，2:2', roles: '059167', record: `${R4RED}, 23678 38- 45+`, seat: '3', not: ['12346'] },
+  { id: 'V96e 派西 4，2:2', roles: '783140', record: V96, not: ['12469', '13469', '12489'], exact: '24690' },
+  { id: 'N718-53 忠臣 0，2:2', roles: '869154', record: '178, 267, 345, 457, 578, oox, 2467, 2467, 1380, 1359, 2670, ooox, 0>4 o, 1359 5-, 1239 1-, 1348 4-, 2457, 2457, oooo, 4>6 x, 24567 2457- 180+, 12457 68+, ooooo, 6>8, 24570 257- 68+, 24579 257- 68+', seat: '0', not: ['12470'], exact: '24570' },
+  { id: 'N876-52 派西 2，2:2', roles: '381527', record: `${N876}, 12340 2340-`, seat: '2', not: ['23469'] },
+  { id: 'N520-54 忠臣 0，2:2', roles: '896173', record: '123, 289, 345, 234 6+, 250, ooo, 2346, 2570, 2580, 2590, 2590, ooox, 0>2 o, 1258, 1289, 2347 4- 6+, 2346 9+, 1258, ooxx, 2>9 x, 23456 3- 80+, ooooo, 9>5 o, 23457 24- 8+, 17890 1790-, 34569 3456- 1+', seat: '0', not: ['25670'] },
+  { id: 'VC12 派西 7，2:2', roles: '328079', record: '147, 258, 369, 456, 579, ooo, 5679, 1479, 1568, 4579, 1270, ooox, 0>2 o, 1457, 1257, 3579, 1479, 2579, ooox, 2>8 o, 45679 1+, ooooo, 8>1 x', seat: '7', not: ['45678', '14679'], exact: '45679' },
+  { id: 'V105a 派西 2，1:1（8 確定是梅林）', roles: '753028', record: '126, 269, 346, 148, 156, ooo, 1468, 1479, 3468, 3469, 2570, oxxx, 0>3 o, 1469', not: ['1246'] },
+  { id: 'VA1a 忠臣 4，強制局', roles: '570893', record: '137, 246, 390, 467, 158, oox, 2670, 4679, 3489, 2369 40+, oooo, 0>6 o, 2360, 1236, 2368, 2346', seat: '4', not: ['2369'] },
+  { id: 'V03a 忠臣 5，強制局', roles: '784963', record: `136, 247, 390, 469, 578, oxx, ${V03}`, seat: '5', not: ['1230'] },
+  { id: 'V03b 忠臣 5，強制局', roles: '784963', record: `136, 247, 390, 469, 578, oox, ${V03}`, seat: '5', not: ['1230'] },
+  { id: 'V24a 忠臣 0，強制局', roles: '513486', record: '138 6+, 278, 150 3+, 490, 135, ooo, 1358 6+, 1570 3+, 1358 6+, 1359', not: ['1570'], exact: '1350' },
+  { id: 'V24d 忠臣 5，強制局', roles: '389142', record: '147, 268, 369, 457, 256, ooo, 1678, 2678, 2389, 1679, 1890, ooox, 0>7 o, 1267, 2467, 3670, 4670', not: ['1259', '1257'] },
+  { id: '3-1 到 3-4 都帶 2、6、8，忠臣 5 強制局', roles: '719482', record: '147, 258, 369, 470, 570, oox, 1268, 2689, 1348, 2468, 1340, ooox, 0>2 o, 1268, 2689, 2368, 2468', seat: '5', not: ['1357'] },
+];
+
+describe('百科與牌譜的局面', () => {
+  it.each(SPOTS.flatMap((s) => NAMES.map((t) => [s.id, t, s] as const)))('%s（%s 桌）', (_, t, s) => {
+    const b = spot(s.roles, s.record, s.seat);
+    const team = sent(b, t);
+    expect(s.not).not.toContain(team);
+    if (s.exact) expect(team).toBe(s.exact);
+    const obs = observationOf(b);
+    expect(team).toContain(seatChar(seatOfId(obs.myPlayerId)));
+    // 送出的隊再問一次就不用再換，而且這一步從來不讓會過的機會變低。
+    expect(teamFloorSwap(TABLES[t], obs, ids(team))).toBeNull();
+    expect(chance(b, t, team)).toBeGreaterThanOrEqual(chance(b, t, sent(b, t, { teamFloor: 0 })) - 0.01);
+  }, SLOW);
+
+  it('wiki-207 八：345 和 3450 都過了，忠臣 1 在一般的 3-1 照派 3450（站長 11/03）', () => {
+    const b = spot('672984', '147, 258, 369, 470, 345, ooo, 3456, 3457, 3458, 3459, 3450, oooo, 0>4 o', '1');
+    for (const t of NAMES) expect(sent(b, t)).toBe('3450');
+  }, SLOW);
+
+  it('第 1、2 局的一般提議不歸這裡管；強制局才管', () => {
+    const early = observationOf(spot('783142', '136, 249, 358, 469, 578, oxx', '6'));
+    expect(roundStake(early).key).toBe(false);
+    for (const team of ['1236', '6789']) expect(teamFloorSwap(TABLES.human, early, ids(team))).toBeNull();
+    const v24 = observationOf(spot('513486', '138 6+, 278, 150 3+, 490, 135, ooo, 1358 6+, 1570 3+, 1358 6+, 1359'));
+    expect(roundStake(v24)).toMatchObject({ fear: 'forced', forced: true, key: true, need: 1 });
+    expect(teamFloorSwap(TABLES.human, v24, ids('1570'))?.to.map(seatOfId)).toBeTruthy();
+  }, SLOW);
+});
+
+describe('開關', () => {
+  it('預設 15、舊制 0，每一位元只管自己那一段', () => {
+    expect(DEFAULT_AGENT_TUNING.teamFloor).toBe(15);
+    expect(LEGACY_AGENT_TUNING.teamFloor).toBe(0);
+    expect(parseTuningFlag('teamFloor=5')).toEqual({ teamFloor: 5 });
+    expect(() => parseTuningFlag('teamFloor=16')).toThrow();
+    const loyal = observationOf(spot('784963', `136, 247, 390, 469, 578, oxx, ${V03}`, '5'));
+    const swap = (obs: PlayerObservation, team: string, teamFloorBits: number) => teamFloorSwap({ ...TABLES.human, teamFloor: teamFloorBits }, obs, ids(team));
+    expect(swap(loyal, '1230', FLOOR_LOYAL_KEY)?.why).toBe('floor');
+    expect(swap(loyal, '1230', FLOOR_LOYAL_REST | FLOOR_PERCIVAL)).toBeNull();
+    const certain = observationOf(spot('869154', SPOTS[3].record, '0'));
+    expect(swap(certain, '12470', FLOOR_PROVEN)).toMatchObject({ why: 'proven', to: expect.arrayContaining(ids('24570')) });
+    expect(swap(certain, '12470', 0)).toBeNull();
+  }, SLOW);
+
+  it('不是自己當隊長、紅方、梅林、不是 10 人：不動', () => {
+    const obs = observationOf(spot('784963', `136, 247, 390, 469, 578, oxx, ${V03}`, '5'));
+    const mine: AgentAction = { type: 'team_select', teamIds: ids('1230') };
+    expect(teamFloor(TABLES.human, obs, mine)).not.toBe(mine);
+    for (const other of [{ currentLeader: seatId(1) }, { myRole: 'merlin' as const }, { myRole: 'assassin' as const, myTeam: 'evil' as const, seatTeam: 'evil' as const }, { playerCount: 9 }]) {
+      expect(teamFloor(TABLES.human, { ...obs, ...other }, mine)).toBe(mine);
+    }
+    const vote: AgentAction = { type: 'team_vote', vote: true };
+    expect(teamFloor(TABLES.human, obs, vote)).toBe(vote);
+  }, SLOW);
+});
+
+/** 固定種子的亂數（只給測試產生局面用）。 */
+const rng = (seed: number) => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+const ON_TEAM = [3, 4, 4, 5, 5];
+const CH = '0123456789';
+
+/** 隨機的合法局面：亂派隊、亂投異常票，任務照身分開（紅可能藏），打到第 3 局以後的某一次提議。 */
+function randomSpot(seed: number, percival: boolean): BuiltScenario | null {
+  const rand = rng(seed);
+  const pick = (from: string, n: number): string => { const left = [...from]; let out = ''; while (out.length < n) out += left.splice(Math.floor(rand() * left.length), 1)[0]; return out; };
+  const roles = pick(CH, 6);
+  const evil = roles.slice(0, 4);
+  const stopRound = 3 + Math.floor(rand() * 3);
+  const rows: string[] = [];
+  let red = 0; let blue = 0; let leader = 1;
+  for (let round = 1; round <= stopRound; round++) {
+    const tries = 1 + Math.floor(rand() * 5);
+    const last = round === stopRound;
+    for (let k = 1; k <= (last ? tries - 1 : tries); k++) {
+      const me = CH[leader % 10];
+      const team = me + pick(CH.replace(me, ''), ON_TEAM[round - 1] - 1);
+      rows.push(k === tries ? team : `${team} ${pick(team, 1)}-`);
+      leader++;
+      if (k !== tries) continue;
+      const fails = [...team].filter((c) => evil.includes(c) && rand() < 0.75).length;
+      rows.push('o'.repeat(team.length - fails) + 'x'.repeat(fails));
+      if (fails >= (round === 4 ? 2 : 1)) red++; else blue++;
+    }
+    if (red >= 3 || blue >= 3) return null;
+  }
+  const seat = CH[leader % 10];
+  if (percival ? seat !== roles[4] : roles.includes(seat)) return null;
+  try { return spot(roles, rows.join(','), seat); } catch { return null; }
+}
+
+/** 換名字：字串順序、名字裡的號碼都和位置無關，位置不變。 */
+const SHUFFLE = [7, 3, 10, 5, 1, 9, 2, 8, 4, 6];
+const renameId = (id: string): string => seatId(SHUFFLE[seatOfId(id) - 1]);
+const renamed = (obs: PlayerObservation): PlayerObservation => JSON.parse(JSON.stringify(obs).replace(/"(P\d+)"/g, (_, id: string) => `"${renameId(id)}"`)) as PlayerObservation;
+
+describe('隨機的合法局面', () => {
+  it.each([false, true])('不讓會過的機會變低、不亂帶拇指、每次一樣、不看名字（派西 = %s）', (percival) => {
+    let states = 0; let swaps = 0;
+    for (let seed = 1; states < 14 && seed < 6000; seed++) {
+      const b = randomSpot(seed * 7919, percival);
+      if (!b) continue;
+      states++;
+      const obs = observationOf(b);
+      const stake = roundStake(obs);
+      const rand = rng(seed);
+      const others = obs.allPlayerIds.filter((id) => id !== obs.myPlayerId).sort(() => rand() - 0.5);
+      const tuning = TABLES[NAMES[states % 3]];
+      const from = [obs.myPlayerId, ...others.slice(0, ON_TEAM[obs.currentRound - 1] - 1)];
+      const thumbs = percival ? obs.knownWizards ?? [] : [];
+      if (thumbs.length > 1 && thumbs.every((t) => from.includes(t))) continue;
+      const s = teamFloorSwap(tuning, obs, from);
+      expect(teamFloorSwap(tuning, obs, from), `seed ${seed}`).toEqual(s);
+      const other = teamFloorSwap(tuning, renamed(obs), from.map(renameId));
+      expect(other && [...other.to].sort(), `seed ${seed}`).toEqual(s && s.to.map(renameId).sort());
+      if (!s) continue;
+      swaps++;
+      const p = (t: readonly string[]): number => safeChance(obs, t, stake.need, bayesOptionsOf(tuning)) ?? 0;
+      expect(p(s.to), `seed ${seed}`).toBeGreaterThanOrEqual(p(from) - (s.why === 'follow' ? 0.01 : 1e-9));
+      const added = thumbs.filter((t) => s.to.includes(t) && !from.includes(t));
+      expect(thumbs.length > 1 && thumbs.every((t) => s.to.includes(t))).toBe(false);
+      if (added.length > 0 && stake.fear !== 'oneRed') expect(p([added[0]]) >= 1 - 1e-9 || s.why === 'proven', `seed ${seed}`).toBe(true);
+    }
+    expect(states).toBeGreaterThanOrEqual(10);
+    expect(swaps).toBeGreaterThan(0);
+  }, SLOW * 2);
+});
+
+describe('同一條路徑、理由對得上', () => {
+  it('模擬瓦讀牌、題庫和房間裡的騎士同一個種子答一樣的隊', () => {
+    for (const s of [SPOTS[0], SPOTS[2], SPOTS[9]]) {
+      const b = spot(s.roles, s.record, s.seat);
+      const { agent, tuning } = defaultBot(b.game, b.seat);
+      expect(agent).toBeInstanceOf(HeuristicAgent);
+      const room = new HeuristicAgent(seatId(b.seat), undefined, undefined, tuning);
+      const start = buildReplayObservation(b.game, b.seat, { kind: 'team_select', proposal: 0 });
+      room.onGameStart({ ...start, lobbyRoles: start.lobbyRoles ? [...start.lobbyRoles].sort() : start.lobbyRoles });
+      const obs = observationOf(b);
+      const seeded = (a: HeuristicAgent): AgentAction => withSeededRandom('same', () => a.act(obs));
+      expect(seeded(agent)).toEqual(seeded(room));
+    }
+  }, SLOW);
+
+  it('這一步換了隊時，回顧重算對得上、說的是真的那一條，不講機率', () => {
+    let seen = 0;
+    for (const s of SPOTS) {
+      const b = spot(s.roles, s.record, s.seat);
+      const obs = observationOf(b);
+      for (const t of NAMES) {
+        const before = sent(b, t, { teamFloor: 0 });
+        if (before === sent(b, t)) continue;
+        seen++;
+        const agent = new HeuristicAgent(seatId(b.seat), undefined, undefined, TABLES[t]);
+        agent.onGameStart(buildReplayObservation(b.game, b.seat, { kind: 'team_select', proposal: 0 }));
+        const real = withSeededRandom('explain', () => agent.act(obs));
+        const why = replayRule(explainSnapshot(obs, agent)!, agent, real);
+        expect(why?.mismatch, `${s.id} ${t}`).toBe(false);
+        if (teamFloorSwap(TABLES[t], obs, ids(before)) === null) continue;
+        expect(why?.rule, `${s.id} ${t}`).toContain('teamFloor');
+        expect(why?.plain, `${s.id} ${t}`).toMatch(/派/);
+        expect(why?.plain).not.toMatch(/機會|機率|幾成|姆指|我|%|％/);
+      }
+    }
+    expect(seen).toBeGreaterThan(0);
+  }, SLOW * 2);
+});
