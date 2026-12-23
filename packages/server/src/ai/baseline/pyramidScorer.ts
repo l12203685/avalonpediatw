@@ -461,8 +461,10 @@ export function computePyramidScores(
 
   // Layer 1 hard pins.
   const { hardRed, hardBlue, certainty } = applyLayer1(obs, scores, opts);
+  // A good viewer's scores are the posterior's (`bayes` below replaces every seat's), so the layers that only move scores (2, 4, the projection) are not run.
+  const byPosterior = opts.bayes === true && obs.myTeam === 'good';
   // Layer 2 — failed-mission suspects.
-  applyLayer2(obs, scores, hardRed, hardBlue, opts);
+  if (!byPosterior) applyLayer2(obs, scores, hardRed, hardBlue, opts);
   // Layer 3 — lake chain.
   const { lakeChain, hardRuleViolators } = applyLayer3(
     obs,
@@ -472,13 +474,13 @@ export function computePyramidScores(
     opts,
   );
   // Layer 4 — vote + team-pick patterns.
-  applyLayer4(obs, scores, hardRed, hardBlue, opts);
+  if (!byPosterior) applyLayer4(obs, scores, hardRed, hardBlue, opts);
   // S1-3 — the lake-chain order on the unpinned seats.
-  if (opts.chainProjection) {
+  if (opts.chainProjection && !byPosterior) {
     applyChainProjection(scores, lakeChain, new Set([...hardRed, ...hardBlue]));
   }
   // worldShareBelief: a good viewer's suspicion is its share of the consistent worlds (see BeliefOptions).
-  if (opts.bayes && obs.myTeam === 'good') {
+  if (byPosterior) {
     // Round 26 `beliefUnified`: the decisions' posterior options (one posterior for the display and the decisions).
     const post = bayesRedShare(obs, bayesOptionsOf(opts.bayesTuning ?? opts));
     for (const id of obs.allPlayerIds) scores.set(id, id === obs.myPlayerId ? 0 : post.get(id) ?? 0.5);
