@@ -348,7 +348,7 @@ export function explainSnapshot(obs: PlayerObservation, agent?: AvalonAgent): Pl
   return snap;
 }
 
-/** 一個決定當時真的走的前向推理（動作和軌跡在 `forward.last`）和最後送出的動作。 */
+/** 一個決定當時真的走的前向推理（動作和軌跡在 `forward.last`）和所有層之後的動作（最後一步的鐵邏輯閘門之前，見 `ironFinal`）。 */
 interface MadeDecision { agent: HeuristicAgent; forward: ForwardAgent; action: AgentAction }
 const decisions = new WeakMap<PlayerObservation, MadeDecision>();
 
@@ -387,6 +387,12 @@ interface ReplayResult {
 export function isForwardRoutingActive(): boolean {
   const flag: unknown = USE_FORWARD_REASONING;
   return flag === true;
+}
+
+/** 決策最後一步的鐵邏輯閘門（IronGate.ts）把 `a` 換成什麼。重播用：它的計數先存起來、跑完放回去。 */
+function ironFinal(obs: PlayerObservation, a: AgentAction): AgentAction {
+  const saved = { ...ironGateStats };
+  try { return enforceIronRules(obs, a); } finally { Object.assign(ironGateStats, saved); }
 }
 
 /** 鐵邏輯閘門換掉動作時的理由（IronGate.ts）。 */
@@ -448,8 +454,9 @@ export function replayRule(
   const { out: res, draws } = countDraws(() => replayPath(obs, agent, real, (a, p, s) => { seen.engine = a; seen.path = p; seen.summary = s; }, made?.forward));
   if (!res) return res;
   // 最後送出的不是引擎的決定（模仿層換掉）：引擎本來的動作是它最後的決定；其他時候是前向推理的動作（之後的層又換過時，那就是「原本」）。
-  const changed = made !== null && !sameAction(made.action, real);
-  const engine = changed ? made.action : seen.engine;
+  const final = made ? ironFinal(obs, made.action) : null;
+  const changed = final !== null && !sameAction(final, real);
+  const engine = changed ? final : seen.engine;
   const out: ReplayResult = {
     ...res,
     mismatch: res.mismatch || changed,
@@ -534,9 +541,7 @@ function replayPath(
     if (obs.gamePhase === 'team_select' && action.type === 'team_select') {
       const iv = loyalIntervalTeam(shadow.tuning, obs, action, { record: false });
       if (iv !== action) {
-        const ironSaved = { ...ironGateStats };
-        let final: AgentAction = iv;
-        try { final = enforceIronRules(obs, iv); } finally { Object.assign(ironGateStats, ironSaved); }
+        const final = ironFinal(obs, iv);
         const p = loyalIntervalPick(shadow.tuning, obs);
         const rule = '忠臣照區間判斷挑隊（loyalInterval）：錨點 → 兩條路 → 守住不變量 → 比較重的那條路';
         if (sameAction(final, iv)) return { rule, mismatch: !sameAction(iv, real), plain: p ? loyalIntervalPlain(obs, p) : '忠臣照區間判斷挑隊' };
@@ -548,9 +553,7 @@ function replayPath(
       const iv = loyalIntervalVote(shadow.tuning, obs, action, { record: false });
       if (iv !== action) {
         const r = loyalIntervalVoteRead(shadow.tuning, obs);
-        const ironSaved = { ...ironGateStats };
-        let final: AgentAction = iv;
-        try { final = enforceIronRules(obs, iv); } finally { Object.assign(ironGateStats, ironSaved); }
+        const final = ironFinal(obs, iv);
         const rule = '忠臣照區間判斷投票（loyalInterval）：比較重的那條路 → 守住不變量、和自己會派的隊差不多才同意';
         if (sameAction(final, iv)) return { rule, mismatch: !sameAction(iv, real), plain: r ? loyalIntervalVotePlain(obs, r) : '忠臣照區間判斷投票' };
         return { rule: `${rule}；鐵邏輯檢查再換：${ironExplain(obs, final)}`, mismatch: !sameAction(final, real), plain: ironPlain(obs, final) };
@@ -563,16 +566,9 @@ function replayPath(
       const flow = percivalFlowLeadTeam(shadow.tuning, obs, action, { record: false });
       if (flow !== action) {
         const linesSaved = { ...percivalLinesStats };
-        const ironSaved = { ...ironGateStats };
         let afterLines: AgentAction = flow;
-        let final: AgentAction = flow;
-        try {
-          afterLines = percivalLinesTeam(shadow.tuning, obs, flow);
-          final = enforceIronRules(obs, afterLines);
-        } finally {
-          Object.assign(percivalLinesStats, linesSaved);
-          Object.assign(ironGateStats, ironSaved);
-        }
+        try { afterLines = percivalLinesTeam(shadow.tuning, obs, flow); } finally { Object.assign(percivalLinesStats, linesSaved); }
+        const final = ironFinal(obs, afterLines);
         // 2026-12-11：理由照 Edward 的「兩個世界、交集、極化 vs 平滑」說（純邏輯、不寫機率）。
         const pick = percivalFlowPick(shadow.tuning, obs, { loyalView: true });
         const txt = pick ? percivalFlowPlain(obs, pick) : null;

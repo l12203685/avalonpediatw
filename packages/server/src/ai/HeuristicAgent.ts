@@ -875,13 +875,11 @@ export class HeuristicAgent implements AvalonAgent {
     }
     // 鐵邏輯（IronGate.ts／IronRead.ts，站長 2026-12-05「從任意第三方去讀每個人的主觀視角，也必須成立」）：任何一條路徑挑出來的
     // 提議與投票，最後一步都要過。沒有開關（INV-IR-LOCK）。
-    const action = enforceIronRules(obs, this.act0(obs));
-    if (this.lastForward?.obs === obs) this.lastForward.action = action;
-    return action;
+    return enforceIronRules(obs, this.act0(obs));
   }
 
   /**
-   * 解釋端用（決策不讀）：上一個決定拿到的觀察、走的前向推理（它的 `last` = 當時的動作和軌跡）、最後送出的動作。
+   * 解釋端用（決策不讀）：上一個決定拿到的觀察、走的前向推理（它的 `last` = 當時的動作和軌跡）、所有層之後的動作（鐵邏輯閘門之前）。
    * 理由照這一份說（explain.ts `decisionOf`），不必重算：重算會重新抽籤，講成別的分支，也多花一次決策的 CPU。
    */
   lastForward: { obs: PlayerObservation; forward: ForwardAgent; action: AgentAction } | null = null;
@@ -896,7 +894,9 @@ export class HeuristicAgent implements AvalonAgent {
    * 忠臣的區間判斷法（`loyalInterval`，LoyalInterval.ts；Edward 2026-12-16 S1–S8）：忠臣隊長照錨點切兩條路、派比較重的那條路守住不變量的隊（關著：同一個動作）。
    */
   private act0(obs: PlayerObservation): AgentAction {
-    return percivalLinesVote(this.tuning, obs, percivalLinesTeam(this.tuning, obs, percivalFlowLeadTeam(this.tuning, obs, percivalR1LeadTeam(this.tuning, obs, loyalIntervalVote(this.tuning, obs, loyalIntervalTeam(this.tuning, obs, this.act1(obs)))))));
+    const action = percivalLinesVote(this.tuning, obs, percivalLinesTeam(this.tuning, obs, percivalFlowLeadTeam(this.tuning, obs, percivalR1LeadTeam(this.tuning, obs, loyalIntervalVote(this.tuning, obs, loyalIntervalTeam(this.tuning, obs, this.act1(obs)))))));
+    if (this.lastForward?.obs === obs) this.lastForward.action = action;
+    return action;
   }
 
   private act1(obs: PlayerObservation): AgentAction {

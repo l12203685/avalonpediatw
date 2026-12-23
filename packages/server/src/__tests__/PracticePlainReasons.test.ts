@@ -301,7 +301,7 @@ describe('白話的小工具', () => {
     expect(two).toContain('它稍微懷疑 4家'); // 拇指以外的照一般座位排（這份紀錄沒有哪一件事指向 4家）
     const known = plainReadRed(obs({ myRole: 'percival', knownWizards: ['s2', 's7'] } as Partial<PlayerObservation>), [{ id: 's7', score: 1 }, ...ranked.slice(2), { id: 's2', score: 0 }]);
     expect(known).not.toContain('兩根拇指');
-    expect(known).toContain('它最懷疑 7家');
+    expect(known).toContain('它稍微懷疑 7家');
     const laked = plainReadRed(obs({ myRole: 'percival', knownWizards: ['s2', 's7'], myLakeResults: [{ round: 2, targetId: 's7', result: 'evil' }] } as Partial<PlayerObservation>), ranked);
     expect(laked).not.toContain('兩根拇指');
   });
