@@ -137,8 +137,8 @@ export const ARENA_KNOBS: readonly Knob[] = [
   },
   {
     key: 'goodBayesBadKey', kind: 'number', side: 'good', min: 0.4, max: 0.99,
-    zh: '紅方已拿兩局時，忠臣和派西在隊上要多確定這隊不好才投反對（內黑）。第 3、4 局看「這隊會失敗」的機率到不到這個門檻；第 5 局看等後面的隊長派比這隊好多少，估這隊失敗的機率到了這個門檻就不再放寬。',
-    en: 'When red has two fails: how sure loyals and Percival on the team must be before rejecting. Rounds 3 and 4 compare the chance the team fails with this; in round 5 it sets how much better waiting must be, and a team at or above this fail chance gets no extra slack.',
+    zh: '紅方已拿兩局時，忠臣和派西在隊上要多確定這隊不好才投反對（內黑）。第 3 局看「這隊會失敗」的機率到不到這個門檻；第 4 局先照尾家可不可信的固定規則，分不出來才用這個門檻；第 5 局看等後面的隊長派比這隊好多少，估這隊失敗的機率到了這個門檻就不再放寬。',
+    en: 'When red has two fails: how sure loyals and Percival on the team must be before rejecting. Round 3 compares the chance the team fails with this; round 4 first follows fixed rules about the forced-round leader and uses this only when they do not decide; in round 5 it sets how much better waiting must be, and a team at or above this fail chance gets no extra slack.',
     zhUp: '越高關鍵局越少內黑。',
     zhDown: '越低關鍵局越常內黑。預設 0.7。',
   },
