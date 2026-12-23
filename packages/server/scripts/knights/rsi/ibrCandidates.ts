@@ -1,5 +1,5 @@
 /**
- * 輪流最佳回應（`ibr.ts`）的候選產生器——改進的一方可以改這份和 `docs/ai/rsi/redblue/ibr_catalog.json`；評估（`ibr.ts`、`ibrSim.ts`）不在這裡。
+ * 輪流最佳回應（`ibr.ts`）的候選產生器——改進的一方只能改清單 `docs/ai/rsi/redblue/ibr_catalog.json`；這份和評估（`ibr.ts`、`ibrSim.ts`）在 `protected.txt`。
  *
  * 一步裡動的那一方，固定對手，候選 =
  *   - 現行（參照）；

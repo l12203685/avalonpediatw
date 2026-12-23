@@ -35,11 +35,13 @@ jobs:
           import fnmatch, json, os, subprocess, sys
           base = os.environ['BASE']
           head = 'refs/heads/rsi-pr-head'  # 寫全名：有同名的 tag 時，短名會指到 tag
-          mb = subprocess.check_output(['git', 'merge-base', base, head], text=True).strip()
+          mbs = subprocess.check_output(['git', 'merge-base', '--all', base, head], text=True).split()
+          mb = mbs[0]
           # --no-renames：改名搬走時，舊的路徑也要列出來；-z：中文檔名照原樣
           changed = subprocess.check_output(['git', 'diff', '--no-renames', '--name-only', '-z', mb, head], text=True).split('\0')[:-1]
           pats = [l.strip() for l in open('docs/ai/rsi/protected.txt', encoding='utf-8') if l.strip() and not l.startswith('#')]
-          bad = []
+          # 把 main 的兩個舊版本接在一起，會有兩個共同起點，只比其中一個會漏掉「改回舊版」
+          bad = [] if len(mbs) == 1 else ['more than one merge base: merge main first']
           for f in changed:
               if any(fnmatch.fnmatchcase(f.lower(), p.lower()) for p in pats):
                   bad.append(f'protected path changed: {f}')
@@ -57,14 +59,14 @@ jobs:
               if text.count(b) != 1 or text.count(e) != 1 or text.index(b) > text.index(e):
                   return 'MARKERS-BROKEN'
               return text[:text.index(b)] + text[text.index(e):]
-          m = 'docs/ai/rsi/META_AGENT.md'
-          if any(f != m and f.lower() == m.lower() for f in changed):
-              bad.append(f'{m}: another file whose name differs only in upper/lower case')
+          m, a = 'docs/ai/rsi/META_AGENT.md', 'docs/ai/rsi/archive.json'
+          for p in (m, a):
+              if any(f != p and f.lower() == p.lower() for f in changed):
+                  bad.append(f'{p}: another file whose name differs only in upper/lower case')
           if m in changed:
               new = outside(show(head, m))
               if new in (None, 'MARKERS-BROKEN') or new != outside(show(mb, m)):
                   bad.append(f'{m}: only the strategy section may change and each STRATEGY marker must stay exactly once (old branch: merge main first)')
-          a = 'docs/ai/rsi/archive.json'
           if a in changed:
               try:
                   old = json.loads(show(mb, a) or '{"variants": []}')['variants']
