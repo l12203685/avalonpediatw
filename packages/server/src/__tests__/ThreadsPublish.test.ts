@@ -1278,6 +1278,7 @@ describe('workflow', () => {
       const read = (gh: string): string | null => {
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'threads-read-'));
         try {
+          // -e、沒有 pipefail：這個檔的步驟沒寫 shell，GitHub 就是用 bash -e 跑（下一個測試也一樣）
           execFileSync('bash', ['-ec', `gh() { ${gh}; }\n${script}`], { env: { PATH: process.env.PATH ?? '', STATE_DIR: dir, DATE: '2026-11-18', REPO: 'o/r' }, stdio: 'pipe' });
           const f = path.join(dir, 'state', '2026-11-18.json');
           return fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : null;
