@@ -14,7 +14,7 @@ import { withSeededRandom } from './benchmark/agreement';
 import { bayesOptionsOf, bayesTeamRedsBelow, flowReadFired } from './belief/BayesBelief';
 import { percivalRead39, percivalThumbPlan39 } from './BlueRound39Percival';
 import {
-  PERCIVAL_FLOW_MERLIN_SLOT, PERCIVAL_LATE_ALWAYS, percivalFlowLeadApplies, percivalFlowLeadRoute, percivalFlowLeadStats, percivalFlowLeadTeam, percivalFlowPick,
+  PERCIVAL_FLOW_MERLIN_SLOT, PERCIVAL_FLOW_ROBUST_TOL, PERCIVAL_LATE_ALWAYS, percivalFlowLeadApplies, percivalFlowLeadRoute, percivalFlowLeadStats, percivalFlowLeadTeam, percivalFlowPick,
   percivalFlowPlain, percivalThumbSeatApplies, percivalThumbSeatCheck, percivalThumbSeatPlain,
 } from './PercivalFlowLead';
 import { PERCIVAL_LATE_THETA, percivalThetaLate } from './PercivalThumbs';
@@ -116,8 +116,10 @@ describe('the thumb-seat check at blue two wins (bit 16; wiki-207 二): the publ
       expect(percivalFlowLeadRoute(NEW, o)).toBe('seat');
       expect(percivalFlowLeadRoute(OLD, o)).toBeNull();
       const p = percivalFlowPick(NEW, o)!;
-      // 強制局兩個世界挑隊那邊只看開不開藍；好人兩勝時拇指那一格照樣藏梅林優先（三藍就進刺殺），不改用「只看開不開藍」。
-      expect(p.worlds.onlyWin).toBe(forced);
+      // 好人兩勝時照樣藏梅林優先（開藍就直接進刺殺，開紅還有容錯），強制局也一樣：派梅林付 θ、C6 也要過，不是「只看開不開藍」。
+      expect(p.worlds.forced).toBe(forced);
+      expect(p.worlds.onlyWin).toBe(false);
+      expect(p.slot).toEqual([PERCIVAL_FLOW_MERLIN_SLOT, PERCIVAL_FLOW_MERLIN_SLOT]);
       const [A, B] = p.worlds.thumbs;
       const seen = { keepExplained: 0, keepTheta: 0, swapMerlin: 0, swapMorgana: 0 };
       for (const base of oneThumbTeams(o)) {
@@ -146,8 +148,8 @@ describe('the thumb-seat check at blue two wins (bit 16; wiki-207 二): the publ
         if (c!.swapIn === null) expect(c!.asClean).toBeNull();
         else {
           const k = believedMorgana ? kO : kX;
-          const d = p.scoreOf(c!.team)!.clean[k] - s0.clean[k];
-          if (Math.abs(d) > 1e-9) expect(c!.asClean, seats(base)).toBe(d > 0);
+          // 剛好一樣也算「不比原本的隊差」。
+          expect(c!.asClean, seats(base)).toBe(p.scoreOf(c!.team)!.clean[k] > s0.clean[k] - 1e-9);
         }
         // 換完的隊沒有拇指：再檢查一次不會再動。
         if (c!.swapIn !== null) expect(percivalThumbSeatCheck(NEW, o, c!.team)).toBeNull();
@@ -182,7 +184,8 @@ describe('the thumb-seat check at blue two wins (bit 16; wiki-207 二): the publ
           expect(txt!.plain).toContain(`${ch(X)}家`);
           expect(txt!.plain).toContain(believedMorgana ? '莫甘娜' : '能不派梅林就不派');
           // 換上來的人比較沒把握時照實說（靠 θ 才換），不說成一樣乾淨。
-          if (!believedMorgana) expect(txt!.plain).toContain(c!.asClean ? '一樣乾淨' : '比較沒把握');
+          // 第 4 局要兩張失敗才失敗：比的是「穩」，不說這隊每個人都乾淨。
+          if (!believedMorgana) expect(txt!.plain).toContain(!c!.asClean ? '比較沒把握' : o.currentRound === 4 ? '這隊一樣穩（這局要兩張失敗才失敗）' : '這隊一樣乾淨');
         }
       }
       // 這個局面裡三種情況都出現過：有公開理由的梅林留著、沒有公開理由的梅林換掉、比較像莫甘娜的換掉。
@@ -298,6 +301,8 @@ describe('bit 8: from R3 the two-world pick no longer waits for "a thumb has led
     const p = percivalFlowPick(NEW, o)!;
     expect(p.worlds.onlyWin).toBe(false);
     expect(p.committed).not.toBeNull();
+    // 1:1 沒有一方兩勝：區間判斷法照走（和忠臣一樣）。
+    expect(p.interval).not.toBeNull();
     const k = p.committed!;
     const [A, B] = p.worlds.thumbs;
     const mer = k === 0 ? A : B;
@@ -413,10 +418,12 @@ describe('R5 2:2 (both sides on match point; wiki-207 三): two worlds, commit, 
     const mor = k === 0 ? B : A;
     expect(p.team).not.toContain(mor);
     expect(p.slot[k]).toBe(PERCIVAL_FLOW_MERLIN_SLOT);
-    const value = (t: readonly string[]): number => p.scoreOf(t)!.clean[k] * (t.includes(mer) ? p.slot[k] : 1);
+    // 有一方兩勝時不走區間判斷法（忠臣也不走）：開紅就輸，照那個世界整體的讀法挑，不只照比較重的那條路。
+    expect(p.interval).toBeNull();
+    const value = (t: readonly string[]): number => { const x = p.scoreOf(t)!; return x.clean[k] * (t.includes(mer) ? p.slot[k] : 1) * x.bonus; };
     const pool = legalTeams(o, p).filter((t) => !t.includes(mor) && p.publicBlock(t) === null);
-    // C4／C7／區間判斷法只在差不多好的隊裡挑：付完 θ 之後，不輸任何一隊太多（帶梅林、不帶梅林都比）。
-    expect(value(p.team)).toBeGreaterThan(Math.max(...pool.map(value)) - 0.1);
+    // C4／C7 只在差不多好的隊裡挑：付完 θ 之後，不輸任何一隊太多（帶梅林、不帶梅林都比）。
+    expect(value(p.team)).toBeGreaterThanOrEqual(Math.max(...pool.map(value)) * (1 - PERCIVAL_FLOW_ROBUST_TOL) - 1e-9);
     expect(teamOf(act(o, NEW))).toBe(seats(p.team));
     const txt = percivalFlowPlain(o, percivalFlowPick(NEW, o, { loyalView: true })!).plain;
     expect(txt).toContain('兩個世界');
@@ -435,11 +442,11 @@ describe('R5 2:2 (both sides on match point; wiki-207 三): two worlds, commit, 
     expect(p.team).not.toContain('P4');
     expect(p.slot[0]).toBe(PERCIVAL_FLOW_MERLIN_SLOT);
     // 不帶梅林的這一隊，贏過每一隊帶梅林、付完 θ 的隊。
-    const value = (t: readonly string[]): number => p.scoreOf(t)!.clean[0] * (t.includes('P1') ? p.slot[0] : 1);
+    const value = (t: readonly string[]): number => { const x = p.scoreOf(t)!; return x.clean[0] * (t.includes('P1') ? p.slot[0] : 1) * x.bonus; };
     const withMerlin = legalTeams(o, p).filter((t) => t.includes('P1') && p.publicBlock(t) === null);
     expect(withMerlin.length).toBeGreaterThan(0);
     expect(p.team).not.toContain('P1');
-    expect(value(p.team)).toBeGreaterThan(Math.max(...withMerlin.map(value)) - 0.05);
+    expect(value(p.team)).toBeGreaterThanOrEqual(Math.max(...withMerlin.map(value)) * (1 - PERCIVAL_FLOW_ROBUST_TOL) - 1e-9);
     expect(teamOf(act(o, NEW))).toBe(seats(p.team));
     expect(teamOf(act(o, OLD))).toContain('1');
     const txt = percivalFlowPlain(o, percivalFlowPick(NEW, o, { loyalView: true })!).plain;
