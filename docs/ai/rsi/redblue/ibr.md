@@ -28,8 +28,7 @@
 8. **記錄**：每一步誰換了、換成什麼、剝削了幾個百分點、區間、三藍率、和真人結局的距離（`gates.json` 基準）、梅林後驗。
    和真人的距離只記錄，不拿來排除候選。另外每一步記混同指標（下一節）。
 
-評估器（`ibr.ts`、`ibrSim.ts`）和門檻（`gates.json`）改進的一方不改；候選清單可以改。建議合併後把 `ibr.ts`、`ibrSim.ts`、`ibrMetrics.ts`、
-`knight-rsi-ibr*.yml` 加進 `protected.txt`。
+評估器（`ibr.ts`、`ibrSim.ts`）和門檻（`gates.json`）改進的一方不改；候選清單（`ibr_catalog.json`）可以改。2026-12-23 起自我改進的 PR 只能改四個資料夾（`rsi-guard.yml`），評估器和流程檔都在外面。
 
 ## 混同分類（站長 12/03）
 

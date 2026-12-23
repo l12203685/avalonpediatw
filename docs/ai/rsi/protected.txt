@@ -1,6 +1,7 @@
 # 自我改進（RSI）改進的一方不能改的路徑（評估器、門檻、基準資料、遊戲規則）。
-# .github/workflows/rsi-guard.yml 讀 main 上的這份：從 rsi/*、claude/rsi-*、auto/knight-rsi* 分支開的 PR 只要碰到其中一個就不過。
-# 一行一個；* 可以跨資料夾。要改這份清單或下面的檔案：站長或人工開的 PR。
+# .github/workflows/rsi-guard.yml 讀目標分支上的這份：從 rsi/*、claude/rsi-*、claude/knight-rsi*、auto/knight-rsi* 分支開的 PR 只要碰到其中一個就不過（改名、刪除、只差大小寫都算）。
+# 它們能改的資料夾也只有四個，寫在 rsi-guard.yml；資料夾外面的不用列在這裡。
+# 一行一個；* 可以跨資料夾。要改這份清單或第一段的檔案：站長或人工開的 PR。
 packages/server/scripts/knights/rsi/evaluate.ts
 packages/server/scripts/knights/rsi/arenaEval.ts
 packages/server/scripts/knights/rsi/replayFidelity.ts
@@ -27,3 +28,22 @@ packages/shared/src/types/game.ts
 packages/server/scripts/styleKnights.ts
 packages/server/scripts/knights/fidelityExtract.ts
 packages/server/scripts/arena/shard.ts
+# 以下只擋自我改進的 PR，一般 PR 照平常的審查就能改：在它可以改的資料夾裡，但評分會用到的檔。
+# 副檔名不同的同名檔也一起擋（例：worlds.js）。把檔案搬出那四個資料夾時，舊的路徑要補進來，不然從舊版本分出去的 PR 改舊路徑會漏掉。
+packages/server/src/ai/belief/Certainty.ts
+packages/server/src/ai/worlds.ts
+packages/server/src/ai/ProvenRed.ts
+packages/server/src/ai/lakeRecords.ts
+packages/server/src/ai/infl/strongData.ts
+packages/server/src/ai/infl/strongCohort.ts
+packages/server/src/ai/infl/abnormalVotes.ts
+packages/server/src/arena/fidelityMetrics.ts
+docs/ai/rsi/redblue/anchors.json
+docs/ai/rsi/redblue/human_metrics.json
+# 給 AI 的規則檔和隱藏檔：放在哪個資料夾都不行。
+*/CLAUDE.md
+*/CLAUDE.local.md
+*/AGENTS.md
+*/AGENTS.override.md
+*/GEMINI.md
+*/.*
