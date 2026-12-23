@@ -326,20 +326,21 @@ export class BayesEvidence {
 
   /**
    * 推動「`id` 是紅方」最多的一件事。`up` = true：推高嫌疑的；false：讓它放心的（拿掉就更可疑）。
-   * 讓它放心的只找牽涉到他本人的事（`involves`）：「7家 放心是因為 2家 湖了 5家」讀起來沒有道理，找不到就讓呼叫端寫「先保留」。
+   * 沒給 `tells` 時，讓它放心的只找牽涉到他本人的事（`involves`）：「7家 放心是因為 2家 湖了 5家」讀起來沒有道理，找不到就讓呼叫端寫「先保留」。
+   * 給了 `tells`：只找說得出道理的事（推得最多的先比；「在被否決的隊上投正常票」這種拿掉會變、可是講不出為什麼的不引用）。
    * 那件事是一次派隊時，再看是不是 `id` 自己那一票就佔了大部分（是的話回傳那一票）。
    */
-  seatDriver(id: string, up: boolean): Driver | null {
+  seatDriver(id: string, up: boolean, tells?: (ev: EvidenceEvent) => boolean): Driver | null {
     const base = this.share(id);
     const f = (a: Ablated): number => base - (a.share.get(id) ?? 0);
-    return this.best(f, up, (ev) => this.refine(ev, id, f), up ? undefined : (ev) => involves(this.obs, ev, id));
+    return this.best(f, up, id, tells ?? (up ? () => true : (ev) => involves(this.obs, ev, id)));
   }
 
-  /** 推動「這隊至少 `minReds` 個紅」最多的一件事（`up` 同上）。 */
-  teamDriver(team: readonly string[], up: boolean, focus?: string, minReds = 1): Driver | null {
+  /** 推動「這隊至少 `minReds` 個紅」最多的一件事（`up`、`tells` 同上；`focus` = 一次派隊要不要換成這一家的那一票）。 */
+  teamDriver(team: readonly string[], up: boolean, focus?: string, minReds = 1, tells: (ev: EvidenceEvent) => boolean = () => true): Driver | null {
     const base = dirtyOf(this.full, team, minReds);
     const f = (a: Ablated): number => base - dirtyOf(a, team, minReds);
-    return this.best(f, up, (ev) => (focus ? this.refine(ev, focus, f) : null));
+    return this.best(f, up, focus, tells);
   }
 
   /** 後驗裡「這隊至少 `minReds` 個紅」的份量（0..1）。 */
@@ -371,16 +372,18 @@ export class BayesEvidence {
     return ids.filter((id) => (best & this.full.bitOf(id)) !== 0).sort((a, b) => seat(a) - seat(b));
   }
 
-  private best(effect: (a: Ablated) => number, up: boolean, refine: (ev: Driver) => Driver | null, allow?: (ev: EvidenceEvent) => boolean): Driver | null {
-    let top: Driver | null = null;
-    for (const a of this.all()) {
-      if (allow && !allow(a.ev)) continue;
-      const e = effect(a);
-      const signed = up ? e : -e;
-      if (signed >= MIN_EFFECT && (!top || signed > (up ? top.effect : -top.effect))) top = { ev: a.ev, effect: e };
+  /** 推得最多、而且 `allow` 的那一件；一次派隊主要靠 `voter` 那一票時換成那一票（那一票也要 `allow`）。 */
+  private best(effect: (a: Ablated) => number, up: boolean, voter: string | undefined, allow: (ev: EvidenceEvent) => boolean): Driver | null {
+    const hits = this.all().map((a) => ({ ev: a.ev, effect: effect(a) })).filter((d) => (up ? d.effect : -d.effect) >= MIN_EFFECT)
+      .sort((p, q) => Math.abs(q.effect) - Math.abs(p.effect));
+    for (const d of hits) {
+      const whole = allow(d.ev);
+      // 整次派隊、那一票都不引用的，就不用再多算一次後驗。
+      const vote = voter !== undefined && d.ev.kind === 'proposal' && allow({ kind: 'ballot', index: d.ev.index, voter }) ? this.refine(d, voter, effect) : null;
+      if (vote) return vote;
+      if (whole) return d;
     }
-    if (!top) return null;
-    return refine(top) ?? top;
+    return null;
   }
 
   /** 一次派隊的變化，如果大部分來自 `voter` 那一票，就換成那一票。 */
@@ -463,6 +466,11 @@ function questZh(obs: PlayerObservation, round: number): string {
   return `第 ${round} 局任務 ${teamZh(obs, q.team)} ${res}`;
 }
 
+/** 派那一隊的人（「3家」；它自己派的寫「它自己」）。 */
+function leaderZh(obs: PlayerObservation, v: VoteRecord): string {
+  return v.leader === obs.myPlayerId ? '它自己' : seatZh(obs, v.leader);
+}
+
 function ballotKind(onTeam: boolean, approve: boolean): string {
   if (onTeam) return approve ? '內白' : '內黑';
   return approve ? '外白' : '外黑';
@@ -482,8 +490,9 @@ export function eventZh(obs: PlayerObservation, ev: EvidenceEvent, about?: strin
     case 'quest': {
       const q = obs.questHistory.find((x) => x.round === ev.round);
       if (!about || !q) return questZh(obs, ev.round);
-      const res = missionFailed(q) ? `失敗，${failCards(q)} 張失敗` : failCards(q) > 0 ? `成功、但有 ${failCards(q)} 張失敗` : '成功';
-      return `${q.team.includes(about) ? '在' : '不在'}第 ${q.round} 局任務 ${teamZh(obs, q.team)} 的隊上（${res}）`;
+      const on = q.team.includes(about);
+      const res = missionFailed(q) ? `失敗，${failCards(q)} 張失敗` : failCards(q) > 0 ? `成功、但有 ${failCards(q)} 張失敗` : `成功${up && !on ? '，紅方多半在隊外' : ''}`;
+      return `${on ? '在' : '不在'}第 ${q.round} 局任務 ${teamZh(obs, q.team)} 的隊上（${res}）`;
     }
     case 'lake': {
       const l = (obs.lakeHistory ?? [])[ev.index];
@@ -518,16 +527,16 @@ export function eventZh(obs: PlayerObservation, ev: EvidenceEvent, about?: strin
       if (about) {
         const on = v.team.includes(about);
         const vote = v.votes[about];
-        const his = vote === undefined ? '' : `，他投${vote ? '贊成' : '反對'}（${ballotKind(on, vote)}）`;
-        return `${on ? '在' : '不在'} ${tag} ${seatZh(obs, v.leader)}派的 ${teamZh(obs, v.team)} 裡${his}（${res}）`;
+        const his = vote === undefined ? `（${res}）` : `，他投${vote ? '贊成' : '反對'}（${ballotKind(on, vote)}，${res}）`;
+        return `${on ? '在' : '不在'} ${tag} ${leaderZh(obs, v)}派的 ${teamZh(obs, v.team)} 裡${his}`;
       }
-      return `${tag} ${seatZh(obs, v.leader)} 派了 ${teamZh(obs, v.team)}（${res}）`;
+      return `${v.leader === obs.myPlayerId ? `它自己在 ${tag}` : `${tag} ${seatZh(obs, v.leader)}`} 派了 ${teamZh(obs, v.team)}（${res}）`;
     }
     case 'ballot': {
       const v = obs.voteHistory[ev.index];
       if (!v) return about ? '牽涉到一票' : '一票';
       const approve = v.votes[ev.voter] === true;
-      const act = `在 ${v.round}-${v.attempt} 對 ${seatZh(obs, v.leader)}派的 ${teamZh(obs, v.team)} 投${approve ? '贊成' : '反對'}（${ballotKind(v.team.includes(ev.voter), approve)}${outcomeZh(obs, v)}）`;
+      const act = `在 ${v.round}-${v.attempt} 對 ${leaderZh(obs, v)}派的 ${teamZh(obs, v.team)} 投${approve ? '贊成' : '反對'}（${ballotKind(v.team.includes(ev.voter), approve)}${outcomeZh(obs, v)}）`;
       if (about === ev.voter) return act;
       return about ? via(`${seatZh(obs, ev.voter)} ${act}`) : `${seatZh(obs, ev.voter)} ${act}`;
     }

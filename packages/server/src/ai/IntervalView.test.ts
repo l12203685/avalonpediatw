@@ -298,6 +298,12 @@ describe('現在的預設（percivalFlowLead=63）與練習房：Spot 2、Spot 3
       // 3 梅：不寫「3家偏好、6家偏壞」（世界的定義）。
       const p3 = withSeededRandom('pick', () => percivalFlowPick(tun, S3(), { params: { commit: 0 } }))!;
       expect(percivalFlowPlain(S3(), p3).plain).not.toMatch(/不變量）：[^。]*(3家比較可信|6家比較可疑)/);
+      // 「最多幾壞」常常有好幾組重疊的：只寫人最多的兩組，括號裡那句只寫一次（#596，理由要短）。
+      for (const t of [plain, percivalFlowPlain(S3(), p3).plain]) {
+        const inv = /不變量）：([^。]*)。/.exec(t)?.[1] ?? '';
+        expect(inv.match(/家最多/g)?.length ?? 0).toBeLessThanOrEqual(2);
+        expect(inv.match(/一定可以選/g)?.length ?? 0).toBeLessThanOrEqual(1);
+      }
     });
   }
 });

@@ -20,7 +20,7 @@ import {
   replayRule,
   type DecisionExplanation,
 } from '../ai/explain';
-import { plainRuleText, plainSeat, plainSeats, plainTeamSteps, leanTxt, plainFallback, plainKnow, plainPurposes, plainReadRed, plainScored, plainSecondProposal, plainTeamCompare, unknownTeamSteps } from '../ai/explainPlain';
+import { plainMerlinFacts, plainRuleText, plainSeat, plainSeats, plainTeamSteps, leanTxt, plainFallback, plainKnow, plainPurposes, plainReadMerlin, plainReadRed, plainScored, plainSecondProposal, plainTeamCompare, unknownTeamSteps } from '../ai/explainPlain';
 import { analyzeGoodLake } from '../ai/GoodLakeInfo';
 import { goodLakeAvoidSet } from '../ai/LakePolicy';
 import { lakeTwoFailFilter } from '../ai/LakeTwoFail';
@@ -315,10 +315,39 @@ describe('白話的小工具', () => {
     expect(plainReadRed(o, ranked, '', why)).toContain('它最懷疑 9家：理由s9');
     // 兩家一樣可疑，一家在隊上：隊上那家的理由前面說過了。
     const tied = [{ id: 's9', score: 0.8 }, { id: 's4', score: 0.8 }, { id: 's7', score: 0.1 }];
-    expect(plainTeamCompare(o, ['s1', 's4', 's7'], tied, why)).toBe('隊上它最沒把握的是 4家');
-    // 四家一樣可疑、「它怎麼看」只講前三家：剩下那一家要說是誰，不能只說「他」。
-    const four = [...['s9', 's3', 's4', 's7'].map((id) => ({ id, score: 0.8 })), { id: 's5', score: 0.1 }];
-    expect(plainTeamCompare(o, ['s1', 's4', 's7'], four, () => null)).toContain('隊上它最沒把握的是 4、7家，不過沒有哪一件紀錄特別指向 7家');
+    expect(plainTeamCompare(o, ['s1', 's4', 's7'], tied, why)).toBe('隊上有它最懷疑的 4家');
+  });
+
+  it('派隊的比較沒有東西可說時不硬湊一句：說不出是哪一件事、每個人都一樣、全場第一次派隊', () => {
+    const o = obs({});
+    const ranked = [{ id: 's9', score: 0.8 }, { id: 's4', score: 0.5 }, { id: 's7', score: 0.1 }, { id: 's3', score: 0.05 }];
+    // 說不出隊上最可疑的那位是哪一件事：只說沒派誰，不寫「最沒把握的是 4家，不過沒有哪一件紀錄特別指向他」。
+    expect(plainTeamCompare(o, ['s1', 's4', 's7'], ranked, () => null)).toBe('它最懷疑的 9家 沒有派');
+    expect(plainTeamCompare(o, ['s1', 's4', 's7'], ranked.map((r) => ({ ...r, score: 0.4 })), () => null)).toBe('');
+    // 還沒有任何紀錄：排名只來自它自己的開局偏好，不說它懷疑誰。
+    const first = obs({ currentRound: 1, questResults: [], questHistory: [], voteHistory: [], proposedTeam: [], gamePhase: 'team_select' });
+    expect(plainTeamCompare(first, ['s1', 's4', 's7'], ranked, () => null)).toBe('');
+    expect(plainReadRed(first, ranked, '', () => null)).toBe('還沒有任何紀錄，先保留。');
+    // 沒選的人單獨看比較乾淨，要差得夠多才說。
+    expect(plainTeamCompare(o, ['s1', 's9', 's4'], ranked, () => null))
+      .toBe('隊上有它最懷疑的 9家。單獨看，沒選的 3、7家 比隊上的 9家 更不可疑；這隊是照上面說的整隊一起挑，不是一個一個挑');
+    expect(plainTeamCompare(o, ['s1', 's7'], [{ id: 's7', score: 0.12 }, { id: 's3', score: 0.05 }], () => null)).toBe('隊上有它最懷疑的 7家');
+  });
+
+  it('梅林親眼看到的紅方不算「最沒把握」；帶了他看到的紅方時不再說「最懷疑的沒有派」', () => {
+    const o = obs({ myRole: 'merlin', knownEvils: ['s4', 's9'] });
+    const ranked = [{ id: 's9', score: 1 }, { id: 's4', score: 1 }, { id: 's7', score: 0.2 }, { id: 's3', score: 0.05 }];
+    expect(plainTeamCompare(o, ['s1', 's4', 's7'], ranked, (id) => `理由${id}`)).toBe('隊上它最沒把握的是 7家：理由s7');
+    expect(plainTeamCompare(o, ['s1', 's3', 's7'], ranked, () => null)).toBe('它最懷疑的 4、9家 都沒有派');
+  });
+
+  it('找梅林：紀錄一樣的人合在一起說', () => {
+    const red = obs({ myPlayerId: 's2', myRole: 'assassin', myTeam: 'evil', knownEvils: ['s5', 's6'] });
+    // 1-1 的 256 隊外都投反對：3、4、7家 的紀錄一樣；8家 投了贊成。
+    const t = plainReadMerlin(red, [{ id: 's3', score: 0.9 }, { id: 's4', score: 0.9 }, { id: 's7', score: 0.9 }, { id: 's8', score: 0.1 }]);
+    const facts = plainMerlinFacts(red, 's3');
+    expect(facts.length).toBeGreaterThan(0);
+    expect(t).toContain(`目前最像的是 3、4、7家（都${facts.join('、')}）`);
   });
 
   it('派西的拇指：還沒分出來才照兩個世界說；自己湖過一根、或讀法已經確定一根，就照一般座位排（Gemini 審查 #601）', () => {
@@ -519,7 +548,7 @@ describe('白話理由：派西讀的是公開紀錄和它看到的拇指（#600
   it('湖：每一位可以湖的人的理由都對得上模型的那一條，三種寫法各自固定（#604：不包在 if 裡、不寫「公開紀錄裡最分不出好壞」）', () => {
     const eligible = IDS.filter((id) => id !== 's10');
     const same = (a: number, b: number): boolean => Math.round(a * 100) === Math.round(b * 100);
-    const seen = { info: 0, good: 0, other: 0 };
+    const seen = { info: 0, good: 0, both: 0, other: 0 };
     for (const [extra, basis] of [[{}, '公開紀錄裡'], [PERCIVAL, '它把公開紀錄和它看到的拇指放在一起讀時']] as const) {
       const o = lake25(extra);
       const avoid = goodLakeAvoidSet(o, DEFAULT_AGENT_TUNING);
@@ -527,23 +556,25 @@ describe('白話理由：派西讀的是公開紀錄和它看到的拇指（#600
       const model = analyzeGoodLake(o, kept)!;
       const best = Math.max(...model.candidates.map((c) => c.infoGain));
       const least = Math.min(...model.candidates.map((c) => c.pEvil));
+      const first = [...model.candidates].sort((a, b) => b.score - a.score)[0].id;
       for (const c of model.candidates) {
         const txt = explainLakeTarget(o, c.id, eligible).plain!.choice;
         const x = plainSeat(o, c.id);
         // 模型挑的是「宣告之後全場預期最分得清楚」：兩種結果的份量用它自己的讀法，所以不寫成「公開紀錄裡對他的看法最分不出好壞」。
         expect(txt).not.toContain('最分不出好壞');
-        const kind = same(c.infoGain, best) ? 'info' : same(c.pEvil, least) ? 'good' : 'other';
+        const kind = same(c.infoGain, best) ? 'info' : same(c.pEvil, least) ? 'good' : model.trustWeight > 0 && c.id === first ? 'both' : 'other';
         seen[kind]++;
         expect(txt).toContain({
           info: `${x} 還沒被任務或湖確認；照它自己的讀法推演湖到好人、湖到壞人兩種結果，湖他再宣告出來，最能幫全場分清楚誰好誰壞`,
           good: `${x} 是${basis}最像好人、又還沒確認的人`,
+          both: `${x} 還沒被任務或湖確認；湖他既能讓全場分清楚一些，他又夠像好人、下一湖接得下去：兩件事一起看他最合適`,
           other: `${x} 還沒被任務或湖確認，湖完它自己知道他的好壞，全場聽到它的宣告`,
         }[kind]);
         if (basis === '公開紀錄裡') expect(txt).not.toContain('拇指');
       }
     }
     expect(seen.info).toBeGreaterThan(0);
-    expect(seen.info + seen.good + seen.other).toBeGreaterThanOrEqual(10);
+    expect(seen.info + seen.good + seen.both + seen.other).toBeGreaterThanOrEqual(10);
   });
 });
 
@@ -568,12 +599,17 @@ describe('白話理由第二批（#596、#600）', () => {
     const o = obs({ myPlayerId: 's3', gamePhase: 'team_select', proposedTeam: [] });
     const trace = { candidatesEvaluated: 126, purposes: { threeBlueWins: 0.7, hideMerlin: 0.3 }, summary: '' };
     const team = plainScored(o, { type: 'team_select', teamIds: ['s3', 's4', 's7', 's9'] }, trace);
-    expect(team).toBe('它把可能的隊伍逐一比過，這是隊上的人最不可疑、最符合這一局目標的一隊（最看重讓好人拿下任務，其次是藏住梅林）');
+    expect(team).toBe('它把可能的隊伍逐一比過，這是最符合這一局目標的一隊（最看重讓好人拿下任務，其次是藏住梅林）');
     // 評分之後整隊換成最乾淨的隊：只說最後這一隊是什麼隊，不說「逐一比過」（那是沒派的那一隊）。
     const clean = 'team_select → team [s3,s4,s7,s9] (score=0.1) → blue clean-lead team';
     expect(plainScored(o, { type: 'team_select', teamIds: ['s3', 's4', 's7', 's9'] }, { ...trace, summary: clean })).toBe('這是照它的讀法最乾淨的隊');
     expect(plainScored(o, { type: 'team_select', teamIds: ['s3', 's4', 's7', 's9'] }, { ...trace, summary: `${clean} → answer the earlier proposals (wiki-24)` }))
-      .toBe('它先挑照它的讀法最乾淨的隊，再回應前面的提議：前一位隊長看起來像紅方就修正他的隊，像好人就尊重他的隊（解讀前人派票）');
+      .toBe('它先挑照它的讀法最乾淨的隊，最後回應前面的提議：前一位隊長看起來像紅方就修正他的隊，像好人就尊重他的隊（解讀前人派票）');
+    // 好幾步時只說最後決定人選的那一步（前面的步驟換過的人選又被換掉了）；同一步做兩次只算後面那一次。
+    expect(plainScored(o, { type: 'team_select', teamIds: ['s3', 's4', 's7', 's9'] }, { ...trace, summary: `${clean} → answer the earlier proposals (wiki-24) → not a repeat of an earlier team this round` }))
+      .toBe('它先挑照它的讀法最乾淨的隊，最後避開這一局已經提議過的隊');
+    expect(plainTeamSteps(`${clean} → not a repeat of an earlier team this round → consensus layer → not a repeat of an earlier team this round`).steps)
+      .toEqual(['換成照它的讀法最乾淨的隊', '照全桌公開紀錄的共識修正人選', '避開這一局已經提議過的隊']);
     const vote = plainScored(o, { type: 'team_vote', vote: false }, trace);
     expect(vote).toBe('它比較贊成和反對，照這一局的目標（最看重讓好人拿下任務，其次是藏住梅林），反對比較有利');
     const card = plainScored(o, { type: 'quest_vote', vote: 'success' }, { candidatesEvaluated: 2 });
@@ -685,8 +721,8 @@ describe('白話理由第二批（#596、#600）', () => {
     expect(explainAssassination(kill, 's4').plain!.choice).not.toContain('一起推');
   });
 
-  it('第 1、2 局的票：公開必敗的隊、強制局照那一條說，不說成「在隊上就贊成、不在隊上就反對」', () => {
-    const normal = '在隊上就贊成、不在隊上就反對';
+  it('第 1、2 局的票：公開必敗的隊、強制局照那一條說，不說成「在隊上贊成、不在隊上反對」', () => {
+    const normal = '在隊上贊成、不在隊上反對';
     // 第 1 局整隊失敗、第 2 局照派再加它：公開紀錄就知道一定會失敗，在隊上也反對。
     const doomed = obs({ proposedTeam: ['s1', 's2', 's5', 's6'], currentLeader: 's2' });
     const agent = agentFor('s1');

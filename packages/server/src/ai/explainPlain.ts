@@ -102,6 +102,11 @@ function allTied(ranked: readonly PlainRanked[]): boolean {
   return ranked.length > 1 && ranked.every((r) => same(r.score, ranked[0].score));
 }
 
+/** 還沒有任何一次派隊、任務、湖。 */
+function noRecordYet(obs: PlayerObservation): boolean {
+  return (obs.voteHistory ?? []).length === 0 && (obs.questHistory ?? []).length === 0 && (obs.lakeHistory ?? []).length === 0;
+}
+
 /** 分數最高的一組（同分的一起），最多 `max` 位。 */
 function topGroup(ranked: readonly PlainRanked[], max = 3): PlainRanked[] {
   if (ranked.length === 0) return [];
@@ -237,9 +242,9 @@ const factWhy = (obs: PlayerObservation): SeatWhy => (id, up) => plainSeatFacts(
 /**
  * 接在「它最懷疑 4、7家」後面的理由：「：4家 在 2-2 派了…；沒有哪一件紀錄特別指向 7家」。說得出是哪一件事的一家一句（照座位順序，
  * 跟前面 `plainSeats` 列的一樣；理由相同的合成一句），說不出的合成一句照實說；都說不出時「，不過沒有哪一件紀錄特別指向他們」。
- * 前面列的每一家都是同一個理由時不再報一次座位（「它最懷疑 2、5家：都是它親眼看到的紅方」）；`named` = 一定要報（前面列的不只這幾家）。
+ * 前面列的每一家都是同一個理由時不再報一次座位（「它最懷疑 2、5家：都是它親眼看到的紅方」）。
  */
-function whyTail(obs: PlayerObservation, ids: readonly string[], up: boolean, why: SeatWhy, named = false): string {
+function whyTail(obs: PlayerObservation, ids: readonly string[], up: boolean, why: SeatWhy): string {
   const byReason = new Map<string | null, string[]>();
   for (const id of [...ids].sort((a, b) => seatNo(obs, a) - seatNo(obs, b))) {
     const w = why(id, up) || null;
@@ -248,15 +253,14 @@ function whyTail(obs: PlayerObservation, ids: readonly string[], up: boolean, wh
   const bare = byReason.get(null) ?? [];
   byReason.delete(null);
   const none = (who: string): string => `沒有哪一件紀錄特別${up ? `指向${who}` : `替${who}擔保`}`;
-  const all = (who: readonly string[]): string => none(` ${plainSeats(obs, who)}${up ? '' : ' '}`);
-  if (byReason.size === 0) return `，不過${named ? all(ids) : none(ids.length > 1 ? '他們' : '他')}`;
+  if (byReason.size === 0) return `，不過${none(ids.length > 1 ? '他們' : '他')}`;
   const said = (w: string, who: readonly string[]): string => (who.length > 1 ? w.replace(/(?<!其)他(?!們)/g, '他們') : w);
-  if (!named && byReason.size === 1 && bare.length === 0) {
+  if (byReason.size === 1 && bare.length === 0) {
     const [[w, who]] = [...byReason] as [string, string[]][];
     return `：${who.length > 1 && /^(?:在|不在|是)/.test(w) ? '都' : ''}${said(w, who).replace(/^的/, '')}`;
   }
   const rows = ([...byReason] as [string, string[]][]).map(([w, who]) => `${plainSeats(obs, who)}${w.startsWith('的') ? '' : ' '}${said(w, who)}`);
-  if (bare.length > 0) rows.push(all(bare));
+  if (bare.length > 0) rows.push(none(` ${plainSeats(obs, bare)}${up ? '' : ' '}`));
   return `：${rows.join('；')}`;
 }
 
@@ -271,6 +275,8 @@ export function plainReadRed(obs: PlayerObservation, ranked0: readonly PlainRank
   const ranked = thumbs.length > 0 ? ranked0.filter((r) => !thumbs.includes(r.id)) : ranked0;
   const lead = `${isOberon(obs) ? '它不知道誰是隊友，只能跟好人一樣看公開紀錄。' : ''}${thumbs.length > 0 ? `${plainThumbWorlds(obs, thumbs)}。` : ''}${scope}`;
   if (ranked.length === 0) return `${lead}沒有可以比較的人。`;
+  // 全場第一次派隊：排名只來自它自己的開局偏好，不是哪一家做了什麼。
+  if (noRecordYet(obs) && obs.knownEvils.length === 0) return `${lead}還沒有任何紀錄，先保留。`;
   if (allTied(ranked)) return `${lead}照${readBasis(obs)}還分不出誰比較可疑，先保留。`;
   const top = topGroup(ranked);
   const low = topGroup([...ranked].reverse(), 2);
@@ -284,6 +290,13 @@ export function plainReadRed(obs: PlayerObservation, ranked0: readonly PlainRank
   const parts = [`它最懷疑 ${plainSeats(obs, topIds)}${up}${up.startsWith('：') ? '' : '，先保留'}`];
   if (lowIds.length > 0) parts.push(`相對最放心 ${plainSeats(obs, lowIds)}${down}`);
   return `${lead}${parts.join('。')}。`;
+}
+
+/** 「它怎麼看」裡「它最懷疑 …」列的那幾家（派西的拇指另外說；還分不出來 = []）。 */
+export function plainMostSuspected(obs: PlayerObservation, ranked0: readonly PlainRanked[]): string[] {
+  const thumbs = percivalThumbs(obs, ranked0);
+  const ranked = ranked0.filter((r) => !thumbs.includes(r.id));
+  return ranked.length === 0 || allTied(ranked) || noRecordYet(obs) ? [] : topGroup(ranked).map((r) => r.id);
 }
 
 /**
@@ -328,16 +341,19 @@ export function plainMerlinFacts(obs: PlayerObservation, id: string): string[] {
  * 像梅林的依據就是公式裡的三件事：反對有紅方隊友的隊（加分）、贊成那種隊（減分）、出過失敗的任務（減分）。
  */
 export function plainReadMerlin(obs: PlayerObservation, ranked: readonly PlainRanked[], scope = ''): string {
-  const head = `它在找梅林（最後要刺中他）：反對有紅方隊友的隊越多次越像梅林，贊成那種隊、出過失敗的任務就比較不像。${scope}`;
+  const head = `它在找最後要刺的梅林：常反對有紅方隊友的隊的人比較像，贊成那種隊、出過失敗任務的人比較不像。${scope}`;
   if (ranked.length === 0) return `${head}`;
   if (allTied(ranked)) return `${head}目前還看不出誰像。`;
   const top = topGroup(ranked);
   const rest = ranked.filter((r) => !top.some((t) => t.id === r.id));
   const second = rest.length > 0 && !allTied(rest) ? topGroup(rest, 2) : [];
-  const rows = top.map((r) => {
-    const f = plainMerlinFacts(obs, r.id);
-    return f.length > 0 ? `${plainSeat(obs, r.id)}（${f.join('、')}）` : plainSeat(obs, r.id);
-  });
+  // 紀錄一樣的合在一起說（「4、5、6家（都反對過 1 次有紅方隊友的隊）」）。
+  const byFacts = new Map<string, string[]>();
+  for (const r of top) {
+    const f = plainMerlinFacts(obs, r.id).join('、');
+    byFacts.set(f, [...(byFacts.get(f) ?? []), r.id]);
+  }
+  const rows = [...byFacts].map(([f, ids]) => `${plainSeats(obs, ids)}${f ? `（${ids.length > 1 ? '都' : ''}${f}）` : ''}`);
   return `${head}目前最像的是 ${rows.join('、')}${second.length > 0 ? `，其次 ${plainSeats(obs, second.map((r) => r.id))}` : ''}。`;
 }
 
@@ -357,15 +373,15 @@ const PURPOSE_PLAIN: Readonly<Record<string, string>> = {
   forceMerlinKill: '逼梅林現形好刺殺',
 };
 
-/** 「讓好人拿下任務，其次是藏住梅林」：只講先後，不講幾成（#596）；沒有權重時空字串。 */
-export function plainPurposes(purposes: Readonly<Record<string, number>> | undefined): string {
+/** 「讓好人拿下任務，其次是藏住梅林」：只講先後，不講幾成（#596）；沒有權重時空字串。`evil`：紅方挑好人的隊是為了裝得像忠臣。 */
+export function plainPurposes(purposes: Readonly<Record<string, number>> | undefined, evil = false): string {
   if (!purposes) return '';
   const top = Object.entries(purposes)
     .filter(([, w]) => w > 0.001)
     .sort((a, b) => b[1] - a[1])
     .slice(0, 2);
   // 一樣重的不分先後。
-  return top.map(([k]) => PURPOSE_PLAIN[k] ?? k).join(top.length > 1 && same(top[0][1], top[1][1]) ? '和' : '，其次是');
+  return top.map(([k]) => (evil && k === 'findGoodTeam' ? '派得像忠臣' : PURPOSE_PLAIN[k] ?? k)).join(top.length > 1 && same(top[0][1], top[1][1]) ? '和' : '，其次是');
 }
 
 type RuleFn = (m: RegExpMatchArray, obs: PlayerObservation, action: AgentAction, tuning: Readonly<AgentTuning>) => string;
@@ -376,9 +392,10 @@ const offTeam = (obs: PlayerObservation): boolean => !(obs.proposedTeam ?? []).i
 
 /**
  * 它實際讀的東西（#600 第 9 點）：忠臣只有公開紀錄；派西的讀法（後驗與確定性層）還用到它看到的拇指（兩根裡一位梅林、一位莫甘娜），
- * 所以覆盤不能寫「照公開紀錄」——寫「公開紀錄和它看到的拇指」。「只看公開紀錄的忠臣」那種說法講的是別人的視角，不經過這裡。
+ * 所以覆盤不能寫「照公開紀錄」——寫「公開紀錄和它看到的拇指」；梅林的還用到他看到的紅方。「只看公開紀錄的忠臣」那種說法講的是別人的視角，不經過這裡。
  */
 export function readBasis(obs: PlayerObservation): string {
+  if (obs.myRole === 'merlin' && obs.knownEvils.length > 0) return '公開紀錄和它看到的紅方';
   return obs.myRole === 'percival' && (obs.knownWizards ?? []).length > 0 ? '公開紀錄和它看到的拇指' : '公開紀錄';
 }
 /** 把自己讀法的「公開紀錄」換成它實際讀的東西（`readBasis`）。 */
@@ -394,9 +411,9 @@ function cardWord(action: AgentAction): string {
 
 // 白話只講邏輯，不講「估計／機會／機率／幾成」（站長 2026-12-10「我們都是純邏輯 思維 想法」）；推動這一票的那件事接在後面（voteEvidence）。
 const BAYES_REASON: Readonly<Record<string, string>> = {
-  onDefault: '它在隊上；公開紀錄看不出這隊有足夠的紅方讓任務失敗，照正常票贊成（內白）',
+  onDefault: '它在隊上；公開紀錄看不出這隊有足夠的紅方讓任務失敗，所以照正常票贊成',
   onState: '它在隊上；這隊有點可疑，但照目前的局面（比分、之後自己還會不會派隊、有沒有被宣告是壞人的人），它還是贊成',
-  bad: '它在隊上，但公開紀錄指向這隊有足夠的紅方讓任務失敗，所以投反對（內黑）',
+  bad: '它在隊上，但公開紀錄指向這隊有足夠的紅方讓任務失敗，所以反對',
   provFail: '照公開紀錄可以推出這隊一定有足夠的紅方讓任務失敗，所以反對',
   provRed: '照公開紀錄可以推出這隊一定有紅方，它又不在隊上，所以反對',
   lakeRed: '隊上有被湖宣告是壞人的人（宣告的人它覺得可信），所以反對',
@@ -406,7 +423,7 @@ const BAYES_REASON: Readonly<Record<string, string>> = {
   fourth: '第 3 局第 4 次提議、比分 1：1，尾家強制局的隊長不在這隊、又出過失敗的任務，所以它外白贊成這隊',
   merlinLead: '它讀得出是梅林的那根拇指當隊長、另一根拇指不在隊上，所以外白贊成',
   r4: '第 4 局要兩張失敗才會失敗，一個紅方讓不了任務失敗；這隊看不出有兩個紅方同車，所以外白贊成',
-  offDefault: '它不在隊上，這隊沒有乾淨到值得外白，所以照正常票反對（外黑）',
+  offDefault: '它不在隊上，這隊沒有乾淨到值得外白，所以照正常票反對',
 };
 
 /** 紅方兩勝的第 4 局（〈聽牌與決勝局〉一、派票：1:2 的第 4 局可以容許一人不確定，重點是不讓兩個壞人同車）。 */
@@ -452,7 +469,7 @@ const GATE_BLOCKED_VOTE = '照它的投票準則本來會贊成，但這隊被�
 const RULES: ReadonlyArray<[RegExp, string | RuleFn]> = [
   // ── 投票：硬規則與早期規則 ──
   [/^baseline R1-R2 force normal/, (_m, obs): string => ((obs.failCount ?? 0) >= 4 ? FORCED_APPROVE
-    : '第 1、2 局資訊還太少，沒有特別的理由就投正常票：在隊上就贊成、不在隊上就反對。所以這一票只反映它在不在隊上，不代表它對這隊的看法')],
+    : '第 1、2 局資訊還少，沒有特別的理由就投正常票（在隊上贊成、不在隊上反對），不代表它對這隊的看法')],
   [/^leader approves its own team \(not on it\)/, '這是它自己派的隊（它外灑、沒派自己），隊長照樣贊成自己的隊'],
   [/^leader approves its own team/, '這是它自己當隊長派的隊，隊長一定贊成自己的隊（不會自派自黑）'],
   [/^approves its own earlier team of the round/, '這支隊跟它這一局自己派過的隊一模一樣，所以贊成'],
@@ -559,69 +576,70 @@ type StepFn = (m: RegExpMatchArray, obs?: PlayerObservation) => string;
 function rbrStepTxt(m: RegExpMatchArray, obs?: PlayerObservation): string {
   const out = (m[1] ?? '').split(',').filter((id) => id.length > 0);
   const who = obs && out.length > 0 ? `，換掉 ${plainSeats(obs, out)}` : '';
-  return `紅藍紅：第 2 局的隊如果全好，第 3 局照派就會開藍；走到紅藍紅，第 2 局的隊幾乎一定藏著紅方，所以不整隊照派${who}（〈聽牌與決勝局〉）`;
+  return `不整隊照派第 2 局的隊${who}：那隊如果全好，第 3 局照派就會開藍；走到紅藍紅，那隊幾乎一定藏著紅方（〈聽牌與決勝局〉）`;
 }
 
+/** 每一句都接在「最後」「再」後面（`plainScored`），所以動詞開頭。 */
 const TEAM_STEPS: ReadonlyArray<[RegExp, string | StepFn]> = [
-  [/^R4 match point: at most one uncertain/, '紅方已經兩勝、第 4 局要兩張失敗：挑最不會讓兩個紅方同車的隊，可以容許一個不確定的人（〈聽牌與決勝局〉）'],
+  [/^R4 match point: at most one uncertain/, '挑最不會讓兩個紅方同車的隊：紅方已經兩勝、第 4 局要兩張失敗，可以容許一個不確定的人（〈聽牌與決勝局〉）'],
   [/^one of the reasonable teams of my own view/, '從它覺得接近最乾淨的幾支隊伍裡挑一支（越可能真的出任務，挑得越嚴）'],
   [/^a team without me/, '改派一支不含自己的隊（外灑），真人偶爾也會這樣'],
   [/^red-blue-red: not the R2 team whole(?: \(wiki gap 2; out ([^)]*)\))?/, rbrStepTxt],
-  [/^with a teammate: not next round's tail leader/, '帶隊友時，不帶下一局的尾家'],
+  [/^with a teammate: not next round's tail leader/, '換掉下一局的尾家（隊上有隊友時不帶他）'],
   [/^blue clean-lead team/, '換成照它的讀法最乾淨的隊'],
   [/^red clean-look team/, '換成好人眼中看起來最乾淨的隊，比較不會被懷疑'],
-  [/^own view: first proposal of the game/, '全場第一次派隊還沒有紀錄可讀，照它自己的開局偏好挑'],
-  [/^percival: no thumb he cannot tell apart/, '分不出是梅林還是莫甘娜的拇指不放進隊'],
-  [/^percival: only the thumb he reads as Merlin/, '只放它讀得出是梅林的那根拇指'],
-  [/^own vote would reject it: cleanest team/, '原本那隊連它自己投票時都會反對，改派它眼中最乾淨的隊'],
+  [/^own view: first proposal of the game/, '照它自己的開局偏好挑（全場第一次派隊，還沒有紀錄可讀）'],
+  [/^percival: no thumb he cannot tell apart/, '拿掉分不出是梅林還是莫甘娜的拇指'],
+  [/^percival: only the thumb he reads as Merlin/, '調整成只放它讀得出是梅林的那根拇指'],
+  [/^own vote would reject it: cleanest team/, '改派它眼中最乾淨的隊（原本那隊連它自己投票時都會反對）'],
   // `loyalR1Spread` 1、2 是不疊人，3、4 是挑被投票之後最能讀出新東西的隊（可能還是帶前面派過的人）：只說共同的部分（#544）。
-  [/^R1: do not stack on the players already proposed/, '第 1 局照這一局前面的提議調整人選'],
+  [/^R1: do not stack on the players already proposed/, '照這一局前面的提議調整人選'],
   [/^answer the earlier proposals/, '回應前面的提議：前一位隊長看起來像紅方就修正他的隊，像好人就尊重他的隊（解讀前人派票）'],
-  [/^R2 after an R1 fail/, '第 1 局失敗後的第 2 局，照自己的看法回應前一個提議，不重派差不多的隊'],
-  [/^R2: cleanest team without the whole R1 team/, '第 2 局不整隊照派第 1 局成功的隊，改派不含整隊的最乾淨隊伍'],
-  [/^merlin R2: as the public loyal/, '第 2 局照只看公開紀錄的忠臣會派的隊（不整隊照派第 1 局的隊）'],
-  [/^re-propose the successful team/, '原封不動重派上一個成功的任務隊（或加上自己）'],
-  [/^red re-proposes the successful team/, '紅方隊長也重派上一個成功的任務隊，看起來像好人'],
-  [/^merlin: loyal-view foundation/, '先列出坐在這個位置、只看公開紀錄的忠臣說得通的隊，再從裡面挑'],
+  [/^R2 after an R1 fail/, '照自己的看法回應前一個提議，不重派差不多的隊（第 1 局失敗之後）'],
+  [/^R2: cleanest team without the whole R1 team/, '改派最乾淨的隊，但不整隊照派第 1 局成功的隊'],
+  [/^merlin R2: as the public loyal/, '改派只看公開紀錄的忠臣會派的隊（不整隊照派第 1 局的隊）'],
+  [/^re-propose the successful team/, '重派上一個成功的任務隊（或加上自己）'],
+  [/^red re-proposes the successful team/, '跟好人一樣重派上一個成功的任務隊'],
+  [/^merlin: loyal-view foundation/, '從坐在這個位置、只看公開紀錄的忠臣說得通的隊裡挑'],
   // 用能力避開的那一手（`MERLIN_LV_ABILITY_TRACE`）不是「忠臣也派得出來的隊」，要排在下面那條前面（#613）。
-  [/^merlin: his own sight keeps/, '只看公開紀錄的忠臣說得通的隊這次都不照派，改派的人選照公開紀錄挑'],
-  [/^merlin: a team the loyal of his seat could justify/, '派一支坐在這個位置、只看公開紀錄的忠臣也派得出來的隊，挑公開紀錄最乾淨的那一支'],
-  [/^merlin loyal-style team/, '派一支只看公開紀錄的忠臣也會派的隊，不讓刺客從派隊認出梅林'],
+  [/^merlin: his own sight keeps/, '換人：只看公開紀錄的忠臣說得通的隊這次都不照派，改派的人選照公開紀錄挑'],
+  [/^merlin: a team the loyal of his seat could justify/, '改派坐在這個位置、只看公開紀錄的忠臣也派得出來的隊裡，公開紀錄最乾淨的那一支'],
+  [/^merlin loyal-style team/, '改派只看公開紀錄的忠臣也會派的隊，不讓刺客從派隊認出梅林'],
   [/^merlin/, '照只看公開紀錄的忠臣的樣子調整人選，不讓刺客從派隊認出梅林'],
   [/^percival loyal-style team/, '照只看公開紀錄的忠臣的樣子派隊，藏住派西維爾'],
   [/^percival thumb plan/, '照它的拇指計畫決定放哪根拇指'],
   [/^a team chosen for what its result will tell/, '挑一支任務結果最能說明問題的隊（出完任務最能看出誰是紅方）'],
   [/^a team that completes the table's search/, '挑一支能補上這一局還沒試過的組合的隊'],
   [/^a team that shows the table where I think the good players are/, '挑一支能讓大家看出它認為誰是好人的隊'],
-  [/^a red leader spreads from the round's earlier teams/, '紅方隊長從這一局前面的隊伍裡換人，不跟著疊同樣的人'],
+  [/^a red leader spreads from the round's earlier teams/, '從這一局前面的隊伍裡換人，不跟著疊同樣的人'],
   [/^a 1-2 choice drawn at the human rate/, '照真人在這個位置的習慣，留下前一隊的人或整隊換掉'],
   [/^keeps one of the earlier R1 teams/, '保留第 1 局前面某個提議的隊（尊重前人）'],
-  [/^a red breaks away from the clean core with a partner/, '紅方帶著一位夥伴離開大家公認的乾淨核心'],
-  [/^consensus layer/, '照全桌公開紀錄的共識再修正人選'],
+  [/^a red breaks away from the clean core with a partner/, '帶著一位夥伴離開大家公認的乾淨核心'],
+  [/^consensus layer/, '照全桌公開紀錄的共識修正人選'],
   [/^information core/, '在風險、能得到的資訊量和訊號清楚度之間取捨'],
   [/^own-view risk-averse pick/, '照自己的看法挑風險最低的隊'],
-  [/^tests part of the team that just failed/, '上一局失敗的隊只帶其中一部分的人，拆開來看紅方在哪一邊'],
-  [/^a nearly-as-clean team that tests the other side/, '跟原本那隊差不多乾淨，改試這一局前面的提議沒有試過的那一邊'],
-  [/^not a repeat of an earlier team this round/, '不重派這一局已經提議過的隊'],
-  [/^not the whole R1 team every time/, '不每次都整隊照派第 1 局的隊'],
-  [/^not the R1 team \+ 1 again after it failed/, '第 1 局的隊失敗後，不再派「第 1 局的隊加一人」'],
-  [/^not biting just one of the team that failed/, '不只換掉失敗隊伍裡的其中一人'],
-  [/^not a pure copy of the last team/, '不完全照抄上一支隊，先尊重再調整'],
-  [/^the successful team that failed whole is not re-proposed whole/, '整隊出過失敗任務的隊不再整隊重派'],
+  [/^tests part of the team that just failed/, '只帶上一局失敗的隊其中一部分的人，拆開來看紅方在哪一邊'],
+  [/^a nearly-as-clean team that tests the other side/, '改試這一局前面的提議沒有試過的那一邊（跟原本那隊差不多乾淨）'],
+  [/^not a repeat of an earlier team this round/, '避開這一局已經提議過的隊'],
+  [/^not the whole R1 team every time/, '拆開第 1 局的隊（不每次都整隊照派）'],
+  [/^not the R1 team \+ 1 again after it failed/, '改掉「第 1 局的隊加一人」（第 1 局的隊已經失敗）'],
+  [/^not biting just one of the team that failed/, '從失敗的隊伍裡換掉不只一個人'],
+  [/^not a pure copy of the last team/, '調整成不完全照抄上一支隊（先尊重再調整）'],
+  [/^the successful team that failed whole is not re-proposed whole/, '拆開整隊出過失敗任務的隊'],
   [/^a player no earlier proposal held/, '放一位前面的提議都沒選過的人'],
-  [/^consistent with an in-team reject/, '跟它之前在隊上投反對（內黑）的立場一致'],
+  [/^consistent with an in-team reject/, '換成跟它之前在隊上投反對（內黑）的立場一致的隊'],
   [/^depth-limited lookahead team/, '往後推演幾步，挑最有利的隊'],
-  [/^double-blue R3 reuse R2 team/, '前兩局都成功，第 3 局重派第 2 局的隊'],
+  [/^double-blue R3 reuse R2 team/, '重派第 2 局的隊（前兩局都成功）'],
   [/^multi-seat split to clarify intent/, '把人分開派，讓意圖更清楚'],
   [/^split crowded\/failed R1 3\+1 anchor/, '拆開第 1 局擁擠或失敗的固定班底'],
-  [/^missions read together/, '把幾局任務的結果放在一起讀'],
+  [/^missions read together/, '把幾局任務的結果放在一起讀，調整人選'],
   [/^picked as if it goes/, '當作這隊真的會出任務來挑'],
-  [/^re-read on the real proposal/, '照實際的提議重新讀一次'],
+  [/^re-read on the real proposal/, '照實際的提議重新讀一次，調整人選'],
   [/^a team that cannot fail/, '挑一支一定不會失敗的隊（省提議次數）'],
   // `ForwardAgent.decide` 最後幾道關卡換掉動作時記在摘要裡的字樣。
-  [/^R1 first proposal: not a banned seat combo/, '第 1 局第 1 次派隊不能派站長明文禁止的固定座位組合，所以隊長留在隊上、換掉一個隊員'],
-  [/^表壞認定規則/, '最後過「表壞認定」這一關：任何人看了都會把它當成紅方的派法不做'],
-  [/^鐵邏輯/, '最後過「鐵邏輯」這一關：別人從它的視角讀得出破綻的派法要換掉'],
+  [/^R1 first proposal: not a banned seat combo/, '換掉一個隊員（隊長留在隊上）：第 1 局第 1 次派隊不能派站長明文禁止的固定座位組合'],
+  [/^表壞認定規則/, '過「表壞認定」這一關：換掉任何人看了都會把它當成紅方的派法'],
+  [/^鐵邏輯/, '過「鐵邏輯」這一關：換掉別人從它的視角讀得出破綻的派法'],
 ];
 
 /** 一條決策路徑的白話；認不得的回傳 null。 */
@@ -661,7 +679,9 @@ export function plainTeamSteps(summary: string, obs?: PlayerObservation): { step
     if (hit) {
       const m = l.match(hit[0]) as RegExpMatchArray;
       const txt = typeof hit[1] === 'string' ? hit[1] : hit[1](m, obs);
-      if (!steps.includes(txt)) steps.push(txt);
+      // 同一句出現兩次時留後面那一次（`plainScored` 要說的是最後決定人選的那一步）。
+      if (steps.includes(txt)) steps.splice(steps.indexOf(txt), 1);
+      steps.push(txt);
       if (LOGIC_STEPS.test(l)) logic = true;
     } else unknown += 1;
   }
@@ -680,34 +700,36 @@ export function plainSecondProposal(obs: PlayerObservation, firstTeam: readonly 
 
 /** 評分之後第一步就整隊換掉的（評分挑的那一隊不算數了）：白話直接說這是什麼隊，不再說「逐一比過」。 */
 const WHOLE_SWAPS: ReadonlyArray<[RegExp, string]> = [
+  [/^own view: first proposal of the game/, '照它自己的開局偏好挑的隊（全場第一次派隊，還沒有紀錄可讀）'],
   [/^blue clean-lead team/, '照它的讀法最乾淨的隊'],
   [/^red clean-look team/, '好人眼中看起來最乾淨的隊，比較不會被懷疑'],
 ];
 
 /**
  * 前向推理一般路徑（沒有特定規則、照評分取最高）的白話：派隊是「把可能的隊逐一比過」，投票／任務牌是「比較兩個選項」，
- * 加上這一局的目標（只講先後）和之後的調整步驟。不講分數、幾成（#596）：誰可疑、為什麼，在「它怎麼看」和後面的比較裡。
+ * 加上這一局的目標（只講先後）。之後的調整步驟只說最後那一步：前面的步驟換過的人選常常又被後面的換掉，照著全部唸會跟實際派的隊對不上
+ * （全部的步驟依序收在細節）。不講分數、幾成（#596）：誰可疑、為什麼，在「它怎麼看」和後面的比較裡。
  */
 export function plainScored(
   obs: PlayerObservation,
   action: AgentAction,
   trace: { candidatesEvaluated: number; purposes?: Readonly<Record<string, number>>; summary?: string },
 ): string {
-  const purposes = plainPurposes(trace.purposes);
+  const purposes = plainPurposes(trace.purposes, obs.myTeam === 'evil');
   const aim = purposes ? `（最看重${purposes}）` : '';
   if (action.type === 'team_select') {
     const { steps, unknown, logic } = plainTeamSteps(trace.summary ?? '', obs);
     if (logic) {
       // 紅方兩勝的第 4 局、紅藍紅：隊伍照局面的邏輯定，不講評分與權重（站長 2026-12-10：純邏輯）。
-      const parts = [`它先列出可能的隊伍，${steps.join('；再')}`];
+      const parts = [`它先列出可能的隊伍，再${steps.join('；再')}`];
       if (unknown > 0) parts.push(`另外還有 ${unknown} 條調整規則改過人選（規則原文在細節裡）`);
       return parts.join('。');
     }
     const swap = WHOLE_SWAPS.find(([re]) => re.test(teamStepLabels(trace.summary ?? '')[0] ?? ''));
-    const rest = swap ? steps.slice(1) : steps;
-    const pick = swap ? swap[1] : `${obs.myTeam === 'evil' ? '' : '隊上的人最不可疑、'}最符合這一局目標的一隊${aim}`;
-    const parts = [rest.length > 0
-      ? `它先${swap ? '' : '把可能的隊伍逐一比過，'}挑${pick}，再${rest.join('；再')}`
+    const last = steps.length > (swap ? 1 : 0) ? steps[steps.length - 1] : null;
+    const pick = swap ? swap[1] : `最符合這一局目標的一隊${aim}`;
+    const parts = [last !== null
+      ? `它先${swap ? '' : '把可能的隊伍逐一比過，'}挑${pick}，最後${last}`
       : swap ? `這是${pick}` : `它把可能的隊伍逐一比過，這是${pick}`];
     if (unknown > 0) parts.push(`另外還有 ${unknown} 條調整規則改過人選（規則原文在細節裡）`);
     return parts.join('。');
@@ -729,48 +751,50 @@ export function voteKindTxt(onTeam: boolean, approve: boolean): string {
   return approve ? '外白，異常票' : '外黑，正常票';
 }
 
+/** 沒選的人比隊上的更不可疑，差到這麼多（0..1）才說。 */
+const CLEANER_GAP = 0.1;
+
 /**
  * 派隊時跟沒選的人比（好人與奧伯倫；`ranked` 是這一手派隊讀的紅方嫌疑排名）。只陳述比較的結果，不另外編原因；
  * 有 `why` 時附上推動那個判斷的那件事（見 `plainReadRed`）；「它怎麼看」已經說過的（最懷疑的那幾家，同一份排名）不再說一次。
+ * 沒有東西可說（還沒有紀錄、每個人都一樣、隊上最可疑的那位也說不出是哪一件事）= ''，不硬湊一句。
  */
 export function plainTeamCompare(obs: PlayerObservation, team: readonly string[], ranked0: readonly PlainRanked[], why?: SeatWhy): string {
   // 派西的兩根拇指不算「最沒把握／最懷疑」（帶了拇指另外說；#596）。
   const thumbs = percivalThumbs(obs, ranked0);
   const ranked = thumbs.length > 0 ? ranked0.filter((r) => !thumbs.includes(r.id)) : ranked0;
-  const on = ranked.filter((r) => team.includes(r.id));
+  if (ranked.length === 0 || allTied(ranked) || noRecordYet(obs)) return '';
+  // 梅林親眼看到的紅方不算「最沒把握」：帶了幾位另外說（explain.ts 的「注意：隊上有它親眼看到的紅方」）。
+  const seen = obs.myRole === 'merlin' ? obs.knownEvils : [];
+  const on = ranked.filter((r) => team.includes(r.id) && !seen.includes(r.id));
   const off = ranked.filter((r) => !team.includes(r.id));
-  if (ranked.length === 0 || allTied(ranked)) return '照紀錄還分不出誰比較可疑，人選是照上面說的挑的';
   const told = new Set(topGroup(ranked).map((r) => r.id));
-  const tail = (ids: readonly string[], named = false): string => {
-    const rest = ids.filter((id) => !told.has(id));
-    return why && rest.length > 0 ? whyTail(obs, rest, true, why, named || rest.length < ids.length) : '';
-  };
   const parts: string[] = [];
-  if (on.length > 0) {
-    const topOn = topGroup(on, 2);
-    const ids = topOn.map((r) => r.id);
-    parts.push(`隊上它最沒把握的是 ${plainSeats(obs, ids)}${tail(ids)}`);
+  const maxOn = on.length > 0 ? on[0].score : -1;
+  const topOn = topGroup(on, 2).map((r) => r.id);
+  const hot = topOn.filter((id) => told.has(id));
+  if (hot.length > 0) parts.push(`隊上有它最懷疑的 ${plainSeats(obs, hot)}`);
+  else if (topOn.length > 0 && why) {
+    const tail = whyTail(obs, topOn, true, why);
+    if (tail.startsWith('：')) parts.push(`隊上它最沒把握的是 ${plainSeats(obs, topOn)}${tail}`);
   }
-  if (off.length > 0) {
+  if (off.length > 0 && !team.some((id) => seen.includes(id))) {
     const topOff = topGroup(off, 3);
-    const maxOn = on.length > 0 ? on[0].score : -1;
     if (topOff[0].score > maxOn && !same(topOff[0].score, maxOn)) {
-      const ids = topOff.map((r) => r.id);
-      parts.push(`它最懷疑的 ${plainSeats(obs, ids)} ${ids.length > 1 ? '都' : ''}沒有派${tail(ids, true)}`);
+      parts.push(`它最懷疑的 ${plainSeats(obs, topOff.map((r) => r.id))} ${topOff.length > 1 ? '都' : ''}沒有派`);
     } else {
-      const cleaner = off.filter((r) => r.score < maxOn && !same(r.score, maxOn));
-      if (cleaner.length > 0) {
-        const pick = [...cleaner].sort((a, b) => a.score - b.score).slice(0, 2);
-        parts.push(`沒選的 ${plainSeats(obs, pick.map((r) => r.id))} 其實比隊上的人更不可疑：這隊不是只挑最不可疑的人，是照上面說的挑的`);
-      }
+      const cleaner = off.filter((r) => r.score < maxOn - CLEANER_GAP).sort((a, b) => a.score - b.score).slice(0, 2);
+      if (cleaner.length > 0) parts.push(`單獨看，沒選的 ${plainSeats(obs, cleaner.map((r) => r.id))} 比隊上的 ${plainSeats(obs, topOn)} 更不可疑；這隊是照上面說的整隊一起挑，不是一個一個挑`);
     }
   }
-  return parts.join(why ? '。' : '；');
+  return parts.join('。');
 }
 
-/** 紅方派隊／投票：隊上有沒有它認得的隊友。 */
-export function plainAlliesOn(obs: PlayerObservation, team: readonly string[]): string {
+/** 紅方派隊／投票：隊上有沒有它認得的隊友；規則那一句（`said`）已經說了有沒有的，只補是誰、不再說一次（'' = 不用補）。 */
+export function plainAlliesOn(obs: PlayerObservation, team: readonly string[], said = ''): string {
   const allies = team.filter((id) => id !== obs.myPlayerId && obs.knownEvils.includes(id));
+  if (allies.length === 0 && /隊上沒有它(?:的隊友|和它的隊友|看得到的紅方)/.test(said)) return '';
+  if (allies.length > 0 && /隊上有它的隊友/.test(said)) return `隊友是 ${plainSeats(obs, allies)}`;
   return allies.length > 0 ? `隊上有它認得的紅方隊友 ${plainSeats(obs, allies)}` : '隊上沒有它認得的紅方隊友';
 }
 

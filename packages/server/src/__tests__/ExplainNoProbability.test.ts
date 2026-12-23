@@ -38,6 +38,11 @@ const PLAIN_BANNED = /[%％]|機率|機會|估計|幾成|[一二兩三四五六�
 /** 內部的東西：玩家代號（P3）、三個以上連著的英文字母（規則原文）、小數。 */
 const PLAIN_INTERNAL = /P\d|[A-Za-z]{3,}|\d\.\d/;
 
+/** 拿正常票（在隊上贊成、不在隊上反對）當理由，後面卻沒接「——他這樣投代表什麼」：正常票只反映在不在隊上，不是理由。 */
+const BARE_NORMAL_VOTE = /投(?:贊成（內白|反對（外黑)(?!，正常票)[^（）]*）(?!——)/;
+/** 同一隊剛說過又說一次（「它派 3、4、5家（含自己）。派345：…」）。 */
+const TEAM_TWICE = /^它派 [^（]*（[^）]*）。派[0-9、]+家?(?=[。：；]|$)/;
+
 type Kind = 'propose' | 'vote' | 'card' | 'lake' | 'claim' | 'kill';
 /** 每一種決定每隔幾個抽一個（湖、宣告、刺殺每一個都看）。 */
 const EVERY: Record<Kind, number> = { propose: 4, vote: 29, card: 7, lake: 1, claim: 1, kill: 1 };
@@ -99,7 +104,8 @@ function problems(where: string, ex: DecisionExplanation): string[] {
   const out: string[] = [];
   for (const [name, text] of [['知道', p.know], ['怎麼看', p.read], ['所以', p.choice]] as const) {
     if (text.trim().length <= 4) out.push(`${where} ${name}: 太短「${text}」`);
-    for (const re of [PLAIN_BANNED, PLAIN_INTERNAL]) {
+    // 「它知道什麼」是照列紀錄，不是理由。
+    for (const re of name === '知道' ? [PLAIN_BANNED, PLAIN_INTERNAL] : [PLAIN_BANNED, PLAIN_INTERNAL, BARE_NORMAL_VOTE, TEAM_TWICE]) {
       const m = re.exec(text);
       if (m) out.push(`${where} ${name}: 「${text.slice(Math.max(0, m.index - 24), m.index + 24)}」`);
     }
@@ -109,7 +115,7 @@ function problems(where: string, ex: DecisionExplanation): string[] {
 
 /**
  * 說的理由跟實際的動作相反（站長 2026-12-10：「它投反對…所以它贊成」）：最後一個「所以贊成／反對」跟投的票不同、說它在（不在）隊上但其實不是、
- * 異常票卻說「在隊上就贊成、不在隊上就反對」；任務牌同理。
+ * 異常票卻說「在隊上贊成、不在隊上反對」；任務牌同理。
  */
 function contradictions(where: string, ex: DecisionExplanation): string[] {
   const c = ex.plain?.choice ?? '';
@@ -118,10 +124,10 @@ function contradictions(where: string, ex: DecisionExplanation): string[] {
   const vote = /它投(贊成|反對)（(內|外)[白黑]，(正常|異常)票）/.exec(c);
   if (vote) {
     const rest = c.slice(vote.index + vote[0].length);
-    const said = [...rest.matchAll(/所以(?:它)?(?:也)?(贊成|反對|外白|內白|內黑|外黑)|(贊成|反對)比較有利/g)].pop();
+    const said = [...rest.matchAll(/(?:所以|照樣|一律|直接)(?:它)?(?:也|照正常票)?(贊成|反對|外白|內白|內黑|外黑)|(贊成|反對)比較有利/g)].pop();
     const word = said ? said[1] ?? said[2] : null;
     if (word && (/[贊白]/.test(word) ? '贊成' : '反對') !== vote[1]) say(word);
-    if (vote[3] === '異常' && rest.includes('在隊上就贊成、不在隊上就反對')) say('正常票');
+    if (vote[3] === '異常' && /在隊上贊成、不在隊上反對|照正常票/.test(rest)) say('正常票');
     if (vote[2] === '外' && /它在隊上/.test(rest)) say('在隊上');
     if (vote[2] === '內' && /它不在隊上/.test(rest)) say('不在隊上');
   }
@@ -149,9 +155,18 @@ describe('白話理由：整段不講機率（#596）', () => {
     for (const ok of ['第 1 局任務一成功就照派', '兩種讀法都不成立', '贊成', '換成', '第 2 局', '第 3 次提議', '最像梅林的是 3家']) expect(ok).not.toMatch(PLAIN_BANNED);
   });
 
+  it('拿正常票當理由、同一隊說兩次的抓得到', () => {
+    const at = (choice: string): string[] => problems('x', { reason: '', suspects: [], plain: { know: '它是忠臣（好人）', read: '還沒有任何紀錄，先保留。', choice } });
+    expect(at('它投反對（內黑，異常票）。讓它不放心這隊的主要是：7家 在 2-1 對 2家派的 2347 投贊成（內白，這隊後來第 2 局任務失敗）；少了這件事，它會比較放心這隊。')).toHaveLength(1);
+    expect(at('它投反對（外黑，正常票）。讓它不放心這隊的主要是：7家 在 2-1 對 2家派的 2347 投贊成（內白）——外白過 1家、又上了反對 1家 的隊。')).toEqual([]);
+    expect(at('它派 3、4、5家（含自己）。派345：不帶出過失敗任務的人。')).toHaveLength(1);
+    expect(at('它派 3、4、5家（含自己）。不帶出過失敗任務的人。')).toEqual([]);
+  });
+
   it('理由跟動作相反的抓得到', () => {
     const at = (choice: string): string[] => contradictions('x', { reason: '', suspects: [], plain: { know: '', read: '', choice } });
-    expect(at('它投反對（內黑，異常票）。沒有特別的理由就投正常票：在隊上就贊成、不在隊上就反對。')).toHaveLength(1);
+    expect(at('它投反對（內黑，異常票）。沒有特別的理由就投正常票（在隊上贊成、不在隊上反對），不代表它對這隊的看法。')).toHaveLength(1);
+    expect(at('它投反對（外黑，正常票）。這是它自己派的隊（它外灑、沒派自己），隊長照樣贊成自己的隊。')).toHaveLength(1);
     expect(at('它投贊成（外白，異常票）。這隊一定會失敗，所以反對。')).toHaveLength(1);
     expect(at('它投贊成（外白，異常票）。它在隊上，所以贊成。')).toHaveLength(1);
     expect(at('它出成功。紅方已經拿兩局，所以出失敗。')).toHaveLength(1);

@@ -43,8 +43,9 @@ const NOT_PLAIN = /[A-Za-z]{2,}|\d\.\d|權重|%/;
  * 一項讀法 → 白話；`rat`（隊長合理度的數字）、`pushedFail`（「衝失敗的隊」，那件事本身已經寫了）和換不乾淨的 = null。
  * `k` = 強度 × 權重（正負號決定「一紅一藍」還是「同一邊」）。
  * 例：「2-1 P3 不認 P1、抄 P5,P6（權重 0.83）」→「不認 1家、抄 5、6家」；「1-4 P4 外灑、不帶我（…洗掉我的尾派）（權重 0.40）」→「外灑、不帶它（…洗掉它的尾派）」。
+ * `mate`：只講兩個人關係的讀法裡，另一位是誰、它怎麼看他（「兩人打對立，而它比較相信 1家」）——少了這句，看不出為什麼這件事讓這一家更可疑（更放心）。
  */
-export function flowItemZh(obs: PlayerObservation, x: LoyalFlowItem, k = 1): FlowRead | null {
+export function flowItemZh(obs: PlayerObservation, x: LoyalFlowItem, k = 1, mate?: { id: string; lean: number }): FlowRead | null {
   if (x.term === 'rat' || x.term === 'pushedFail') return null;
   const m = /^(\d+-\d+) (\S+) ?(.*)$/.exec(x.why);
   if (!m || !obs.allPlayerIds.includes(m[2])) return null;
@@ -62,10 +63,37 @@ export function flowItemZh(obs: PlayerObservation, x: LoyalFlowItem, k = 1): Flo
     .trim();
   if (text.length === 0 || NOT_PLAIN.test(text)) return null;
   // 只講兩個人關係的讀法（不認、反對、帶回、延伸）：把結論補上，不然只是把那件事再說一次。
-  if (x.mode === 'xor' && !/一紅一藍|打對立/.test(text)) text += k < 0 ? '（兩人比較像同一邊）' : '（兩人打對立，比較像一紅一藍）';
+  if (x.mode === 'xor') {
+    const stand = mate ? `而它${mate.lean > 0 ? '懷疑' : '比較相信'} ${seatDigit(obs, mate.id)}家` : '';
+    if (/（打對立）$/.test(text)) text = stand ? text.replace(/）$/, `，${stand}）`) : text;
+    else if (/一紅一藍/.test(text)) text += stand ? `（${stand.replace(/^而/, '')}）` : '';
+    else text += `（${k < 0 ? '兩人比較像同一邊' : '兩人打對立'}${stand ? `，${stand}` : k < 0 ? '' : '，比較像一紅一藍'}）`;
+  }
   // 抄隊、疊人的連坐：被抄的人跟著可疑。
   if (x.term === 'copy') text += '（連坐：被抄的人跟著可疑）';
   return { actor, text };
+}
+
+/** 它在同一個後驗裡怎麼看一家：1 = 懷疑、-1 = 比較相信、0 = 還看不出來。 */
+export type SeatLean = (id: string) => number;
+
+/**
+ * 這一項說得出「為什麼 `id` 更可疑（`up`）／更放心」嗎。牽涉到兩個人的讀法要看另一位的立場：打對立的那一位它相信，這一位才更可疑；
+ * 「1家 如果是紅方，2家 比較像好人」要它懷疑 1家才算數。沒有給立場（`lean`）時兩邊都收。（export 給測試用。）
+ */
+export function explainsSeat(x: LoyalFlowItem, id: string, up: boolean, k: number, lean?: SeatLean): boolean {
+  if (pushOf(x, id, k) === (up ? -1 : 1)) return false;
+  if (!lean) return true;
+  const mate = x.a === id ? x.b : x.a;
+  const l = mate === undefined ? 0 : Math.sign(lean(mate));
+  if (x.mode === 'xor') return l === (up === k > 0 ? -1 : 1);
+  switch (x.term) {
+    case 'recipVictim': return x.b === id && l > 0;
+    case 'extendReject': return x.a === id && l < 0;
+    case 'contraPick': return x.b === id && l > 0;
+    case 'copy': case 'hostileOther': return x.a === id || l > 0;
+    default: return true;
+  }
 }
 
 /** 這一項把 `id` 往哪邊推：1 = 更可疑、-1 = 更放心、0 = 只說兩人的關係（一紅一藍／同一邊）。 */
@@ -99,7 +127,7 @@ function itemsFor(obs: PlayerObservation, opts: Readonly<BayesOptions>): LoyalFl
 }
 
 /**
- * 資訊流對一個動作的讀法裡，跟 `id` 有關、而且方向對得上的（`up` = 找讓他更可疑的；只講兩人關係的兩邊都收），最重的排前面，最多 `max` 條。
+ * 資訊流對一個動作的讀法裡，跟 `id` 有關、而且說得出為什麼的（`explainsSeat`；`up` = 找讓他更可疑的），最重的排前面，最多 `max` 條。
  * `voter` 有給 = 只看那一張票的讀法；沒給 = 那一次提議整個（隊長的派法和那一輪的外白，跟 `explainEvidence` 的「一次派隊」同一個範圍）。
  */
 export function flowReadsFor(
@@ -110,6 +138,7 @@ export function flowReadsFor(
   id: string,
   up: boolean,
   max = 2,
+  lean?: SeatLean,
 ): FlowRead[] {
   const cfg = opts.loyalFlow;
   const items = itemsFor(obs, opts);
@@ -119,11 +148,14 @@ export function flowReadsFor(
   const hits = items
     .filter((x) => typeof x.act === 'string' && (voter !== undefined ? x.act === `${tag}${voter}` : x.act.startsWith(tag)) && touches(x, id))
     .map((x) => ({ x, k: (st[x.term] ?? 0) * x.w }))
-    .filter(({ x, k }) => k !== 0 && Number.isFinite(k) && pushOf(x, id, k) !== (up ? -1 : 1))
+    .filter(({ x, k }) => k !== 0 && Number.isFinite(k) && explainsSeat(x, id, up, k, lean))
     .sort((p, q) => Math.abs(q.k) - Math.abs(p.k));
   const out: FlowRead[] = [];
   for (const { x, k } of hits) {
-    const r = flowItemZh(obs, x, k);
+    // 抄隊、疊人的隊長自己（連坐那一項講的是被抄的人）：用那一次提議「不認誰、抄誰」「疊誰」的寫法，一次講完。
+    const own = x.term === 'copy' && x.a === id ? items.find((y) => y.act === x.act && y.a === id && (y.term === 'recip' || y.term === 'stack')) ?? x : x;
+    const mate = x.a === id ? x.b : x.a;
+    const r = flowItemZh(obs, own, k, lean && mate !== undefined ? { id: mate, lean: lean(mate) } : undefined);
     if (!r || out.some((o) => o.actor === r.actor && o.text === r.text)) continue;
     out.push(r);
     if (out.length >= max) break;

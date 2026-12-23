@@ -11,21 +11,21 @@
  *     Merlin-likeness proxy (`estimateMerlinLikenessFromHistory`) for red
  *     bots; assassination adds the ToM Merlin probability (`interpret`).
  *   - "Which rule fired" is read from the agent's own reasoning trace: the
- *     decision is replayed through `ForwardAgent.decide` on a SHADOW baseline
- *     (fresh `HeuristicAgent` with the bot's tuning), so the live agent is
- *     never called twice. The forward pipeline is deterministic, so for its
- *     own decisions the replay reproduces the real choice (checked; a
- *     mismatch is flagged in the text). Delegated decisions (R1–R2 vote rule,
- *     quest-card rule, assassination) only report which path was taken.
+ *     decision it kept (`decisionOf`, `explainSnapshot`); when it kept none,
+ *     the decision is replayed through `ForwardAgent.decide` on a SHADOW
+ *     baseline (fresh `HeuristicAgent` with the bot's tuning), so the live
+ *     agent is never called twice, and a mismatch with the real choice is
+ *     flagged in the text. Delegated decisions (R1–R2 vote rule, quest-card
+ *     rule, assassination) only report which path was taken.
  *
  * Text is Traditional Chinese (Taiwan); seat 10 reads「0家」.
  */
-import type { AgentAction, AvalonAgent, PlayerObservation } from './types';
+import type { AgentAction, AvalonAgent, PlayerObservation, QuestRecord, VoteRecord } from './types';
 import { SERIOUS_HUMAN_ERROR_TEXT, observerVoteBreach, seriousHumanError } from './ObserverRules';
 import { HeuristicAgent } from './HeuristicAgent';
 import { computePyramidScores } from './baseline';
 import { defaultBeliefOptions } from './belief/BeliefOptions';
-import { missionFailed } from './missionFacts';
+import { failCards, missionFailed } from './missionFacts';
 import { ForwardAgent, USE_FORWARD_REASONING, interpret, type ForwardDecision } from './forward';
 import { estimateMerlinLikenessFromHistory, estimateSuspicionFromHistory, goodLakeAvoidSet } from './LakePolicy';
 import { claimPossibleForGoodHolder, returnLakeOptions } from './belief/Certainty';
@@ -49,11 +49,12 @@ import { scoreAssassinCandidates } from './assassin/AssassinModel';
 import { merlinPickFacts } from './redAssassinTalk';
 import { adjustedProbabilities, doomedTierCandidates, tierCandidates, visibleRedEvidence } from './assassin/VisibleRedProposals';
 import {
-  type PlainKind, type PlainReason, type SeatWhy, plainActionTxt, plainAlliesOn, plainKnow, plainMismatch, plainReadMerlin, plainReadRed, plainRuleText,
-  plainScored, plainSeat, plainSeats, plainSecondProposal, plainTeamCompare, readBasis, seesAllies, teamStepLabels, unknownTeamSteps, voteKindTxt,
+  type PlainKind, type PlainReason, type SeatWhy, plainActionTxt, plainAlliesOn, plainKnow, plainMismatch, plainMostSuspected, plainReadMerlin, plainReadRed, plainRuleText,
+  plainScored, plainSeat, plainSeatFacts, plainSeats, plainSecondProposal, plainTeamCompare, plainTeamSteps, readBasis, seesAllies, teamStepLabels, unknownTeamSteps,
+  voteKindTxt,
 } from './explainPlain';
 import { BayesEvidence, certaintyDrivers, eventZh, type EvidenceEvent } from './explainEvidence';
-import { flowReadsFor, flowTailZh } from './explainFlow';
+import { flowReadsFor, flowTailZh, type SeatLean } from './explainFlow';
 import { offTeamR5NoWhite, onTeamRedsRead, onTeamRuleVote, r1Appearances } from './BlueRound33';
 import { teamSafeMinReds } from './GoodCleanVote';
 import { bayesOptionsOf, shareOwnViewOffsets, type BayesOptions } from './belief/BayesBelief';
@@ -373,6 +374,8 @@ interface ReplayResult {
   why?: 'imitated' | 'drawn' | 'replaced';
   /** The same path in plain words (explainPlain.ts); undefined when it has none. */
   plain?: string;
+  /** `plain` 已經把這一隊從頭推到尾（區間、兩個世界、梅林的忠臣視角地基）：後面不再接「隊上最沒把握的是誰」那種比較。 */
+  derived?: boolean;
   /** The replayed (engine) action; undefined when the replay has two draws (red R1 teammate). */
   engine?: AgentAction;
   /** The replayed decision path (`trace.chosen.description`), set together with `engine`. */
@@ -576,7 +579,7 @@ function replayPath(
         const final = ironFinal(obs, iv);
         const p = loyalIntervalPick(shadow.tuning, obs);
         const rule = '忠臣照區間判斷挑隊（loyalInterval）：錨點 → 兩條路 → 守住不變量 → 比較重的那條路';
-        if (sameAction(final, iv)) return { rule, mismatch: !sameAction(iv, real), plain: p ? loyalIntervalPlain(obs, p) : '忠臣照區間判斷挑隊' };
+        if (sameAction(final, iv)) return { rule, mismatch: !sameAction(iv, real), derived: p !== null, plain: p ? loyalIntervalPlain(obs, p) : '忠臣照區間判斷挑隊' };
         return { rule: `${rule}；鐵邏輯檢查再換：${ironExplain(obs, final)}`, mismatch: !sameAction(final, real), plain: ironPlain(obs, final) };
       }
     }
@@ -607,7 +610,7 @@ function replayPath(
         const base = txt ? txt.rule : '派西照兩個世界挑隊';
         // 後面接「。」（choiceTxt 的 joinParts），這裡不留句號。
         const basePlain = (txt ? txt.plain : '派西維爾把兩根拇指分成兩個世界來讀，挑照讀法最乾淨的隊').replace(/。+$/, '');
-        if (sameAction(final, flow)) return { rule: base, mismatch: !sameAction(flow, real), plain: basePlain };
+        if (sameAction(final, flow)) return { rule: base, mismatch: !sameAction(flow, real), derived: txt !== null, plain: basePlain };
         if (!sameAction(afterLines, flow)) {
           return {
             rule: `${base}；之後派西的五條線（percivalLines）又換了隊`,
@@ -637,6 +640,7 @@ function replayPath(
       return {
         rule: `梅林以忠臣視角為地基（merlinLoyalBase，2026-12-16）：${how[mb.mode]}`,
         mismatch: !sameAction(action, real),
+        derived: true,
         plain: merlinLoyalBasePlain(obs, mb),
       };
     }
@@ -648,6 +652,7 @@ function replayPath(
       return {
         rule: `梅林忠臣視角（merlinLoyalView，2026-12-16）：${lv.mode === 'ability' ? `只看公開資訊派得出來的隊都不行，用自己的資訊避開、在剩下的隊裡挑公開最乾淨的${lv.teamBites ? '（只剩鐵咬的隊）' : ''}` : '在只看公開資訊的忠臣也派得出來的隊裡挑公開最乾淨的'}`,
         mismatch: !sameAction(action, real),
+        derived: true,
         plain: merlinLoyalViewPlain(obs, lv),
       };
     }
@@ -778,10 +783,12 @@ function replayPath(
     const named = scored ? null : plainRuleText(desc, obs, real, shadow.tuning);
     // 規則原文只附在白話翻不出來的時候（細節裡才查得到）；翻得出來的就不再把英文代號塞進「規則」。
     const steps = action.type === 'team_select' && typeof trace.summary === 'string' ? unknownTeamSteps(trace.summary) : [];
+    const known = action.type === 'team_select' && typeof trace.summary === 'string' ? plainTeamSteps(trace.summary, obs).steps : [];
     return {
       rule: `前向推理：評估 ${trace.candidatesEvaluated} 個選項，取分數最高者（${fmt(trace.chosenScore)}）`
         + (purposes ? `；目標權重 ${purposes}` : '')
         + (scored || named ? '' : `；規則原文：${desc}`)
+        + (known.length > 0 ? `；評分之後依序調整：${known.join(' → ')}` : '')
         + (steps.length > 0 ? `；其他調整規則原文：${steps.join(' → ')}` : ''),
       mismatch: !sameAction(action, real),
       plain: named ?? (scored
@@ -879,29 +886,123 @@ function flowTail(obs: PlayerObservation, ev: BayesEvidence, e: EvidenceEvent, i
   if (e.kind !== 'proposal' && e.kind !== 'ballot') return '';
   const v = obs.voteHistory[e.index];
   if (!v) return '';
+  const lean = leanOf(ev);
   for (const id of ids) {
-    const reads = flowReadsFor(obs, ev.opts, v, e.kind === 'ballot' ? e.voter : undefined, id, up);
+    const reads = flowReadsFor(obs, ev.opts, v, e.kind === 'ballot' ? e.voter : undefined, id, up, 1, lean);
     if (reads.length > 0) return flowTailZh(reads, subject);
   }
   return '';
 }
 
-/** 一家的理由：推動它在後驗裡那個判斷的那件事（拿掉就變的那件），沒有就 null（呼叫端寫「先保留」）。 */
+/** 它在這個後驗裡怎麼看一家：比平均可疑 = 1（懷疑）、比平均乾淨 = -1（比較相信）、差不多 = 0。 */
+function leanOf(ev: BayesEvidence): SeatLean {
+  const all = ev.ranked();
+  const mean = all.reduce((s, r) => s + r.score, 0) / Math.max(1, all.length);
+  return (id) => { const d = ev.share(id) - mean; return Math.abs(d) < 0.05 ? 0 : Math.sign(d); };
+}
+
+/** 那一隊出了任務的結果：有失敗牌 'fail'、乾淨 'clean'；沒出任務 null。 */
+function missionOf(obs: PlayerObservation, v: VoteRecord): 'fail' | 'clean' | null {
+  const q = v.approved ? obs.questHistory.find((x) => x.round === v.round) : undefined;
+  return q ? (failCards(q) > 0 ? 'fail' : 'clean') : null;
+}
+
+/** 那次任務的失敗牌它算在誰頭上（隊上其他人裡幾乎一定是紅方的，夠湊滿那幾張失敗才算）；算不出來 = []。 */
+function blamedFor(obs: PlayerObservation, ev: BayesEvidence, q: QuestRecord, id: string): string[] {
+  const reds = q.team.filter((x) => x !== id && x !== obs.myPlayerId && ev.share(x) >= 0.9);
+  return reds.length >= failCards(q) ? reds : [];
+}
+
+/**
+ * 這件事說得出「為什麼懷疑（`up`）／放心 `ids` 這幾家」嗎（`seatDriver`／`teamDriver` 的 `tells`）。拿掉任何一件事後驗都會動一點，
+ * 可是「在被否決的隊上投正常票」「別人湖了別人」講不出道理，拿來當理由只會讓人看不懂（#596）：不引用，換下一件說得出來的。
+ * - 任務：有失敗牌的，隊上的人可疑、隊外的人比較乾淨（那幾張失敗已經算在別人頭上時，隊上的人也放心）；乾淨成功的反過來。
+ * - 湖：被宣告的人照宣告讀；持湖的人看他說的跟它的看法合不合；沒牽涉到的，看是不是跟被宣告的人一起出過失敗的任務。
+ * - 派隊、票：資訊流讀得出意思的（不認誰、抄誰、外灑……），或那一隊出了任務、結果對得上的；票另外收異常票（外白、內黑）。
+ */
+function tells(obs: PlayerObservation, ev: BayesEvidence, e: EvidenceEvent, ids: readonly string[], up: boolean): boolean {
+  switch (e.kind) {
+    case 'quest': {
+      const q = obs.questHistory.find((x) => x.round === e.round);
+      if (!q) return false;
+      const on = ids.filter((id) => q.team.includes(id));
+      if (failCards(q) === 0) return up ? on.length < ids.length : on.length > 0;
+      return up ? on.length > 0 : on.length === 0 || (ids.length === 1 && blamedFor(obs, ev, q, ids[0]).length > 0);
+    }
+    case 'lake': {
+      const l = lakeRead(obs, e.index);
+      if (!l) return false;
+      if (ids.includes(l.targetId)) return l.bad === up || (!l.own && leanOf(ev)(l.holderId) > 0);
+      if (l.targetId === obs.myPlayerId) return ids.includes(l.holderId) && l.bad === up;
+      if (!l.own && ids.includes(l.holderId)) return leanOf(ev)(l.targetId) === (l.bad === up ? -1 : 1);
+      // 一整隊（`ids` 不只一家）：被宣告是壞人的那位不在這隊上，這隊就少一個可疑的人。
+      return l.bad !== up && (failedWith(obs, l.targetId, ids).length > 0 || (l.bad && ids.length > 1));
+    }
+    case 'proposal': {
+      const v = obs.voteHistory[e.index];
+      return !!v && (flowTail(obs, ev, e, ids, up) !== '' || (ids.includes(v.leader) && missionOf(obs, v) === (up ? 'fail' : 'clean')));
+    }
+    case 'ballot': {
+      const v = obs.voteHistory[e.index];
+      if (!v) return false;
+      const yes = v.votes[e.voter] === true;
+      const res = missionOf(obs, v);
+      // 正常票只反映在不在隊上。外白：沒出任務或後來失敗就可疑，後來成功就比較像好人；內黑反過來。
+      const odd = v.team.includes(e.voter) !== yes && (yes ? up !== (res === 'clean') : up === (res === 'clean'));
+      return odd || flowTail(obs, ev, e, ids, up) !== '';
+    }
+  }
+}
+
+/** 一次湖的結果：自己湖的看自己看到的，別人湖的看宣告；沒宣告 = null。 */
+function lakeRead(obs: PlayerObservation, index: number): { holderId: string; targetId: string; bad: boolean; own: boolean } | null {
+  const l = (obs.lakeHistory ?? [])[index];
+  if (!l) return null;
+  const mine = l.holderId === obs.myPlayerId ? (obs.myLakeResults ?? []).find((r) => r.round === l.round && r.targetId === l.targetId) : undefined;
+  const said = mine ? mine.result : l.declaredClaim;
+  return said === 'good' || said === 'evil' ? { holderId: l.holderId, targetId: l.targetId, bad: said === 'evil', own: !!mine } : null;
+}
+
+/** `ids` 裡跟 `target` 一起出過失敗任務的人。 */
+function failedWith(obs: PlayerObservation, target: string, ids: readonly string[]): string[] {
+  const shared = obs.questHistory.filter((q) => failCards(q) > 0 && q.team.includes(target));
+  return ids.filter((id) => id !== target && shared.some((q) => q.team.includes(id)));
+}
+
+/**
+ * 推動判斷的那件事＋它為什麼讓人懷疑（`up`）／放心（`tells` 說得出道理的那一種）。`about` 有給 = 接在「N家」後面、講的是那一家；
+ * 沒給 = 一句完整的事，講的是 `ids`（這一隊的人）。
+ */
+function whyZh(obs: PlayerObservation, ev: BayesEvidence, e: EvidenceEvent, ids: readonly string[], up: boolean, about?: string): string {
+  const fact = eventZh(obs, e, about, up);
+  if (e.kind === 'proposal' || e.kind === 'ballot') return `${fact}${flowTail(obs, ev, e, ids, up, about === undefined ? undefined : plainSeat(obs, about))}`;
+  if (e.kind === 'quest') {
+    const q = obs.questHistory.find((x) => x.round === e.round);
+    const reds = about !== undefined && !up && q && failCards(q) > 0 && q.team.includes(about) ? blamedFor(obs, ev, q, about) : [];
+    return q && reds.length > 0 ? `出過第 ${q.round} 局失敗的任務，不過那 ${failCards(q)} 張失敗它算在 ${plainSeats(obs, reds)} 頭上` : fact;
+  }
+  const l = lakeRead(obs, e.index);
+  if (!l || l.targetId === obs.myPlayerId) return fact;
+  if (ids.includes(l.targetId)) return l.bad === up ? fact : `${fact}，可是它懷疑 ${plainSeat(obs, l.holderId)}`;
+  const target = plainSeat(obs, l.targetId);
+  if (!l.own && ids.includes(l.holderId)) return `${fact}，${up ? '可是它' : '它也'}${l.bad === up ? '比較相信' : '懷疑'} ${target}`;
+  const mates = failedWith(obs, l.targetId, ids);
+  if (about !== undefined) return `跟 ${target} 一起出過失敗的任務，而 ${target} ${eventZh(obs, e, l.targetId)}`;
+  return `${fact}（${mates.length > 0 ? `${target} 跟 ${plainSeats(obs, mates)} 一起出過失敗的任務` : `${target} 不在這隊上`}）`;
+}
+
+/** 一家的理由：推動它在後驗裡那個判斷、而且說得出道理的那件事（`tells`），沒有就 null（呼叫端寫「先保留」）。 */
 function seatWhyOf(obs: PlayerObservation, ev: BayesEvidence): SeatWhy {
   return (id, up) => {
     if (obs.myRole === 'merlin' && obs.knownEvils.includes(id)) return '是它親眼看到的紅方';
     // 派西的拇指：兩根裡有一根是莫甘娜，嫌疑來自角色資訊，不是哪一件紀錄。
     if (up && (obs.knownWizards ?? []).includes(id)) return '是它看到的拇指之一（兩根拇指裡有一位是莫甘娜）';
-    const d = ev.seatDriver(id, up);
-    if (d) return `${eventZh(obs, d.ev, id, up)}${flowTail(obs, ev, d.ev, [id], up, plainSeat(obs, id))}`;
-    // 後驗幾乎確定、又找不到單一件事：公開邏輯推得出來才標【邏輯】，否則說是它讀的紀錄（【經驗】）。
+    const d = ev.seatDriver(id, up, (e) => tells(obs, ev, e, [id], up));
+    if (d) return whyZh(obs, ev, d.ev, [id], up, id);
+    // 後驗幾乎確定、又說不出是哪一件事：公開邏輯推得出來才標【邏輯】，否則說是它讀的紀錄（【經驗】）。
     const s = ev.share(id);
-    if (up && s >= 0.999) {
-      return ev.provenSeat(id) === 'red' ? `照${readBasis(obs)}推得出他一定是紅方（不只靠一件事）【邏輯】` : '照它讀的紀錄幾乎一定是紅方（不是單靠哪一件事）【經驗】';
-    }
-    if (!up && s <= 0.001) {
-      return ev.provenSeat(id) === 'good' ? `照${readBasis(obs)}推得出他一定是好人（不只靠一件事）【邏輯】` : '照它讀的紀錄幾乎一定是好人（不是單靠哪一件事）【經驗】';
-    }
+    if (up && s >= 0.999) return ev.provenSeat(id) === 'red' ? `照${readBasis(obs)}推得出他一定是紅方【邏輯】` : '照它讀的紀錄幾乎一定是紅方【經驗】';
+    if (!up && s <= 0.001) return ev.provenSeat(id) === 'good' ? `照${readBasis(obs)}推得出他一定是好人【邏輯】` : '照它讀的紀錄幾乎一定是好人【經驗】';
     return null;
   };
 }
@@ -952,6 +1053,7 @@ function voteRead(obs: PlayerObservation, team: readonly string[], path: string,
  * - 公開邏輯推得出隊上一定有紅的：少了就推不出來的那件事【邏輯】；
  * - 被湖宣告壞人的：哪一次湖。
  * 其他路徑（第 1、2 局正常票、隊長、尾家…）規則本身就是理由，不另外附。
+ * `told`：「它怎麼看」已經說過為什麼懷疑的那幾家，反對時只說隊上有他，不再說一次原因。
  * （export 給測試用。）
  */
 export function voteEvidence(
@@ -961,6 +1063,7 @@ export function voteEvidence(
   path: string | undefined,
   ev: BayesEvidence | null,
   tuning: Readonly<AgentTuning>,
+  told: readonly string[] = [],
 ): string[] {
   if (!path) return [];
   const others = team.filter((id) => id !== obs.myPlayerId);
@@ -976,8 +1079,12 @@ export function voteEvidence(
     const evv = read.opts && JSON.stringify(read.opts) !== JSON.stringify(ev.opts) ? BayesEvidence.withOpts(obs, read.opts) ?? ev : ev;
     const n = ZH_COUNT[k] ?? String(k);
     const top = evv.teamTop(others, k);
-    // 先找推動這一票的那一件事（跟 seatWhyOf 同一個順序）：單靠一件事就到定局的，引用那一件，不說「不只靠一件事」。
-    const d = evv.teamDriver(team, !approve, top.length === 1 ? top[0] : undefined, k);
+    // 先找推動這一票、說得出道理的那一件事（跟 seatWhyOf 同一個順序）：單靠一件事就到定局的，引用那一件，不說「不只靠一件事」。
+    const near = [...top, ...others.filter((id) => !top.includes(id))];
+    const d = evv.teamDriver(team, !approve, top.length === 1 ? top[0] : undefined, k, (e) => tells(obs, evv, e, near, !approve));
+    const why = d ? whyZh(obs, evv, d.ev, near, !approve) : '';
+    // 有一件事推得動、只是說不出道理時，不說「不是單靠哪一件事」。
+    const alone = (s: string): string => (evv.teamDriver(team, !approve, undefined, k) ? '' : s);
     if (!d) {
       // 找不到單一件事、這一票讀的量又已經是定局（拿掉任何一件都一樣）：直接說，不寫「先保留」——只在方向跟這一票一致時
       // （反對＋一定有紅、贊成＋不可能有紅）。公開邏輯推得出來的標【邏輯】；只是後驗幾乎確定（概似壓下去的）標【經驗】。
@@ -985,14 +1092,14 @@ export function voteEvidence(
       if (!approve && p >= 0.999) {
         const reds = k >= 2 ? `至少${n}個紅` : '紅';
         return [evv.provenTeam(team, k) === 'red'
-          ? `照${readBasis(obs)}推得出這隊一定有${reds}（不只靠一件事）【邏輯】`
-          : `照它讀的紀錄，這隊幾乎一定有${reds}（不是單靠哪一件事）【經驗】`];
+          ? `照${readBasis(obs)}推得出這隊一定有${reds}${alone('（不只靠一件事）')}【邏輯】`
+          : `照它讀的紀錄，這隊幾乎一定有${reds}${alone('（不是單靠哪一件事）')}【經驗】`];
       }
       if (approve && p <= 0.001) {
         const none = k >= 2 ? `${n}個紅` : '紅';
         return [evv.provenTeam(team, k) === 'clean'
-          ? `照${readBasis(obs)}推得出這隊不可能有${none}（不只靠一件事）【邏輯】`
-          : `照它讀的紀錄，這隊幾乎不可能有${none}（不是單靠哪一件事）【經驗】`];
+          ? `照${readBasis(obs)}推得出這隊不可能有${none}${alone('（不只靠一件事）')}【邏輯】`
+          : `照它讀的紀錄，這隊幾乎不可能有${none}${alone('（不是單靠哪一件事）')}【經驗】`];
       }
     }
     if (top.length === 0) {
@@ -1000,16 +1107,17 @@ export function voteEvidence(
       // 但找得到推動這一票的那件事就照樣引用（贊成＝拿掉它就比較不放心；反對＝拿掉它就比較放心），不整段丟掉。
       if (!d) return [];
       return approve
-        ? [`照它讀的紀錄，這隊湊不到${n}個紅，主要因為${eventZh(obs, d.ev)}${flowTail(obs, evv, d.ev, others, false)}；少了這件事，它會比較不放心這隊【經驗】`]
-        : [`讓它不放心這隊的主要是：${eventZh(obs, d.ev)}${flowTail(obs, evv, d.ev, others, true)}；少了這件事，它會比較放心這隊【經驗】`];
+        ? [`照它讀的紀錄，這隊湊不到${n}個紅，主要因為${why}；少了這件事，它會比較不放心這隊【經驗】`]
+        : [`讓它不放心這隊的主要是：${why}；少了這件事，它會比較放心這隊【經驗】`];
     }
+    if (!approve && k === 1 && told.includes(top[0])) return [`隊上有它最懷疑的 ${plainSeat(obs, top[0])}【經驗】`];
     const who = k >= 2
-      ? `要這隊出${n}張失敗，得有${n}個紅，最可能是 ${plainSeats(obs, top)} 都是紅`
-      : `要這隊有紅，最可能是 ${plainSeat(obs, top[0])} 是紅`;
-    if (!d) return [`${who}；不過沒有哪一件紀錄特別${approve ? '替這隊擔保' : '指向這隊'}，先保留`];
+      ? `要這隊出${n}張失敗，得有${n}個紅，最可能是 ${plainSeats(obs, top)}`
+      : `要這隊有紅，最可能是 ${plainSeat(obs, top[0])}`;
+    if (!d) return [approve ? `${who}，不過沒有哪一件紀錄特別指向${top.length > 1 ? '他們' : '他'}【經驗】` : `${who}（照整體的紀錄，說不出單獨哪一件事）【經驗】`];
     return approve
-      ? [`${who}，可是${eventZh(obs, d.ev)}${flowTail(obs, evv, d.ev, top, false)}；少了這件事，它會比較不放心這隊【經驗】`]
-      : [`${who}；讓它不放心這隊的主要是：${eventZh(obs, d.ev)}${flowTail(obs, evv, d.ev, top, true)}；少了這件事，它會比較放心這隊【經驗】`];
+      ? [`${who}，可是${why}；少了這件事，它會比較不放心這隊【經驗】`]
+      : [`${who}；讓它不放心這隊的主要是：${why}；少了這件事，它會比較放心這隊【經驗】`];
   }
   const proven = path.match(PROVEN_VOTE);
   if (proven) {
@@ -1075,12 +1183,19 @@ export function explainTeamProposal(obs: PlayerObservation, teamIds: readonly st
   parts.push(teamIds.includes(obs.myPlayerId) ? '隊上含自己' : '隊上不含自己');
   const known = new Set(obs.knownEvils);
   const knownOnTeam = teamIds.filter((id) => known.has(id) && id !== obs.myPlayerId);
-  // 白話「所以」：facts＝跟引擎理由無關的事實（引擎的決定被換掉時也留著）。
-  const facts: string[] = [];
+  // 白話「所以」：facts＝跟引擎理由無關的事實（引擎的決定被換掉時也留著）；`said` = 引擎的理由已經說了什麼。
+  const facts = (said: string, derived: boolean): Part[] => {
+    if (seesAllies(obs)) return [plainAlliesOn(obs, teamIds, said)];
+    const thumbs = (obs.knownWizards ?? []).filter((id) => teamIds.includes(id));
+    return [
+      knownOnTeam.length > 0 && `注意：隊上有它親眼看到的紅方 ${plainSeats(obs, knownOnTeam)}`,
+      // 從頭推到尾的理由已經說了帶不帶拇指。
+      obs.myRole === 'percival' && thumbs.length > 0 && !derived && `隊上帶了拇指 ${plainSeats(obs, thumbs)}`,
+    ];
+  };
   let ranked: Ranked[] | null = null;
   if (obs.myTeam === 'evil' && !isOberon(obs)) {
     parts.push(`隊上的紅方隊友：${seatsTxt(obs, knownOnTeam)}`);
-    facts.push(plainAlliesOn(obs, teamIds));
   } else {
     if (isOberon(obs)) parts.push(OBERON_NOTE);
     ranked = rankRedSuspicion(obs);
@@ -1091,8 +1206,6 @@ export function explainTeamProposal(obs: PlayerObservation, teamIds: readonly st
     if (knownOnTeam.length > 0) parts.push(`注意：隊上有自己知道的紅方 ${seatsTxt(obs, knownOnTeam)}`);
     const wizards = (obs.knownWizards ?? []).filter((id) => teamIds.includes(id));
     if (obs.myRole === 'percival' && wizards.length > 0) parts.push(`帶了梅林／莫甘娜候選 ${seatsTxt(obs, wizards)}`);
-    if (knownOnTeam.length > 0) facts.push(`注意：隊上有它親眼看到的紅方 ${plainSeats(obs, knownOnTeam)}`);
-    if (obs.myRole === 'percival' && wizards.length > 0) facts.push(`隊上帶了拇指 ${plainSeats(obs, wizards)}`);
   }
   const base: DecisionExplanation = {
     reason: `${parts.join('；')}。`,
@@ -1107,10 +1220,25 @@ export function explainTeamProposal(obs: PlayerObservation, teamIds: readonly st
     const ev = evidenceFor(obs, agent);
     // 第 1 局不疊人（`loyalR1Spread`）換掉的隊：人選是照前面的提議挑的，不拿後驗的嫌疑比較來解釋（#544）。
     const spread = ranked && replay && !replay.mismatch && r1SpreadReplaced(replay.summary) ? r1SpreadTxt(obs, teamIds, tuningOf(agent)) : null;
-    const compare = spread ?? (ranked ? plainTeamCompare(obs, teamIds, ev ? ev.ranked() : ranked, ev ? seatWhyOf(obs, ev) : undefined) : null);
-    const choice = choiceTxt(obs, real, `它派 ${plainSeats(obs, teamIds)}（${self}）`, [replay?.plain, compare], facts, replay);
+    const derived = replay?.derived === true && !replay.mismatch;
+    const compare = spread ?? (ranked && !derived ? plainTeamCompare(obs, teamIds, ev ? ev.ranked() : ranked, ev ? seatWhyOf(obs, ev) : undefined) : null);
+    const said = replay?.plain ? untoldTeam(obs, teamIds, replay.plain) : '';
+    const choice = choiceTxt(obs, real, `它派 ${plainSeats(obs, teamIds)}（${self}）`, [said, compare], facts(replay?.mismatch ? '' : said, derived), replay);
     return { ...withReplay(base, replay), plain: plainOf(obs, 'team_propose', choice, readTxt(obs, ev)) };
   });
+}
+
+/**
+ * 引擎的理由裡跟前後重複的拿掉：這一隊前面（「它派 3、4、5家」）已經說了，開頭的「派345：」、結尾的「。派3、4、5家」不再說一次；
+ * 派西的兩個世界「它怎麼看」已經說了。
+ */
+function untoldTeam(obs: PlayerObservation, team: readonly string[], plain: string): string {
+  const seats = plainSeats(obs, team).replace(/ /g, '');
+  const digits = seats.replace(/[、家]/g, '');
+  return plain
+    .replace(new RegExp(`^派(?:${digits}|${seats})(?:$|[：；])`), '')
+    .replace(new RegExp(`。派${seats}(?=$|。)`), '')
+    .replace(/^派西維爾把兩根拇指分成兩個世界來讀（[^）]*）。(?=.)/, '');
 }
 
 /** 重算的派隊最後是第 1 局不疊人（`loyalR1Spread`，ForwardAgent）換的（之後還有別的規則換過人選的，人選就不是它決定的）。 */
@@ -1158,16 +1286,13 @@ export function explainTeamVote(obs: PlayerObservation, approve: boolean, agent?
   if (seriousHumanError(obs, team)) parts.push(SERIOUS_HUMAN_ERROR_TEXT);
   const known = new Set(obs.knownEvils);
   const knownOnTeam = team.filter((id) => known.has(id) && id !== obs.myPlayerId);
-  const facts: string[] = [];
   if (obs.myTeam === 'evil' && !isOberon(obs)) {
     parts.push(`隊上的紅方隊友：${seatsTxt(obs, knownOnTeam)}`);
-    facts.push(plainAlliesOn(obs, team));
   } else {
     if (isOberon(obs)) parts.push(OBERON_NOTE);
     const onTeamRanked = rankRedSuspicion(obs, team);
     if (onTeamRanked.length > 0) parts.push(topTxt(obs, '隊上最可疑', onTeamRanked));
     if (knownOnTeam.length > 0) parts.push(`隊上有自己知道的紅方 ${seatsTxt(obs, knownOnTeam)}`);
-    if (knownOnTeam.length > 0) facts.push(`隊上有它親眼看到的紅方 ${plainSeats(obs, knownOnTeam)}`);
   }
   const base: DecisionExplanation = {
     reason: `${approve ? '贊成' : '反對'}：${parts.join('；')}。`,
@@ -1179,8 +1304,11 @@ export function explainTeamVote(obs: PlayerObservation, approve: boolean, agent?
     const replay = replayRule(obs, agent, real);
     // 證據只附推動這一票的那條路徑讀的東西（voteEvidence）；引擎的決定被換掉時不附（choiceTxt）。
     const ev = evidenceFor(obs, agent);
-    const evidence = replay && !replay.mismatch ? voteEvidence(obs, team, approve, replay.path, ev, tuningOf(agent)) : [];
-    const choice = choiceTxt(obs, real, `它投${approve ? '贊成' : '反對'}（${voteKindTxt(onTeam, approve)}）`, [replay?.plain, ...evidence], facts, replay);
+    const told = ev ? plainMostSuspected(obs, ev.ranked()).filter((id) => seatWhyOf(obs, ev)(id, true) !== null) : [];
+    const evidence = replay && !replay.mismatch ? voteEvidence(obs, team, approve, replay.path, ev, tuningOf(agent), told) : [];
+    const fact = seesAllies(obs) ? plainAlliesOn(obs, team, replay?.mismatch ? '' : replay?.plain)
+      : knownOnTeam.length > 0 && `隊上有它親眼看到的紅方 ${plainSeats(obs, knownOnTeam)}`;
+    const choice = choiceTxt(obs, real, `它投${approve ? '贊成' : '反對'}（${voteKindTxt(onTeam, approve)}）`, [replay?.plain, ...evidence], [fact], replay);
     return { ...withReplay(base, replay), plain: plainOf(obs, 'team_vote', choice, readTxt(obs, ev)) };
   });
 }
@@ -1215,7 +1343,7 @@ export function explainQuestCard(obs: PlayerObservation, card: 'success' | 'fail
     const replay = replayRule(obs, agent, { type: 'quest_vote', vote: card });
     const facts = obs.myRole === 'oberon'
       ? `這局要 ${required} 張失敗才會失敗；奧伯倫看不到隊友，不知道隊上還有沒有其他紅方`
-      : `這局要 ${required} 張失敗才會失敗；隊上它認得的紅方（含自己）有 ${visible.length} 位：${plainSeats(obs, visible)}`;
+      : `這局要 ${required} 張失敗才會失敗；隊上它認得的紅方${visible.length > 1 ? `（含自己）有 ${visible.length} 位：${plainSeats(obs, visible)}` : '只有它自己'}`;
     const choice = choiceTxt(obs, { type: 'quest_vote', vote: card }, `它${card === 'fail' ? '出失敗' : '出成功'}`, [replay?.plain], [facts], replay);
     return { ...withReplay(base, replay), plain: plainOf(obs, 'quest_card', choice) };
   });
@@ -1269,8 +1397,10 @@ function explainGoodLakeInfo(
     // 所以不寫「公開紀錄裡對他的看法最分不出好壞」（那句只講了公開那一半，#604）。
     ? `${x} 還沒被任務或湖確認；照它自己的讀法推演湖到好人、湖到壞人兩種結果，湖他再宣告出來，最能幫全場分清楚誰好誰壞`
     : Math.round(me.pEvil * 100) === Math.round(leastRed * 100)
-      ? `${x} 是${readBasis(obs) === '公開紀錄' ? '公開紀錄裡' : '它把公開紀錄和它看到的拇指放在一起讀時'}最像好人、又還沒確認的人`
-      : `${x} 還沒被任務或湖確認，湖完它自己知道他的好壞，全場聽到它的宣告`;
+      ? `${x} 是${readBasis(obs) === '公開紀錄' ? '公開紀錄裡' : `它把${readBasis(obs)}放在一起讀時`}最像好人、又還沒確認的人`
+      : analysis.trustWeight > 0 && byScore[0].id === targetId
+        ? `${x} 還沒被任務或湖確認；湖他既能讓全場分清楚一些，他又夠像好人、下一湖接得下去：兩件事一起看他最合適`
+        : `${x} 還沒被任務或湖確認，湖完它自己知道他的好壞，全場聽到它的宣告`;
   // 逐隊說（這次真的拿掉人的那幾支、照開著的位元）：自己坐過的兩張失敗隊（位元 1）和其他的（位元 2）。說的是那一隊的其他隊員（推論的對象）。
   const plain = [
     '湖中是用來找好人（〈湖中女神〉）',
@@ -1285,13 +1415,13 @@ function explainGoodLakeInfo(
     why,
     analysis.trustWeight > 0
       ? '之後還有湖：湖到好人，下一湖就交到好人手上'
-      : '紅方已經兩勝（或這是最後一湖）：這一湖只為了下一局的組合',
+      : `${questScore(obs).evil >= 2 ? '紅方已經兩勝' : '這是最後一湖'}：這一湖只為了下一局的組合`,
     analysis.droppedLakes ? '先前的湖宣告彼此矛盾，這次沒有採用它們' : '',
   ].filter(Boolean).join('；');
   return { parts, redRanked, plain };
 }
 
-const LAKE_REF_NOTE = '（湖誰還牽涉到其他規則，這裡列的是它當時看得到的參考資料，不代表就是這個原因）';
+const LAKE_REF_NOTE = '（湖誰還看其他規則，這裡只列它當時看得到的參考資料，不一定就是這個原因）';
 
 export function explainLakeTarget(
   obs: PlayerObservation,
@@ -1374,7 +1504,7 @@ export function explainLakeTarget(
   if (avoid.has(targetId)) parts.push('注意：目標是自己已知身分的人，這次湖得不到新資訊');
   const where = allTied(ranked) ? '候選看起來都差不多可疑' : `${plainSeat(obs, targetId)} ${standTxt(ranked, targetId, '是可以湖的人裡最可疑的', '是可以湖的人裡最不可疑的', '在可以湖的人裡不是最可疑、也不是最不可疑的')}`;
   const choice = [
-    `${pick}（${plainSeat(obs, targetId)} ${questRecordTxt(obs, targetId)}）`,
+    `${pick}（${[...plainSeatFacts(obs, targetId, true), ...plainSeatFacts(obs, targetId, false)].join('、') || '還沒出過任務'}）`,
     `照公開紀錄，${where}`,
     avoid.has(targetId) ? `注意：${plainSeat(obs, targetId)} 的身分它已經知道，這次湖得不到新資訊` : '',
   ].filter(Boolean).join('。');
