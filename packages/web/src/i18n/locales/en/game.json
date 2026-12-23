@@ -1,15 +1,4 @@
 {
-  "role": {
-    "merlin": "Merlin",
-    "percival": "Percival",
-    "loyal": "Loyal Servant",
-    "assassin": "Assassin",
-    "morgana": "Morgana",
-    "mordred": "Mordred",
-    "oberon": "Oberon",
-    "minion": "Minion of Mordred",
-    "unknown": "Unknown"
-  },
   "roleLabel": {
     "merlin": "Merlin",
     "percival": "Percival",
@@ -20,33 +9,6 @@
     "oberon": "Oberon",
     "minion": "Minion of Mordred",
     "unknown": "Unknown"
-  },
-  "vote": {
-    "approve": "Approve",
-    "reject": "Reject",
-    "approved": "Approved",
-    "rejected": "Rejected",
-    "success": "Success",
-    "fail": "Fail",
-    "approveCount": "{{count}} approve",
-    "rejectCount": "{{count}} reject"
-  },
-  "result": {
-    "loyalWins": "Loyal Wins",
-    "evil": "Evil"
-  },
-  "quest": {
-    "title": "Quest",
-    "leader": "Leader",
-    "team": "Team",
-    "round": "Round {{round}}",
-    "proposal": "Proposal #{{n}}"
-  },
-  "room": {
-    "playerCount": "{{count}}-player game",
-    "waiting": "Waiting for players…",
-    "start": "Start Game",
-    "leave": "Leave Room"
   },
   "header": {
     "loyalViewOn": "Switch to loyal view (hide role hints)",
@@ -69,9 +31,6 @@
     "questTurn": "⚔️ You are on the quest — vote success or fail",
     "ladyTurn": "🔮 You hold the Lady — inspect a player",
     "assassinTurn": "🗡️ You are the Assassin — choose your target"
-  },
-  "questResult": {
-    "roundLabel": "Quest {{round}}"
   },
   "lady": {
     "title": "🔮 Lady of the Lake",
@@ -153,23 +112,5 @@
   "missionTrack": {
     "rejectLabel": "Reject:",
     "evilWinsReject": "Evil Wins!"
-  },
-  "roleAvatar": {
-    "merlinShort": "梅",
-    "percivalShort": "派",
-    "loyalShort": "忠",
-    "assassinShort": "刺",
-    "morganaShort": "娜",
-    "mordredShort": "德",
-    "oberonShort": "奧",
-    "minionShort": "爪"
-  },
-  "bot": {
-    "label": "AI Bot",
-    "labelShort": "AI",
-    "newbie": "AI",
-    "core": "AI",
-    "expert": "AI",
-    "fillTitle": "Add AI Bot"
   }
 }

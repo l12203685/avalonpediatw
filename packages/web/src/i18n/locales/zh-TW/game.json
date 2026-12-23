@@ -1,15 +1,4 @@
 {
-  "role": {
-    "merlin": "梅林",
-    "percival": "派西維爾",
-    "loyal": "忠臣",
-    "assassin": "刺客",
-    "morgana": "莫甘娜",
-    "mordred": "莫德雷德",
-    "oberon": "奧伯倫",
-    "minion": "爪牙",
-    "unknown": "未知"
-  },
   "roleLabel": {
     "merlin": "梅林",
     "percival": "派西維爾",
@@ -20,33 +9,6 @@
     "oberon": "奧伯倫",
     "minion": "爪牙",
     "unknown": "未知"
-  },
-  "vote": {
-    "approve": "通過",
-    "reject": "否決",
-    "approved": "通過",
-    "rejected": "否決",
-    "success": "成功",
-    "fail": "失敗",
-    "approveCount": "{{count}} 贊成",
-    "rejectCount": "{{count}} 反對"
-  },
-  "result": {
-    "loyalWins": "平民勝",
-    "evil": "邪惡方"
-  },
-  "quest": {
-    "title": "任務",
-    "leader": "隊長",
-    "team": "隊伍",
-    "round": "第 {{round}} 輪",
-    "proposal": "第 {{n}} 次提案"
-  },
-  "room": {
-    "playerCount": "{{count}} 人局",
-    "waiting": "等待玩家加入…",
-    "start": "開始遊戲",
-    "leave": "離開房間"
   },
   "header": {
     "loyalViewOn": "切換成忠臣視角（隱藏角色資訊）",
@@ -69,9 +31,6 @@
     "questTurn": "⚔️ 你在任務隊伍中！請投票成功或失敗",
     "ladyTurn": "🔮 你持有湖中女神！選擇一位玩家查看陣營",
     "assassinTurn": "🗡️ 你是刺客！選擇目標刺殺梅林"
-  },
-  "questResult": {
-    "roundLabel": "第 {{round}} 關任務"
   },
   "lady": {
     "title": "🔮 湖中女神",
@@ -153,23 +112,5 @@
   "missionTrack": {
     "rejectLabel": "否決:",
     "evilWinsReject": "邪惡方獲勝！"
-  },
-  "roleAvatar": {
-    "merlinShort": "梅",
-    "percivalShort": "派",
-    "loyalShort": "忠",
-    "assassinShort": "刺",
-    "morganaShort": "娜",
-    "mordredShort": "德",
-    "oberonShort": "奧",
-    "minionShort": "爪"
-  },
-  "bot": {
-    "label": "AI 機器人",
-    "labelShort": "AI",
-    "newbie": "AI",
-    "core": "AI",
-    "expert": "AI",
-    "fillTitle": "加入 AI 機器人"
   }
 }

@@ -1,12 +1,7 @@
 {
-  "title": "個人資訊",
   "headerTitle": "個人資料",
-  "recentGames": "近期遊戲",
   "winRate": "勝率",
-  "wins": "勝",
-  "totalGames": "總場數",
   "totalGamesLabel": "總場次",
-  "rank": "段位",
   "viewReplay": "查看遊戲紀錄",
   "follow": {
     "followSuccess": "已追蹤 {{name}}",
@@ -21,7 +16,6 @@
   "displayNamePlaceholder": "1-40 個字",
   "photoUrlLabel": "大頭照連結 (http(s) URL，留空則清除)",
   "noGamesShort": "尚無遊戲記錄",
-  "loading": "載入中…",
   "saving": "儲存中…",
   "save": "儲存",
   "cancel": "取消",
