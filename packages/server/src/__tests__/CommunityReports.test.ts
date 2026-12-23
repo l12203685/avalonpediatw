@@ -289,7 +289,7 @@ describe('LINE／文字指令的回覆', () => {
     expect(await answerCommunityTextCommand('今天天氣好', { platform: 'line', deps: deps() })).toBeNull();
   });
 
-  it('/認領 → 「已送出，等管理者核准」；格式錯誤用中文說明、不發文', async () => {
+  it('/認領 → 「已送出，等站長核准」；格式錯誤用中文說明、不發文', async () => {
     const d = fakeDc();
     const text = await answerCommunityTextCommand('/認領 星野路 小路 Kip', { platform: 'line', userId: 'U1', deps: { ...deps(), fetchImpl: d.fetchImpl } });
     expect(text).toMatch(new RegExp(`^${CLAIM_RECEIVED_TEXT}（編號 #C[0-9A-Z]{8}）$`));

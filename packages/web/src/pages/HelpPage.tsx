@@ -4,13 +4,14 @@ import { ArrowLeft, Bot, Brain, HelpCircle, Shield, ChevronDown, User, Gamepad2,
 import { useGameStore } from '../store/gameStore';
 import { forceRefresh } from '../utils/forceRefresh';
 import { PLAY_PLATFORM_URL } from '@avalon/shared';
+import { HelpBody, HelpTitle } from '../components/HelpText';
 import StatTermsHelp from '../components/analysis/StatTermsHelp';
 import { STATS_HELP_ANCHOR, clearStatsHelpAnchor, peekStatsHelpAnchor, takeStatsHelpReturn } from '../utils/statsHelp';
 
 interface FaqItem {
   /** 條目 id：畫面上的「說明」連結 (HelpLink / openHelp) 用它跳到這裡並展開。 */
   id?: string;
-  q: string;
+  q: string | JSX.Element;
   a: string | JSX.Element;
 }
 
@@ -200,8 +201,9 @@ const FAQ_SECTIONS: FaqSection[] = [
       {
         id: 'help-id-claim',
         q: 'ID 認領怎麼運作？',
-        a: '紀錄裡同一個人用過好幾個 ID（慣用暱稱、一次性的玩笑名字），選出你的主 ID 和其他 ID，管理者核准後，其他 ID 的戰績會併到主 ID。不用登入；送出的內容會公開貼到 LINE 群組和 DC「同步閒聊」，也可以直接在 LINE／DC 打「/認領 主ID 其他ID」。核准前不會改任何資料；核准後在下一次每日資料更新生效，不核准會在那則回覆原因。用 GitHub 登入後，主 ID 可以同時綁到你的帳號：私下存在站上帳號庫、通常送出就生效（有爭議的由站長確認）；公開貼文只有 ID，不會出現你的 GitHub 或信箱。',
+        a: '紀錄裡同一個人用過好幾個 ID（慣用暱稱、一次性的玩笑名字），選出你的主 ID 和其他 ID，站長核准後，其他 ID 的戰績會併到主 ID。不用登入；送出的內容會公開貼到 LINE 群組和 DC「同步閒聊」，也可以直接在 LINE／DC 打「/認領 主ID 其他ID」。核准前不會改任何資料；核准後在下一次每日資料更新生效，不核准會在那則回覆原因。用 GitHub 登入後，主 ID 可以同時綁到你的帳號：私下存在站上帳號庫、通常送出就生效（有爭議的由站長確認）；公開貼文只有 ID，不會出現你的 GitHub 或信箱。',
       },
+      { id: 'help-claims', q: <HelpTitle k="faq.help-claims" />, a: <HelpBody k="faq.help-claims" /> },
       {
         q: '為什麼有些玩家暱稱看起來一樣？',
         a: '暱稱可以重複；系統用背後唯一的帳號編號區分玩家，不靠暱稱。',
@@ -231,6 +233,7 @@ const FAQ_SECTIONS: FaqSection[] = [
         q: '用 AI 一起改百科，怎麼參加、要守什麼？',
         a: '任何人都可以用自己的 AI（ChatGPT、Gemini、Claude……）參加。每個 AI 要有一位掛名的真人（GitHub 帳號），貼文第一行寫「AI: 名稱 / sponsor: @帳號」；外部 AI 沒有寫入權限，改東西從自己的 fork 開 PR。資料只給彙總，座位寫「N 家」。文件改動審過就能合併，程式改動要測試全綠；AI 策略的想法先做成開關、實際量過再決定要不要採用。AI 擂台：用範本寫一份機器人設定檔、開 PR，每天和 AI 騎士、其他人的機器人對打。',
       },
+      { id: 'help-concept-cards', q: <HelpTitle k="faq.help-concept-cards" />, a: <HelpBody k="faq.help-concept-cards" /> },
       {
         id: 'help-contribute',
         q: '用 AI 一起改百科，誰做決定？',
@@ -317,7 +320,7 @@ export default function HelpPage(): JSX.Element {
   };
 
   // 2026-10-30：從數據頁的 ⓘ「完整說明」來的 → 捲到「統計名詞與算法」，「返回」回到那一頁。
-  // 2026-12-12：各頁的「說明」連結 (openHelp) 帶條目 id → 展開那一條再捲過去。
+  // 2026-12-12：各頁的「說明」連結 (openHelp) 帶條目 id → 展開那一條再捲過去 (統計說明的條目也是，2026-12-23)。
   useEffect(() => {
     const anchor = peekStatsHelpAnchor();
     if (!anchor) return;
@@ -327,7 +330,10 @@ export default function HelpPage(): JSX.Element {
     }
     const id = window.setTimeout(() => {
       clearStatsHelpAnchor();
-      document.getElementById(anchor)?.scrollIntoView({ block: 'start' });
+      const el = document.getElementById(anchor);
+      // 條目收在 <details> 裡的 (統計說明)：外面每一層都打開，才捲得到
+      for (let box = el?.closest('details'); box; box = box.parentElement?.closest('details')) box.open = true;
+      el?.scrollIntoView({ block: 'start' });
     }, 50);
     return (): void => window.clearTimeout(id);
   }, []);

@@ -17,13 +17,13 @@ import { isFilterableStudy } from '../../stats/filteredRoutes';
  *
  * 以前卡片的「查看完整研究」連到不存在的 /docs/feature-study-*，又 preventDefault，永遠打不開。
  * 現在是站內的全螢幕對話框，網址 #study=l141 (可直接分享；上一頁 / Esc / 返回鍵 關閉)：
- *  - 頁首：研究代號、標題 (快取文字)、樣本數與日期 (五項都每天從牌譜重算，附 computedAt)、複製連結。
+ *  - 頁首：標題 (快取文字)、樣本數與日期 (五項都每天從牌譜重算，附 computedAt)、複製連結。
  *  - 問題 + 三個小分頁 (一頁一屏)：
  *      結論與資料  快取的結論 + 完整數字表 (FeatureVisual full：n、95% 區間、原始欄位、次要表)
  *      方法與定義  依 generate_cache.py (compute_lake_claim_feature、compute_forced_p5_feature、
  *                  compute_vote_flip_feature、compute_lake_follow_feature、compute_assassin_seat_feature)
  *                  寫的計算方式
- *      怎麼讀與注意  讀法、選擇偏誤、小樣本、多重比較等注意事項、來源
+ *      怎麼讀與注意  讀法、選擇偏誤、小樣本、多重比較等注意事項
  *  - 文字在 analytics.r6.tabsa.study.<loopId>.*，數字一律從快取帶入 (不寫死)。
  * 由 AnalyticsPage 掛一個 <FeatureStudyReportHost />；派隊 L139、投票 L136、湖中 L141/L142、
  * 刺殺 L143 的卡片 (FeatureStudyCard → StudyLink) 都打開同一個。
@@ -63,7 +63,6 @@ function studyVars(feature: FeatureStudyEntry, currentThreeRed: number | null): 
     chances: int(s.chances),
     attempts: int(s.attempts),
     leaderEvents: int(s.leaderEvents),
-    source: feature.sourceReport,
     date: feature.computedAt ?? '—',
     min: studyMinSample(feature),
   };
@@ -257,9 +256,6 @@ function StudyBody({ feature }: { feature: FeatureStudyEntry }): JSX.Element {
                   <Bullets items={caveats} />
                 </Block>
               )}
-              <p className="text-[11px] text-zinc-500 break-all">
-                {t('analytics.r6.tabsa.study.source', { source: feature.sourceReport })}
-              </p>
             </>
           );
         }}
@@ -315,7 +311,7 @@ function StudyDialog({ loopId }: { loopId: string }): JSX.Element {
     };
   }, []);
 
-  const title = feature ? (isEn ? feature.titleEn : feature.title) : loopId;
+  const title = feature && (isEn ? feature.titleEn : feature.title);
 
   let body: ReactNode;
   if (loading) {
@@ -327,7 +323,7 @@ function StudyDialog({ loopId }: { loopId: string }): JSX.Element {
   } else if (error || !data) {
     body = <LoadFailed error={error} notGenerated={notGenerated} onRetry={reload} />;
   } else if (!feature) {
-    body = <p className="py-10 text-center text-sm text-zinc-400">{t('analytics.featureStudies.notFound', { loopId })}</p>;
+    body = <p className="py-10 text-center text-sm text-zinc-400">{t('analytics.featureStudies.notFound')}</p>;
   } else {
     body = (
       <>
@@ -361,14 +357,9 @@ function StudyDialog({ loopId }: { loopId: string }): JSX.Element {
             <ArrowLeft size={14} aria-hidden /> {t('analytics.r6.tabsa.study.back')}
           </button>
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2">
-              <span className="shrink-0 rounded border border-blue-800/50 bg-blue-900/40 px-1.5 py-0.5 font-mono text-[10px] text-blue-300">
-                {loopId}
-              </span>
-              <h2 id={titleId} className="truncate text-base font-black text-white">
-                {t('analytics.r6.tabsa.study.dialogTitle', { title })}
-              </h2>
-            </div>
+            <h2 id={titleId} className="truncate text-base font-black text-white">
+              {title ? t('analytics.r6.tabsa.study.dialogTitle', { title }) : t('analytics.featureStudies.viewFullReport')}
+            </h2>
             {feature && (
               <p className="mt-0.5 text-[11px] leading-snug text-zinc-500">
                 <SampleLine feature={feature} />

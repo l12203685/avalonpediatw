@@ -84,7 +84,7 @@ export default function FeedbackButton(): JSX.Element {
                       data-testid="feedback-id-claim"
                       className="flex w-full items-center gap-1 text-left text-xs text-emerald-300 hover:text-emerald-200"
                     >
-                      <UserCheck size={12} className="flex-shrink-0" /> 紀錄裡你用過好幾個 ID？用「ID 認領」請管理者合併
+                      <UserCheck size={12} className="flex-shrink-0" /> 用過好幾個 ID？用「ID 認領」請站長合併
                     </button>
                     <a href={SYNC_CHANNEL_URL} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-0.5 text-xs text-zinc-400 hover:text-zinc-200">
                       到 DC 同步閒聊 <ExternalLink size={10} />

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import crosstab from '../../../data/opening11Crosstab.json';
+import HelpLink from '../../HelpLink';
 import { CROSSTAB_ANCHOR_ID } from './crosstabLink';
 
 /**
@@ -26,8 +27,7 @@ export default function OpeningCrosstab(): JSX.Element {
   return (
     <div id={CROSSTAB_ANCHOR_ID} className="scroll-mt-40 space-y-3" data-testid="opening-crosstab">
       <p className="text-xs leading-relaxed text-zinc-400">
-        忠臣 1家 第 1 局第一次派 3 人。列＝派自己／外灑 × 派了幾個 2～4家；欄＝派了幾個 6～9家（剩下的位子是 5家、0家）。
-        每格：上＝任務三藍率、粗體＝三藍活率、下＝局數。藍底／紅底＝三藍活率比預設高／低 3 個百分點以上；淡色＝少於 30 局，不能比。
+        忠臣坐 1家，第 1 局第一次派誰比較好？粗體＝藍方最後贏的比例；藍底／紅底＝比預設高／低，淡色＝局數太少。 <HelpLink anchor="help-crosstab" />
       </p>
       <div className="flex flex-wrap gap-1" role="group" aria-label="資料來源">
         {(Object.keys(CT.sources) as CtSource[]).map((k) => (
@@ -82,9 +82,8 @@ export default function OpeningCrosstab(): JSX.Element {
       })}
       <p className="text-[11px] leading-relaxed text-zinc-500">
         {src === 'selfplay'
-          ? '自我對打：忠臣 1家，1-1 從 120 種隊隨機挑一種，和同一手牌的預設逐局配對；「對預設」是三藍活率的配對差（百分點 ±95%）。只是量到的差，沒有推論原因。'
-          : `真人局：這一組共 ${Object.values(CT.defaults[src]).reduce((n, d) => n + d.n, 0).toLocaleString()} 局（牌譜總庫，狀態 ok／warn；四張表加總）。滑過格子看三藍活率 95% 區間。`}
-        {' '}分析的來龍去脈見 docs/ai/optimization_loop.md〈第 44c 回合〉。
+          ? '自我對打：和同一手牌的預設逐局比，只量到差距，沒有推論原因。'
+          : `真人局：四張表共 ${Object.values(CT.defaults[src]).reduce((n, d) => n + d.n, 0).toLocaleString()} 局；滑過格子看 95% 區間。`}
       </p>
     </div>
   );

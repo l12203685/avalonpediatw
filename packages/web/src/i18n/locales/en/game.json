@@ -164,7 +164,6 @@
     "pass": "The Lady passes to this player...",
     "pickTitle": "Choose a player to inspect their team alignment",
     "waitingDesc": "<holder>{{name}}</holder> is using the Lady of the Lake to inspect a player...",
-    "waitingNote": "(The Lady holder is inspecting a player's team alignment...)",
     "declareTitle": "Public declaration",
     "declareGood": "Declare Good",
     "declareEvil": "Declare Evil",
@@ -235,7 +234,7 @@
     "votingCount_other": "{{count}} team members voting…",
     "goodSideHint": "Good side can only vote success · Shortcut <key>S</key>",
     "evilSideHint": "Shortcuts: <success>S</success> Success · <fail>F</fail> Fail",
-    "oberonMustFailHint": "House rule \"Oberon must fail\" is on — you can only vote fail (success button hidden)",
+    "oberonMustFailHint": "House rule: Oberon can only vote fail",
     "countdownLabel": "Quest countdown"
   },
   "teamSelect": {
@@ -256,7 +255,7 @@
     "moreNeeded_one": "{{count}} more member needed",
     "moreNeeded_other": "{{count}} more members needed",
     "youAreLeaderBanner": "👑 YOU ARE THE LEADER",
-    "youAreLeaderInstruction": "Pick {{count}} team members before time runs out, or the system will auto-select for you.",
+    "youAreLeaderInstruction": "Tap avatars to pick {{count}} members; if time runs out, the system picks for you.",
     "timeoutWarning": "⚠ {{seconds}}s left — pick your team now!",
     "autoSelectHint": "If time runs out, the system auto-selects a team and moves to vote",
     "countdownLabel": "Team-select countdown",

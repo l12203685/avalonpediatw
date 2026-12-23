@@ -133,7 +133,7 @@ export default function IdClaimPage(): JSX.Element {
         <UserCheck size={22} className="text-emerald-400" /> ID 認領
       </h1>
       <p className="mt-1 text-sm leading-relaxed text-zinc-300">
-        用過好幾個 ID？管理者核准後，其他 ID 的戰績會併到你的主 ID。 <HelpLink anchor="help-id-claim" />
+        用過好幾個 ID？站長核准後，其他 ID 的戰績會併到你的主 ID。 <HelpLink anchor="help-id-claim" /> <HelpLink anchor="help-claims" text="三種認領差在哪？" />
       </p>
 
       <div className="mt-3 space-y-1 rounded-lg border border-sky-800/70 bg-sky-950/60 p-3 text-xs leading-relaxed text-sky-100" data-testid="id-claim-notice">
@@ -150,7 +150,7 @@ export default function IdClaimPage(): JSX.Element {
           <CheckCircle2 size={18} className="mt-0.5 flex-shrink-0 text-emerald-400" />
           <div className="min-w-0">
             <p className="font-semibold">已送出：{sent.main} ← {sent.others.join('、')}</p>
-            <p className="mt-0.5 text-xs text-emerald-200/90">等管理者核准，下次每日更新生效。還有別的 ID 可以再送一筆。</p>
+            <p className="mt-0.5 text-xs text-emerald-200/90">等站長核准，下次每日更新生效。還有別的 ID 可以再送一筆。</p>
             {sent.account?.ok && (
               <p className="mt-0.5 text-xs text-emerald-200/90" data-testid="id-claim-account-result">
                 {sent.account.text}{' '}

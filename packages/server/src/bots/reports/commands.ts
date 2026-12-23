@@ -43,10 +43,10 @@ export const CLAIM_USAGE: Record<ReportPlatform, string> = {
   discord: '/認領 主id 其他id',
 };
 export const REPORT_HELP_TEXT = '回報網站或文章的錯誤、建議（貼到 DC 同步閒聊＋LINE 群組，管理者每天處理）';
-export const CLAIM_HELP_TEXT = '紀錄裡同一個人用過好幾個 ID：請管理者合併到主 ID';
+export const CLAIM_HELP_TEXT = '紀錄裡同一個人用過好幾個 ID：請站長合併到主 ID';
 
 export const REPORT_RECEIVED_TEXT = '已收到，會在每天的處理裡看';
-export const CLAIM_RECEIVED_TEXT = '已送出，等管理者核准';
+export const CLAIM_RECEIVED_TEXT = '已送出，等站長核准';
 export const SUBMIT_UNAVAILABLE_TEXT = '現在送不出去（DC 暫時連不上），請稍後再試。';
 export const SUBMIT_RATE_LIMITED_TEXT = '送出太頻繁了，請過幾分鐘再試。';
 export const SUBMIT_REDELIVERY_TEXT = '這則已經處理過了，不會重複送出。';

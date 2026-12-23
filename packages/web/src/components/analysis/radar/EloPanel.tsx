@@ -14,6 +14,7 @@ import {
   type TheoryTrendGames,
 } from '../../../services/api';
 import { DEFAULT_TREND_VIEW, dayNumber, gamePoints, niceTicks, rollingMean, trendWindow, type TrendView } from './trendSeries';
+import HelpLink from '../../HelpLink';
 import { Takeaway } from '../ui';
 import { eloGlance } from '../core/glance';
 import { sentenceText } from '../core/glanceView';
@@ -127,7 +128,7 @@ export default function EloPanel({
       <div className="rounded-xl border border-gray-700 bg-zinc-950/70 px-1 py-2">
         <EloChart data={data} view={view} perGame={perGame} />
       </div>
-      <p className="mt-1.5 text-[11px] text-zinc-500">{t('analytics.elo.chartNote')}</p>
+      <p className="mt-1.5 text-[11px] text-zinc-500">{t('analytics.elo.chartNote')} <HelpLink anchor="help-trends" /></p>
     </div>
   );
 }

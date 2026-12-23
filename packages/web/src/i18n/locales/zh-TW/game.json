@@ -164,7 +164,6 @@
     "pass": "湖中女神將傳遞給此玩家...",
     "pickTitle": "選擇一位玩家查看其陣營",
     "waitingDesc": "<holder>{{name}}</holder> 正在使用湖中女神查看一位玩家的陣營...",
-    "waitingNote": "湖中女神持有者正在查看玩家陣營...",
     "declareTitle": "公開宣告",
     "declareGood": "宣告為好人",
     "declareEvil": "宣告為壞人",
@@ -235,7 +234,7 @@
     "votingCount_other": "{{count}} 位隊員投票中…",
     "goodSideHint": "好人陣營：只能投成功・快捷鍵 <key>S</key>",
     "evilSideHint": "快捷鍵：<success>S</success> 成功・<fail>F</fail> 失敗",
-    "oberonMustFailHint": "房規「奧伯倫必出失敗」已啟用 — 你只能投出失敗票",
+    "oberonMustFailHint": "房規：奧伯倫只能投失敗",
     "countdownLabel": "任務倒數"
   },
   "teamSelect": {
@@ -256,7 +255,7 @@
     "moreNeeded_one": "還需選擇 {{count}} 名隊員 ({{count}} more member needed)",
     "moreNeeded_other": "還需選擇 {{count}} 名隊員 ({{count}} more members needed)",
     "youAreLeaderBanner": "👑 你是本輪隊長",
-    "youAreLeaderInstruction": "請在時間內挑出 {{count}} 名隊員執行任務，逾時系統會自動代選。",
+    "youAreLeaderInstruction": "點頭像選 {{count}} 名隊員；逾時系統代選。",
     "timeoutWarning": "⚠ 剩下 {{seconds}} 秒，請盡快選隊！",
     "autoSelectHint": "逾時未選 → 系統自動代選隊員進入投票",
     "countdownLabel": "組隊倒數",

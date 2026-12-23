@@ -159,23 +159,8 @@ function Body({ data, scope, onScope, view, viewTabs }: { data: DecisiveCohortDa
     <section className="space-y-2 rounded-lg border border-zinc-800 bg-zinc-950/40 p-2" data-testid="decisive-cohort">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <h4 className="text-xs font-bold text-zinc-200">{t(`${K}.decisive.title`)}</h4>
-        <InfoTip title={t(`${K}.decisive.title`)} testId="decisive-cohort-info">
-          {view === 'offTeam' ? (
-            <>
-              <p>{t(`${K}.offTeam.help.what`)}</p>
-              <p>{t(`${K}.offTeam.help.rate`)}</p>
-              <p>{t(`${K}.offTeam.help.quality`)}</p>
-              <p>{t(`${K}.offTeam.help.right`)}</p>
-              <p>{t(`${K}.offTeam.help.decisive`)}</p>
-            </>
-          ) : (
-            <>
-              <p>{t(`${K}.decisive.help.what`)}</p>
-              <p>{t(`${K}.decisive.help.all`)}</p>
-            </>
-          )}
-          <p>{t(`${K}.decisive.help.tiers`)}</p>
-          <p>{t(`${K}.help.causality`)}</p>
+        <InfoTip title={t(`${K}.decisive.title`)} help={view === 'offTeam' ? 'help-offteam' : 'help-groups'} testId="decisive-cohort-info">
+          {t(`${K}.${view === 'offTeam' ? 'offTeam.tip' : 'tip.cells'}`)}
         </InfoTip>
         {viewTabs}
       </div>
@@ -202,7 +187,7 @@ function Body({ data, scope, onScope, view, viewTabs }: { data: DecisiveCohortDa
         <>
           <StatTable columns={columns} rows={rows} rowKey={(r) => r.tier} highlightRow={(r) => r.tier === 'all'} />
           <p className="text-[11px] text-zinc-500">
-            {t(`${K}.decisive.unrated`, { n: nonNeutral(sumDecisive(decisiveGridOf(grid.rows.unrated))) })}
+            {t(`${K}.unratedVotes`, { n: nonNeutral(sumDecisive(decisiveGridOf(grid.rows.unrated))) })}
           </p>
           <CohortGrid
             grid={grid}
@@ -211,13 +196,6 @@ function Body({ data, scope, onScope, view, viewTabs }: { data: DecisiveCohortDa
             onMeasure={setMeasure}
             unit={unit}
             caption={t(`${K}.decisive.gridCaption`, { kind: t(`${K}.decisive.kind.${kind}`), role: roleLabel(role) })}
-            help={(
-              <>
-                <p>{t(`${K}.help.grid`)}</p>
-                <p>{t(`${K}.decisive.help.gridN`)}</p>
-                <p>{t(`${K}.help.causality`)}</p>
-              </>
-            )}
             testId="decisive-cohort-grid"
           />
         </>

@@ -126,6 +126,7 @@ export default function MetricBlocks({
       framed={framed}
       onRowClick={onRowClick}
       highlightRow={highlightRow}
+      footnoteHelp="help-outcomes"
       footnote={showNote ? (
         <>
           {t('analytics.ui.blocks.cellNote')}

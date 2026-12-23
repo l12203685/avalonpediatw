@@ -7,6 +7,7 @@ import {
   type PlaystylePlayerResponse,
 } from '../../services/api';
 import { seatListLabel, seatRangeLabel } from '../../utils/seatDisplay';
+import HelpLink from '../HelpLink';
 
 interface PlaystyleSnapshotProps {
   playerName: string;
@@ -58,17 +59,17 @@ export default function PlaystyleSnapshot({ playerName }: PlaystyleSnapshotProps
         label: `${label}第 3 局後反對率`,
         value: cell.rate === null ? '樣本不足' : `${cell.rate.toFixed(1)}%`,
         pctile: cell.pr,
-        sub: `反對 ${cell.hits}／有效 ${cell.votes} 票；PR 母體 ${cell.cohortPlayers} 人`,
+        sub: `反對 ${cell.hits}／${cell.votes} 票；跟 ${cell.cohortPlayers} 位玩家比`,
       });
     }
-    for (const [window, title] of [['r3Plus', 'R3–R5'], ['all', '全部回合']] as const) {
+    for (const [window, title] of [['r3Plus', '第 3 局後'], ['all', '全部']] as const) {
       for (const [metric, label] of [['evilTeamReject', '有紅方的隊反對率'], ['goodTeamApprove', '全藍的隊贊成率']] as const) {
         const cell = voting.teamComposition[window][metric];
         rows.push({
           label: `${title} · ${label}`,
           value: cell.rate === null ? '樣本不足' : `${cell.rate.toFixed(1)}%`,
           pctile: null,
-          sub: `${metric === 'evilTeamReject' ? '反對' : '贊成'} ${cell.hits}／符合隊伍條件的有效 ${cell.votes} 票`,
+          sub: `${metric === 'evilTeamReject' ? '反對' : '贊成'} ${cell.hits}／${cell.votes} 票`,
         });
       }
     }
@@ -85,24 +86,19 @@ export default function PlaystyleSnapshot({ playerName }: PlaystyleSnapshotProps
   if (d.captainStickiness !== null) {
     rows.push({
       label: labels.captainStickinessLabel,
-      value: `${d.captainStickiness.toFixed(2)}`,
+      value: `${d.captainStickiness.toFixed(1)}%`,
       pctile: d.captainStickinessPercentile,
-      sub: '同隊重提比 (高 = 堅持型)',
+      sub: '把同一局前一次的隊原封不動再派一次的比例',
     });
   }
 
   return (
     <div className="bg-zinc-900/50 border border-gray-700 rounded-xl p-4 space-y-3">
-      <div className="flex items-center justify-between">
-        <h3 className="text-sm font-bold text-gray-300">對戰風格快照</h3>
-        <span className="text-xs text-gray-500">有效票數與比較母體</span>
-      </div>
+      <h3 className="text-sm font-bold text-gray-300">對戰風格</h3>
 
       {!voting && <p className="text-sm text-gray-400">第 3 局後反對率：下次每日更新後提供</p>}
       <p className="text-xs text-gray-400 leading-relaxed">
-        第 3 局後包含 R3–R5；第 5 次強制提議沒有投票，一律排除。
-        每項至少 {voting?.minVotes ?? 10} 票才顯示百分率。忠臣視角不含梅林、派西維爾。
-        隊伍條件用事後揭曉的真實身分，涵蓋玩家所有角色，不能解讀成當時已知資訊或實力排名。
+        每項至少 {voting?.minVotes ?? 10} 票才顯示。隊伍好壞用賽後的真實身分算，看的是習慣，不是實力。 <HelpLink anchor="help-playstyle" />
       </p>
       <div className="space-y-2">
         {rows.map(r => (
@@ -127,8 +123,7 @@ export default function PlaystyleSnapshot({ playerName }: PlaystyleSnapshotProps
       </div>
 
       <div className="text-[10px] text-gray-500">
-        刺座與隊長資料沿用既有計算；隊長比較母體 {resp.cohort.captainStickiness.n} 人
-        · 刺客 ≥{resp.thresholds.assassinMinAttempts} 場 n={resp.cohort.assassinAttempts.n}
+        刺客的座位要刺過 {resp.thresholds.assassinMinAttempts} 次以上才列；派隊習慣跟 {resp.cohort.captainStickiness.n} 位玩家比。這兩項不會每天更新。
       </div>
     </div>
   );
