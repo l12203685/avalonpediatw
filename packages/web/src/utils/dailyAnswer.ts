@@ -39,6 +39,28 @@ export function sameSeats(a: readonly number[], b: readonly number[]): boolean {
   return x.every((s, i) => s === y[i]);
 }
 
+export interface DailyQuizLink {
+  key: 'record' | 'threads' | 'ig';
+  href: string;
+}
+
+/**
+ * 今天那一題下面放哪些連結。「看牌譜」那一頁是把整局讀進瀏覽器再切到出題那一刻，
+ * 所以首頁已經畫了牌譜（`sheetShown`）就不放；沒有網址的也不放。Threads 用那一篇貼文，還沒有就用帳號首頁。
+ */
+export function dailyQuizLinks(
+  q: { recordUrl: string | null; threadsUrl: string | null },
+  sheetShown: boolean,
+  site: { threads: string; ig: string },
+): DailyQuizLink[] {
+  const links: DailyQuizLink[] = [
+    { key: 'record', href: sheetShown ? '' : q.recordUrl ?? '' },
+    { key: 'threads', href: q.threadsUrl || site.threads },
+    { key: 'ig', href: site.ig },
+  ];
+  return links.filter((l) => l.href);
+}
+
 /** 作答區要畫什麼：沒登入／訪客 → login；還在讀我的答案 → loading；答過 → answered；其他 → open。 */
 export type DailyAnswerView = 'login' | 'loading' | 'open' | 'answered';
 

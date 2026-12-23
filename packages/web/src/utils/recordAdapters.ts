@@ -112,17 +112,23 @@ export function buildRecordGame(input: {
   };
 }
 
-/** 重播到第 n 輪為止（逐步重播）：之後的派票、任務、湖不給；還沒到最後一輪就不給刺殺與結果。 */
+/**
+ * 重播到第 n 輪為止（逐步重播）：之後的派票、任務、湖不給；還沒到最後一輪就不給刺殺、結果，也不給角色（六碼、爪牙）——
+ * 中間幾步的文字牌譜看不到誰是誰。
+ */
 export function recordUpToRound(game: RecordGame, n: number): RecordGame {
   if (n >= game.rounds.length) return game;
-  return {
+  const cut: RecordGame = {
     ...game,
+    config: '',
     rounds: game.rounds.slice(0, n),
     lakes: game.lakes.filter((l) => l.after <= n),
     assassination: '',
     outcome: '',
     ...(game.leaders ? { leaders: game.leaders.slice(0, n) } : {}),
   };
+  delete cut.minions;
+  return cut;
 }
 
 /** 出題的匿名局面（決定當下之前的公開紀錄）。 */
