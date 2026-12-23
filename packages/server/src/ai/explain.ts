@@ -42,7 +42,6 @@ import { percivalFlowLeadRoute, percivalFlowLeadTeam, percivalFlowPick, percival
 import { loyalIntervalPick, loyalIntervalPlain, loyalIntervalTeam, loyalIntervalVote, loyalIntervalVotePlain, loyalIntervalVoteRead } from './LoyalInterval';
 import { MERLIN_LV_ABILITY_TRACE, MERLIN_LV_TRACE, merlinLoyalViewPlain } from './MerlinLoyalView';
 import { MERLIN_BASE_TRACE, merlinLoyalBasePlain } from './MerlinLoyalBase';
-import { percivalLinesStats, percivalLinesTeam } from './PercivalLines';
 import { r12MixFirst94 } from './Round94';
 import { round92Stats } from './Round92';
 import { AVALON_CONFIG } from '@avalon/shared';
@@ -618,14 +617,11 @@ function scoredTxt(obs: PlayerObservation, d: ForwardDecision): string {
 
 /**
  * 派隊和湖一起想、真的換了隊時的理由；沒換 = null（照原本的理由說）。`engine` = 前向推理（連同精確挑隊）那一步的隊：
- * 照 act0 的順序接區間判斷（忠臣）或派西的兩步、再接這一步，不重做一次決定、不抽亂數。
+ * 照 act0 的順序接區間判斷（忠臣）或派西那一步、再接這一步，不重做一次決定、不抽亂數。
  */
 function explainLakePlan(obs: PlayerObservation, tuning: AgentTuning, engine: AgentAction, real: AgentAction): ReplayResult | null {
   if (engine.type !== 'team_select' || !lakePlanNow(tuning, obs)) return null;
-  const flow = percivalFlowLeadTeam(tuning, obs, loyalIntervalTeam(tuning, obs, engine, { record: false }), { record: false });
-  const saved = { ...percivalLinesStats };
-  let base: AgentAction = flow;
-  try { base = percivalLinesTeam(tuning, obs, flow); } finally { Object.assign(percivalLinesStats, saved); }
+  const base = percivalFlowLeadTeam(tuning, obs, loyalIntervalTeam(tuning, obs, engine, { record: false }), { record: false });
   const swap = base.type === 'team_select' ? lakePlanSwap(tuning, obs, base.teamIds) : null;
   if (!swap) return null;
   const planned: AgentAction = { type: 'team_select', teamIds: [...swap.to.team] };
@@ -731,15 +727,12 @@ function replayPath(
       }
     }
     // 2026-12-10 `percivalFlowLead`（PercivalFlowLead.ts）：派西當隊長的隊在所有層之後換過（HeuristicAgent.act0），前向推理的軌跡看不到。
-    // 重播不動診斷計數（record: false）；同分照雜湊（不用亂數），所以和實際決定是同一隊。之後的兩步（`percivalLinesTeam`、鐵邏輯）也照
-    // act0 的順序重播（它們的計數先存起來、重播完放回去）：最後換掉的是後面那一步時，說是哪一步，不說成資訊流挑的隊。
+    // 重播不動診斷計數（record: false）；同分照雜湊（不用亂數），所以和實際決定是同一隊。之後的鐵邏輯也照
+    // act0 的順序重播：最後換掉的是後面那一步時，說是哪一步，不說成資訊流挑的隊。
     if (obs.gamePhase === 'team_select' && action.type === 'team_select') {
       const flow = percivalFlowLeadTeam(shadow.tuning, obs, action, { record: false });
       if (flow !== action) {
-        const linesSaved = { ...percivalLinesStats };
-        let afterLines: AgentAction = flow;
-        try { afterLines = percivalLinesTeam(shadow.tuning, obs, flow); } finally { Object.assign(percivalLinesStats, linesSaved); }
-        const final = ironFinal(obs, afterLines);
+        const final = ironFinal(obs, flow);
         // 2026-12-11：理由照 Edward 的「兩個世界、交集、極化 vs 平滑」說（純邏輯、不寫機率）。
         // #590：第 3 局起沒走兩個世界挑隊的提議只檢查拇指那一格（`percivalFlowLeadRoute` = 'seat'）——理由照那一步寫，不說成兩個世界挑的隊。
         const seatRoute = percivalFlowLeadRoute(shadow.tuning, obs) === 'seat';
@@ -750,13 +743,6 @@ function replayPath(
         // 後面接「。」（choiceTxt 的 joinParts），這裡不留句號。
         const basePlain = (txt ? txt.plain : seatRoute ? '派西維爾照公開資訊組隊，只換掉拇指那一格' : '派西維爾把兩根拇指分成兩個世界來讀，挑照讀法最乾淨的隊').replace(/。+$/, '');
         if (sameAction(final, flow)) return { rule: base, mismatch: !sameAction(flow, real), derived: txt !== null, plain: basePlain };
-        if (!sameAction(afterLines, flow)) {
-          return {
-            rule: `${base}；之後派西的五條線（percivalLines）又換了隊`,
-            mismatch: !sameAction(final, real),
-            plain: `${basePlain}；之後再照「派西的五條線」換了一次隊`,
-          };
-        }
         return { rule: `${base}；鐵邏輯檢查再換：${ironExplain(obs, final)}`, mismatch: !sameAction(final, real), plain: ironPlain(obs, final) };
       }
     }

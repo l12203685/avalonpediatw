@@ -49,7 +49,6 @@ import { tailCleanLogRatio } from './RedRound46';
 import { derivabilityLogRatio50, LAMBDA_ASSASSIN_50, reuseSkip50 } from './Round50';
 import { DOOMED_LEAD_EPS, doomedTierCandidates, merlinSightFromAssassin, pickWithVisibleRed, tierCandidates, visibleRedEvidence, withoutReuseLeaders, missedReuseLeads, MISSED_REUSE_LOG_LR, reuseLeadLogRatio, REUSE_STACK_WEIGHTS } from './assassin/VisibleRedProposals';
 import { percivalBothThumbsReject, percivalNoThumbsR1Active, percivalR1ThumbException } from './PercivalThumbs';
-import { percivalLinesTeam, percivalLinesVote } from './PercivalLines';
 import { percivalR1LeadTeam } from './PercivalR1Lead';
 import { percivalFlowLeadTeam } from './PercivalFlowLead';
 import { loyalIntervalTeam, loyalIntervalVote } from './LoyalInterval';
@@ -895,7 +894,6 @@ export class HeuristicAgent implements AvalonAgent {
   lastLake: { obs: PlayerObservation; target?: LakeTrace & { engine: string; gated?: string; layer?: string }; claim?: { targetId: string; engine: 'good' | 'evil' | null } } | null = null;
 
   /**
-   * 派西的五條線（`percivalLines`，PercivalLines.ts）：派西的提議與投票在所有層之後、鐵邏輯之前再看一次（關著：同一個動作）。
    * 派西 1-1 當隊長（`percivalR1Seats`，PercivalR1Lead.ts；Edward 2026-12-10「100% 不會派 4 和 8」「先決定要不要外灑」「當然是全套用」）：
    * 同一個位置換成校正後的派法（不派姆指、外灑是混合策略、下一個隊長與夾姆指低頻）。
    * 派西照資訊流挑隊（`percivalFlowLead`，PercivalFlowLead.ts；Edward 2026-12-10 Spot 2「5、9 ＋ 7」、Spot 3「2、3、5 ＋ 1」）：同一個位置，
@@ -905,7 +903,7 @@ export class HeuristicAgent implements AvalonAgent {
    * 派完自己拿湖的尾家（`lakeValue` 位元 2，只有強制局，LakeValue.ts；百科 wiki-206「派隊和湖中要合起來想」）：最後在差不多穩的隊裡挑這一湖最有用的。
    */
   private act0(obs: PlayerObservation): AgentAction {
-    const action = lakePlanTeam(this.tuning, obs, percivalLinesVote(this.tuning, obs, percivalLinesTeam(this.tuning, obs, percivalFlowLeadTeam(this.tuning, obs, percivalR1LeadTeam(this.tuning, obs, loyalIntervalVote(this.tuning, obs, loyalIntervalTeam(this.tuning, obs, this.act1(obs))))))));
+    const action = lakePlanTeam(this.tuning, obs, percivalFlowLeadTeam(this.tuning, obs, percivalR1LeadTeam(this.tuning, obs, loyalIntervalVote(this.tuning, obs, loyalIntervalTeam(this.tuning, obs, this.act1(obs))))));
     if (this.lastForward?.obs === obs) this.lastForward.action = action;
     return action;
   }

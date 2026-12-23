@@ -40,6 +40,7 @@ import { goodVouchTeamConstraint } from './GoodLakeFollowUp';
 import { leaderAhead } from './GoodVoteAlt';
 import { certaintyFor } from './LogicGates';
 import { merlinNormalVoteNow } from './MerlinLoyalStyle';
+import { percivalStance, type PercivalStance } from './PercivalStance';
 import { saveTimeWithheld91 } from './Realism91';
 import { loyalVoteViewOf } from './RedR1Teammate';
 import { forecastTeam84 } from './Round84';
@@ -112,6 +113,8 @@ export interface LaterLeader {
 }
 
 export interface TailFirstRead {
+  /** 派西站哪一邊（`percivalStance`；沒開、不是派西 = 沒有）：分不出來才算「還分不出來的拇指」。 */
+  stance?: PercivalStance['stance'];
   /** 這一局幾張失敗才會失敗。 */
   need: number;
   /** 放行：這隊現在出任務不會失敗。 */
@@ -233,7 +236,7 @@ export function tailFirstVote(tuning: Readonly<AgentTuning>, obs: PlayerObservat
     const c = goodVouchTeamConstraint(obs);
     if (c && (c.banned.some((id) => team.includes(id)) || c.required.some((id) => !team.includes(id)))) return { vote: false, why: 'vouch', read };
   }
-  const own = tailFirstDecide(obs, read, tailFirstStyle(tuning, read.key));
+  const own = tailFirstDecide(obs, { ...read, stance: percivalStance(obs, tuning)?.stance }, tailFirstStyle(tuning, read.key));
   // 派西的內黑等於說「我分得出拇指」，非必要不要（wiki-148 4.5）：只有他看得出來時，紅方還沒兩勝就照正常票。
   if (obs.myRole === 'percival' && !read.key && own.vote !== on && tailFirstVote(tuning, loyalVoteViewOf(obs))?.vote === on) return { vote: on, why: 'asLoyal', read };
   return { ...own, read };
@@ -324,7 +327,7 @@ function offTeam(obs: PlayerObservation, r: TailFirstRead, style: TailFirstStyle
   if (good || last || washBest) {
     // 自己是下一個、也就是尾家；或紅方兩勝、後面還輪得到自己：留給自己派。其他時候看比較就好（自己派得出的隊已經算在「等下去」裡）。
     if (r.later.some((l) => l.id === obs.myPlayerId) && (r.key || r.later.length === 1)) return { vote: false, why: 'ownTurn' };
-    if (!r.key && obs.myRole === 'percival' && (obs.knownWizards ?? []).includes(tail.id) && tail.red > 0.2 && tail.red < 0.8) return { vote: false, why: 'thumbTail' };
+    if (!r.key && obs.myRole === 'percival' && (obs.knownWizards ?? []).includes(tail.id) && (r.stance ? r.stance === 'none' : tail.red > 0.2 && tail.red < 0.8)) return { vote: false, why: 'thumbTail' };
     return { vote: true, why: !good ? (last ? 'lastChance' : 'washBest') : doubt(tail) ? 'wash' : 'better' };
   }
   if (tail.id === obs.myPlayerId) return { vote: false, why: 'ownTail' };

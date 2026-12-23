@@ -9,7 +9,7 @@
  *   - Spot 的「預設（校正後）」：預設與練習房設定各跑一次，隊伍一定是 579／1235；忠臣視角和 Edward 不一樣的地方記在「recorded」測試裡。
  */
 import { describe, expect, it, vi } from 'vitest';
-import { AGENT_TUNING_ENV, DEFAULT_AGENT_TUNING, LEGACY_AGENT_TUNING, describeAgentTuning, parseTuningFlag, type AgentTuning } from './AgentTuning';
+import { AGENT_TUNING_ENV, DEFAULT_AGENT_TUNING as DEFAULTS, LEGACY_AGENT_TUNING, describeAgentTuning, parseTuningFlag, type AgentTuning } from './AgentTuning';
 import { HeuristicAgent } from './HeuristicAgent';
 import { overridesForTable } from './humanProfile';
 import { withSeededRandom } from './benchmark/agreement';
@@ -30,6 +30,10 @@ import { currentLakeHolder } from './BlueRound47';
 import { LOYAL_FLOW_OPPOSE_TERMS, LOYAL_FLOW_VIEW, loyalFlowItems, percivalLeaderVision } from './belief/loyalFlowView';
 import { proposalReads50 } from './Round50';
 import type { PlayerObservation, VoteRecord } from './types';
+import { PERCIVAL_STANCE_OFF } from './PercivalStance';
+
+/** 這個檔案驗的是站邊（`percivalStance`，#678）之前就有的那幾層，所以把站邊那一組關掉；預設（全部打開）的答案在 `PercivalStance.test.ts`。 */
+const DEFAULT_AGENT_TUNING: AgentTuning = { ...DEFAULTS, ...PERCIVAL_STANCE_OFF };
 
 vi.setConfig({ testTimeout: 240_000 });
 
@@ -69,7 +73,7 @@ const PRACTICE = overridesForTable('avgHuman', { practice: true }) as Partial<Ag
  * 2026-12-16 第七輪起預設是 `loyalFlowView` = 51（同一個動作只算一次）、`percivalFlowLead` = 63（區間判斷法）。這個檔案記的是第六輪的機制和答案，
  * 所以固定在第六輪的設定（19／31）；第七輪的答案見 `IntervalView.test.ts`、`docs/ai/PERCIVAL_CALIBRATION.md` 第七輪。
  */
-const R6: Partial<AgentTuning> = { loyalFlowView: 19, percivalFlowLead: 31 };
+const R6: Partial<AgentTuning> = { loyalFlowView: 19, percivalFlowLead: 31, ...PERCIVAL_STANCE_OFF };
 const SETTINGS: [string, Partial<AgentTuning> | undefined][] = [['default', R6], ['practice', { ...PRACTICE, ...R6 }]];
 const SPOT2 = ['137', '249', '359', '479'];
 const SPOT3 = ['126 0+', '249', '135 8+', '378 149+', 'oox'];
@@ -95,7 +99,7 @@ function scenario(roles: string, record: string[]): PlayerObservation {
 }
 
 function tuningOf(ov: Partial<AgentTuning> | undefined, extra: Partial<AgentTuning> = {}): AgentTuning {
-  return (new HeuristicAgent('P5', undefined, undefined, { ...(ov ?? {}), ...extra }) as unknown as { tuning: AgentTuning }).tuning;
+  return (new HeuristicAgent('P5', undefined, undefined, { ...PERCIVAL_STANCE_OFF, ...(ov ?? {}), ...extra }) as unknown as { tuning: AgentTuning }).tuning;
 }
 
 /** 每個座位的 P(紅)：程式的後驗。 */
@@ -130,7 +134,7 @@ function teamsOf(obs: PlayerObservation, ov: Partial<AgentTuning> | undefined, s
   const out = new Map<string, number>();
   for (let i = 0; i < seeds; i++) {
     const a = withSeededRandom(`flow1210-${i}`, () => {
-      const agent = new HeuristicAgent(obs.myPlayerId, undefined, undefined, { ...(ov ?? {}), ...extra });
+      const agent = new HeuristicAgent(obs.myPlayerId, undefined, undefined, { ...PERCIVAL_STANCE_OFF, ...(ov ?? {}), ...extra });
       agent.onGameStart(obs);
       return agent.act(obs);
     });
@@ -725,7 +729,7 @@ describe('percivalFlowLead: review fixes (round 1, carried over)', () => {
 
   it('review #8: the explanation replay leaves the diagnostic counters alone', () => {
     const obs = scenario('324059', SPOT2);
-    const agent = new HeuristicAgent(obs.myPlayerId);
+    const agent = new HeuristicAgent(obs.myPlayerId, undefined, undefined, DEFAULT_AGENT_TUNING);
     agent.onGameStart(obs);
     const real = withSeededRandom('ex', () => agent.act(obs));
     const before = { ...percivalFlowLeadStats };
@@ -761,7 +765,7 @@ describe('percivalFlowLead: review fixes (round 1, carried over)', () => {
 describe('explain: the two-worlds pick is described in plain logic, not reported as a mismatch', () => {
   it('Spot 2: the explanation names the two worlds, the common info and polarized vs smooth; no numbers, no English', () => {
     const obs = scenario('324059', SPOT2);
-    const agent = new HeuristicAgent(obs.myPlayerId);
+    const agent = new HeuristicAgent(obs.myPlayerId, undefined, undefined, DEFAULT_AGENT_TUNING);
     agent.onGameStart(obs);
     const real = withSeededRandom('ex', () => agent.act(obs));
     const r = withSeededRandom('ex', () => replayRule(obs, agent, real, { forwardActive: true }))!;

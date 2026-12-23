@@ -7,7 +7,7 @@
  * `docs/ai/PERCIVAL_CALIBRATION.md`：「一般能不派梅林就盡量不派」（θ）。局面都是編的（只有座位）；牌譜寫法見 `scenarios/scenarioSuite.ts`。
  */
 import { describe, expect, it, vi } from 'vitest';
-import { DEFAULT_AGENT_TUNING, type AgentTuning } from './AgentTuning';
+import { DEFAULT_AGENT_TUNING as DEFAULTS, type AgentTuning } from './AgentTuning';
 import { HeuristicAgent } from './HeuristicAgent';
 import { tuningForOpponent } from './humanProfile';
 import { ForwardAgent } from './forward/ForwardAgent';
@@ -22,6 +22,10 @@ import { PERCIVAL_LATE_THETA, percivalThetaLate } from './PercivalThumbs';
 import { R4_MATCH_POINT_EPS } from './GoodRound5';
 import { answerScenario, buildScenario, observationOf } from './scenarios/scenarioSuite';
 import type { AgentAction, PlayerObservation } from './types';
+import { PERCIVAL_STANCE_OFF } from './PercivalStance';
+
+/** 這個檔案驗的是站邊（`percivalStance`，#678）之前就有的那幾層，所以把站邊那一組關掉；預設（全部打開）的答案在 `PercivalStance.test.ts`。 */
+const DEFAULT_AGENT_TUNING: AgentTuning = { ...DEFAULTS, ...PERCIVAL_STANCE_OFF };
 
 vi.setConfig({ testTimeout: 240_000 });
 

@@ -1,0 +1,197 @@
+/**
+ * 派西的站邊（`percivalStance`、`percivalWorldRead`、`percivalLeaderReads`；PercivalStance.ts，#678）。
+ * 局面都是百科盤點的題目（只有座位），走完整的 `HeuristicAgent.act`，三種桌、幾種改名都要成立；規則裡沒有任何一題的特例。
+ */
+import { describe, expect, it, vi } from 'vitest';
+import { DEFAULT_AGENT_TUNING, parseTuningFlag, type AgentTuning } from './AgentTuning';
+import { HeuristicAgent } from './HeuristicAgent';
+import { percivalFlowPick, percivalFlowPlain } from './PercivalFlowLead';
+import { percivalStance, stanceOf, thumbListOf } from './PercivalStance';
+import { r4MatchPointNow } from './R4MatchPoint';
+import { bayesOptionsOf, bayesWorlds } from './belief/BayesBelief';
+import { percivalImpossibleLeads, percivalMerlinInfo1210, percivalWorldApplies } from './belief/flowRead1210';
+import { withSeededRandom } from './benchmark/agreement';
+import { explainSnapshot, replayRule } from './explain';
+import { overridesForTable } from './humanProfile';
+import { buildScenario, observationOf, seatChar } from './scenarios/scenarioSuite';
+import type { PlayerObservation } from './types';
+
+vi.setConfig({ testTimeout: 240_000 });
+
+const TABLES: Record<string, Partial<AgentTuning>> = {
+  bot: {}, human: overridesForTable('avgHuman'), practice: overridesForTable('avgHuman', { practice: true }),
+};
+const OFF: Partial<AgentTuning> = { percivalStance: 0, percivalLeaderReads: 0, percivalWorldRead: 0 };
+const tuningOf = (ov: Partial<AgentTuning>): AgentTuning => new HeuristicAgent('P1', undefined, undefined, ov).tuning;
+
+function spot(roles: string, record: string, seat: string): PlayerObservation {
+  const b = buildScenario({ id: 't', cls: 'percival', title: '', source: '', roles, record: record.split(', '), ask: { kind: 'team', seat }, expect: [] } as never);
+  const o = observationOf(b);
+  return { ...o, seatTeam: o.myTeam };
+}
+/** 換名字（座位順序不變）：答案不能照名字走。 */
+function renamed(o: PlayerObservation, k: number): PlayerObservation {
+  if (k === 0) return o;
+  const to = new Map(o.allPlayerIds.map((id, i) => [id, `u${(i * (k === 1 ? 7 : 3) + k) % 10}`]));
+  const walk = (x: unknown): unknown => {
+    if (typeof x === 'string') return to.get(x) ?? x;
+    if (Array.isArray(x)) return x.map(walk);
+    if (x && typeof x === 'object') return Object.fromEntries(Object.entries(x).map(([a, b]) => [to.get(a) ?? a, walk(b)]));
+    return x;
+  };
+  return walk(o) as PlayerObservation;
+}
+const digits = (o: PlayerObservation, t: readonly string[]): string =>
+  t.map((id) => o.allPlayerIds.indexOf(id) + 1).sort((a, b) => a - b).map((n) => seatChar(n)).join('');
+function sent(o: PlayerObservation, ov: Partial<AgentTuning>, seed = 's'): string {
+  const a = withSeededRandom(seed, () => { const g = new HeuristicAgent(o.myPlayerId, undefined, undefined, ov); g.onGameStart(o); return g.act(o); });
+  if (a.type !== 'team_select') throw new Error(a.type);
+  return digits(o, a.teamIds);
+}
+/** 每一種桌、每一種名字的答案都要通過。 */
+function everywhere(o: PlayerObservation, ok: (team: string, table: string) => void): void {
+  for (const [name, ov] of Object.entries(TABLES)) for (const k of [0, 1, 2]) ok(sent(renamed(o, k), ov), name);
+}
+const none = (thumbs: string) => (team: string, table: string): void => { for (const t of thumbs) expect(team, `${table} ${team}`).not.toContain(t); };
+
+describe('分不出來：兩根都不帶', () => {
+  it.each([
+    ['T49a 1-5 一張失敗，兩根都說得通', '798063', '124, 235, 346, 457, 358, oox', '6', '39'],
+    ['VA4a 兩根都沒當過隊長', '185049', '125, 236, 137 246+, oox', '4', '89'],
+    ['VA4c 兩根都沒當過隊長', '578930', '124, 235 146+, oox', '3', '70'],
+    ['BT1 兩根都沒當過隊長', '380947', '125, 269, 359 126+, oox', '4', '78'],
+    ['g41-1-8 第 2 局', '509187', '140 67+, 129, 280 2- 37+, 245, 245, oox, 4670 1+, 2367 6- 4+', '8', '0'],
+  ])('%s', (_t, roles, rec, seat, thumbs) => { everywhere(spot(roles, rec, seat), none(thumbs)); });
+
+  it('第 1 局：不把拇指換成自己、照抄他派過的那一隊（126／247／370 不派 470；147／258 不派 347；145／267 不派 345）', () => {
+    for (const [roles, rec, seat, copy] of [['837245', '126, 247, 370', '4', '470'], ['819032', '147, 258', '3', '347'], ['819032', '145, 267', '3', '345']] as const) {
+      everywhere(spot(roles, rec, seat), (t) => expect(t).not.toBe(copy));
+    }
+  });
+
+  it('1-5 強制局：478 是拇指 4 的隊，不派 578；先比不帶拇指的隊', () => {
+    everywhere(spot('391054', '128, 246, 379, 478', '5'), (t, n) => { expect(t).not.toBe('578'); none('49')(t, n); });
+  });
+
+  it('出過任務成功的隊可以照帶：578 開藍後派 5678、125 開藍後派 1259', () => {
+    everywhere(spot('927061', '145, 278, 390, 469, 578, ooo', '6'), (t) => expect(t).toBe('5678'));
+    everywhere(spot('437096', '125, 256, 125, 124, 125, ooo, 1256, 1257, 1258', '9'), (t) => expect(t).toBe('1259'));
+  });
+});
+
+describe('分得出來：整隊照那個世界', () => {
+  it('站長 Spot 3：派 1235（不是 1570／1580），Spot 2：派 579', () => {
+    everywhere(spot('764953', '126 0+, 249, 135 8+, 378 149+, oox', '5'), (t) => expect(t).toBe('1235'));
+    everywhere(spot('324059', '137, 249, 359, 479', '5'), (t) => expect(t).toBe('579'));
+  });
+
+  it('任務推翻原本的讀法就換邊：1:2 的第 4 局站到 9，派 14567', () => {
+    const o = spot('328069', '147, 258, 369, 467, 579, ooo, 5679, 1479, 1568, 4579, 1270, ooox, 0>2 o, 1457, 1257, 3579, 1479, 2579, ooox, 2>8 o', '6');
+    for (const ov of Object.values(TABLES)) expect(percivalStance(o, tuningOf(ov))!.q).toBeLessThan(0.5);
+  });
+
+  it('確定的事實剩一個世界：梅林是 8，兩根都帶、帶莫甘娜 5 的隊都不派', () => {
+    const o = spot('753028', '126, 269, 346, 148, 156, ooo, 1468, 1479, 3468, 3469, 2570, oxxx, 0>3 o, 1469', '2');
+    everywhere(o, (t, n) => none('570')(t, n));
+    expect(percivalStance(o, tuningOf({}))).toMatchObject({ stance: 'B', why: 'certain' });
+  });
+});
+
+describe('站邊的規則', () => {
+  it('stanceOf：確定 → 拇指的動作（差距再小也選）→ 份量；其他分不出來', () => {
+    expect(stanceOf(0.5, [true, false], [false, false], 0.65)).toMatchObject({ stance: 'A', why: 'certain' });
+    expect(stanceOf(0.51, [true, true], [true, false], 0.65)).toMatchObject({ stance: 'A', why: 'acts' });
+    expect(stanceOf(0.49, [true, true], [true, false], 0.65)).toMatchObject({ stance: 'none', why: null });
+    expect(stanceOf(0.35, [true, true], [false, false], 0.65)).toMatchObject({ stance: 'B', why: 'share' });
+    expect(stanceOf(0.64, [true, true], [false, false], 0.65)).toMatchObject({ stance: 'none' });
+    expect(stanceOf(0.5, [true, true], [true, true], 0.65)).toMatchObject({ stance: 'none' });
+  });
+
+  it('照抄：拇指派過的整隊，出過任務成功的不算；換成自己只有分不出來時算', () => {
+    const o = spot('798063', '124, 235, 346, 457, 358, oox', '6');
+    const T = (s: string): string[] => [...s].map((c) => o.allPlayerIds[(Number(c) || 10) - 1]);
+    expect(thumbListOf(o, T('346'), false)).toBe(T('3')[0]);
+    expect(thumbListOf(o, T('467'), true)).toBeNull();
+    const r = spot('819032', '147, 258', '3');
+    expect([thumbListOf(r, T('347'), true), thumbListOf(r, T('347'), false)]).toEqual([T('1')[0], null]);
+  });
+
+  it('關著 = 之前的派法；開關的值', () => {
+    const o = spot('798063', '124, 235, 346, 457, 358, oox', '6');
+    expect(sent(o, OFF)).toBe('2346');
+    expect(percivalStance(o, tuningOf(OFF))).toBeNull();
+    expect(parseTuningFlag('percivalStance')).toEqual({ percivalStance: 15 });
+    expect(parseTuningFlag('percivalWorldRead=3')).toEqual({ percivalWorldRead: 3 });
+    expect(parseTuningFlag('percivalLeaderReads=0.25')).toEqual({ percivalLeaderReads: 0.25 });
+    expect(parseTuningFlag('percivalStanceTau')).toEqual({ percivalStanceTau: 0.65 });
+    for (const bad of ['percivalStance=32', 'percivalWorldRead=8', 'percivalStanceTau=0.4', 'percivalLeaderReads=2']) expect(() => parseTuningFlag(bad)).toThrow();
+  });
+
+  it('位元 16：第 4 局 1:2 的規則不套到模仿用的公開忠臣視角', () => {
+    const o = { ...spot('328069', '147, 258, 369, 467, 579, ooo, 5679, 1479, 1568, 4579, 1270, ooox, 0>2 o, 1457, 1257, 3579, 1479, 2579, ooox, 2>8 o', '6'), myRole: 'loyal' as const, publicLoyalView: true };
+    expect(r4MatchPointNow(DEFAULT_AGENT_TUNING, o, 1)).toBe(true);
+    expect(r4MatchPointNow({ ...DEFAULT_AGENT_TUNING, percivalStance: 31 }, o, 1)).toBe(false);
+  });
+});
+
+describe('兩個拇指世界的讀法', () => {
+  it('一位莫德雷德：同一個紅派錯兩次比兩個不同的紅合理', () => {
+    const base = spot('798063', '124, 235, 346, 457, 358, oox', '6');
+    const id = (n: number): string => base.allPlayerIds[n - 1];
+    const lead = (team: number[], attempt: number): never => ({ round: 1, attempt, leader: id(3), team: team.map(id), approved: false, votes: {} }) as never;
+    const bit = (x: string): number => 1 << base.allPlayerIds.indexOf(x);
+    const w = (...xs: number[]): number => xs.reduce((m, n) => m | bit(id(n)), 0);
+    // 3 是梅林、9 是莫甘娜；2 只有一個人在兩隊上，或 1、2 各在一隊上。
+    const o = { ...base, voteHistory: [lead([3, 2, 4], 1), lead([3, 2, 5], 2)] };
+    const p = { eps: 0.03, kappa: 0.4, temper: 1 };
+    const worlds = [w(9, 2, 7, 8), w(9, 4, 5, 8), w(3, 7, 8, 1)];
+    const f = (one: boolean): number[] => percivalMerlinInfo1210(o, worlds, [1, 1, 1], bit, { ...p, oneMordred: one })!.wts;
+    expect(f(true)[0] / f(true)[1]).toBeGreaterThan(5 * (f(false)[0] / f(false)[1]));
+  });
+
+  it('忠臣做不到的派隊：125 一張失敗之後派整組 125 的人算；要兩張失敗的局、當時還沒出的任務不算', () => {
+    const o = spot('798063', '124, 235, 346, 457, 358, oox', '6');
+    const p = { ...o, myPlayerId: o.allPlayerIds[6], voteHistory: [...o.voteHistory, { round: 2, attempt: 1, leader: o.allPlayerIds[5], team: [2, 4, 7, 9].map((i) => o.allPlayerIds[i]), approved: false, votes: {} }], myRole: 'percival' as const, knownWizards: [o.allPlayerIds[0], o.allPlayerIds[8]] };
+    expect(percivalWorldApplies(p)).toBe(true);
+    expect(percivalImpossibleLeads(p, () => false)).toEqual([o.allPlayerIds[5]]);
+    expect(percivalImpossibleLeads(p, () => true)).toEqual([]);
+  });
+
+  it('讀其他人只在每個拇指世界裡重分配：誰是梅林的份量不變', () => {
+    const o = spot('509187', '140 67+, 129, 280 2- 37+, 245, 245, oox, 4670 1+, 2367 6- 4+', '8');
+    const t = tuningOf(TABLES.human);
+    const q = (x: AgentTuning): number => {
+      const p = bayesWorlds(o, bayesOptionsOf(x));
+      const [a, b] = o.knownWizards!.map(p.bitOf);
+      let A = 0; let B = 0;
+      p.worlds.forEach((w, i) => { if (!(w & a) && (w & b)) A += p.wts[i]; else if (!(w & b) && (w & a)) B += p.wts[i]; });
+      return A / (A + B);
+    };
+    expect(q(t)).toBeCloseTo(q({ ...t, percivalLeaderReads: 0, percivalWorldRead: 5 }), 9);
+  });
+});
+
+describe('理由', () => {
+  const BAD = /[0-9]+%|機會|機率|幾成|姆指|我/;
+  it('站邊換過隊時重播對得上、說的是真的那一步，沒有機率用語', () => {
+    for (const [roles, rec, seat, says] of [
+      ['798063', '124, 235, 346, 457, 358, oox', '6', '兩根都不帶'],
+      ['391054', '128, 246, 379, 478', '5', '自己派過的隊把他換成自己'],
+      ['764953', '126 0+, 249, 135 8+, 378 149+, oox', '5', '3家'],
+      ['324059', '137, 249, 359, 479', '5', '強制局'],
+    ] as const) {
+      const o = spot(roles, rec, seat);
+      for (const ov of Object.values(TABLES)) {
+        const g = new HeuristicAgent(o.myPlayerId, undefined, undefined, ov);
+        g.onGameStart(o);
+        const a = withSeededRandom('s', () => g.act(o));
+        const p = percivalFlowPick(g.tuning, o)!;
+        const txt = percivalFlowPlain(o, p);
+        expect(txt.plain).toContain(says);
+        expect(txt.plain).not.toMatch(BAD);
+        const again = new HeuristicAgent(o.myPlayerId, undefined, undefined, ov);
+        expect(withSeededRandom('s', () => replayRule(explainSnapshot(o, again)!, again, a))?.mismatch).toBe(false);
+      }
+    }
+  });
+});

@@ -12,6 +12,7 @@ import { loyalVoteViewOf } from './RedR1Teammate';
 import { forecastTeam84 } from './Round84';
 import { TAIL_FIRST, tailFirstApplies, tailFirstDecide, tailFirstRead, tailFirstStyle, tailFirstVote, type TailFirstRead, type TailFirstWhy } from './TailFirstVote';
 import type { PlayerObservation } from './types';
+import { PERCIVAL_STANCE_OFF } from './PercivalStance';
 
 /** 一次提議：局、第幾次、隊伍（座位號，10 號位寫 0）、場外開白、場內開黑、任務失敗張數（沒寫＝沒出任務）。最後一筆是現在要投的。 */
 type Row = readonly [round: number, attempt: number, team: string, outer?: string, inner?: string, fails?: number];
@@ -109,7 +110,7 @@ const SPOTS: Spot[] = [
   { name: '第 4 局：後面只剩確定是紅的兩家 → 一個紅湊不到兩張失敗也等不到更好的，外白', rows: ONLY_REDS_LEFT, seat: { me: '0', lakes: [[2, '0', '1', 'good']] }, vote: true, why: 'lastChance' },
   { name: '紅方還沒兩勝，只有派西看得出這隊可疑（拇指 2、4 都在隊上） → 照正常票，不表態', rows: [...R4, [4, 3, '41267']], seat: { me: '1', role: 'percival', thumbs: '24' }, vote: true, why: 'asLoyal' },
   { name: 'S1 決賽 3-4：忠臣 6 家在隊上贊成', rows: FINAL, seat: { me: '6', lakes: [[2, '0', '9', 'good']] }, vote: true, why: 'normalOn', r3on: true },
-  { name: 'S1 決賽 3-4：派西 9 家在隊上贊成', rows: FINAL, seat: { me: '9', role: 'percival', thumbs: '28', lakes: [[2, '0', '9', 'good']] }, vote: true, why: 'calmOn', r3on: true },
+  { name: 'S1 決賽 3-4：派西 9 家在隊上贊成', rows: FINAL, seat: { me: '9', role: 'percival', thumbs: '28', lakes: [[2, '0', '9', 'good']] }, vote: true, why: 'normalOn', r3on: true },
   { name: 'S1 第 6 集 3-3：忠臣 1 家在場外也要幫忙開白', rows: EP6, seat: { me: '1' }, vote: true, why: 'lastChance' },
   { name: 'S1 第 6 集 3-3：派西 2 家在隊上贊成', rows: EP6, seat: { me: '2', role: 'percival', thumbs: '70' }, vote: true, why: 'normalOn', r3on: true },
 ];
@@ -148,12 +149,13 @@ describe('投票先看尾家：百科的四種情況', () => {
       expect(vote(game(TRUST_TAIL('41238'), { me: '3', role: 'merlin', sees: '678', lakes: CHAIN }), table)).toBe(false);
     });
 
-  it('2:2、尾家可信（機器人桌）：派西讀尾家沒那麼確定，這隊幾乎一定失敗時也內黑留給尾家', () => {
+  // 站邊（`percivalStance`，#678）之後派西讀這個尾家比較確定，理由變成一般的保尾；關掉站邊時仍走「幾乎一定失敗」那一條。票一樣。
+  it.each([['預設', {}, 'keepTail'], ['站邊關著', PERCIVAL_STANCE_OFF, 'lostNow']] as const)('2:2、尾家可信（機器人桌，%s）：這隊幾乎一定失敗時內黑留給尾家', (_n, ov, why) => {
     const seat: Seat = { me: '1', role: 'percival', thumbs: '36', lakes: CHAIN };
     const o = game(TRUST_TAIL('41238'), seat);
-    expect(tailFirstVote(DEFAULT_AGENT_TUNING, o)).toMatchObject({ vote: false, why: 'lostNow' });
-    expect(vote(o)).toBe(false);
-    const { choice } = explainTeamVote(o, false, agent(o)).plain!;
+    expect(tailFirstVote({ ...DEFAULT_AGENT_TUNING, ...ov }, o)).toMatchObject({ vote: false, why });
+    expect(vote(o, ov)).toBe(false);
+    const { choice } = explainTeamVote(o, false, agent(o, ov)).plain!;
     expect(choice).toContain('留給尾家');
     expect(choice).not.toMatch(/%|機率|機會|偏壞|門檻|估計/);
   });

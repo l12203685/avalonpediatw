@@ -27,6 +27,7 @@ import {
 import { provenRedBar } from './ProvenRed';
 import { buildScenario, observationOf } from './scenarios/scenarioSuite';
 import type { PlayerObservation } from './types';
+import { PERCIVAL_STANCE_OFF } from './PercivalStance';
 
 vi.setConfig({ testTimeout: 240_000 });
 
@@ -279,7 +280,7 @@ describe('區間判斷法：忠臣視角（Spot 3 的 5 家當忠臣）', () => 
 
 describe('區間判斷法：派西＝同一套方法＋拇指的兩個世界（Spot 3，拇指 3、6）', () => {
   it('6 梅的世界：照比較重的那條路派那條路的隊 → 56 ＋ 7／8 ＋ 0 或 156 ＋ 7／8（2026-12-18 跨層只算一次之後「149 最多一壞」稍微重 → 156 ＋ 7）', () => {
-    const tun = tuningOf(METHOD);
+    const tun = tuningOf({ ...METHOD, ...PERCIVAL_STANCE_OFF });
     const q = withSeededRandom('pick', () => percivalFlowPick(tun, S3(), { params: { commit: 1 } }))!;
     expect(['5670', '5680', '1567', '1568']).toContain(seats(q.team));
     const pv = q.interval!.views[1]!.primary!;
@@ -382,7 +383,12 @@ describe('現在的預設（percivalFlowLead=63）與練習房：Spot 2、Spot 3
       expect(seats(withSeededRandom('pick', () => percivalFlowPick(tun, S2))!.team)).toBe('579');
       expect(seats(withSeededRandom('pick', () => percivalFlowPick(tun, S3()))!.team)).toBe('1235');
       expect(seats(withSeededRandom('pick', () => percivalFlowPick(tun, S3(), { params: { commit: 0 } }))!.team)).toBe('1235');
-      const q = withSeededRandom('pick', () => percivalFlowPick(tun, S3(), { params: { commit: 1 } }))!;
+      // 站邊之後在 6 梅的世界多讀其他人的派隊、外白（#678），兩條路還是差不多可能；派的隊仍在站長 6 梅的合法路徑裡
+      // （156 ＋ 7／8／0 選一、15 ＋ 7／8 選一 ＋ 0、56 ＋ 7／8 ＋ 0）。
+      const now = withSeededRandom('pick', () => percivalFlowPick(tun, S3(), { params: { commit: 1 } }))!;
+      expect(['1567', '1568', '1560', '1570', '1580', '5670', '5680']).toContain(seats(now.team));
+      const before = tuningOf({ ...ov, ...PERCIVAL_STANCE_OFF });
+      const q = withSeededRandom('pick', () => percivalFlowPick(before, S3(), { params: { commit: 1 } }))!;
       const [main, alt, side] = ['1567', '5670', 'low'];
       expect(seats(q.team)).toBe(main);
       expect(q.interval?.result?.side).toBe(side);
@@ -450,7 +456,7 @@ describe('S7 份量照實說：一部分來自同一個動作被讀好幾次時�
     };
     const sides: string[] = [];
     // 預設（51）指定 6 梅走「149 最多一壞」，舊的讀法（19）走「149 至少二壞」：兩個方向各一個。
-    for (const tun of [tuningOf({}), tuningOf({ loyalFlowView: 19 })]) {
+    for (const tun of [tuningOf(PERCIVAL_STANCE_OFF), tuningOf({ ...PERCIVAL_STANCE_OFF, loyalFlowView: 19 })]) {
       const none = plainOf(tun, null);
       sides.push(none.side);
       const walkedStillHeavy = none.side === 'high' ? 0.8 : 0.2;
