@@ -630,8 +630,12 @@ describe('白話理由第二批（#596、#600）', () => {
     const o = obs({});
     const a = agent.act(o);
     const snap = explainSnapshot(o, agent)!;
-    agent.act(obs({ proposedTeam: ['s1', 's2', 's5', 's9'] }));
-    expect(replayRule(snap, agent, a)?.engine).toEqual(a);
+    const before = replayRule(snap, agent, a);
+    expect(before).toMatchObject({ mismatch: false, drawn: false });
+    const next = obs({ proposedTeam: ['s1', 's2', 's5', 's9'] });
+    const b = agent.act(next);
+    expect(replayRule(snap, agent, a)).toEqual(before);
+    expect(replayRule(explainSnapshot(next, agent)!, agent, b)).not.toEqual(before);
     // 別位 AI、別的觀察：不認，照舊重算。
     expect(replayRule(explainSnapshot(o, agentFor('s1'))!, agentFor('s1'), a)?.mismatch).toBe(false);
   });

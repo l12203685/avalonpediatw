@@ -447,10 +447,12 @@ export function replayRule(
   const made = decisionOf(obs, agent);
   const { out: res, draws } = countDraws(() => replayPath(obs, agent, real, (a, p, s) => { seen.engine = a; seen.path = p; seen.summary = s; }, made?.forward));
   if (!res) return res;
-  const engine = made?.action ?? seen.engine;
+  // 最後送出的不是引擎的決定（模仿層換掉）：引擎本來的動作是它最後的決定；其他時候是前向推理的動作（之後的層又換過時，那就是「原本」）。
+  const changed = made !== null && !sameAction(made.action, real);
+  const engine = changed ? made.action : seen.engine;
   const out: ReplayResult = {
     ...res,
-    mismatch: res.mismatch || (made !== null && !sameAction(made.action, real)),
+    mismatch: res.mismatch || changed,
     drawn: made === null && (draws > 0 || res.drawn === true),
     ...(engine ? { engine, path: seen.path, summary: seen.summary } : {}),
   };
