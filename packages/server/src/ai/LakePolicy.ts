@@ -47,7 +47,8 @@ import { redLakePlan92 } from './Round92';
 import { ironFixDeclare, ironLakeTargets } from './IronGate';
 import { lakeTwoFailFilter } from './LakeTwoFail';
 import { merlinLakeMix82Now } from './Round82';
-import { consensusLakeRB } from './consensus/ConsensusTeam';
+import { consensusLakeRB, lakeOffIron } from './consensus/ConsensusTeam';
+import { LAKE_PICK, lakeValueChoice, lakeValueOn, type LakeChoice } from './LakeValue';
 import { tailLakeTargetWC } from './wikicov/TailLake';
 
 type Camp = 'good' | 'evil';
@@ -150,6 +151,11 @@ export function goodLakeAvoidSet(
     if (rd?.unfav && rd.conf >= 0.7) avoidSet.add(rd.unfav);
   }
   return avoidSet;
+}
+
+/** `lakeValue` 位元 1：好人持湖者在 `candidates`（已經拿掉不湖的人）裡湖誰，連同理由要用的內容；沒開或讀不出局面 = null。 */
+export function goodLakeChoice(tuning: AgentTuning, obs: PlayerObservation, candidates: readonly string[]): LakeChoice | null {
+  return lakeValueOn(tuning, obs, LAKE_PICK) ? lakeValueChoice(tuning, obs, lakeOffIron(tuning, obs, candidates)) : null;
 }
 
 /**
@@ -303,6 +309,9 @@ function pickLakeTargetForTeamBase(
     // ── AgentTuning.practiceFix1129 bit 2（PracticeFix1129.ts；站長 2026-11-29 裁定）── 兩根拇指、讀成梅林的那根坐過失敗的任務 → 湖他（宣藍傳出公共資訊）。
     const thumbLake = percivalThumbLake1129(tuning, obs, unknownCandidates);
     if (thumbLake !== null) return thumbLake;
+    // ── AgentTuning.lakeValue 位元 1（LakeValue.ts；百科 wiki-147、wiki-206，站長 12/23）── 湖「答案會改變下一隊」的人。
+    const valued = goodLakeChoice(tuning, obs, unknownCandidates);
+    if (valued !== null) return valued.pick.id;
     const la91Lake = lookahead91LakeTarget(tuning, obs, unknownCandidates);
     if (la91Lake !== null) return la91Lake;
     const chainPick = pickGoodLakeTargetChain(tuning, obs, unknownCandidates);
