@@ -5,7 +5,7 @@ import {
   type CohortCell, type CohortGrid as CohortGridData, type PlayerTierKey,
 } from '@avalon/shared/stats';
 import { InfoTip } from '../ui';
-import { COHORT_MIN_N, K, SHADE_FULL, SHADE_PRIOR, cohortPct, cohortShade, playerTierKey, tableTierKey } from './cohortFormat';
+import { COHORT_MIN_N, K, SHADE_FULL, cohortPct, cohortShade, playerTierKey, tableTierKey } from './cohortFormat';
 
 /**
  * 九宮格（玩家分層 × 桌分層）的共用元件（Edward 2026-11-11：「每一個討論的情境，只要樣本太小就合併成組；或切成
@@ -32,8 +32,6 @@ export interface CohortGridProps {
   onMeasure?: (id: string) => void;
   /** 標題（例：「九宮格：第 3 局 · 忠臣 · 合計」）。 */
   caption?: ReactNode;
-  /** 說明（InfoTip 的內容）。 */
-  help?: ReactNode;
   /** 樣本的單位（例：「次」「張」）。 */
   unit: string;
   minN?: number;
@@ -73,7 +71,7 @@ function Cell({
 }
 
 export default function CohortGrid({
-  grid, measures, measure, onMeasure, caption, help, unit, minN = COHORT_MIN_N, controls, highlight = null, testId = 'cohort-grid',
+  grid, measures, measure, onMeasure, caption, unit, minN = COHORT_MIN_N, controls, highlight = null, testId = 'cohort-grid',
 }: CohortGridProps): JSX.Element {
   const { t } = useTranslation('common');
   const m = measures.find((x) => x.id === measure) ?? measures[0];
@@ -87,7 +85,7 @@ export default function CohortGrid({
     <section className="space-y-1.5" data-testid={testId}>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         {caption && <h5 className="text-xs font-bold text-zinc-200">{caption}</h5>}
-        {help && <InfoTip title={caption}>{help}</InfoTip>}
+        <InfoTip title={caption} help="help-groups">{t(`${K}.tip.grid`)}</InfoTip>
         {measures.length > 1 && (
           <label className="inline-flex items-center gap-1 text-xs text-zinc-400">
             {t(`${K}.measure`)}
@@ -150,7 +148,7 @@ export default function CohortGrid({
         </div>
       </div>
       <p className="text-[11px] text-zinc-500" data-testid={`${testId}-shade`}>
-        {t(`${K}.shadeNote`, { full: Math.round(SHADE_FULL * 100), prior: SHADE_PRIOR, unit })}
+        {t(`${K}.shadeNote`, { full: Math.round(SHADE_FULL * 100) })}
       </p>
       <p className="text-[11px] text-zinc-500" data-testid={`${testId}-unrated`}>
         {t(`${K}.unratedNote`, { pn: m.ratio(unratedPlayers).n, gn: m.ratio(unratedGames).n, unit })}

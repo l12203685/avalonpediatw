@@ -2,7 +2,7 @@ import { useEffect, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { RotateCcw } from 'lucide-react';
 import {
-  COHORT_CUT_LIMITS, DEFAULT_COHORT_CUTS, histogramSplit, histogramTerciles, isDefaultCohortCuts, validCohortCuts,
+  COHORT_CUT_LIMITS, histogramSplit, histogramTerciles, isDefaultCohortCuts, validCohortCuts,
   type CohortCuts, type CohortHistogram,
 } from '@avalon/shared/stats';
 import { useCohortCuts } from '../../../stats/cohortCuts';
@@ -13,7 +13,7 @@ import { K, cohortPct } from './cohortFormat';
  * 分組的四個切點（Edward 2026-11-11「為什麼是 55 跟 38? 這個也可以做成參數可調整嗎?」）：玩家 PR 的上／下切點、桌 S 的
  * 上／下切點，各一個數字框（離開欄位或按 Enter 才套用；上 ≤ 下、超出 1–99、PR 不是整數、S 超過一位小數時不套用並標紅），
  * 「預設」按鈕回到 80／20、55／38。切點全站一份、每位訪客自己記住、跟著分享連結（stats/cohortCuts.ts）。
- * 說明裡即時算目前篩選下每一組佔多少（座位、玩家、局），並列出三等分的切點給對照（histogram = Worker 算好的分布）。
+ * 說明裡即時算目前篩選下每一組佔多少（座位、局），並列出三等分的切點給對照（histogram = Worker 算好的分布）。
  */
 
 type Field = keyof CohortCuts;
@@ -31,33 +31,12 @@ function splitText(hist: readonly number[], hi: number, lo: number, scale: numbe
 
 export function CohortDistribution({ histogram, cuts }: { histogram: CohortHistogram; cuts: CohortCuts }): JSX.Element {
   const { t } = useTranslation('common');
-  const d = DEFAULT_COHORT_CUTS;
   const seatT = histogramTerciles(histogram.seatPr, 1);
   const gameT = histogramTerciles(histogram.gameS, 10);
-  const seatRated = histogram.seatPr.reduce((a, b) => a + b, 0);
-  const playerRated = histogram.playerPr.reduce((a, b) => a + b, 0);
-  const gameRated = histogram.gameS.reduce((a, b) => a + b, 0);
   return (
     <>
-      <p>
-        {t(`${K}.dist.seats`, {
-          cur: splitText(histogram.seatPr, cuts.prHi, cuts.prLo, 1), hi: cuts.prHi, lo: cuts.prLo,
-          def: splitText(histogram.seatPr, d.prHi, d.prLo, 1),
-          rated: seatRated, unrated: histogram.seatUnrated, unratedPct: cohortPct(histogram.seatUnrated, seatRated + histogram.seatUnrated),
-        })}
-      </p>
-      <p>
-        {t(`${K}.dist.players`, {
-          cur: splitText(histogram.playerPr, cuts.prHi, cuts.prLo, 1), rated: playerRated, unrated: histogram.playerUnrated,
-        })}
-      </p>
-      <p>
-        {t(`${K}.dist.games`, {
-          cur: splitText(histogram.gameS, cuts.sHi, cuts.sLo, 10), hi: cuts.sHi, lo: cuts.sLo,
-          def: splitText(histogram.gameS, d.sHi, d.sLo, 10),
-          rated: gameRated, unrated: histogram.gameUnrated,
-        })}
-      </p>
+      <p>{t(`${K}.dist.seats`, { cur: splitText(histogram.seatPr, cuts.prHi, cuts.prLo, 1) })}</p>
+      <p>{t(`${K}.dist.games`, { cur: splitText(histogram.gameS, cuts.sHi, cuts.sLo, 10) })}</p>
       {seatT && gameT && (
         <p>{t(`${K}.dist.terciles`, { prHi: seatT.hi, prLo: seatT.lo, sHi: gameT.hi, sLo: gameT.lo })}</p>
       )}
@@ -128,12 +107,9 @@ export default function CohortCutsControl({ histogram = null }: { histogram?: Co
       >
         <RotateCcw size={11} /> {t(`${K}.cuts.reset`)}
       </button>
-      <InfoTip title={t(`${K}.cuts.title`)} testId="cohort-cuts-info">
-        <p>{t(`${K}.cuts.help.player`)}</p>
-        <p>{t(`${K}.cuts.help.table`)}</p>
-        <p>{t(`${K}.cuts.help.why`)}</p>
+      <InfoTip title={t(`${K}.cuts.title`)} help="help-groups" testId="cohort-cuts-info">
+        <p>{t(`${K}.cuts.tip`)}</p>
         {histogram && <CohortDistribution histogram={histogram} cuts={cuts} />}
-        <p>{t(`${K}.cuts.help.adjust`)}</p>
       </InfoTip>
       {invalid && <span className="text-red-400" role="alert">{t(`${K}.cuts.invalid`)}</span>}
     </div>

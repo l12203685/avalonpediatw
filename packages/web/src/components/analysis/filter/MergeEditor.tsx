@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Plus, Trash2, X } from 'lucide-react';
 import { MERGE_LIMITS, pooledPlayerName, type GameFilter, type MergeGroup } from '@avalon/shared/stats';
 import { splitNames, withOptions } from '../../../stats/filterDraft';
+import { InfoTip } from '../ui';
 
 /**
  * 篩選面板的「合併計算」(Edward 2026-11-03「你能夠把 場數未滿30場的人 併成同一個人嗎 或是我希望你可以增加一個功能
@@ -55,9 +56,7 @@ export default function MergeEditor({ draft, setDraft, inputClass }: {
         </button>
       )}
       <p className="text-[11px] leading-relaxed text-zinc-500">
-        {t(`${k}.hint`, {
-          defaultValue: '合併在所有條件之前：之後每個區塊都把這些人當成同一位玩家（條件裡打原名也會對到合併後的人）。自訂合併的人不會再被併進散客。同一局有好幾位散客時佔好幾個座位：場數與勝率逐座位算（一局兩位散客算兩場），默契每局只算一次。',
-        })}
+        {t(`${k}.hint`)} <InfoTip help="help-filter">{t(`${k}.tip`)}</InfoTip>
       </p>
     </div>
   );

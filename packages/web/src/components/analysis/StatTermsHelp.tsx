@@ -3,13 +3,25 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BarChart3, ChevronDown } from 'lucide-react';
 import {
+  DECISIVE_MIN_N, DECISIVE_SHRINK_K, DEFAULT_COHORT_CUTS, DISCOVERY_DEFAULTS, PERIOD_SHARE, RIVER_HALF, STRATEGY_MIN_DIFF, VOTING_MIN_VOTES,
+} from '@avalon/shared/stats';
+import {
   fetchAnalysisLeaderboard, isTheoryBoard, theorySettings,
   type AnalysisLeaderboardData,
 } from '../../services/api';
+import arenaSnapshot from '../../data/acdSummary.json';
+import { HELP_NS, STAT_TOPIC_IDS } from '../../i18n/help';
 import { STATS_HELP_ANCHOR } from '../../utils/statsHelp';
+import { HelpBody, HelpTitle } from '../HelpText';
 import { STAT_TERMS, Term, TermRows } from './ui';
 import BoardInfo, { boardText } from './BoardInfo';
+import { COHORT_MIN_N, SHADE_FULL } from './cohort/cohortFormat';
+import { CROSSTAB_MIN_GAMES, CROSSTAB_SHADE_PP } from './crosstab/crosstabLink';
+import { RATING_DEFAULTS } from './radar/trendSeries';
+import { DECISIVE_MIN_FILTERED } from './decisive/decisiveLayout';
+import { ABNORMAL_PLAYER_MIN_N } from './radar/AbnormalPlayerLine';
 import { roleWindowSizes } from './radar/radarModel';
+import { TWO_RED_MIN_N } from './radar/twoRedLayout';
 import { MAX_ROWS, MIN_PLAYER_GAMES } from './SeatHeatmap';
 
 /**
@@ -17,11 +29,12 @@ import { MAX_ROWS, MIN_PLAYER_GAMES } from './SeatHeatmap';
  * 可以另外全部集中丟到說明頁面 或是用滑鼠移過去再顯示定義跟算法就好」)。
  *
  * 戰績排行與分析頁各表原本印在畫面上的說明 (表格旁的定義、表格下的註腳) 都收進了名詞提示 (Term) 和表名旁的 ⓘ
- * (InfoTip)；這裡把全部集中列一次，文字一律沿用同一份 i18n 字串 (與排行快取的說明)，不另外改寫：
+ * (InfoTip)；這裡把全部集中列一次：
  *  1. 名詞：statTerms 每個名詞的定義 / 算法 / 怎麼看 (與 Term 同一份)
- *  2. 表格上的記號：淡色、補值、n、點一列
- *  3. 戰績排行各榜：期間、上榜、定義 (讀排行快取，與各榜 ⓘ 同一份 BoardInfo)
- *  4. 分析頁各表：各分頁表格的說明
+ *  2. 各張表和圖怎麼看 (i18n/help.ts 的 topics，2026-12-23 #553)：ⓘ 只放一句，「完整說明」跳到這裡的那一條
+ *  3. 表格上的記號：淡色、補值、n、點一列
+ *  4. 戰績排行各榜：期間、上榜、定義 (讀排行快取，與各榜 ⓘ 同一份 BoardInfo)
+ *  5. 分析頁各表：各分頁表格的說明 (與畫面同一份 i18n 字串)
  * 門檻數字 (補值場數、近期天數、角色窗) 讀排行快取的 config，讀不到用產生器預設值；跟資料有關的數字
  * (局數、條數) 用「N」。
  */
@@ -46,7 +59,7 @@ function Group({ id, title, children, defaultOpen = false }: {
   defaultOpen?: boolean;
 }): JSX.Element {
   return (
-    <details id={id} open={defaultOpen} className="group rounded-lg border border-zinc-800 bg-zinc-900/40 overflow-hidden">
+    <details id={id} open={defaultOpen} className="group scroll-mt-16 rounded-lg border border-zinc-800 bg-zinc-900/40 overflow-hidden">
       <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-semibold text-white hover:bg-zinc-900/70 md:text-base [&::-webkit-details-marker]:hidden">
         <span>{title}</span>
         <ChevronDown size={18} className="shrink-0 text-zinc-400 transition-transform group-open:rotate-180" aria-hidden />
@@ -96,6 +109,23 @@ export default function StatTermsHelp(): JSX.Element {
     .map(x => x.b);
   const N = 'N';
   const tab = (key: string): string => t(`analytics.analysis.tabs.${key}`);
+  const pct = (share: number): number => Math.round(100 * share);
+  // 說明裡的門檻一律從程式的常數帶，改了門檻文字跟著變
+  const topicVars = {
+    special, loyal, position: settings.positionGames, overall: settings.overallMinGames,
+    ...DEFAULT_COHORT_CUTS, cellMin: COHORT_MIN_N, shadeFull: pct(SHADE_FULL),
+    decisiveMin: DECISIVE_MIN_N, decisiveMinFiltered: DECISIVE_MIN_FILTERED,
+    keep100: pct(100 / (100 + DECISIVE_SHRINK_K)), keepMin: pct(DECISIVE_MIN_N / (DECISIVE_MIN_N + DECISIVE_SHRINK_K)),
+    playerMin: ABNORMAL_PLAYER_MIN_N, twoRedMin: TWO_RED_MIN_N, strategyMin: STRATEGY_MIN_DIFF, votingMin: VOTING_MIN_VOTES,
+    findUnits: DISCOVERY_DEFAULTS.minUnits, findFdr: pct(DISCOVERY_DEFAULTS.fdr), findGames: DISCOVERY_DEFAULTS.minGames, findPlayers: DISCOVERY_DEFAULTS.minPlayers,
+    eloBase: RATING_DEFAULTS.eloBase, prGames: RATING_DEFAULTS.lineupMinGames, prCap: RATING_DEFAULTS.lineupProvisionalCap,
+    riverHalf: RIVER_HALF, riverSpan: 2 * RIVER_HALF + 1, periodRole: pct(PERIOD_SHARE.role), periodLoyal: pct(PERIOD_SHARE.loyal),
+    crosstabPp: CROSSTAB_SHADE_PP, crosstabMin: CROSSTAB_MIN_GAMES,
+    asOf: arenaSnapshot.asOf,
+    botGames: arenaSnapshot.overview.bot.games.toLocaleString(),
+    humanGames: arenaSnapshot.overview.human.games.toLocaleString(),
+    openingGames: arenaSnapshot.fixedOpenings[0].games.toLocaleString(),
+  };
 
   return (
     <section id={STATS_HELP_ANCHOR} className="scroll-mt-16 space-y-3" data-testid="stat-terms-help">
@@ -115,6 +145,13 @@ export default function StatTermsHelp(): JSX.Element {
           ))}
         </dl>
       </Group>
+
+      <h3 className="px-1 pt-2 text-sm font-bold text-white md:text-base">{t(`${HELP_NS}:topicsTitle`)}</h3>
+      {STAT_TOPIC_IDS.map(id => (
+        <Group key={id} id={id} title={<HelpTitle k={`topics.${id}`} />}>
+          <HelpBody k={`topics.${id}`} vars={topicVars} />
+        </Group>
+      ))}
 
       <Group title={t('analytics.help.symbols')}>
         <ul className="list-disc space-y-1.5 pl-5 marker:text-zinc-600">
@@ -165,37 +202,20 @@ export default function StatTermsHelp(): JSX.Element {
         <Item title={t('analytics.r6.teams.progression.pathCaption')}>
           <p>{t('analytics.r6.teams.progression.pathNote', { replace: { count: N } })}</p>
         </Item>
-        <Item title={[t('analytics.r6.teams.blocks.mission'), t('analytics.r6.teams.blocks.assassination'), t('analytics.r6.teams.blocks.final')].join(t('analytics.help.sep'))}>
-          <p>{t('analytics.r6.teams.blocks.note')}</p>
-          {min > 0 && <p>{t('analytics.r6.teams.blocks.lowSample', { min })}</p>}
-        </Item>
 
         <TabHeading>{tab('votes')}</TabHeading>
         <Item title={t('analytics.r7.votes.tabs.overview')}>
           <p>{t('analytics.r7.votes.note')}</p>
         </Item>
 
-        <TabHeading>{tab('missions')}</TabHeading>
-        <Item title={t('analytics.r6.tabsa.missions.passCaption')}>
-          <p>{t('analytics.r7.missions.passNote')}</p>
-        </Item>
-        <Item title={t('analytics.r6.tabsa.missions.outcomeCaption')}>
-          <p>{t('analytics.r7.missions.outcomeNote')}</p>
-        </Item>
-
         <TabHeading>{tab('lake')}</TabHeading>
         <Item title={t('analytics.r6.tabsa.lake.tabs.faction')}>
           <p>{t('analytics.r6.tabsa.lake.factionNote')}</p>
-          <p>{t('analytics.r6.tabsa.outcomeTable.note')} {t('analytics.r6.tabsa.outcomeTable.lowSample', { min })}</p>
         </Item>
 
         <TabHeading>{tab('assassination')}</TabHeading>
-        <Item title={t('analytics.deep.assassination.title')}>
-          <p>{t('analytics.deep.assassination.sub')}</p>
-          <p>{t('analytics.deep.assassination.rule')}</p>
-        </Item>
         <Item title={t('analytics.r6.tabsa.assassination.seatCaption')}>
-          <p>{t('analytics.r7.seatKill.note')} {t('analytics.r6.tabsa.outcomeTable.lowSample', { min })}</p>
+          <p>{t('analytics.r7.seatKill.note')}</p>
         </Item>
 
         <TabHeading>{tab('position')}</TabHeading>
@@ -204,9 +224,6 @@ export default function StatTermsHelp(): JSX.Element {
         </Item>
         <Item title={t('analytics.r6.tabsb.position.tabs.seatRoles')}>
           <p>{t('analytics.r6.tabsb.seatRoles.note')}</p>
-          <p>{t('analytics.ui.blocks.missionHint')}</p>
-          <p>{t('analytics.ui.blocks.assassinationHint')}</p>
-          <p>{t('analytics.ui.blocks.finalHint')}</p>
         </Item>
         <Item title={t('analytics.r6.tabsb.position.tabs.players')}>
           <p>{t('analytics.r6.tabsb.heatmap.note', { min: MIN_PLAYER_GAMES, max: MAX_ROWS })}</p>
@@ -215,7 +232,6 @@ export default function StatTermsHelp(): JSX.Element {
         </Item>
         <Item title={t('analytics.r6.tabsb.order.blocksTitle')}>
           <p>{t('analytics.r6.tabsb.order.sub', { games: N })}</p>
-          <p>{t('analytics.r6.tabsb.order.blocksNote')}</p>
         </Item>
         <Item title={t('analytics.deep.seatOrder.interleaveTitle')}>
           <p>{t('analytics.deep.seatOrder.interleaveSub')}</p>
@@ -253,7 +269,6 @@ export default function StatTermsHelp(): JSX.Element {
           <p>{t('analytics.r6.radar.radarNote')}</p>
         </Item>
         <Item title={t('analytics.r6.radar.tabs.blocks')}>
-          <p>{t('analytics.ui.blocks.cellNote')}</p>
           <p>{t('analytics.r6.radar.blocks.rolesNote')}</p>
         </Item>
         <Item title={t('analytics.r6.radar.theory.summaryCaption')}>

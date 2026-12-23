@@ -10,9 +10,6 @@ export const AI_KNIGHTS_NS = 'aiKnights';
 const zhTW = {
   title: 'AI騎士團',
   intro: 'AI騎士的對局、擂台、練習都在這裡。',
-  navLabel: 'AI騎士團',
-  navShort: 'AI騎士',
-  navTitle: 'AI騎士團：AI騎士的對局、優化歷程、擂台、練習',
   tabs: {
     games: '對局',
     history: '優化歷程',
@@ -74,9 +71,6 @@ const zhTW = {
 const en: typeof zhTW = {
   title: 'AI Knights',
   intro: 'AI Knight games, arena and practice, all here.',
-  navLabel: 'AI Knights',
-  navShort: 'AI',
-  navTitle: 'AI Knights: games, progress, arena and practice',
   tabs: {
     games: 'Games',
     history: 'Progress',

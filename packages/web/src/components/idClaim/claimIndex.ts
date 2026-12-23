@@ -1,5 +1,5 @@
 /**
- * ID 認領頁的資料與計算（Edward 2026-11-03：玩家說「這幾個 ID 是我」，不用登入，管理者核准）。
+ * ID 認領頁的資料與計算（Edward 2026-11-03：玩家說「這幾個 ID 是我」，不用登入，站長核准）。
  *
  * 資料 = 數據分析已在用的每局資料集（/api/analysis/games，Worker 解碼一次；stats/statsCompute.ts computeClaimData
  * 縮成這裡的 ClaimData），不另外下載。名字是正式名字：player_aliases.json 的別名在每日產生資料時已併入，

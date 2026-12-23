@@ -5,11 +5,9 @@ import LanguageDetector from 'i18next-browser-languagedetector';
 import zhTWCommon from './locales/zh-TW/common.json';
 import zhTWGame from './locales/zh-TW/game.json';
 import zhTWProfile from './locales/zh-TW/profile.json';
-import zhTWLeaderboard from './locales/zh-TW/leaderboard.json';
 import enCommon from './locales/en/common.json';
 import enGame from './locales/en/game.json';
 import enProfile from './locales/en/profile.json';
-import enLeaderboard from './locales/en/leaderboard.json';
 import { convertResourceTree, getLoadedTwToCnConverter, loadTwToCnConverter } from './opencc';
 
 export const LOCALE_STORAGE_KEY = 'avalonpediatw-locale';
@@ -22,7 +20,6 @@ const zhTWBundles = {
   common: zhTWCommon,
   game: zhTWGame,
   profile: zhTWProfile,
-  leaderboard: zhTWLeaderboard,
 } as const;
 
 const resources = {
@@ -31,7 +28,6 @@ const resources = {
     common: enCommon,
     game: enGame,
     profile: enProfile,
-    leaderboard: enLeaderboard,
   },
 } as const;
 
@@ -91,7 +87,7 @@ void i18n
     fallbackLng: DEFAULT_LOCALE,
     supportedLngs: [...SUPPORTED_LOCALES],
     defaultNS: 'common',
-    ns: ['common', 'game', 'profile', 'leaderboard'],
+    ns: ['common', 'game', 'profile'],
     interpolation: {
       escapeValue: false,
     },

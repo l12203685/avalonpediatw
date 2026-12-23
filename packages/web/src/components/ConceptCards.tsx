@@ -18,6 +18,7 @@ import {
 } from '../utils/concepts';
 import { openWikiArticle } from './wikiLink';
 import ConceptFeedbackLink from './ConceptFeedbackLink';
+import HelpLink from './HelpLink';
 
 /**
  * 百科觀念卡（2026-11-18，站長：「百科觀念卡 我希望能公開出去」）：百科攻略的第三個檢視（心智圖／列表／觀念卡）。
@@ -172,8 +173,7 @@ export default function ConceptCards({ targetId }: { targetId: string | null }):
   return (
     <div className="space-y-3" data-testid="concept-cards">
       <p className="text-xs leading-relaxed text-gray-400">
-        每張卡把百科文章的一個觀念濃縮成三句：在什麼情境、觀念是什麼、怎麼用。右上角是文章在這句上標的證據類型；
-        「讀這一節」打開完整文章。群組每天早上的「阿瓦隆百科小觀念」也從這裡出。
+        每張卡三句話講一個觀念：什麼情境、觀念是什麼、怎麼用。 <HelpLink anchor="help-concept-cards" />
       </p>
       <div className="relative">
         <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
