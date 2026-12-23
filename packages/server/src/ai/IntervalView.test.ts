@@ -228,7 +228,7 @@ describe('區間判斷法：忠臣視角（Spot 3 的 5 家當忠臣）', () => 
     expect(ok.r.safe).toBe(true);
     expect(ok.r.vote).toBe(true);
   });
-  it('投票（#623 第 2 點）：沒有守得住的隊時退回的基準，只看不違反鐵邏輯的隊——把違規的隊也算進去，票就會從「讀法說不清楚」變成反對', () => {
+  it('投票（#623 第 2 點）：沒有守得住的隊時退回的基準，只看不違反鐵邏輯的隊；違規的隊看起來再乾淨也不拿來比', () => {
     // 第 1 局 035 出一張失敗、第 2 局 5103 全成功，0 家湖 2 說是好人；第 3 局 1 家派 1560，問 2 家（忠臣）的票。
     const obs = voteScenario('890714', ['410 29+', '206 5+', '641 9+', '035 2784+', 'oox', '5103 274+', 'oooo', '0>2 o'], '2', '1560');
     const r = loyalIntervalVoteRead(tuningOf(), obs)!;
@@ -246,11 +246,12 @@ describe('區間判斷法：忠臣視角（Spot 3 的 5 家當忠臣）', () => 
     };
     expect(baseline(legal)).toBeGreaterThan(0);
     expect(r.best).toBeCloseTo(baseline(legal), 9);
-    // 1560 自己違反鐵邏輯：不會同意；但和最好的合規隊比沒有差到一半 → 不給票。照所有的隊來比就會差超過一半 → 反對。
+    // 所有的隊一起算的話，基準會高很多（有違規的隊看起來守得住兩條路）。
+    expect(baseline(all)).toBeGreaterThan(baseline(legal) * 1.2);
+    // 1560 自己違反鐵邏輯：不會同意；和最好的合規隊比也沒有差到一半 → 不給票，照原本的票。
     expect(r.breach).toBe(true);
+    expect(r.clean).toBeGreaterThanOrEqual(r.best * LOYAL_INTERVAL_VOTE_FAR);
     expect(r.vote).toBeNull();
-    expect(r.clean).toBeGreaterThanOrEqual(baseline(legal) * LOYAL_INTERVAL_VOTE_FAR);
-    expect(r.clean).toBeLessThan(baseline(all) * LOYAL_INTERVAL_VOTE_FAR);
   });
 });
 
