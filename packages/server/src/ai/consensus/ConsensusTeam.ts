@@ -13,6 +13,8 @@
  *   都不行就不動並記下來（`ruleBlocked`）。
  * 投票（`consensusVoteRB`）：隊上有鐵紅或偏紅 → 反對；有鐵藍沒被放、隊上卻有可以換掉的非鐵藍隊員（隊長除外）→ 反對。
  *   例外：尾家外白成立時不強制反對（站長 2026-12-10「尾家外白優先」；見 `consensusActRB`）。
+ *   例外：派西第 3 局起在自己派的隊上（自己當隊長、或照派自己這一局派過的隊）不強制反對（`percivalFlowLate` 位元 16；#669 第 1 輪審查）：硬約束 `leaderSelfApprove`
+ *   「隊長不自派自黑」（wiki-148【邏輯】反對這個組合，指派時就不應該指派這些玩家）。派隊照兩個世界挑，投票不能換一套標準。必敗的隊引擎自己會先擋。
  *   其他情況照引擎原本的票（規則只會強迫反對，不會強迫贊成）。強制局沒有投票。第 4 次提議一樣照規則（否決之後是下一家的強制局）。
  * 湖（`consensusLakeRB`）：站長 12/05 裁定（轉述）：「鐵藍必選」只用在派票，湖中照好人資訊最大化。五格的必選、排除都不套；
  *   引擎原本的湖（`goodLakeInfoMax`，預設開）就是資訊最大化，照它。只有它挑到五格裡的鐵藍或鐵紅（湖了沒有資訊）時才換：
@@ -43,6 +45,8 @@ import { loyalTailWhiteFires, mpTailWhiteFires } from '../TailWhiteFires';
 import { dirtyIn, type Post } from './ConsensusLayer';
 import { avoids, spectrumMachine, type MachineState, type SeatState } from './SpectrumMachine';
 import { r4KeepGuard } from '../R4MatchPoint';
+import { leaderSelfApproveReason } from '../GoodLeadConsistent';
+import { percivalThetaLate } from '../PercivalThumbs';
 import { R4_MATCH_POINT_EPS } from '../GoodRound5';
 
 type Allowed = (team: readonly string[]) => boolean;
@@ -211,6 +215,7 @@ export function consensusActRB(tuning: Readonly<AgentTuning>, obs: PlayerObserva
     const last = obs.voteHistory[obs.voteHistory.length - 1];
     const attempt = (obs.failCount ?? 0) + 1;
     if (attempt >= 5) return action;
+    if (percivalThetaLate(tuning, obs) && leaderSelfApproveReason(tuning, obs) !== null) return action;
     consensusStats.vote.seen++;
     const m = machineOf(tuning, obs, kind);
     const leader = obs.currentLeader ?? last?.leader ?? '';

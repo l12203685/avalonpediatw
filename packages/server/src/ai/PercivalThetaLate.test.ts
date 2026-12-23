@@ -14,7 +14,7 @@ import { withSeededRandom } from './benchmark/agreement';
 import { bayesOptionsOf, bayesTeamRedsBelow, flowReadFired } from './belief/BayesBelief';
 import { percivalRead39, percivalThumbPlan39 } from './BlueRound39Percival';
 import {
-  PERCIVAL_FLOW_MERLIN_SLOT, PERCIVAL_FLOW_ROBUST_TOL, PERCIVAL_LATE_ALWAYS, percivalFlowLeadApplies, percivalFlowLeadRoute, percivalFlowLeadStats, percivalFlowLeadTeam, percivalFlowPick,
+  PERCIVAL_DECIDING_NEAR, PERCIVAL_FLOW_MERLIN_SLOT, PERCIVAL_FLOW_ROBUST_TOL, PERCIVAL_LATE_ALWAYS, PERCIVAL_LATE_UNSURE, percivalFlowLeadApplies, percivalFlowLeadRoute, percivalFlowLeadStats, percivalFlowLeadTeam, percivalFlowPick,
   percivalFlowPlain, percivalThumbSeatApplies, percivalThumbSeatCheck, percivalThumbSeatPlain,
 } from './PercivalFlowLead';
 import { PERCIVAL_LATE_THETA, percivalThetaLate } from './PercivalThumbs';
@@ -597,4 +597,89 @@ describe('Percival as a voter from R3 on: his votes already follow his own two-w
       expect(answerScenario(built(sc, { kind: 'vote', ...ask }), NEW, 'theta-late').vote).toBe(want ? 'approve' : 'reject');
     });
   }
+});
+
+describe('R5 2:2: a red mission loses for certain, so only teams about as clean as the cleanest compete (wiki-207 三; #669 review round 1)', () => {
+  // 自對戰的局面（只有座位）。[名稱, 局面, 派西, 要派的隊, 是不是證明全好, 是不是照派沒有失敗牌的隊]
+  const cases: [string, Sc, string, string, boolean, boolean][] = [
+    ['4, 5, 8, 9 and himself are proven good: not swapped for a team with an unproven seat just to keep Merlin off', { roles: '312604', record: ['189', '238', '345', '438', '519', 'oox', '6809', '7238', '8349', '9238', '0348', 'ooox', '0>1 x', '1489 4- 8- 9-', '2389 8- 9-', '3560 5- 0-', '4890', '5890', 'oooo', '1>2 x', '65890 7+', 'ooooo', '2>6 o', '75890 4+ 5-', '85690 0-', '95680 0-'] }, '0', '45890', true, false],
+    ['a second proven team with Merlin on it', { roles: '479081', record: ['160', '239', '369', '439', '560', 'oox', '6237', '7236', '8267', '9237', '0239', 'ooxx', '0>3 x', '1568 5- 6- 8-', '2678 0+', '3267 2- 6-', '4726 0+', '5268', 'oooo', '3>2 o', '62578 3+ 4+ 9+ 0+', 'ooooo', '2>7 x', '71680 1- 6- 8-'] }, '8', '12568', true, false],
+    ['the five who just passed R4 with no fail card: Merlin rides at no cost (θ = 1)', { roles: '201694', record: ['178', '270', '389', '427', '589', 'ooo', '6589', '7589', '8359', '9580', '0589', 'ooox', '0>5 o', '1589', '2589', '3789 8- 9-', '4589 5-', '5689', 'ooox', '5>6 x', '12689 8- 9- 0+', '74589 6+', 'ooooo', '6>1 o', '84579'] }, '9', '45789', false, true],
+    ['C6 would leave only near-certain losers: it picks among the clean teams instead', { roles: '603742', record: ['143', '247', '370', '478', '530', 'ooo', '6530', '7530', '8350', '9350', '0153', 'oooo', '0>1 x', '1357 5-', '2359 5-', '3458 5-', '4503', '5360', 'ooox', '1>3 x', '60458 4- 5- 8-', '72350 2-', '83570 5-', '93450 4- 5-', '03458', 'oooxx', '3>6 o', '12479 2- 4- 9-', '21459 2- 5- 9-', '36459 4- 5- 9-'] }, '4', '14589', false, false],
+    ['C6 again, one world left', { roles: '652917', record: ['134', '205', '314', '489', '547', 'ooo', '6547', '7456', '8457', '9547', '0457', 'ooox', '0>4 o', '1245 4-', '2547 4-', '3457', '4679', '5647', 'ooxx', '4>1 o', '62149 1- 4-', '71340 3- 4- 0-', '81490 1- 0-', '91345 3- 4-', '01348', 'ooooo', '1>5 x'] }, '1', '13470', false, false],
+  ];
+  for (const [name, sc, seat, want, proven, repeats] of cases) {
+    it(name, () => {
+      const o = obsOf(sc, { kind: 'team', seat });
+      expect(o.questResults!.filter((r) => r === 'success').length).toBe(2);
+      expect(o.currentRound).toBe(5);
+      const p = percivalFlowPick(NEW, o)!;
+      expect(p.deciding).toBe(true);
+      expect(p.worlds.onlyWin).toBe(false);
+      expect(p.repeats).toBe(repeats);
+      expect(seats(p.team)).toBe(want);
+      const k = p.committed ?? (p.worlds.alive[0] ? 0 : 1);
+      const clean = (t: readonly string[]): number => p.scoreOf(t)!.clean[k];
+      const max = Math.max(...legalTeams(o, p).map(clean));
+      expect(max > 1 - 1e-9).toBe(proven);
+      expect(clean(p.team)).toBeGreaterThanOrEqual((proven ? 1 : max * PERCIVAL_DECIDING_NEAR) - 1e-9);
+      expect(teamOf(act(o, NEW))).toBe(want);
+      const txt = percivalFlowPlain(o, percivalFlowPick(NEW, o, { loyalView: true })!).plain;
+      expect(txt).toContain('先求開藍');
+      expect(txt.includes('照派他上過、沒有失敗牌的隊')).toBe(repeats);
+      expect(txt).not.toMatch(PROB_WORDS);
+    });
+  }
+});
+
+describe('R3 1:1, the two worlds weigh the same: no blind pick (wiki-176「分不出來時不要賭：可以兩根拇指都不派」; #669 review round 1)', () => {
+  it('neither thumb has acted: the best team with neither thumb, no world is chosen; a clear lean still commits', () => {
+    const o = obsOf({ roles: '295037', record: ['134 2+ 5+ 6+', 'ooo', '2456 1+ 3+', 'ooox', '0>3 o'] }, { kind: 'team', seat: '3' });
+    const p = percivalFlowPick(NEW, o)!;
+    expect(Math.abs(p.worlds.weight[0] - p.worlds.weight[1])).toBeLessThanOrEqual(PERCIVAL_LATE_UNSURE);
+    expect(p.unsure).toBe(true);
+    expect(p.committed).toBeNull();
+    expect(p.kind).toBe('smooth');
+    expect(seats(p.team)).toBe('1345');
+    expect(teamOf(act(o, NEW))).toBe('1345');
+    const txt = percivalFlowPlain(o, percivalFlowPick(NEW, o, { loyalView: true })!).plain;
+    expect(txt).toContain('分不出誰是梅林就不賭');
+    expect(txt).not.toMatch(PROB_WORDS);
+    // 位元 8 沒開（之前的設定）：這條規則不存在，照舊選一個世界。
+    expect(percivalFlowPick(T(7), o)!.unsure).toBe(false);
+    const lean = percivalFlowPick(NEW, obsOf(S11, { kind: 'team', seat: '5' }))!;
+    expect(Math.abs(lean.worlds.weight[0] - lean.worlds.weight[1])).toBeGreaterThan(PERCIVAL_LATE_UNSURE);
+    expect(lean.unsure).toBe(false);
+    expect(lean.committed).not.toBeNull();
+  });
+});
+
+describe('Percival never votes against the team he has just proposed (hard rule leaderSelfApprove; wiki-148【邏輯】; #669 review round 1)', () => {
+  const cases: [string, Sc, string][] = [
+    ['R3 1:1', S11, '5'], ['R3 2:0', S20, '5'], ['R4 2:1', S21, '7'], ['R4 1:2', BRR, '8'],
+    ['R4 1:2, no thumb on the team', { roles: '326480', record: ['179', '257', '342', '456', '527', 'oox', '6103', '7139', '8670', '9147', '0678', 'ooox', '0>7 o', '1790 7- 9-', '2379 7- 9-', '3179 1- 7- 9-', '4568 5- 8-', '5789', 'oooo', '7>6 x', '62314 1-', '71589 8- 0+'] }, '8'],
+    ['R4 1:2, Merlin on the team', { roles: '032568', record: ['183', '236', '312', '478', '549', 'oox', '6123', '7138', '8137', '9237', '0927', 'ooox', '0>9 x', '1270 5+ 7-', '2378 5+ 7- 8-', '3178 5+ 7- 8-', '4678 5+ 9+', 'oooo', '9>4 o', '54678 4- 6- 7- 8-'] }, '6'],
+    ['R4 2:1, after the thumb-seat check', { roles: '067425', record: ['130', '247', '324', '479', '579', 'ooo', '6579', '7659', '8579', '9567 1+ 3+ 8+', 'oooo', '0>5 o', '0759 8+', '9567 1+ 3+ 8+ 0+', 'ooox', '5>7 x'] }, '2'],
+    ['R5 2:2, no thumb on the team', { roles: '720893', record: ['174', '290', '350', '427', '523', 'oox', '6290', '7290', '8692', '9270', '0629', 'oooo', '0>2 o', '0629 1+ 4+ 5+', 'ooox', '2>3 o', '27039 3- 9-', '31469 4- 6-', '42369 9-', '53689 3- 6-', '63479', 'ooooo', '3>5 o', '73569 2+ 3- 6- 9- 0+', '34578 3- 4- 5-'] }, '9'],
+    ['R5 2:2, both worlds alive', { roles: '603742', record: ['143', '247', '370', '478', '530', 'ooo', '6530', '7530', '8350', '9350', '0153', 'oooo', '0>1 x', '1357 5-', '2359 5-', '3458 5-', '4503', '5360', 'ooox', '1>3 x', '60458 4- 5- 8-', '72350 2-', '83570 5-', '93450 4- 5-', '03458', 'oooxx', '3>6 o', '12479 2- 4- 9-', '21459 2- 5- 9-', '36459 4- 5- 9-'] }, '4'],
+  ];
+  const ownVote = (sc: Sc, seat: string, team: string, tuning: AgentTuning): boolean => {
+    const o = obsOf(sc, { kind: 'vote', seat, team: `${seat}${team.replace(seat, '')}` });
+    expect(o.currentLeader).toBe(o.myPlayerId);
+    return (act(o, tuning) as { vote: boolean }).vote;
+  };
+  it('proposes, then approves — also where the consensus layer used to turn his vote black', () => {
+    let flipped = 0;
+    for (const [name, sc, seat] of cases) {
+      const team = teamOf(act(obsOf(sc, { kind: 'team', seat }), NEW));
+      expect(ownVote(sc, seat, team, NEW), `${name} ${team}`).toBe(true);
+      if (!ownVote(sc, seat, team, OLD)) flipped++;
+    }
+    expect(flipped).toBeGreaterThan(0);
+  });
+
+  it('a team that must fail in his own view is still rejected, whoever led it', () => {
+    // 第 3 局 1:1（一張失敗就失敗），隊上兩根拇指 8、9：一定有莫甘娜。
+    expect(ownVote(S11, '5', '5189', NEW)).toBe(false);
+  });
 });
