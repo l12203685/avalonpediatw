@@ -42,7 +42,7 @@ import { missionFailed } from '../missionFacts';
 import { merlinCoverMix77 } from '../Round77';
 // Round 89 `worldDM89` (Phase B): the joint (W, D, M) layer (a circular import: Round89 reads nothing from this module at load time).
 import { dm89Applies, dm89Cfg, dm89Log, dm89Pre, dm89RedLakeEvil, type DM89Cfg } from '../Round89';
-import { ml90Applies, ml90Cfg, ml90Key, ml90Weights, type Ml90Cfg } from '../Round90';
+import { ml90Applies, ml90Cfg, ml90Weights, type Ml90Cfg } from '../Round90';
 import { bite96, biteLog96 } from './bite96';
 // 2026-12-10 派西校正（`flowRead1210`、`percivalMerlinInfo`）：純計算，不讀這個檔案。
 import { flowLogs1210, flowReadApplies, flowReadParts, merlinInfoApplies1210, percivalMerlinInfo1210, type FlowReadCfg } from './flowRead1210';
@@ -690,14 +690,6 @@ export interface BayesOptions {
 /** Near-impossible event under the strict-Merlin model. */
 const STRICT_EPS = 0.03;
 
-// Keyed by the blend value plus every option that changes the team_select posterior below this branch and is not otherwise in the observation
-// (`lakeCal`, the pending-proposal flag), so a candidate and the default evaluated on one observation object never share an entry.
-const blendCaches = new Map<string, WeakMap<PlayerObservation, Posterior>>();
-
-// Keyed by the base posterior (itself cached per observation and per every option that changes it), so a cached result is reused only for the
-// same base: the round-38 readers that sit on top of it (`ownView`, `beliefThumbNoStain`) cannot hand one option set's result to another.
-const ownViewCache = new WeakMap<Posterior, Map<string, Posterior>>();
-
 /** Round 38 `ownView`: does the viewer's own prior apply to this team pick, and how strongly (0 = not at all). */
 export function ownViewStrength(obs: PlayerObservation, scope: number, maxRound = 0): number {
   if (maxRound > 0 && (obs.currentRound ?? 1) > maxRound) return 0;
@@ -826,29 +818,35 @@ function ownViewOffsetsOf(obs: PlayerObservation, cfg: { sigma: number; keep: nu
 type Asked = Map<string, Posterior>;
 /** 內容一樣的觀察共用的那一份（`sharedObs.ts`：複製出來的視角、別的座位推想同一個人、下一次再問）。 */
 const askedByContent = new WeakMap<ObsContent, Asked>();
-/** 每一份觀察問過的（`mine`），和第一次問時照內容認到的那一份（`content`）、那時紀錄有多長。 */
-const askedOf = new WeakMap<PlayerObservation, { mine: Asked; content: Asked; nv: number; nq: number; nl: number }>();
+/** 每一份觀察問過的（`mine`）、照內容認到的（`content`：看現場的、不看現場的各一份，用到才認），和第一次問時紀錄有多長。 */
+interface Asking { mine: Asked; content: (ObsContent | undefined)[]; nv: number; nq: number; nl: number }
+const askedOf = new WeakMap<PlayerObservation, Asking>();
+
+/** 後驗看不看現場（輪到誰派、派了誰、第幾次）：只有還沒表決的提議（`beliefPendingProposal`）和模型的特徵（`mlBelief90`）看。 */
+const readsTable = (opts: Readonly<BayesOptions>): boolean => opts.pendingProposal === true || opts.ml90 !== undefined;
 
 function posterior(obs: PlayerObservation, opts: Readonly<BayesOptions>): Posterior {
   let a = askedOf.get(obs);
   if (!a) {
-    const c = obsContentOf(obs);
-    const content = askedByContent.get(c) ?? new Map<string, Posterior>();
-    askedByContent.set(c, content);
-    a = { mine: new Map(), content, nv: obs.voteHistory.length, nq: obs.questHistory.length, nl: obs.lakeHistory?.length ?? 0 };
+    a = { mine: new Map(), content: [], nv: obs.voteHistory.length, nq: obs.questHistory.length, nl: obs.lakeHistory?.length ?? 0 };
     askedOf.set(obs, a);
   }
   const sig = level0Signature(opts);
   let out = a.mine.get(sig);
   if (out) return out;
-  // 只給這一份觀察、不共用的：挑隊時自己的先驗（`ownView`：第一次派隊的雜訊是照觀察物件抽的亂數，解釋端也會讓複本借別份的抽樣），
-  // 還有第一次問過之後紀錄又長了的觀察（正式機給的是房間裡會變長的陣列；底下照觀察物件記的快取還是舊的）。
-  const alone = (opts.ownView !== undefined && ownViewStrength(obs, 2) > 0)
-    || a.nv !== obs.voteHistory.length || a.nq !== obs.questHistory.length || a.nl !== (obs.lakeHistory?.length ?? 0);
-  if (!alone) out = a.content.get(sig);
-  if (!out) {
+  const grown = a.nv !== obs.voteHistory.length || a.nq !== obs.questHistory.length || a.nl !== (obs.lakeHistory?.length ?? 0);
+  if (grown || (opts.ownView !== undefined && ownViewStrength(obs, 2) > 0)) {
+    // 只給這一份觀察、不共用的：挑隊時自己的先驗（`ownView`：第一次派隊的雜訊是照觀察物件抽的亂數，解釋端也會讓複本借別份的抽樣），
+    // 還有第一次問過之後紀錄又長了的觀察（正式機給的是房間裡會變長的陣列；底下照觀察物件記的快取還是舊的）。
     out = layeredPosterior(obs, opts);
-    if (!alone) a.content.set(sig, out);
+  } else if (opts.ownView !== undefined) {
+    out = posterior(obs, under(opts, 'ownView', { ownView: undefined })); // 這裡用不到自己的先驗：和沒開一樣
+  } else {
+    const c = (a.content[readsTable(opts) ? 1 : 0] ??= obsContentOf(obs, readsTable(opts)));
+    let asked = askedByContent.get(c);
+    if (!asked) { asked = new Map(); askedByContent.set(c, asked); }
+    out = asked.get(sig);
+    if (!out) { out = layeredPosterior(c.obs, opts); asked.set(sig, out); }
   }
   a.mine.set(sig, out);
   return out;
@@ -867,48 +865,22 @@ function under(opts: Readonly<BayesOptions>, layer: string, patch: Partial<Bayes
 function layeredPosterior(obs: PlayerObservation, opts: Readonly<BayesOptions>): Posterior {
   // 2026-12-10 `flowRead1210`／`percivalMerlinInfo`：在所有讀法（含 ml90、thumbBlend74）之上再乘資訊流各項與派西的梅林資訊（關著：這一段不跑）。
   if (opts.flowRead && flowReadApplies(opts.flowRead, obs)) {
-    const cfg = opts.flowRead;
-    const base = posterior(obs, under(opts, 'flowRead', { flowRead: undefined }));
-    let store = ownViewCache.get(base);
-    if (!store) { store = new Map(); ownViewCache.set(base, store); }
-    const key = `fr|${cfg.termPhases}|${cfg.merlinPhases}`;
-    const hit = store.get(key);
-    if (hit) return hit;
-    const out = flowReadPosterior(obs, base, cfg);
-    store.set(key, out);
-    return out;
+    return flowReadPosterior(obs, posterior(obs, under(opts, 'flowRead', { flowRead: undefined })), opts.flowRead);
   }
   // 2026-12-11 `loyalFlowView`：其他讀法（含 ml90）算完之後再乘忠臣視角的資訊流（關著：這一段不跑）。
   // 2026-12-15：位元 16 開、位元 4 關的派西只讀拇指世界的一致性和「別人怎麼對待我」的幾項（`percivalReadsOnlyApplies`、`PERCIVAL_SELF_TERMS`；ownView 照舊）。
   const lfFull = opts.loyalFlow !== undefined && loyalFlowViewApplies(opts.loyalFlow, obs);
   if (opts.loyalFlow && (lfFull || percivalReadsOnlyApplies(opts.loyalFlow, obs))) {
-    const cfg = opts.loyalFlow;
     // 拿掉 loyalFlow 之前先把 ownView 的 loyalMaxRound 落實（這個座位在範圍裡），下面的 ownView 才不會因為看不到 loyalFlow 而用回 maxRound。
     const ov = opts.ownView;
     const ownView = lfFull && ov && ov.loyalMaxRound !== undefined ? { sigma: ov.sigma, keep: ov.keep, scope: ov.scope, maxRound: ov.loyalMaxRound } : ov;
     const base = posterior(obs, under(opts, lfFull ? 'loyalFlow' : 'loyalFlow-reads', { loyalFlow: undefined, ownView }));
-    let store = ownViewCache.get(base);
-    if (!store) { store = new Map(); ownViewCache.set(base, store); }
-    const st = cfg.strengths ?? loyalFlowStrengthsOf(cfg.phases);
-    const key = `lfv|${cfg.phases & 119}|${cfg.maxRound}|${LOYAL_FLOW_TERMS.map((t) => st[t]).join(',')}`;
-    const hit = store.get(key);
-    if (hit) return hit;
-    const out = loyalFlowPosterior(obs, base, cfg, opts);
-    store.set(key, out);
-    return out;
+    return loyalFlowPosterior(obs, base, opts.loyalFlow, opts);
   }
   // Round 90 `mlBelief90`: the whole posterior below, then the worlds tilted toward the model's marginals (off: this branch never runs).
   if (opts.ml90 && ml90Applies(opts.ml90, obs)) {
-    const cfg = opts.ml90;
     const base = posterior(obs, under(opts, 'ml90', { ml90: undefined }));
-    let store = ownViewCache.get(base);
-    if (!store) { store = new Map(); ownViewCache.set(base, store); }
-    const key = ml90Key(cfg);
-    const hit = store.get(key);
-    if (hit) return hit;
-    const out = base.worlds.length > 0 ? { ...base, wts: ml90Weights(obs, base, cfg) } : base;
-    store.set(key, out);
-    return out;
+    return base.worlds.length > 0 ? { ...base, wts: ml90Weights(obs, base, opts.ml90) } : base;
   }
   // Round 38 `ownView`: the pick's posterior from the viewer's own prior — the world weights times exp(Σ offsets of the reds in the world).
   // 2026-12-11：`loyalMaxRound`（`loyalFlowView` 開著）只用在開關範圍裡的座位（`loyalFlowSeatApplies`：10 人局藍方忠臣，位元 4 再加派西）；其他座位照 `maxRound`。
@@ -932,57 +904,27 @@ function layeredPosterior(obs: PlayerObservation, opts: Readonly<BayesOptions>):
   }
   // Round 38 `beliefThumbNoStain` (Percival): see `thumbNoStainPosterior`.
   if (opts.thumbNoStain === true && obs.myRole === 'percival' && (obs.knownWizards ?? []).length === 2) {
-    const base = posterior(obs, under(opts, 'thumbNoStain', { thumbNoStain: false }));
-    let store = ownViewCache.get(base);
-    if (!store) { store = new Map(); ownViewCache.set(base, store); }
-    const hit = store.get('ns');
-    if (hit) return hit;
-    const out = thumbNoStainPosterior(obs, opts);
-    store.set('ns', out);
-    return out;
+    return thumbNoStainPosterior(obs, opts);
   }
   // Round 40 `percivalRead39=1` (Percival): the share of "thumb A is the red one" is set to the fitted read's 1 − P(A is Merlin); within each thumb
   // assignment the worlds keep their weights, so every Percival decision that reads the posterior (the cleanest team, his votes) uses the read.
   // This runs below the `ownView` branch: at team picks where `ownView` applies, its offsets multiply on top of the tilted weights.
   if (opts.thumbRead39 === true && obs.myRole === 'percival' && (obs.knownWizards ?? []).length === 2 && (obs.seatTeam ?? obs.myTeam) === 'good'
     && obs.publicLoyalView !== true) {
-    const base = posterior(obs, under(opts, 'thumbRead39', { thumbRead39: false }));
-    let store = ownViewCache.get(base);
-    if (!store) { store = new Map(); ownViewCache.set(base, store); }
-    const hit = store.get('r40');
-    if (hit) return hit;
-    const out = thumbRead39Posterior(obs, base);
-    store.set('r40', out);
-    return out;
+    return thumbRead39Posterior(obs, posterior(obs, under(opts, 'thumbRead39', { thumbRead39: false })));
   }
   // Round 74 `thumbBlend74` (Round74.ts): the same tilt with the split mixed (log-odds) between the posterior's and the fitted read's.
   if ((opts.thumbBlend74 ?? 0) > 0 && obs.myRole === 'percival' && (obs.knownWizards ?? []).length === 2 && (obs.seatTeam ?? obs.myTeam) === 'good'
     && obs.publicLoyalView !== true) {
-    const base = posterior(obs, under(opts, 'thumbBlend74', { thumbBlend74: 0 }));
-    let store = ownViewCache.get(base);
-    if (!store) { store = new Map(); ownViewCache.set(base, store); }
-    const key = `b74|${opts.thumbBlend74}`;
-    const hit = store.get(key);
-    if (hit) return hit;
-    const out = thumbRead39Posterior(obs, base, opts.thumbBlend74);
-    store.set(key, out);
-    return out;
+    return thumbRead39Posterior(obs, posterior(obs, under(opts, 'thumbBlend74', { thumbBlend74: 0 })), opts.thumbBlend74);
   }
   // Round 36 `beliefLeadBlend`: where the lead-only recursive reader applies, mix its world weights with the level-0 posterior's
   // (λ·recursive + (1 − λ)·level 0; same L1* worlds) — the pick stays near the current one and only leans toward the recursive read.
   const blend = opts.leadBlend ?? 0;
   if (blend > 0 && blend < 1 && (opts.leadRecursive ?? 0) > 0 && obs.gamePhase === 'team_select' && recursiveLeadInScope(obs, opts.recursiveLeadScope ?? 0)) {
-    // 2026-12-11：鍵 = blend ＋ 整組選項的簽名（以前手寫的鍵漏了 proposalTemper、voteTemper、merlinMixture、強者表等，兩組選項在同一個觀察物件上會拿到對方的結果）。
-    const blendKey = `${blend}|${level0Signature(opts)}`;
-    let store = blendCaches.get(blendKey);
-    if (!store) { store = new WeakMap(); blendCaches.set(blendKey, store); }
-    const hit = store.get(obs);
-    if (hit) return hit;
     const p1 = posterior(obs, under(opts, 'blend-recursive', { leadBlend: 0 }));
     const p0 = posterior(obs, under(opts, 'blend-tables', { leadBlend: 0, leadRecursive: 0 }));
-    const out = p0.wts.length === p1.wts.length ? { ...p1, wts: p1.wts.map((w, i) => blend * w + (1 - blend) * p0.wts[i]) } : p1;
-    store.set(obs, out);
-    return out;
+    return p0.wts.length === p1.wts.length ? { ...p1, wts: p1.wts.map((w, i) => blend * w + (1 - blend) * p0.wts[i]) } : p1;
   }
   const strong = opts.strongTables === true || (opts.leadStrongTables === true && obs.gamePhase === 'team_select');
   const prev = mixArgs;
@@ -1457,7 +1399,7 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
    *   - 一次提議（`p.at` 起 12 格，NaN = 還沒算）只看隊長是不是紅（+6）和隊上其他紅幾個；
    *   - 一張票（`x.at` 起 12 格）只看投票的人是不是紅（+6）和隊上 0／1／2+ 個紅，各兩項：票的格子；回頭讀的白球或內黑（沒有就是 0）。
    */
-  const cell = new Float64Array(12 * cells).fill(NaN);
+  const cell = new Float64Array(12 * cells).fill(NaN, 0, 12 * records.length);
   const fillVote = (p: (typeof pre)[number], x: (typeof pre)[number]['voters'][number], red: boolean, reds: number, at: number): void => {
     // Percival's thumbs: the good one is Merlin, the red one Morgana (in this world). Camp index: good 0, evil 1, merlin 2, morgana 3.
     const ci = (thumbMask & x.b) !== 0 ? (red ? 3 : 2) : red ? 1 : 0;

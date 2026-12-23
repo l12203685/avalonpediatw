@@ -2,8 +2,8 @@
  * 內容一樣才共用（`sharedObs.ts`）：命中的跟重算的一模一樣；不同的局、座位、調參不會拿到別人的；會放掉。
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_AGENT_TUNING } from './AgentTuning';
-import { bayesOptionsOf, bayesRedShare, bayesWorlds, type BayesOptions } from './belief/BayesBelief';
+import { DEFAULT_AGENT_TUNING, type AgentTuning } from './AgentTuning';
+import { baseActSpans, bayesOptionsOf, bayesRedShare, bayesWorlds, type BayesOptions } from './belief/BayesBelief';
 import { buildCertainty, buildPublicCertainty } from './belief/Certainty';
 import { ironViewNow } from './IronRead';
 import { clearRound50Cache, lakeReads50, proposalReads50, rationalityFeatures50 } from './Round50';
@@ -14,8 +14,8 @@ import type { PlayerObservation } from './types';
 // 0 刺客、7 莫甘娜、8 莫德雷德、6 奧伯倫、4 派西、3 梅林
 const ROLES = '078643';
 const REC = ['134', '245', '356', '467', '159', 'ooo', '6789', '7890', '8901', '1590 23+', 'ooox', '0>4 o', '0123'];
-function obsAt(record: string[], ask: ScenarioAsk): PlayerObservation {
-  return observationOf(buildScenario({ id: 'shared-obs', cls: 'x', title: 'x', source: 'x', roles: ROLES, record, ask, expect: [] } as ScenarioFixture));
+function obsAt(record: string[], ask: ScenarioAsk, roles = ROLES): PlayerObservation {
+  return observationOf(buildScenario({ id: 'shared-obs', cls: 'x', title: 'x', source: 'x', roles, record, ask, expect: [] } as ScenarioFixture));
 }
 const voteBy = (seat: string, record = REC, team = '1234'): PlayerObservation => obsAt(record, { kind: 'vote', seat, team });
 /** 內容一樣、沒有一個物件一樣的觀察。 */
@@ -63,6 +63,18 @@ describe('認內容', () => {
     expect(publicFactsOf(fails)).not.toBe(publicFactsOf(a));
   });
 
+  it('不管現場的那一份：換誰派、派誰、第幾次都是同一個，那三個欄位是空的；別的欄位照內容，陣列是自己的', () => {
+    const a = voteBy('1');
+    const c = obsContentOf(a, false);
+    expect(c).not.toBe(obsContentOf(a));
+    expect(obsContentOf({ ...a, currentLeader: a.allPlayerIds[3], proposedTeam: [a.allPlayerIds[2]], failCount: 3 }, false)).toBe(c);
+    expect(obsContentOf(c.obs, false)).toBe(c);
+    expect(obsContentOf({ ...a, gamePhase: 'team_select' }, false)).not.toBe(c);
+    expect(c.obs).toEqual({ ...a, currentLeader: undefined, proposedTeam: undefined, failCount: undefined });
+    expect(obsContentOf(a).obs).toEqual(a);
+    expect(c.obs.voteHistory).not.toBe(a.voteHistory);
+  });
+
   it('同一個陣列又長了一筆、或換掉一筆，就是新的時刻', () => {
     const a = voteBy('1');
     const before = publicRecordOf(a);
@@ -92,6 +104,24 @@ describe('共用的跟重算的一模一樣', () => {
     for (const f of [numbersOf, certaintyOf, ironOf, readsOf]) expect(warm(f)).toEqual(all.map((o) => fresh(o, f)));
   }, 60_000);
 
+  it('跨層只算一次的每一個動作（梅林混合拿掉一個動作、隊長視角）：十個座位接著問、問兩輪，都跟重算的一樣', () => {
+    const spans = (o: PlayerObservation): unknown => [...baseActSpans(o, OPTS)].sort();
+    const all = SEATS.map((s) => voteBy(s));
+    const cold = all.map((o) => fresh(o, spans));
+    clearSharedRecords();
+    for (let i = 0; i < 2; i++) expect(all.map((o) => spans(clone(o)))).toEqual(cold);
+  }, 60_000);
+
+  it('兩局交錯問，各拿各的（同一個座位、前四次提議一樣，配置和後面不同）', () => {
+    const a = voteBy('1');
+    const b = obsAt([...REC.slice(0, 4), '258', 'ooo', '6780', '7341', '8125', '9012 34+', 'ooox', '0>5 o', '0125'], { kind: 'vote', seat: '1', team: '1234' }, '432689');
+    const all = [a, b, { ...a, gameId: 'game-a' }, { ...a, gameId: 'game-b' }];
+    const cold = all.map((o) => fresh(o, numbersOf));
+    expect(cold[0]).not.toEqual(cold[1]);
+    clearSharedRecords();
+    for (let i = 0; i < 2; i++) expect(all.map((o) => numbersOf(clone(o)))).toEqual(cold);
+  }, 60_000);
+
   it('兩組調參交錯問，各拿各的', () => {
     const a = voteBy('1');
     const other = bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, beliefTemper: 0, loyalMerlinRead: 0 });
@@ -103,6 +133,36 @@ describe('共用的跟重算的一模一樣', () => {
       expect(numbersOf(clone(a), other)).toEqual(cold[1]);
     }
   });
+
+  it('後驗不管現場（輪到誰派、派了誰、第幾次）：每一種選項都沒有讀那三個欄位，會讀的兩個（readsTable）各算各的', () => {
+    const seats = [voteBy('1'), voteBy('4', REC.slice(0, 7), '7890'), obsAt(REC.slice(0, 4), { kind: 'team', seat: '2' })];
+    const seen = new Set<string>();
+    for (const k of Object.keys(DEFAULT_AGENT_TUNING) as (keyof AgentTuning)[]) {
+      const d: unknown = DEFAULT_AGENT_TUNING[k];
+      for (const v of typeof d === 'boolean' ? [!d] : typeof d === 'number' ? [0, 1, 2, 3, 0.5] : []) {
+        const opts = bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, [k]: v });
+        const sig = JSON.stringify(opts);
+        if (seen.has(sig)) continue;
+        seen.add(sig);
+        clearSharedRecords();
+        for (const o of seats) {
+          // 陷阱：不管現場的那一份，誰讀這三個欄位誰就丟錯（要讀的選項加進 `readsTable`）
+          for (const f of ['currentLeader', 'proposedTeam', 'failCount']) Object.defineProperty(obsContentOf(o, false).obs, f, { get() { throw new Error(`${k}=${v} 讀了 ${f}`); } });
+          expect(bayesWorlds(clone(o), opts).worlds.length).toBeGreaterThan(0);
+        }
+      }
+    }
+    expect(seen.size).toBeGreaterThan(50);
+    const a = voteBy('1');
+    const onTable = { ...a, proposedTeam: [a.allPlayerIds[6], a.allPlayerIds[7], a.allPlayerIds[8], a.allPlayerIds[9]], currentLeader: a.allPlayerIds[6] };
+    for (const [t, same] of [[{}, true], [{ beliefPendingProposal: true }, false], [{ mlBelief90: 2 }, false]] as const) {
+      const opts = bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, ...t });
+      const cold = [a, onTable].map((o) => fresh(o, (x) => numbersOf(x, opts)));
+      clearSharedRecords();
+      expect([a, onTable].map((o) => numbersOf(clone(o), opts))).toEqual(cold);
+      if (same) expect(cold[0]).toEqual(cold[1]); else expect(cold[0]).not.toEqual(cold[1]);
+    }
+  }, 60_000);
 
   it('自己的湖：說自己看到的那個人和真的看到的不一樣時，公開視角不共用給別的座位', () => {
     const seat0 = voteBy('0');

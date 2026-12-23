@@ -5,7 +5,8 @@
  * 同一個後驗一局要重算上百次。這裡照**內容**認觀察，回傳一個拿來當 `WeakMap` 鍵的物件，各模組把算好的東西掛在上面：
  *   - `publicFactsOf`：座位、紅的人數、任務、湖一樣 → 同一個（中間多幾次提議還是同一個）。確定層。
  *   - `publicRecordOf`：再加上派票 → 同一個。只看公開紀錄的計算，十個座位共用。
- *   - `obsContentOf`：再加上誰在看、他知道什麼、現在走到哪（`gameId` 也算）→ 同一個。
+ *   - `obsContentOf`：再加上誰在看、他知道什麼、現在走到哪（`gameId` 也算）→ 同一個。`table` = false：不管現場（輪到誰派、派了誰、第幾次），
+ *     換一支隊來問還是同一個；`obs` 上這三個欄位是空的，只給用不到它們的計算。
  * 比的是整份內容，不是雜湊：差一點就是不同的物件，不同的局、座位、階段不會混在一起。
  * 掛上去的東西只能看那一層有的欄位，掛上去之後只能讀。
  *
@@ -16,13 +17,19 @@ import type { PlayerObservation, QuestRecord, VoteRecord } from './types';
 /** 一局到目前為止的任務與湖。 */
 export class PublicFacts {}
 
-/** 一局走到某一刻的公開紀錄。 */
+/** 一局走到某一刻的公開紀錄；`own` = 自己的一份陣列（正式機給的是房間裡還會變長的那一個）。 */
 export class PublicRecord {
   readonly contents = new Map<string, ObsContent>();
+  constructor(readonly own: RecordPart) {}
 }
 
-/** 公開紀錄＋觀察者的整份內容。 */
-export class ObsContent {}
+/**
+ * 公開紀錄＋觀察者的整份內容。共用的東西都在 `obs` 上算：內容一樣的一份複本，欄位的順序固定
+ * （每一份觀察的形狀都不同的話，V8 最佳化過的後驗會一直作廢重編，一次要幾百毫秒）。
+ */
+export class ObsContent {
+  constructor(readonly obs: PlayerObservation) {}
+}
 
 export type FactsPart = Pick<PlayerObservation, 'allPlayerIds' | 'playerCount' | 'questHistory'> & Partial<Pick<PlayerObservation, 'evilCount' | 'lakeHistory'>>;
 export type RecordPart = FactsPart & Pick<PlayerObservation, 'voteHistory'> & Partial<Pick<PlayerObservation, 'questResults'>>;
@@ -34,6 +41,7 @@ const VIEWER_FIELDS: Readonly<Record<Exclude<keyof PlayerObservation, keyof Reco
   gamePhase: true, proposedTeam: true, myLakeResults: true, lobbyRoles: true, gameId: true,
 };
 const VIEWER_KEYS = Object.keys(VIEWER_FIELDS) as (keyof typeof VIEWER_FIELDS)[];
+const TABLE_KEYS: ReadonlySet<string> = new Set<keyof PlayerObservation>(['currentLeader', 'proposedTeam', 'failCount']);
 
 export const MAX_RECORDS = 64;
 const records = new Map<string, PublicRecord>();
@@ -82,16 +90,25 @@ export function publicRecordOf(o: RecordPart): PublicRecord {
   const items = [o.voteHistory, o.questHistory, o.lakeHistory, o.questResults, o.allPlayerIds];
   const s = seenRecords.get(o.voteHistory);
   if (s && seenBefore(s, o, items)) return s.record;
-  const record = intern(records, JSON.stringify([o.playerCount, o.evilCount, ...items]), () => new PublicRecord());
+  const record = intern(records, JSON.stringify([o.playerCount, o.evilCount, ...items]), () => new PublicRecord({
+    playerCount: o.playerCount, evilCount: o.evilCount, allPlayerIds: [...o.allPlayerIds], voteHistory: [...o.voteHistory], questHistory: [...o.questHistory],
+    lakeHistory: o.lakeHistory && [...o.lakeHistory], questResults: o.questResults && [...o.questResults],
+  }));
   seenRecords.set(o.voteHistory, { ...seenOf(o, items), record });
   return record;
 }
 
-export function obsContentOf(obs: PlayerObservation): ObsContent {
+export function obsContentOf(obs: PlayerObservation, table = true): ObsContent {
   const record = publicRecordOf(obs);
-  const key = JSON.stringify(VIEWER_KEYS.map((k) => obs[k]));
+  const values = VIEWER_KEYS.map((k): unknown => (table || !TABLE_KEYS.has(k) ? obs[k] : undefined));
+  const key = JSON.stringify([table, ...values]);
   let c = record.contents.get(key);
-  if (!c) { c = new ObsContent(); record.contents.set(key, c); }
+  if (!c) {
+    const own: Record<string, unknown> = { ...record.own };
+    VIEWER_KEYS.forEach((k, i) => { const v = values[i]; own[k] = Array.isArray(v) ? [...v] : v; });
+    c = new ObsContent(own as unknown as PlayerObservation);
+    record.contents.set(key, c);
+  }
   return c;
 }
 
