@@ -127,7 +127,7 @@ export const LOYAL_FLOW_RED_OPPOSE = 64;
  * - `LOYAL_FLOW_LATE_ROUNDS`（1）：第 3–5 局第 1–4 次提議的隊長與隊外白球照既有的讀法讀；照著任務、湖的結果走的選擇不算派票資訊（`lateClasses`）。其他兩個位元要有這一個才有作用。
  * - `LOYAL_FLOW_LATE_FORCED`（2）：強制局（第 5 次）的隊長也是被讀的一方（沒有票：白球讀法跳過它）；`selfContra` 對照隊長同一局更早開過的外白。
  * - `LOYAL_FLOW_LATE_TAIL`（4）：看尾家、看比分的票——`washTail`（洗尾）、`keepTail`（兩紅之後的內黑）、`sprint`（紅方聽牌時的外白）。
- * 照著結果走的外白（白一支結果支持的隊、沒帶的人被結果點名）不讀成敵意、洗尾、衝刺。
+ * 白一支結果支持的隊 = 放行：那一張外白整張不讀，也不算「這一桌多常外白」。沒帶的人被結果點名時，不讀成對他的敵意、洗尾。
  */
 export const LOYAL_FLOW_LATE_ROUNDS = 1;
 export const LOYAL_FLOW_LATE_FORCED = 2;
@@ -571,29 +571,27 @@ export function loyalFlowItems(
   // 3. 白球。外白的機會 = 每一次（非強制、第 1–maxRound 局；`late` 開著時再加之後的局）提議上、不在隊上的非隊長（不是我）的一票；照這一桌多常外白打折（一直外白 = 沒資訊，
   // 〈為什麼不該亂開場外白球〉§所謂「亂開」）。只用這一次提議之前的提議上的票（同一次提議上的票是同時投的）；我的提議、有我的隊也照樣是機會（投票的人的位置）。
   const whiteOpp: { at: number; X: string; hit: boolean }[] = [];
+  // 第 maxRound 局之後，白一支結果支持的隊 = 照著結果放行（〈入門行動方針〉任務結果 > 湖中 > 派票＋黑白球），這一張外白不讀，也不算一次機會。
+  // 結果支持 = 隊上沒有結果撐腰的人不夠讓任務失敗（〈解讀前人派票〉重用成功隊是另一回事；第 4 局要兩張失敗，〈尾家〉4-5 保護局、〈聽牌與決勝局〉
+  // 「可以容許一個不確定的人」，所以要兩個人才算）。第 1–maxRound 局一律讀（和以前一樣）。
+  const resultsTeam = (v: VoteRecord): boolean => isLate(v.round) && offResults(v) < failsNeeded(v.round);
+  const readWhites = (v: VoteRecord): string[] => (resultsTeam(v) ? [] : outsideWhites(v));
   vh.forEach((v, j) => {
     // 強制局沒有票（`late` 才會讀到強制局）。
-    if (v.attempt >= 5) return;
+    if (v.attempt >= 5 || resultsTeam(v)) return;
     for (const [id, yes] of Object.entries(v.votes ?? {})) if (id !== me && id !== v.leader && !v.team.includes(id)) whiteOpp.push({ at: j, X: id, hit: yes === true });
   });
   const whiteW = (j: number): number => tableW(whiteOpp, j, none, P.white);
-  // 第 maxRound 局之後，一張外白是不是照著結果走（〈入門行動方針〉任務結果 > 湖中 > 派票＋黑白球）：隊上沒有結果撐腰的人不夠讓任務失敗 = 放行結果支持的隊
-  //（〈解讀前人派票〉重用成功隊是另一回事；第 4 局要兩張失敗，〈尾家〉4-5 保護局、〈聽牌與決勝局〉「可以容許一個不確定的人」，所以要兩個人才算）；
-  // 沒帶的人被結果點名 = 不帶他是讀結果（〈黑白球投票〉：尾家先前上過失敗任務時，外白比例也明顯較高）。
-  // 照著結果走的外白不讀成對誰的敵意、不讀成洗尾、也不讀成衝刺。第 1–maxRound 局一律算（和以前一樣）。
-  const teamOwnView = (v: VoteRecord): boolean => !isLate(v.round) || offResults(v) >= failsNeeded(v.round);
-  const washesMeOK = (v: VoteRecord): boolean => teamOwnView(v) && dropOK(me, v.round);
   vh.forEach((v, j) => {
     // 我的提議永遠不當白球讀法的對象（〈視角與區間派票法〉§視角：我知道自己是藍；〈阿瓦隆名詞介紹 - 黑白球投票〉§三、外白〈藍方〉：外白 = 贊成我這一整組）：
     // 不算 hostile、不讓人變成 hostileOther、不當 whiteRecip 被白的那一支、也不當 pushedFail 被衝的那一支。
     if (v.leader === me) return;
-    const whites = outsideWhites(v).filter((id) => id !== me);
+    const whites = readWhites(v).filter((id) => id !== me);
     if (whites.length === 0) return;
     const withMe = v.team.includes(me);
-    if (!withMe && !washesMeOK(v)) {
-      // 第 maxRound 局之後、照著結果走的外白（`washesMeOK`）不是對我的敵意。
-    } else if (!withMe) {
-      for (const X of whites) {
+    if (!withMe) {
+      // 第 maxRound 局之後：我被結果點名時，不帶我是讀結果，不是對我的敵意（〈黑白球投票〉：尾家先前上過失敗任務時，外白比例也明顯較高）。
+      if (dropOK(me, v.round)) for (const X of whites) {
         const f = whiteW(j);
         if (f > 0) out.push({ term: 'hostile', a: X, mode: 'red', w: f, why: `${tag(v)} ${X} 外白沒有我的隊（權重 ${f.toFixed(2)}）`, round: v.round });
       }
@@ -601,7 +599,8 @@ export function loyalFlowItems(
       // 只看同一局更早的提議（中間出過任務就照任務結果讀）；X 對這一次提議的敵意總量 = 1，平分給被排除的 Y（Y 多不會讓 X 變得更紅）。
       // 〈阿瓦隆名詞介紹 - 黑白球投票〉§三、外白〈藍方〉：外白 = 贊成整個組合、不信任目前的尾派。
       const ys = new Set<string>();
-      for (const q of vh.slice(0, j)) if (q.round === v.round && q.leader !== me && !q.team.includes(me) && washesMeOK(q)) for (const y of outsideWhites(q)) if (y !== me && !v.team.includes(y)) ys.add(y);
+      // 第 maxRound 局之後：Y 被結果點名時，不帶他是讀結果，不是對他的敵意。
+      if (dropOK(me, v.round)) for (const q of vh.slice(0, j)) if (q.round === v.round && q.leader !== me && !q.team.includes(me)) for (const y of readWhites(q)) if (y !== me && !v.team.includes(y) && dropOK(y, v.round)) ys.add(y);
       for (const X of whites) {
         const targets = [...ys].filter((Y) => Y !== X);
         const f = whiteW(j);
@@ -630,9 +629,8 @@ export function loyalFlowItems(
     }
   });
   vh.forEach((v, j) => {
-    // 第 maxRound 局之後：白一支結果支持的隊是照著結果走（結果騙了所有人），不算衝失敗的隊。
-    if (v.leader === me || !(v.approved && failedRound.has(v.round)) || !teamOwnView(v)) return;
-    for (const X of outsideWhites(v)) {
+    if (v.leader === me || !(v.approved && failedRound.has(v.round))) return;
+    for (const X of readWhites(v)) {
       if (X === me) continue;
       const f = whiteW(j);
       if (f > 0) out.push({ term: 'pushedFail', a: X, mode: 'red', w: f, why: `${tag(v)} ${X} 衝失敗的隊（權重 ${f.toFixed(2)}）`, round: v.round });
@@ -668,7 +666,7 @@ export function loyalFlowItems(
       const prev = all[j - 1];
       if (prev.attempt >= 5 || prev.round !== v.round || prev.approved) return;
       // 第 maxRound 局之後：剛外白的人有結果撐腰時，選他是在讀結果。
-      const cand = outsideWhites(prev).filter((id) => id !== g && id !== v.leader && agreeOK(id, v.round));
+      const cand = readWhites(prev).filter((id) => id !== g && id !== v.leader && agreeOK(id, v.round));
       if (cand.length === 0) return;
       const xs = cand.filter((id) => v.team.includes(id));
       res.push({ j, at: j, round: v.round, hit: xs.length > 0, leader: v.leader, xs });
@@ -793,7 +791,7 @@ export function loyalFlowItems(
   out.push(...opposeItems.values());
 
   // 7. 2026-12-15（位元 16，Edward Spot 3 裁定）：外白的區間、突然跟著外白、搶下一局的尾派（`whiteReads1215`）。
-  if (opts.reads1215) out.push(...whiteReads1215(obs, vh, whiteOpp, whiteW, { team: teamOwnView, drop: (id, v) => dropOK(id, v.round) }));
+  if (opts.reads1215) out.push(...whiteReads1215(obs, vh, whiteOpp, whiteW, { whites: readWhites, drop: (id, v) => dropOK(id, v.round) }));
 
   // 8. 2026-12-23 `late`（#589）：第 maxRound 局之後才有的讀法。
   if (lateOn) {
@@ -847,22 +845,20 @@ export function loyalFlowItems(
         const T = tailOf(v);
         const score = scoreBefore(v.round);
         // 外白：我的提議不當白球讀法的對象（和 hostile 一樣）。
-        const whites = v.leader === me ? [] : outsideWhites(v).filter((id) => id !== me);
+        const whites = v.leader === me ? [] : readWhites(v).filter((id) => id !== me);
         const fW = whites.length > 0 ? whiteW(j) : 0;
-        // 照著結果走的外白（白一支結果支持的隊）不讀成洗尾、衝刺。
-        const own = teamOwnView(v);
         if (fW > 0) for (const X of whites) {
           // washTail（洗尾；〈尾家〉外置位怎麼讀洗尾、保尾〈正邏輯的讀法〉：「假設 5 是好人 ⇒ 開外白的三人裡大多是兩壞；假設 5 是壞人 ⇒ 大多是兩好，
           // 因為壞人不太會兩壞去洗兩壞」）：外白一支尾家不在上面的隊 = 不讓這一局的尾家派 → 外白的人和尾家一紅一藍。
           // 尾家被結果點名時不讀（洗他是照著結果走：〈黑白球投票〉「尾家先前上過失敗任務時，外白比例也明顯較高」；〈尾家〉外白洗尾「不等於認定尾家壞」）。
           // 尾家是我時就是 hostile（我知道自己是藍），不重複。
-          if (own && T !== undefined && T !== me && T !== X && !v.team.includes(T) && dropOK(T, v.round)) {
+          if (T !== undefined && T !== me && T !== X && !v.team.includes(T) && dropOK(T, v.round)) {
             out.push({ term: 'washTail', a: X, b: T, mode: 'xor', w: fW, why: `${tag(v)} ${X} 外白 = 不讓尾家 ${T} 派 → 一紅一藍（權重 ${fW.toFixed(2)}）`, round: v.round });
           }
           // sprint（紅方聽牌時的外白；〈聽牌與決勝局〉紅方〈投票〉「外白衝刺：紅方要適時開外白，衝刺隊友，幫隊友衝出去拿下任務失敗」、
           // 〈尾家〉決策順序 2「0:2 第 3 局提前通過往往夾雜紅方衝刺票」）：紅方已經兩勝時，外白的人和隊上的人一起紅（衝刺隊友）的世界加分——
           // 他是紅的話，白的是拿得下任務的隊（隊上的隊友夠出那一局要的失敗牌：第 4 局兩個）；他是藍的世界不動。隊上扣掉我（我知道自己是藍）。
-          if (own && score.fails >= 2) {
+          if (score.fails >= 2) {
             const team = v.team.filter((id) => id !== me);
             const k = failsNeeded(v.round);
             out.push({ term: 'sprint', a: X, mode: 'atLeast', group: team, atLeast: k, red: [X], w: fW, why: `${tag(v)} ${X} 紅方聽牌時外白 → 他是紅的話，隊上至少 ${k} 個隊友（權重 ${fW.toFixed(2)}）`, round: v.round });
@@ -1149,10 +1145,10 @@ function whiteReads1215(
   whiteOpp: readonly { at: number; X: string; hit: boolean }[],
   whiteW: (j: number) => number,
   /**
-   * `late`（第 maxRound 局之後）：照著結果走的外白不讀。`team(v)` = 這一隊不是結果支持的隊（否則白它是放行）；
-   * `drop(id, v)` = 不帶 id 算不算他自己的看法（被結果點名的人不算）。沒有 = 一律算（第 1–maxRound 局）。
+   * `late`（第 maxRound 局之後）：`whites(v)` = 讀得到的外白（白一支結果支持的隊是放行，不讀）；`drop(id, v)` = 不帶 id 算不算他自己的看法
+   *（被結果點名的人不算）。沒有 = 一律算（第 1–maxRound 局）。
    */
-  late: { team: (v: VoteRecord) => boolean; drop: (id: string, v: VoteRecord) => boolean } = { team: () => true, drop: () => true },
+  late: { whites: (v: VoteRecord) => string[]; drop: (id: string, v: VoteRecord) => boolean } = { whites: outsideWhites, drop: () => true },
 ): LoyalFlowItem[] {
   const me = obs.myPlayerId;
   const ring = obs.allPlayerIds ?? [];
@@ -1161,18 +1157,17 @@ function whiteReads1215(
   vh.forEach((v, j) => {
     // 我的提議不當白球讀法的對象（和 hostile 一樣：〈視角與區間派票法〉§視角，我知道自己是藍）。
     if (v.leader === me) return;
-    const whites = outsideWhites(v).filter((id) => id !== me);
+    const whites = late.whites(v).filter((id) => id !== me);
     if (whites.length === 0) return;
     const f = whiteW(j);
     if (!(f > 0)) return;
     const zs = ring.filter((Z) => Z !== me && Z !== v.leader && !v.team.includes(Z) && !whites.includes(Z));
-    const own = late.team(v);
-    const washesMe = !v.team.includes(v.leader) && !v.team.includes(me) && own && late.drop(me, v) && late.drop(v.leader, v);
+    const washesMe = !v.team.includes(v.leader) && !v.team.includes(me) && late.drop(me, v) && late.drop(v.leader, v);
     const il = ring.indexOf(v.leader);
     const nextTail = il >= 0 && n >= 5 && v.round < 5 ? ring[(il + 5) % n] : undefined;
     for (const X of whites) {
       // 一張外白的總量照舊平分給隊外每個人；被結果點名的 Z（不帶他是讀結果）那一份不讀。
-      if (own) for (const Z of zs) if (late.drop(Z, v)) out.push({ term: 'whiteRegion', a: X, b: Z, mode: 'xor', w: f / zs.length, why: `${tag(v)} ${X} 外白 = 同意 ${v.leader} 的區間 → ${Z} 和 ${X} 一紅一藍（1/${zs.length}）`, round: v.round });
+      for (const Z of zs) if (late.drop(Z, v)) out.push({ term: 'whiteRegion', a: X, b: Z, mode: 'xor', w: f / zs.length, why: `${tag(v)} ${X} 外白 = 同意 ${v.leader} 的區間 → ${Z} 和 ${X} 一紅一藍（1/${zs.length}）`, round: v.round });
       if (washesMe) {
         const before = whiteOpp.filter((o) => o.at < j && o.X === X);
         if (before.length > 0 && !before.some((o) => o.hit)) out.push({ term: 'suddenWhite', a: X, mode: 'red', w: f, why: `${tag(v)} ${X} 之前沒開過外白，${v.leader} 外灑洗我時突然跟著外白（權重 ${f.toFixed(2)}）`, round: v.round });

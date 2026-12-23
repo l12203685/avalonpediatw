@@ -129,8 +129,19 @@ describe('loyalFlowLate：任務、湖的結果排在派票前面', () => {
     expect(termsAt(seenBy(R, [...EVEN, ...r3], '6'), '3-3:P5')).not.toContain(`snub/${P('5')}`);
     expect(termsAt(seenBy(R, [...BLUE2, ...r3], '6'), '3-3:P5')).toContain(`snub/${P('5')}`);
   });
-  it('外白一支全是成功隊的人 = 放行結果支持的隊，不讀成敵意、洗尾', () => {
+  it('外白一支全是成功隊的人 = 放行結果支持的隊，這一張一項都不讀（敵意、洗尾、搶下一局的尾派、對別人的敵意）', () => {
     expect(termsAt(seenBy(R, [...BLUE2, '1234 7+'], '5'), '3-1:P7')).toEqual([]);
+    // 8 是下一局的尾家：換上沒有結果撐腰的 7 才讀。
+    expect(termsAt(seenBy(R, [...BLUE2, '1234 8+'], '5'), '3-1:P8')).toEqual([]);
+    expect(termsAt(seenBy(R, [...BLUE2, '1237 8+'], '5'), '3-1:P8')).toContain('tailGrab');
+    // 6 外白過沒有 1 的隊；8 白 1 在上面的隊：成功隊 = 放行，換上 8 自己選的 9 才是對 6 的敵意。
+    expect(termsAt(seenBy(R, [...BLUE2, '2347 6+', '1234 8+'], '1'), '3-2:P8')).toEqual([]);
+    expect(termsAt(seenBy(R, [...BLUE2, '2347 6+', '1239 8+'], '1'), '3-2:P8')).toContain(`hostileOther/${P('6')}`);
+  });
+  it('放行結果支持的隊不算「這一桌多常外白」：後面那一張外白的份量不變', () => {
+    const w = (first: string): number => itemsOf(seenBy(R, [...BLUE2, first, '1237 9+'], '5')).find((x) => x.act === '3-2:P9' && x.term === 'hostile')!.w;
+    expect(w('1234 678+ 12-')).toBe(w('1234'));
+    expect(w('1239 678+ 12-')).toBeLessThan(w('1239'));
   });
   it('第 4 局可以容許一個不確定的人：隊上一個被點名的人，外白不算敵意；兩個才算', () => {
     const r4 = [...BLUE2, '4670 35+', 'ooxx', '1>5 o'];
