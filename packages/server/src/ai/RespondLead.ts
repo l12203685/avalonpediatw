@@ -4,7 +4,8 @@
  * 百科〈解讀前人派票〉（wiki-24）「反對＝修正…尊重＝參考…不刻意加強；不刻意對立；認同＝贊成＝延伸」、〈思考原理與大局觀〉（wiki-26）
  * 「到 1-4 之前，一位玩家最好不要拿超過三票」「不建議做完全的反邊填空」、wiki-90「無腦跟隨派一模一樣的組合（照派）」。
  * 以前這些規則散在好幾步，後一步會把前一步蓋掉；這裡是同一個候選集合，每一步都用它篩：
- *   a 不重派這一局提過的隊（一模一樣的沒有例外），也不是「上家的隊把隊長換成我」（帶著成功過的隊再加自己不算）；
+ *   a 不重派這一局提過的隊，也不是「上家的隊把隊長換成我」。唯一的例外：成功過的隊再加自己——不在那一隊上的隊長要帶著它，只有這一種派法，
+ *     所以前面有人派過、沒過也可以再派（不准的話就得拆掉成功的隊；真人第 2 局重派一模一樣的隊，第 1 局藍開時幾乎都帶著成功的隊）；
  *   b 上家讀起來是好人 → 留他至少一個人、再帶至少一個新的人；讀不出來 → 留一個、不全留，他跳過的區間不同時拿兩個；
  *     像紅方 → 不帶他，他的人自己站得住才留一個，不然可以整組反對；
  *   c 不只拿沒有人提過的人湊滿（前面的隊長全部像紅方時才可以）；
@@ -244,8 +245,8 @@ export function respondSet(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerOb
   const used = new Set(earlier.map((v) => key(v.team)));
   const others = earlier.filter((v) => v.leader !== me);
   const swapFrom = obs.myRole === 'percival' ? others.slice(-1) : others;
-  const copied = (team: readonly string[]): boolean => used.has(key(team))
-    || (!coreAndMe(team) && swapFrom.some((v) => isExactCopy93(team, me, v)));
+  const copied = (team: readonly string[]): boolean => !coreAndMe(team)
+    && (used.has(key(team)) || swapFrom.some((v) => isExactCopy93(team, me, v)));
   const cands: Cand[] = teams.map((t) => {
     const mi = missionInfo92(round, post.worlds, post.wts, t.reduce((m, id) => m | post.bitOf(id), 0));
     const ev = missionInfo92(round, evidence.worlds, evidence.wts, t.reduce((m, id) => m | evidence.bitOf(id), 0));

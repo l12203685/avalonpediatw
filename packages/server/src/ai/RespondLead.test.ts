@@ -107,8 +107,10 @@ describe('第 1、2 局對上家的回應（完整路徑）', () => {
     for (const t of Object.values(TABLES)) expect(respondRead(t, observe(s).obs).at(-1)!.identity).toBe('red');
     every(s, (t, w) => { expect(shares(t, '235'), `${w} ${t}`).toBe(0); });
   });
-  it('這一局提過的隊一模一樣的不再派，帶著成功的隊也一樣（5789 沒過，9 家不重派）', () => {
-    every({ roles: '234106', record: ['157', '246', '390', '460', '578', 'ooo', '5678', '1578', '5789'], seat: '9' }, (t, w) => { expect(t, w).not.toBe('5789'); });
+  it('唯一可以重派的：成功的隊加自己（5789 沒過，9 家還是 5789，不拆掉成功的 578）；自己在成功的隊上就要換一個人', () => {
+    const record = ['157', '246', '390', '460', '578', 'ooo', '5678', '1578', '5789'];
+    every({ roles: '234106', record, seat: '9' }, (t, w) => { expect(t, w).toBe('5789'); });
+    every({ roles: '234106', record: record.slice(0, 7), seat: '7' }, (t, w) => { expect(t, w).not.toBe('5678'); });
   });
   it('1-4：三個隊長都帶過 7 → 4 不再帶 7', () => {
     every({ roles: '890651', record: ['127', '237', '378'], seat: '4' }, (t, w) => { expect(t, w).not.toContain('7'); });
