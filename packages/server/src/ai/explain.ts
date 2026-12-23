@@ -439,6 +439,9 @@ function ironPlain(obs: PlayerObservation, action: AgentAction): string {
 
 /** `replayPath` 給共識層改過的票的路徑名稱。 */
 const CONSENSUS_VOTE = 'consensus layer vote (consensusLayerRB)';
+/** 更後面的步驟（區間判斷、最後一關）改過的票：原本那條路徑讀的證據不是這一票的理由，`voteEvidence` 不引用。 */
+const LATER_VOTE = 'vote changed by a later step';
+const REJECT: AgentAction = { type: 'team_vote', vote: false };
 
 /** 共識層（`consensusActRB`）會不會把這張贊成改成反對。說明用：它的計數先存起來、跑完放回去。 */
 function consensusRejects(tuning: Readonly<AgentTuning>, obs: PlayerObservation, yes: AgentAction): boolean {
@@ -589,11 +592,13 @@ function replayPath(
     }
     const fa0 = made ?? new ForwardAgent(obs.myPlayerId, shadow);
     const { action: traced, reasoningTrace: trace } = made?.last ?? fa0.decide(obs);
-    // 共識層（`ForwardAgent.act` 的最後一步）在軌跡之後還會把贊成改成反對：照改過的票說。
-    const consensusNo = traced.type === 'team_vote' && traced.vote && !sameAction(traced, real) && consensusRejects(shadow.tuning, obs, traced);
-    const action: AgentAction = consensusNo ? { type: 'team_vote', vote: false } : traced;
+    // 共識層（`ForwardAgent.act` 的最後一步）在軌跡之後還會把贊成改成反對：照改過的票說。最後還是投了贊成時，只有區間判斷又換回來才算。
+    const consensusNo = traced.type === 'team_vote' && traced.vote && consensusRejects(shadow.tuning, obs, traced)
+      && (!sameAction(traced, real) || loyalIntervalVote(shadow.tuning, obs, REJECT, { record: false }) !== REJECT);
+    const action: AgentAction = consensusNo ? REJECT : traced;
     const desc = consensusNo ? CONSENSUS_VOTE : trace.chosen.description;
-    seen(action, desc, typeof trace.summary === 'string' ? trace.summary : '');
+    const summary = typeof trace.summary === 'string' ? trace.summary : '';
+    seen(action, desc, summary);
     // 2026-12-10 `percivalR1Seats`（PercivalR1Lead.ts）：派西 1-1 當隊長的隊在所有層之後換過（HeuristicAgent.act0），前向推理的軌跡看不到。
     // 外灑與否、挑哪一隊是混合策略（Math.random），重播抽不到同一隊；所以照實際的隊說明，並核對它守住硬規則（不派姆指、不夾姆指、1-1 禁組、人數）。
     if (obs.gamePhase === 'team_select' && action.type === 'team_select' && real.type === 'team_select' && percivalR1LeadApplies(shadow.tuning, obs)) {
@@ -630,6 +635,7 @@ function replayPath(
       if (iv !== action) {
         const r = loyalIntervalVoteRead(shadow.tuning, obs);
         const final = ironFinal(obs, iv);
+        seen(final, LATER_VOTE, summary);
         const rule = '忠臣照區間判斷投票（loyalInterval）：比較重的那條路 → 守住不變量、和自己會派的隊差不多才同意';
         if (sameAction(final, iv)) return { rule, mismatch: !sameAction(iv, real), plain: r ? loyalIntervalVotePlain(obs, r) : '忠臣照區間判斷投票' };
         return { rule: `${rule}；鐵邏輯檢查再換：${ironExplain(obs, final)}`, mismatch: !sameAction(final, real), plain: ironPlain(obs, final) };
@@ -664,7 +670,10 @@ function replayPath(
     }
     if (consensusNo) return { ...consensusVoteTxt(obs, shadow.tuning), mismatch: !sameAction(action, real) };
     const gate = gateReason(obs, action, trace.summary);
-    if (gate) return { ...gate, mismatch: !sameAction(action, real) };
+    if (gate) {
+      if (action.type === 'team_vote') seen(action, LATER_VOTE, summary);
+      return { ...gate, mismatch: !sameAction(action, real) };
+    }
     // 2026-12-16 `merlinLoyalBase`（MerlinLoyalBase.ts）：梅林以忠臣視角為地基挑的隊——理由照覆盤的寫法，只寫公開紀錄的邏輯（不寫機率、不寫他看得到誰）。
     // 之後的關卡（鐵邏輯、表壞認定規則）換過隊時，最後派的就不是地基挑的那一隊：不拿地基的理由解釋（#616 第 6 點；那時 trace 的結尾也不是地基）。
     if (obs.gamePhase === 'team_select' && action.type === 'team_select' && obs.myRole === 'merlin' && fa0.merlinLoyalBaseLast

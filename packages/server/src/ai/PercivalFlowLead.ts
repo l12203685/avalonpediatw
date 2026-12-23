@@ -1200,7 +1200,7 @@ function gateText(obs: PlayerObservation, g: PercivalPublicBlock | null, where: 
   const head = `只看隱藏資訊，${where}最好的是${seatsText(obs, g.team)}`;
   if (g.bites.length > 0) {
     const b = g.bites[0];
-    return `${head}；但這隊帶了出過失敗的${teamDigits(obs, b.mission)}裡的${seatsText(obs, b.took)}，等於鐵咬${seatsText(obs, b.left)}——坐在我這個位置的忠臣只看公開資訊咬不到${seatsText(obs, b.left)}，別的忠臣不會信這隊，所以不派`;
+    return `${head}；但這隊帶了出過失敗的${teamDigits(obs, b.mission)}裡的${seatsText(obs, b.took)}，等於鐵咬${seatsText(obs, b.left)}——坐在它這個位置的忠臣只看公開資訊咬不到${seatsText(obs, b.left)}，別的忠臣不會信這隊，所以不派`;
   }
   return `${head}；但只看公開資訊的忠臣派不出這隊，別的忠臣不會信，所以不派`;
 }

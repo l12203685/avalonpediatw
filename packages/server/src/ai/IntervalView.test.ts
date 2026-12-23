@@ -16,6 +16,8 @@ import { bayesOptionsOf, bayesWorlds } from './belief/BayesBelief';
 import { INTERVAL_BOUND_CONF, intervalPick, intervalView, tiedGroups, type IntervalCandidate, type IntervalView } from './belief/intervalView';
 import { percivalFlowPick, percivalFlowPlain } from './PercivalFlowLead';
 import { LOYAL_FLOW_RED_OPPOSE, LOYAL_FLOW_VIEW, loyalFlowLogs, percivalConsistencyItems, type LoyalFlowItem } from './belief/loyalFlowView';
+import { setIronProviderRB } from './consensus/ironInterface';
+import { explainSnapshot, explainTeamVote } from './explain';
 import { overridesForTable } from './humanProfile';
 import { intervalBoldSide, loyalIntervalKeeps, loyalIntervalPick, loyalIntervalPlain, loyalIntervalTeam, loyalIntervalVote, loyalIntervalVotePlain, loyalIntervalVoteRead } from './LoyalInterval';
 import { buildScenario, observationOf } from './scenarios/scenarioSuite';
@@ -472,6 +474,54 @@ describe('容錯的例外：只在一條路上一定有壞人、兩條路一起�
   });
 });
 
+describe('區間判斷換掉的票：給人看的理由說的就是這一步（#596）', () => {
+  const others = ['P1', 'P2', 'P3', 'P4', 'P6', 'P7', 'P8', 'P9', 'P10'];
+  const teams: string[][] = [];
+  for (let i = 0; i < others.length; i++) for (let j = i + 1; j < others.length; j++) for (let k = j + 1; k < others.length; k++) teams.push(['P5', others[i], others[j], others[k]]);
+  /** 同一份紀錄當成第 3 局；每一隊自己的 `gameId`（共識層的五格一局一份快取）。 */
+  const voteOn = (team: string[], tag: string): PlayerObservation =>
+    ({ ...L3(), currentRound: 3, gamePhase: 'team_vote', currentLeader: 'P6', proposedTeam: team, gameId: `${tag}-${seats(team)}` });
+  const said = (obs: PlayerObservation, agent: HeuristicAgent, vote: boolean): string => explainTeamVote(explainSnapshot(obs, agent)!, vote, agent).plain!.choice;
+
+  it('不接原本那條路徑讀的證據（那是另一個方向的決定讀的）', () => {
+    let flipped = 0;
+    for (const team of teams) {
+      const obs = voteOn(team, 'flip');
+      const agent = new HeuristicAgent('P5');
+      const a = agent.act(obs);
+      if (a.type !== 'team_vote') throw new Error('vote');
+      const c = said(obs, agent, a.vote);
+      expect(c, seats(team)).not.toContain('所以不列');
+      if (!c.includes('忠臣照區間判斷投票')) continue;
+      flipped++;
+      expect(c, seats(team)).not.toMatch(/少了這件事|最可能是|【經驗】/);
+      if (flipped >= 3) break;
+    }
+    expect(flipped).toBeGreaterThan(0);
+  });
+
+  it('共識層要反對、區間判斷又換回同意：說的是區間判斷，不是原本那條規則', () => {
+    let back = 0;
+    for (const team of teams) {
+      const obs = voteOn(team, 'back');
+      if (loyalIntervalVoteRead(tuningOf({}), obs)?.vote !== true) continue;
+      setIronProviderRB(() => [{ id: team[1], state: 'ironRed', reason: '測試' }]);
+      try {
+        const agent = new HeuristicAgent('P5');
+        const a = agent.act(obs);
+        const traced = agent.lastForward!.forward.last!.action;
+        if (a.type !== 'team_vote' || !a.vote || traced.type !== 'team_vote' || !traced.vote) continue;
+        back++;
+        expect(said(obs, agent, true), seats(team)).toMatch(/忠臣照區間判斷投票.*所以同意/);
+      } finally {
+        setIronProviderRB(undefined);
+      }
+      if (back >= 2) break;
+    }
+    expect(back).toBeGreaterThan(0);
+  });
+});
+
 describe('#623 第 3 點：夠格當例外、但沒守住的正是比較重的那條路 → 白話不寫「說不上明顯好或明顯壞」', () => {
   it('讀法不改票（null）時三種寫法各自照實寫', () => {
     const base = L3();
@@ -490,7 +540,7 @@ describe('#623 第 3 點：夠格當例外、但沒守住的正是比較重的�
     expect(loyalIntervalVotePlain(obs, { ...r, vote: null, onTeam: true, bold: { side: other, certain: true } })).toContain('在這條路上說不上明顯好或明顯壞，照原本的想法投');
     expect(loyalIntervalVotePlain(obs, { ...r, vote: null, onTeam: true, bold: null })).toContain('在這條路上說不上明顯好或明顯壞，照原本的想法投');
     // 不在隊上、隊說得通：照舊先說不主動外白。
-    expect(loyalIntervalVotePlain(obs, { ...r, vote: null, onTeam: false, approvable: true, bold: { side: r.side, certain: true } })).toContain('我不在隊上，不主動開外白');
+    expect(loyalIntervalVotePlain(obs, { ...r, vote: null, onTeam: false, approvable: true, bold: { side: r.side, certain: true } })).toContain('它不在隊上，不主動開外白');
     for (const t of [heavy]) expect(t).not.toMatch(/%|機率|\d\.\d/);
   });
 });
