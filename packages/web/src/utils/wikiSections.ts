@@ -153,6 +153,12 @@ function hastText(node: HastNode): string {
   return (node.children ?? []).map(hastText).join('');
 }
 
+/** 標題寫的幾人局：「派票範例二：8 人局」→ 8；沒寫、寫一個範圍（7～9 人局）→ undefined。 */
+export function seatsInHeading(text: string): number | undefined {
+  const m = /(?:^|[^0-9～~-])([5-9]|10) ?人局/.exec(text);
+  return m ? Number(m[1]) : undefined;
+}
+
 export interface WikiHeadingIdOptions {
   /**
    * Markdown rendered earlier in the same article as a separate tree (the role articles are split around the live
@@ -164,16 +170,26 @@ export interface WikiHeadingIdOptions {
 
 /**
  * rehype plugin: gives every rendered h1–h6 the same id wikiHeadings computes from the Markdown, so
- * `#wiki=<id>&sec=<slug>` can scroll to it.
+ * `#wiki=<id>&sec=<slug>` can scroll to it. Code blocks get the player count named by the headings they are under
+ * (`data-seats`, the innermost one wins), so a record block is drawn with that many seats (#674).
  */
 export function rehypeWikiHeadingIds(options?: WikiHeadingIdOptions): (tree: HastNode) => void {
   const after = options?.after ?? '';
   return (tree: HastNode): void => {
     const unique = createSlugger();
     if (after) wikiHeadings(after, unique);
+    /** Per heading level: the count that heading names. */
+    const named: (number | undefined)[] = [];
     const walk = (node: HastNode): void => {
-      if (node.type === 'element' && /^h[1-6]$/.test(node.tagName ?? '')) {
-        node.properties = { ...(node.properties ?? {}), id: unique(wikiSlugify(hastText(node).trim()) || 'section') };
+      const level = node.type === 'element' ? Number(/^h([1-6])$/.exec(node.tagName ?? '')?.[1] ?? 0) : 0;
+      if (level) {
+        const text = hastText(node).trim();
+        node.properties = { ...(node.properties ?? {}), id: unique(wikiSlugify(text) || 'section') };
+        named.length = level; // a new heading ends the deeper ones
+        named[level] = seatsInHeading(text);
+      } else if (node.tagName === 'pre') {
+        const seats = named.filter(Boolean).pop();
+        if (seats) node.properties = { ...(node.properties ?? {}), 'data-seats': seats };
       }
       for (const c of node.children ?? []) walk(c);
     };
