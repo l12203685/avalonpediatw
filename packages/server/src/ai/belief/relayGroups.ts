@@ -22,7 +22,11 @@ export const RELAY_MIN_LEADERS = 3;
 
 const sameTeam = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((x) => b.includes(x));
 
-export function relayGroups(obs: PlayerObservation): RelayGroup[] {
+/**
+ * `copied(v, x)`：這一次提議帶 x 是抄別人、疊別人的（不是自己的理由），不算一份（站長 Spot 2 的 9：3、4 都去疊他，讀成偏紅，不是接力）。
+ * x 自己這一局已經派過隊的話照算：他的隊攤在桌上，帶他是接他的隊。
+ */
+export function relayGroups(obs: PlayerObservation, copied: (v: VoteRecord, x: string) => boolean = () => false): RelayGroup[] {
   const me = obs.myPlayerId;
   const out: RelayGroup[] = [];
   const all = obs.voteHistory ?? [];
@@ -34,13 +38,15 @@ export function relayGroups(obs: PlayerObservation): RelayGroup[] {
     });
     if (own.length < RELAY_MIN_LEADERS) continue;
     const { backed, tainted } = lateClasses(obs, round);
+    const led = new Set(own.map((v) => v.leader));
     const members = obs.allPlayerIds.filter((x) => {
       if (x === me || backed.has(x) || tainted.has(x)) return false;
-      const by = own.filter((v) => v.leader !== x && v.team.includes(x));
+      const by = own.filter((v) => v.leader !== x && v.team.includes(x) && (led.has(x) || !copied(v, x)));
       const mutual = by.filter((v) => own.some((q) => q.leader === x && q.team.includes(v.leader))).length;
       return by.length - mutual / 2 >= 2;
     });
-    if (members.length === 0) continue;
+    // 一個人不成一群。
+    if (members.length < 2) continue;
     const last = own.filter((v) => members.some((x) => x !== v.leader && v.team.includes(x))).pop()!;
     out.push({ round, members, leaders: own.map((v) => v.leader), last });
   }

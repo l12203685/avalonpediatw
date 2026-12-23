@@ -95,6 +95,9 @@ export function explainsSeat(x: LoyalFlowItem, id: string, up: boolean, k: numbe
     case 'extendReject': return x.a === id && l < 0;
     case 'contraPick': return x.b === id && l > 0;
     case 'copy': case 'hostileOther': return x.a === id || l > 0;
+    // `leaderReads`：「他是好人的話，他懷疑（相信）這個人」要它比較相信那位隊長才算數。
+    case 'correct': case 'correctMate': return (x.group ?? []).includes(id) && lean(x.blue?.[0] ?? '') < 0;
+    case 'extendSeat': case 'putIn': case 'leftOut': case 'smallFix': return x.a === id && l < 0;
     default: return true;
   }
 }
@@ -118,7 +121,7 @@ const ITEMS = new WeakMap<PlayerObservation, Map<string, LoyalFlowItem[]>>();
 function itemsFor(obs: PlayerObservation, opts: Readonly<BayesOptions>): LoyalFlowItem[] {
   const cfg = opts.loyalFlow;
   if (!cfg || !(loyalFlowViewApplies(cfg, obs) || percivalReadsOnlyApplies(cfg, obs))) return [];
-  const key = `${cfg.phases}|${cfg.maxRound}|${cfg.strengths ? JSON.stringify(cfg.strengths) : ''}`;
+  const key = `${cfg.phases}|${cfg.maxRound}|${cfg.late ?? 0}|${cfg.leader ?? 0}|${cfg.strengths ? JSON.stringify(cfg.strengths) : ''}`;
   let store = ITEMS.get(obs);
   if (!store) { store = new Map(); ITEMS.set(obs, store); }
   let items = store.get(key);

@@ -362,7 +362,7 @@ export function loyalFlowItems(
   maxRound: number,
   ratD?: readonly (number | null)[],
   strengths: LoyalFlowStrengths = LOYAL_FLOW_VIEW,
-  opts: { reads1215?: boolean; late?: number } = {},
+  opts: { reads1215?: boolean; late?: number; offTailOnly?: boolean } = {},
 ): LoyalFlowItem[] {
   const me = obs.myPlayerId;
   const all = obs.voteHistory ?? [];
@@ -679,8 +679,11 @@ export function loyalFlowItems(
     const k = n > 0 && im >= 0 && il >= 0 ? (((im - il) % n) + n) % n : 0;
     // 這一局後面還輪得到我派（第 attempt 次之後還有 5 − attempt 次；1-4 外灑時 5 家 = 尾派）：外灑想改的是我這一局的派票。
     const washesMine = k >= 1 && k <= 5 - v.attempt;
+    // `leaderReads` 位元 64（#678）：只有洗掉我的尾派才算足份。真人牌譜：我這一局後面還輪得到、但不是尾家時，外灑的隊長是紅 32%（第 1 局）、43%（第 2 局），
+    // 足份會信到 63%。
+    const full = opts.offTailOnly ? washesMine && k === 5 - v.attempt : washesMine;
     const f = tableW(offOpp, j, none, P.leaderOff);
-    if (f > 0) out.push({ term: 'leaderOff', a: v.leader, mode: 'red', w: f * (washesMine ? 1 : 0.5), why: `${tag(v)} ${v.leader} 外灑、不帶我${washesMine ? `（這一局後面還輪得到我派：${k === 5 - v.attempt ? '洗掉我的尾派' : '改我的派票'}）` : ''}（權重 ${f.toFixed(2)}）`, round: v.round });
+    if (f > 0) out.push({ term: 'leaderOff', a: v.leader, mode: 'red', w: f * (full ? 1 : 0.5), why: `${tag(v)} ${v.leader} 外灑、不帶我${washesMine ? `（這一局後面還輪得到我派：${k === 5 - v.attempt ? '洗掉我的尾派' : '改我的派票'}）` : ''}（權重 ${f.toFixed(2)}）`, round: v.round });
   });
 
   // 5. quick：隊長選了上一次提議（同一局、非強制、沒有通過）剛隊外白的人。通過的提議出了任務，之後選誰是在讀任務結果（〈入門行動方針〉§根本性原則）。

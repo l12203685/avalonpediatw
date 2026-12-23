@@ -33,10 +33,11 @@ export const LEADER_READS_CALIBRATE = 64;
 
 /** 隊長是紅的話，他是奧伯倫的機率（十人局四紅裡一個）：需要「認識隊友」才成立的讀法乘 1 − 這個數。 */
 const OBERON_SHARE = 1 / 4;
-/** 需要認識隊友的讀法：疊隊友、抄隊友、帶對面空下的隊友、不認的那位偏藍。 */
-const KNOWING_TERMS: ReadonlySet<LoyalFlowTerm> = new Set<LoyalFlowTerm>(['copy', 'stack', 'contra', 'contraPick', 'recipVictim']);
-/** `leaderOff` 的重新校準：原本的後驗加這一項信到 56%，真人牌譜 42%（第 1、2 局、隊上也沒有我）。 */
-const LEADER_OFF_SCALE = 0.5;
+/**
+ * 需要認識隊友的讀法：疊、帶對面空下的隊友。連坐（`copy`）和「不認的那位偏藍」（`recipVictim`）不打折：站長 Spot 2 的排序
+ * （3、4、9 最壞，6、8、0 高過 1、7）靠這兩條，打折之後 9 掉到 2 後面、1 高過 6、8、0。
+ */
+const KNOWING_TERMS: ReadonlySet<LoyalFlowTerm> = new Set<LoyalFlowTerm>(['stack', 'contra', 'contraPick']);
 
 const tagOf = (v: VoteRecord): string => `${v.round}-${v.attempt}`;
 const popc = (x: number): number => { let c = 0; for (let y = x; y; y &= y - 1) c++; return c; };
@@ -71,17 +72,22 @@ export function surpriseOf(r: ProposalRead50, seats: readonly string[]): { put: 
 
 /**
  * 讀別人的每一次派隊。`reads` = `Round50.proposalReads50(obs)`（和 `obs.voteHistory` 同一個索引；位元 2 用）。
+ * `base` = 同一個決定 `loyalFlowItems` 的清單：同一次提議已經讀成「不認派過自己的人、抄對面」（`recip`）的，不再讀成修正；
+ * 讀成抄、疊的那個人，不算接力的獨立理由，也不算延伸。
  * 忠臣、派西都可以用（只用公開紀錄和「我是藍」）；派西要在每個拇指世界裡疊，由派西那邊的接點決定，這裡不看拇指。
  */
-export function leaderReadItems(obs: PlayerObservation, bits: number, reads?: readonly (ProposalRead50 | null)[]): LoyalFlowItem[] {
+export function leaderReadItems(obs: PlayerObservation, bits: number, reads?: readonly (ProposalRead50 | null)[], base: readonly LoyalFlowItem[] = []): LoyalFlowItem[] {
   const me = obs.myPlayerId;
   const all = obs.voteHistory ?? [];
   const quests = obs.questHistory ?? [];
   const out: LoyalFlowItem[] = [];
+  const recip = new Set(base.filter((x) => x.term === 'recip').map((x) => x.act));
+  const copied = new Set(base.filter((x) => x.term === 'copy').map((x) => `${x.act}|${x.b}`));
   const names = (ids: readonly string[]): string => ids.join('、');
-  const add = (v: VoteRecord, term: LoyalFlowTerm, x: Omit<LoyalFlowItem, 'term' | 'act' | 'round' | 'why'>, text: string): void => {
+  const add = (v: VoteRecord, term: LoyalFlowTerm, x: Omit<LoyalFlowItem, 'term' | 'act' | 'round' | 'why' | 'reading'>, text: string): void => {
     const w = x.w * LOYAL_FLOW_DONE_ROUND_DECAY ** quests.filter((q) => q.round >= v.round).length;
-    if (w !== 0) out.push({ ...x, w, term, round: v.round, act: `${tagOf(v)}:${v.leader}`, why: `${tagOf(v)} ${v.leader} ${text}` });
+    // 平分給好幾個人的，合起來是同一種讀法（`reading`）：份量照合起來的算。
+    if (w !== 0) out.push({ ...x, w, term, reading: `${term}:${tagOf(v)}:${v.leader}`, round: v.round, act: `${tagOf(v)}:${v.leader}`, why: `${tagOf(v)} ${v.leader} ${text}` });
   };
   const on = (bit: number): boolean => (bits & bit) !== 0;
   /** 「這一桌多常整隊換掉」：每一次有人坐過別人的隊、輪到自己派，都是一次機會。 */
@@ -110,12 +116,12 @@ export function leaderReadItems(obs: PlayerObservation, bits: number, reads?: re
       const dropped = mates.filter((x) => x !== A && !v.team.includes(x));
       const named = [A, ...dropped].some((x) => tainted.has(x));
       const doubt = dropped.filter((x) => x !== me);
-      if (A !== me && !v.team.includes(A) && doubt.length > 0 && !named) {
+      if (A !== me && !v.team.includes(A) && doubt.length > 0 && !named && !recip.has(`${tagOf(v)}:${L}`)) {
         add(v, 'correct', { a: A, mode: 'atLeast', group: [A, ...doubt], atLeast: 1, blue: [L], w: rarity }, `坐過 ${A} 的隊，自己派卻換掉 ${names([A, ...doubt])}：他是好人的話，這裡面至少有一個壞人`);
         add(v, 'correctMate', { a: doubt[0], mode: 'atLeast', group: doubt, atLeast: 1, blue: [L], w: rarity }, `坐過 ${A} 的隊，自己派卻換掉 ${names(doubt)}：他是好人的話，多半是在說 ${A} 派錯了人`);
       }
       // 結果講過的人不算他自己的看法。
-      const shared = kept.filter((x) => x !== A && x !== me && !backed.has(x));
+      const shared = kept.filter((x) => x !== A && x !== me && !backed.has(x) && !copied.has(`${tagOf(v)}:${L}|${x}`));
       if (A !== me) for (const x of shared) add(v, 'extendSeat', { a: x, b: L, mode: 'redBlue', w: -1 / shared.length }, `留下 ${A} 隊上的 ${x}：認同的是 ${x}，不一定是 ${A}`);
     }
     if (!readable) return;
@@ -136,7 +142,7 @@ export function leaderReadItems(obs: PlayerObservation, bits: number, reads?: re
     // 6. 他獨自帶上來的人（這一局前面沒有人帶過、也還沒當過隊長）和他同命；強制局再對照他自己開過的外白。
     if (on(LEADER_READS_FORCED) && v.attempt >= 3) {
       const solo = v.team.filter((x) => x !== L && x !== me && !backed.has(x) && !same.some((q) => q.leader === x || q.team.includes(x)));
-      for (const x of solo) add(v, 'solo', { a: x, b: L, mode: 'xor', w: -1 / solo.length }, `獨自帶上 ${x}：前面沒有人帶過 ${x}，兩個人比較像同一邊`);
+      for (const x of solo) add(v, 'solo', { a: x, b: L, mode: 'xor', w: -1 / solo.length }, `獨自帶上 ${x}（前面沒有人帶過）`);
       // 第 3 局以後由 `loyalFlowLate` 讀。
       const white = forced && v.round <= 2 ? same.find((q) => q.leader !== L && q.leader !== me && !q.team.includes(L) && q.votes?.[L] === true && !q.team.some((x) => v.team.includes(x))) : undefined;
       if (white) add(v, 'selfContra', { a: L, mode: 'red', w: 1 - LOYAL_FLOW_TABLE_PRIOR.selfContra.r0 }, `外白過 ${tagOf(white)} 的隊，自己派卻一個都不帶`);
@@ -145,22 +151,19 @@ export function leaderReadItems(obs: PlayerObservation, bits: number, reads?: re
 
   // 3. 接力的一群人。
   if (on(LEADER_READS_RELAY)) {
-    for (const g of relayGroups(obs)) for (const x of g.members) add(g.last, 'relay', { a: x, mode: 'red', w: -1 / g.members.length }, `也帶到大家各自都帶過的 ${names(g.members)}：這群人壞人比較少`);
+    for (const g of relayGroups(obs, (v, x) => copied.has(`${tagOf(v)}:${v.leader}|${x}`))) for (const x of g.members) add(g.last, 'relay', { a: x, mode: 'red', w: -1 / g.members.length }, `也帶到大家各自都帶過的 ${names(g.members)}：這群人壞人比較少`);
   }
   return out;
 }
 
 /**
- * 照角色調整原本的讀法（`loyalFlowItems` 的清單）：
- *   - 位元 8：需要認識隊友的讀法乘 1 − 奧伯倫的機率；兩位隊長的隊完全不重疊、兩邊都被讀成「帶隊友」時，四個人都紅的世界只留一份
+ * 照角色調整原本的讀法（`loyalFlowItems` 的清單；位元 8）：
+ *   - 需要認識隊友的讀法乘 1 − 奧伯倫的機率；兩位隊長的隊完全不重疊、兩邊都被讀成「帶隊友」時，四個人都紅的世界只留一份
  *     （相認的紅只有三個：1AB、2CD 不可能兩邊都在帶相認的隊友）。
- *   - 位元 64：`leaderOff` 照牌譜減半。
  */
 export function leaderReadAdjust(items: readonly LoyalFlowItem[], bits: number, st: LoyalFlowStrengths): LoyalFlowItem[] {
-  let out = items.slice();
-  if ((bits & LEADER_READS_CALIBRATE) !== 0) out = out.map((x) => (x.term === 'leaderOff' ? { ...x, w: x.w * LEADER_OFF_SCALE } : x));
-  if ((bits & LEADER_READS_ROLES) === 0) return out;
-  out = out.map((x) => (KNOWING_TERMS.has(x.term) ? { ...x, w: x.w * (1 - OBERON_SHARE) } : x));
+  if ((bits & LEADER_READS_ROLES) === 0) return items.slice();
+  const out = items.map((x) => (KNOWING_TERMS.has(x.term) ? { ...x, w: x.w * (1 - OBERON_SHARE) } : x));
   const mates = out.filter((x) => (x.term === 'copy' || x.term === 'contraPick') && x.b !== undefined && x.w > 0);
   mates.forEach((x, i) => {
     for (const y of mates.slice(i + 1)) {
