@@ -154,6 +154,28 @@ describe('R4 1:2 (red two wins, two fails needed): only whether this mission suc
     }
   });
 
+  it('when a team as steady as the steadiest is sent instead, the text says why: its people are cleaner, or it does without the thumb', () => {
+    const opts = bayesOptionsOf(T());
+    // 一樣穩、隊上的人比較乾淨。
+    const a = obsQ(RBR, 'P2', ['P1', 'P7']);
+    const pa = percivalFlowPick(T(), a)!;
+    expect(pa.steadiest).not.toBeNull();
+    expect(pa.steadiest!.hideThumb).toBeNull();
+    expect(bayesTeamRedsBelow(a, pa.team, 1, opts)!).toBeGreaterThan(bayesTeamRedsBelow(a, pa.steadiest!.team, 1, opts)!);
+    expect(percivalFlowPlain(a, pa).plain).toContain('而且隊上的人比較乾淨');
+    // 一樣穩、沒有比較乾淨：是為了不帶最穩那隊上的拇指（9 家）才改的，不能說成比較乾淨。
+    const b = obsQ(SFF, 'P7', ['P2', 'P9']);
+    const pb = percivalFlowPick(T(), b)!;
+    expect(pb.steadiest!.hideThumb).toBe('P9');
+    expect(pb.steadiest!.team).toContain('P9');
+    expect(pb.kind).toBe('smooth');
+    expect(bayesTeamRedsBelow(b, pb.team, 1, opts)!).toBeLessThanOrEqual(bayesTeamRedsBelow(b, pb.steadiest!.team, 1, opts)! + 1e-9);
+    const txt = percivalFlowPlain(b, pb).plain;
+    expect(txt).toContain('而且不用帶姆指9家');
+    expect(txt).not.toContain('比較乾淨');
+    for (const t of [percivalFlowPlain(a, pa).plain, txt]) expect(t).not.toMatch(PROB_WORDS);
+  });
+
   it('a thumb may ride when that is the steadiest team (Merlin hiding does not matter if this mission fails)', () => {
     const o = obsQ(RBR, 'P3', ['P1', 'P8']);
     const p = percivalFlowPick(T(), o)!;
@@ -197,6 +219,23 @@ describe('R4 red-blue-red: not the R2 team whole (wiki-207【經驗】; wcRbrR4W
     expect(t).toContain('紅藍紅');
     expect(t).toContain('不整隊照派');
     expect(t).not.toMatch(PROB_WORDS);
+  });
+
+  it('"not the R2 team whole" is claimed exactly when it changed the pick (this cell ranks by steadiness first, then cleanliness — not by one score)', () => {
+    const r2 = ['P10', 'P8', 'P9', 'P2'];
+    const seen = { changed: 0, same: 0 };
+    // 拇指 3、8：第 2 局的隊沒有比較穩，但一樣穩而且比較乾淨——只比分數會漏掉。
+    for (const th of [['P3', 'P8'], ['P3', 'P4'], ['P1', 'P7'], ['P4', 'P10'], ['P5', 'P9'], ['P1', 'P6']] as [string, string][]) {
+      const o = obsQ(RBR, 'P2', th);
+      const p = percivalFlowPick(T(), o)!;
+      const free = percivalFlowPick(T({ wcRbrR4WC: 0 }), o)!;
+      const changed = r2.every((id) => free.team.includes(id));
+      expect(p.rbrBlocked !== null, th.join()).toBe(changed);
+      if (!changed) expect(sorted(p.team), th.join()).toEqual(sorted(free.team));
+      seen[changed ? 'changed' : 'same']++;
+    }
+    expect(seen.changed).toBeGreaterThan(0);
+    expect(seen.same).toBeGreaterThan(0);
   });
 });
 

@@ -25,6 +25,23 @@ import type { AgentAction, PlayerObservation } from './types';
 
 vi.setConfig({ testTimeout: 240_000 });
 
+/** 前向流程替每一個候選隊算角色加減分時，有幾個候選隊算到「帶比較像梅林的那根」「帶比較像莫甘娜的那根」（照原本的函式算，只多記一筆）。 */
+const bias = vi.hoisted(() => ({ on: false, n: 0, withA: 0, withB: 0 }));
+vi.mock('./forward/RoleStrategy', async (orig) => {
+  const real = await orig<typeof import('./forward/RoleStrategy')>();
+  return {
+    ...real,
+    applyRoleBias: (...args: Parameters<typeof real.applyRoleBias>) => {
+      if (bias.on) {
+        bias.n += 1;
+        if (args[3].teamIncludesPercivalA) bias.withA += 1;
+        if (args[3].teamIncludesPercivalB) bias.withB += 1;
+      }
+      return real.applyRoleBias(...args);
+    },
+  };
+});
+
 const T = (late: number, over: Partial<AgentTuning> = {}): AgentTuning => ({ ...DEFAULT_AGENT_TUNING, percivalFlowLate: late, ...over });
 /** 全開（這個 PR 的預設）。 */
 const NEW = T(31);
@@ -121,7 +138,7 @@ describe('the thumb-seat check at blue two wins (bit 16; wiki-207 二): the publ
       expect(p.worlds.onlyWin).toBe(false);
       expect(p.slot).toEqual([PERCIVAL_FLOW_MERLIN_SLOT, PERCIVAL_FLOW_MERLIN_SLOT]);
       const [A, B] = p.worlds.thumbs;
-      const seen = { keepExplained: 0, keepTheta: 0, swapMerlin: 0, swapMorgana: 0 };
+      const seen = { keepExplained: 0, keepTheta: 0, swapMerlin: 0, swapMorgana: 0, gated: 0 };
       for (const base of oneThumbTeams(o)) {
         const c = percivalThumbSeatCheck(NEW, o, base);
         const s0 = p.scoreOf(base);
@@ -140,7 +157,8 @@ describe('the thumb-seat check at blue two wins (bit 16; wiki-207 二): the publ
           expect([A, B]).not.toContain(c!.swapIn);
           expect(seats(c!.team)).toBe(seats(base.map((x) => (x === X ? c!.swapIn! : x))));
           expect(p.scoreOf(c!.team)).not.toBeNull();
-          expect(p.publicBlock(c!.team)).toBeNull();
+          // C6：換完的隊忠臣只看公開資訊也派得出來；原本的隊自己就過不了時，不會更說不通。
+          if (p.publicBlock(base) === null) expect(p.publicBlock(c!.team), seats(base)).toBeNull();
         }
         const believedMorgana = p.worlds.weight[kX] < p.worlds.weight[kO];
         expect(c!.why).toBe(believedMorgana ? 'morgana' : 'merlin');
@@ -153,8 +171,15 @@ describe('the thumb-seat check at blue two wins (bit 16; wiki-207 二): the publ
         }
         // 換完的隊沒有拇指：再檢查一次不會再動。
         if (c!.swapIn !== null) expect(percivalThumbSeatCheck(NEW, o, c!.team)).toBeNull();
-        const swaps = o.allPlayerIds.filter((y) => !base.includes(y) && y !== A && y !== B).map((y) => base.map((x) => (x === X ? y : x)))
-          .filter((t) => p.scoreOf(t) !== null && p.publicBlock(t) === null);
+        const legalSwaps = o.allPlayerIds.filter((y) => !base.includes(y) && y !== A && y !== B).map((y) => base.map((x) => (x === X ? y : x))).filter((t) => p.scoreOf(t) !== null);
+        const openSwaps = legalSwaps.filter((t) => p.publicBlock(t) === null);
+        const gain = (t: readonly string[]): boolean => (believedMorgana ? p.scoreOf(t)!.clean[kO] > s0.clean[kO] + 1e-9 : p.scoreOf(t)!.clean[kX] > s0.clean[kX] * (c!.explained ? 1 : PERCIVAL_FLOW_MERLIN_SLOT) + 1e-9);
+        const swaps = openSwaps.some(gain) || p.publicBlock(base) === null ? openSwaps : legalSwaps;
+        // C6 真的管到人選：只比乾淨會換上來的人，忠臣只看公開資訊派不出來，所以換別人（或留著原本的隊）。
+        if (swaps === openSwaps && legalSwaps.some((t) => p.publicBlock(t) !== null && gain(t))) {
+          seen.gated++;
+          if (c!.swapIn !== null) expect(p.publicBlock(c!.team), seats(base)).toBeNull();
+        }
         if (believedMorgana) {
           // 比較相信他是莫甘娜：那個世界裡有任何一隊換了會比較乾淨就換（公開資訊會派錯時用最小幅度修正）。
           const better = swaps.some((t) => p.scoreOf(t)!.clean[kO] > s0.clean[kO] + 1e-9);
@@ -191,12 +216,54 @@ describe('the thumb-seat check at blue two wins (bit 16; wiki-207 二): the publ
       // 這個局面裡三種情況都出現過：有公開理由的梅林留著、沒有公開理由的梅林換掉、比較像莫甘娜的換掉。
       expect(seen.keepExplained).toBeGreaterThan(0);
       expect(seen.swapMerlin + seen.swapMorgana).toBeGreaterThan(0);
+      // 強制局也一樣過 C6（好人兩勝不是「只看開不開藍」）。
+      expect(seen.gated).toBeGreaterThan(0);
       if (!forced) {
         expect(seen.swapMerlin).toBeGreaterThan(0);
         expect(seen.swapMorgana).toBeGreaterThan(0);
       }
     });
   }
+
+  it('a thumb the public certainty layer already knows is good costs nothing: he stays, even with no clean mission team of his on it', () => {
+    // 第 2 局 1、2、3、4 四張失敗：四個紅都確定了，拇指 6 公開就是鐵藍；6 沒有上過成功的任務。
+    const o = obsOf({ roles: '123456', record: ['789 1+ 2+ 3+', 'ooo', '1234 7+ 8+', 'xxxx', '0>7 o', '1237', '7890 1+ 5+', 'oooo', '7>8 o'] }, { kind: 'team', seat: '5' });
+    expect(o.currentRound).toBe(4);
+    const p = percivalFlowPick(NEW, o)!;
+    expect(p.slot[p.worlds.thumbs.indexOf('P6')]).toBe(1);
+    const c = percivalThumbSeatCheck(NEW, o, ids('56789'))!;
+    expect((o.questHistory ?? []).some((h) => h.result === 'success' && h.team.includes('P6'))).toBe(false);
+    expect(c).toMatchObject({ thumb: 'P6', why: 'merlin', explained: true, swapIn: null, asClean: null });
+    expect(percivalFlowLeadTeam(NEW, o, select('56789'), { record: false })).toEqual(select('56789'));
+  });
+
+  it('red two wins with that round\'s bit off (R4 1:2): only whether this mission succeeds — a thumb stays exactly when nobody makes the team steadier', () => {
+    const o = obsOf(BRR, { kind: 'team', seat: '8' });
+    const off4 = T(31 - 2);
+    expect(percivalFlowLeadRoute(off4, o)).toBe('seat');
+    const p = percivalFlowPick(NEW, o)!;
+    const seen = { keep: 0, swap: 0 };
+    for (const base of oneThumbTeams(o)) {
+      const s0 = p.scoreOf(base);
+      const c = percivalThumbSeatCheck(off4, o, base);
+      if (!s0) { expect(c, seats(base)).toBeNull(); continue; }
+      const X = c!.thumb;
+      const best = Math.max(...o.allPlayerIds.filter((y) => !base.includes(y) && !p.worlds.thumbs.includes(y)).map((y) => p.scoreOf(base.map((x) => (x === X ? y : x)))?.whole ?? -1));
+      expect(c!.why).toBe('win');
+      expect(c!.blueMatch).toBe(false);
+      expect(c!.swapIn !== null, seats(base)).toBe(best > s0.whole + 1e-9);
+      if (c!.swapIn === null) { seen.keep++; continue; }
+      seen.swap++;
+      // 不打折、不分世界：換完就是最穩的那個人選；理由也只講開不開藍，不說藏梅林。
+      expect(p.scoreOf(c!.team)!.whole).toBeCloseTo(best, 9);
+      const txt = percivalThumbSeatPlain(o, c!)!.plain;
+      expect(txt).toContain('這隊只看開不開藍');
+      expect(txt).not.toContain('藏梅林');
+      expect(txt).not.toMatch(PROB_WORDS);
+    }
+    expect(seen.keep).toBeGreaterThan(0);
+    expect(seen.swap).toBeGreaterThan(0);
+  });
 
   it('no thumb on the team, both thumbs, or the leader not on it: untouched (never adds Merlin by itself)', () => {
     const o = obsOf(S20, { kind: 'team', seat: '5' });
@@ -245,6 +312,31 @@ describe('bit 16 replaces the two ad-hoc bonuses for sending the likelier Merlin
     ],
     lakeHistory: [], myLakeResults: [], proposedTeam: [],
   } as unknown as PlayerObservation);
+
+  it('the forward pipeline scores no team higher for carrying the likelier Merlin from R3 on; the penalty for the likelier Morgana stays; R2 unchanged', () => {
+    const count = (o: PlayerObservation, tuning: AgentTuning) => {
+      Object.assign(bias, { on: true, n: 0, withA: 0, withB: 0 });
+      withSeededRandom('theta-late', () => {
+        const h = new HeuristicAgent(o.myPlayerId, undefined, undefined, tuning);
+        h.onGameStart(o);
+        new ForwardAgent(o.myPlayerId, h).decide(o);
+      });
+      bias.on = false;
+      return { n: bias.n, withA: bias.withA, withB: bias.withB };
+    };
+    // 第 4 局 2:1，讀法很確定 3 家是梅林、9 家是莫甘娜。
+    const r4 = obsOf(S21, { kind: 'team', seat: '7' });
+    const before = count(r4, T(15));
+    expect(before.withA).toBeGreaterThan(0);
+    const now = count(r4, NEW);
+    expect(now.n).toBe(before.n);
+    expect(now.withA).toBe(0);
+    expect(now.withB).toBe(before.withB);
+    // 第 2 局：帶比較像梅林的那根照舊加分。
+    const r2 = count(planObs(2), NEW);
+    expect(r2).toEqual(count(planObs(2), T(15)));
+    expect(r2.withA).toBeGreaterThan(0);
+  });
 
   it('percivalThumbPlan39 (hard mode): "only sat on succeeded missions" no longer carries by itself from R3; R2 unchanged', () => {
     const o3 = planObs(3);

@@ -1293,7 +1293,8 @@ export function percivalThumbSeatApplies(tuning: Readonly<Partial<AgentTuning>>,
  *   - 比較相信 X 是梅林、或兩個世界一樣重 → 在 X 是梅林的世界裡比：原本的隊 × θ 對上換人後的隊。θ = `PERCIVAL_FLOW_MERLIN_SLOT`；
  *     X 在這隊上有公開理由（隊裡留著一整支他上過、沒出失敗牌的任務隊——照派成功的隊）或公開確定層認定他鐵藍時 θ = 1（留著）。
  *   - 強制局、紅方兩勝（這隊只看開不開藍）：照整個後驗會成功的機率比，不打折。好人兩勝的強制局不算（三藍就進刺殺，照上面兩條）。
- *   - 換上來的人要能派（不帶確定紅、過鐵邏輯）、過 C6（只看公開資訊的忠臣派得出來）；一樣好照原本的隊；差不多好的人選裡照 C4 挑公開紀錄支持的。
+ *   - 換上來的人要能派（不帶確定紅、過鐵邏輯）、過 C6（只看公開資訊的忠臣派得出來；原本的隊自己也過不了、又沒有過得了的人選時不擋，換了不會更說不通）；
+ *     一樣好照原本的隊；差不多好的人選裡照 C4 挑公開紀錄支持的。
  * 不適用、算不出來 = null。
  */
 export function percivalThumbSeatCheck(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, base: readonly string[]): PercivalThumbSeat | null {
@@ -1331,15 +1332,17 @@ export function percivalThumbSeatCheck(tuning: Readonly<Partial<AgentTuning>>, o
   const keep: PercivalThumbSeat = { base: [...base], team: [...base], thumb: X, swapIn: null, why, explained, asClean: null, blueMatch };
   const better = percivalFlowBetter(obs);
   type Cand = Pick<PercivalScored, 'team' | 'kind' | 'score' | 'fromCommon'>;
-  const cands: Cand[] = [];
+  const cleaner: Cand[] = [];
   for (const y of obs.allPlayerIds) {
     if (base.includes(y) || thumbs.includes(y)) continue;
     const team = base.map((id) => (id === X ? y : id));
     const s = p.scoreOf(team);
-    if (!s || p.publicBlock(team)) continue;
+    if (!s) continue;
     const v = value(s);
-    if (scoreBucket(v) > scoreBucket(v0)) cands.push({ team, kind: 'smooth', score: v, fromCommon: false });
+    if (scoreBucket(v) > scoreBucket(v0)) cleaner.push({ team, kind: 'smooth', score: v, fromCommon: false });
   }
+  const open = cleaner.filter((c) => p.publicBlock(c.team) === null);
+  const cands = open.length === 0 && p.publicBlock(base) !== null ? cleaner : open;
   if (cands.length === 0) return keep;
   let best = cands.reduce((m, c) => (better(c, m) ? c : m));
   // C4：差不多好的人選裡，挑公開紀錄支持的（選定的世界裡的莫甘娜派過、白過的隊不算支持）。只看開不開藍時不看。
