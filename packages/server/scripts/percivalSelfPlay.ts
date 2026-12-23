@@ -6,7 +6,7 @@
  * `getDefaultAgentTuning()`.
  *
  *   pnpm --filter @avalon/server exec tsx scripts/percivalSelfPlay.ts \
- *     [--flag NAME[=V] ...] [--games 4000] [--seed S] [--start 0] [--jsonl out.jsonl]
+ *     [--flag NAME[=V] ...] [--games 4000] [--seed S] [--start 0] [--players 10] [--jsonl out.jsonl]
  *
  * Each seed is played twice from the identical seating + roles (setup PRNG from (seed, index), decision
  * PRNG from (seed, index, seat, context), same as selfPlayHomogeneous.ts). Reports per arm: blue win
@@ -27,10 +27,10 @@ import { percivalLinesStats } from '../src/ai/PercivalLines';
 import { merlinLoyalViewStats } from '../src/ai/MerlinLoyalView';
 import { rsiR3Stats } from '../src/ai/RsiRedBlueR3';
 
-interface Args { flags: Partial<AgentTuning>; games: number; seed: number; start: number; jsonl?: string; only?: 'base' | 'variant' }
+interface Args { flags: Partial<AgentTuning>; games: number; seed: number; start: number; players: number; jsonl?: string; only?: 'base' | 'variant' }
 
 function parseArgs(argv: string[]): Args {
-  const args: Args = { flags: {}, games: 2000, seed: 20261209, start: 0 };
+  const args: Args = { flags: {}, games: 2000, seed: 20261209, start: 0, players: 10 };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const next = (): string => {
@@ -43,11 +43,13 @@ function parseArgs(argv: string[]): Args {
       case '--games': args.games = Number.parseInt(next(), 10); break;
       case '--seed': args.seed = Number.parseInt(next(), 10); break;
       case '--start': args.start = Number.parseInt(next(), 10); break;
+      case '--players': args.players = Number(next()); break;
       case '--jsonl': args.jsonl = next(); break;
       case '--only': args.only = next() === 'variant' ? 'variant' : 'base'; break;
       default: throw new Error(`unknown argument ${a}`);
     }
   }
+  if (!Number.isInteger(args.players) || args.players < 5 || args.players > 10) throw new Error(`--players needs 5–10, got ${args.players}`);
   return args;
 }
 
@@ -116,7 +118,7 @@ async function main(): Promise<void> {
     for (let i = args.start; i < args.start + args.games; i++) {
       const blue: Partial<Record<'base' | 'variant', number>> = {};
       for (const arm of arms) {
-        const agents = Array.from({ length: 10 }, (_, k) => new SeededAgent(`P${k + 1}`, tunings[arm]));
+        const agents = Array.from({ length: args.players }, (_, k) => new SeededAgent(`P${k + 1}`, tunings[arm]));
         const gameSeed = `${args.seed}|${i}`;
         for (const a of agents) a.gameSeed = gameSeed;
         Math.random = seededRandom(`${gameSeed}|setup`);
@@ -163,7 +165,7 @@ async function main(): Promise<void> {
     return `${(p * 100).toFixed(2)}% ±${(h * 100).toFixed(2)} (${k}/${n})`;
   };
   console.log(`variant flags: ${describeAgentTuning(tunings.variant) === describeAgentTuning(base) ? '(none)' : JSON.stringify(args.flags)}`);
-  console.log(`seed ${args.seed}, games ${args.start}..${args.start + args.games - 1}`);
+  console.log(`seed ${args.seed}, games ${args.start}..${args.start + args.games - 1}${args.players === 10 ? '' : `, ${args.players} players`}`);
   for (const arm of arms) {
     const t = tally[arm];
     console.log(`[${arm}] blue win ${ci(t.blue, t.n)} | three blue ${ci(t.threeBlue, t.n)} | Merlin killed | 3 blue ${ci(t.killed, t.threeBlue)}`);
