@@ -2085,8 +2085,13 @@ export interface AgentTuning extends ConsensusTuningRB {
    * 派 B……、不派 A、B」沒有限定第幾局；〈先不要預設哪根拇指是梅林〉「兩條世界線都重新跑一次」。紅方兩勝、這局開紅就輸（第 3 局 0:2、第 4 局 1:2）：
    * 只看開不開藍（〈聽牌與決勝局〉wiki-207 一「梅林藏得再好也沒有用」），第 4 局 = 隊上最多一個紅（同篇派票「最多一個不確定的人」「不讓兩個壞人同車」）。
    * 好人已經兩勝（第 3 局 2:0、第 4 局 2:1）不走（同篇二藏梅林優先）。紅藍紅的第 4 局也不整隊照派第 2 局的隊（同篇【經驗】，`wcRbrR4WC` 開時）。
-   * 位元：1 = 第 3 局、2 = 第 4 局、4 = 第 5 局。0 = 關（只到第 2 局）。預設 1（只開第 3 局）：第 4 局 1:2 真人重播量到價值變差（改到的派隊平均 −3.2pp，
-   * 跟真人一樣的比例 12% → 7%），第 5 局量不出差別，先關著等站長裁定。
+   * 位元：1 = 第 3 局、2 = 第 4 局、4 = 第 5 局。0 = 關（只到第 2 局）。
+   * 8 = 第 3 局起不看「後驗有沒有被資訊流改到」（〈思考 SOP〉不分有沒有拇指派過隊；第 1、2 局照舊要看）。
+   * 16 = 派梅林照 θ 代價（`PERCIVAL_CALIBRATION.md`「一般能不派梅林就盡量不派」）：第 3 局起原本流程不再因為帶比較像梅林的那根加分
+   * （`RoleStrategy` 的 findMerlin +0.6、`percivalThumbPlan39` 的「只上過成功的任務就帶」），沒走兩個世界挑隊的提議（好人兩勝的第 3 局 2:0、第 4 局 2:1）
+   * 只檢查拇指那一格（`percivalThumbSeatCheck`；wiki-207 二「選公開資訊推得出來的組合」「用最小幅度修正」）。
+   * 第 4 局 1:2 一樣穩的隊裡挑隊上沒有紅的機率最高的（忠臣隊長的 `matchPointTeam` 同一條）。
+   * 預設 31（全開）；1 = 只開第 3 局（2026-12-23 之前的派法，要退回就設 1）。量測見 `docs/ai/PERCIVAL_CALIBRATION.md` 最後一節。
    */
   percivalFlowLate: number;
   /**
@@ -3800,7 +3805,7 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   loyalInterval: 3,
   // 2026-12-23 忠臣讀第 3 局以後的派票與投票（#589；LOYAL_VIEW.md §18）：7 = 第 3–5 局的提議與外白 ＋ 強制局的隊長 ＋ 洗尾／保尾。照百科的讀法預設開，量測照實記錄。
   loyalFlowLate: 7,
-  percivalFlowLate: 1, // 派西兩個世界挑隊延伸到第 3 局（wiki-176 思考 SOP；0:2 照 wiki-207 一只看開不開藍）；第 4、5 局（位元 2、4）先關，見 #590 PR 的量測
+  percivalFlowLate: 31, // 派西兩個世界挑隊延伸到第 3～5 局（wiki-176 思考 SOP；紅方兩勝照 wiki-207 一只看開不開藍、第 4 局最多一個不確定的人）＋第 3 局起不看後驗有沒有被改到（8）＋派梅林照 θ 代價（16）；#590
   beliefLeadBlend: 0.5,
   goodBayesR4Mix: false,
   beliefRecursiveLeadScope: 2,
@@ -5066,8 +5071,8 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     return { [name]: value } as Partial<AgentTuning>;
   }
   if (name === 'percivalFlowLate') {
-    const value = raw === undefined ? 1 : /^[0-7]$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
-    if (!Number.isInteger(value) || value < 0 || value > 7) throw new Error(`percivalFlowLate needs 0–7 (round bits: 1 = R3, 2 = R4, 4 = R5), got "${raw}"`);
+    const value = raw === undefined ? 31 : /^[0-9]{1,2}$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
+    if (!Number.isInteger(value) || value < 0 || value > 31) throw new Error(`percivalFlowLate needs 0–31 (bits: 1 = R3, 2 = R4, 4 = R5, 8 = no posterior-changed check from R3, 16 = θ cost for sending Merlin from R3), got "${raw}"`);
     return { percivalFlowLate: value };
   }
   if (name === 'merlinLoyalView') {
