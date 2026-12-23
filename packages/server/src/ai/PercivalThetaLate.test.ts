@@ -632,7 +632,7 @@ describe('R5 2:2: a red mission loses for certain, so only teams about as clean 
       const clean = (t: readonly string[]): number => p.scoreOf(t)!.clean[k];
       const max = Math.max(...legalTeams(o, p).map(clean));
       expect(max > 1 - 1e-9).toBe(proven);
-      expect(clean(p.team)).toBeGreaterThanOrEqual((proven ? 1 - PERCIVAL_DECIDING_SAME : max * PERCIVAL_DECIDING_NEAR) - 1e-9);
+      expect(clean(p.team)).toBeGreaterThanOrEqual((proven ? 1 : max * PERCIVAL_DECIDING_NEAR) - 1e-9);
       // 85% 也要在兩個世界合起來時成立（#669 第 2 輪審查）。
       const whole = (t: readonly string[]): number => p.scoreOf(t)!.whole;
       expect(whole(p.team)).toBeGreaterThanOrEqual(Math.max(...legalTeams(o, p).map(whole)) * PERCIVAL_DECIDING_NEAR - 1e-9);
