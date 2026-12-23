@@ -419,7 +419,7 @@ function replayPath(
     }
     const fa0 = new ForwardAgent(obs.myPlayerId, shadow);
     const { action: forwardAction, reasoningTrace: trace } = fa0.decide(obs);
-    // `exactPick53=3`（Round53.ts，只給忠臣）：忠臣隊長在 act1 最後一步把前向推理的隊換成自己後驗最可能全好的隊（HeuristicAgent.act1 同一個順序）。
+    // `exactPick53=3`（Round53.ts，只給忠臣）：忠臣隊長在 act1 最後一步把前向推理的隊換成自己後驗明顯比較乾淨的隊（HeuristicAgent.act1 同一個順序）。
     // 舊的模式 1、2（預設沒開；同分抽亂數、也給派西）重播不跟，照 main 的重播。
     const action = obs.gamePhase === 'team_select' && shadow.tuning.exactPick53 === 3 ? exactPick53Team(shadow.tuning, obs, forwardAction) : forwardAction;
     const desc = trace.chosen.description;

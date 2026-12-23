@@ -1,5 +1,5 @@
 /**
- * 第 53 回合：精確挑隊（`exactPick53`；2026-12-19 起預設 3 = 只給忠臣）——含自己的隊裡 P(這隊沒有紅) 最高的一隊；派西的拇指恰好一紅一藍。
+ * 第 53 回合：精確挑隊（`exactPick53`；2026-12-23 起預設 3 = 只給忠臣）——含自己的隊裡 P(這隊沒有紅) 最高的一隊；派西的拇指恰好一紅一藍。
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AgentTuning } from './AgentTuning';
@@ -27,7 +27,7 @@ import { round98Stats } from './Round98';
 const IDS = Array.from({ length: 10 }, (_, i) => `P${i + 1}`);
 // Round 56b: the acceptance cases compare against the reading before V3P became the default (2026-11-20); `T()` is that reading
 // (2026-12-11: also without `loyalFlowView`, the loyal-view layer that became the default later).
-// 2026-12-19：`exactPick53` 預設 3 之後，`T()` 也照原本關著（下面 exactPick53Team 的開關測試從 0 開始）。
+// 2026-12-23：`exactPick53` 預設 3 之後，`T()` 也照原本關著（下面 exactPick53Team 的開關測試從 0 開始）。
 const T = (over: Partial<AgentTuning> = {}): AgentTuning => ({ ...DEFAULT_AGENT_TUNING, viewpoint53: 0, viewpointPow53: 0, loyalFlowView: 0, exactPick53: 0, ...over });
 
 function vote(round: number, attempt: number, leader: string, team: string[], approvers: string[], approved = false): VoteRecord {
@@ -95,7 +95,7 @@ const R3_REPLACED = (): PlayerObservation => fx(['fail', 'success'], [
 describe('exactPick53 flag', () => {
   it('exists, 3 by default (loyal only), parses 0–3', () => {
     expect(LEGACY_AGENT_TUNING.exactPick53).toBe(0);
-    expect(DEFAULT_AGENT_TUNING.exactPick53).toBe(3); // 2026-12-19（LOYAL_VIEW.md §17）
+    expect(DEFAULT_AGENT_TUNING.exactPick53).toBe(3); // 2026-12-23（LOYAL_VIEW.md §17）
     expect(parseTuningFlag('exactPick53')).toEqual({ exactPick53: 1 });
     expect(parseTuningFlag('exactPick53=2')).toEqual({ exactPick53: 2 });
     expect(parseTuningFlag('exactPick53=3')).toEqual({ exactPick53: 3 });
@@ -153,7 +153,7 @@ describe('exactPick53Team', () => {
   });
 });
 
-describe('exactPick53 3（只給忠臣，2026-12-19）', () => {
+describe('exactPick53 3（只給忠臣，2026-12-23）', () => {
   const a = { type: 'team_select' as const, teamIds: ['P10', 'P1', 'P2', 'P3'] };
   const t3 = T({ exactPick53: 3 });
   afterEach(() => { vi.restoreAllMocks(); });

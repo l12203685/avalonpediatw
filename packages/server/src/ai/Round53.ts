@@ -12,7 +12,7 @@
  *
  * `exactPick53`（舊的表 0）：1 = 用後驗、2 = 用均勻權重，在隊長最後的隊上換成 P(沒有紅) 最高的隊（機器人原本的隊已經是最高
  * ——差 1e-9 以內——就不換；同分的隊之間照種子亂數挑）。只換挑隊、不換投票；梅林、紅方座位不用。
- * 3（2026-12-19 起預設；站長 12/17「忠臣不派到姆指的機會跟思維要更高」；docs/ai/LOYAL_VIEW.md §17）：只給忠臣、10 人局、第 3 局起（第 2 局只有
+ * 3（2026-12-23 起預設；站長 12/17「忠臣不派到姆指的機會跟思維要更高」；docs/ai/LOYAL_VIEW.md §17）：只給忠臣、10 人局、第 3 局起（第 2 局只有
  * 強制局），用自己的後驗，候選和區間判斷法同一份；明顯比較乾淨才換，前面照站長的話故意不派最乾淨那隊的步驟照留（`exactPickLoyal`）。
  */
 import type { AgentAction, PlayerObservation } from './types';
@@ -91,7 +91,7 @@ export function exactPick53Applies(tuning: Readonly<Partial<AgentTuning>>, obs: 
   const mode = tuning.exactPick53 ?? 0;
   if (mode !== 1 && mode !== 2 && mode !== 3) return false;
   if (action.type !== 'team_select' || obs.myTeam !== 'good') return false;
-  // 3 只給忠臣（2026-12-19，站長 12/17「忠臣不派到姆指的機會跟思維要更高」）；派西照自己的流程（拇指的兩個世界）。
+  // 3 只給忠臣（2026-12-23，站長 12/17「忠臣不派到姆指的機會跟思維要更高」）；派西照自己的流程（拇指的兩個世界）。
   // 10 人局（區間判斷法、梅林派忠臣的隊量的範圍）。會出任務的提議：第 3 局起，和第 2 局的強制局。第 1 局沒有任務結果可以讀；第 2 局第 1–4 次提議
   // 很少出任務，前面的步驟在那裡挑的是資訊，不是最乾淨的隊（`infoValue92`，站長 12/01「開紅有時候是換取資訊」；`loyalFresh43`）。
   if (mode === 3) {

@@ -335,7 +335,7 @@ describe('AgentTuning — flags', () => {
     Object.assign(before1G, { percivalFlowLate: 0 });
     // 2026-12-16 梅林忠臣視角（PERCIVAL_CALIBRATION.md）：merlinWithinLoyalRB=0.05 joined the default（配對 4004 局持平）。
     Object.assign(before1G, { merlinWithinLoyalRB: 0 });
-    // 2026-12-19 Edward 12/17「忠臣不派到姆指的機會跟思維要更高」：exactPick53=3（忠臣派自己後驗最乾淨的隊；LOYAL_VIEW.md §17）joined the default.
+    // 2026-12-23 Edward 12/17「忠臣不派到姆指的機會跟思維要更高」：exactPick53=3（忠臣派自己後驗明顯比較乾淨的隊；LOYAL_VIEW.md §17）joined the default.
     Object.assign(before1G, { exactPick53: 0 });
     expect(describeAgentTuning(before1G)).toBe(
       'r3NormalVotePrior=0.6,r3NormalVotePriorEvilOnly,goodLakeTargetMostSuspicious,humanQuestCardRules,assassinModel,' +
