@@ -118,7 +118,7 @@ import { merlinCover77Now, merlinCover77TeamOk, round77Stats } from '../Round77'
 import { loyalFree80Applies, loyalFree80Team } from '../Round80';
 import { MERLIN_LV_TRACE, merlinLoyalViewApplies, merlinLoyalViewPick, type MerlinLoyalViewPick } from '../MerlinLoyalView';
 import { MERLIN_BASE_NO_THUMB, MERLIN_BASE_TRACE, merlinLoyalBaseApplies, merlinLoyalBasePick, merlinSeatLoyalObs, type MerlinBasePick } from '../MerlinLoyalBase';
-import { tailFirstApplies, tailFirstMerlinKeeps, tailFirstVote } from '../TailFirstVote';
+import { tailFirstApplies, tailFirstMerlinKeeps, tailFirstRead, tailFirstVote } from '../TailFirstVote';
 import { tierCover82Applies, tierCover82Team } from '../Round82';
 import { gatedThumb83Applies, gatedThumb83Team } from '../Round83';
 import { failTest85Applies, failTest85Team, r1Split85Applies, r1Split85Team } from '../Round85';
@@ -1586,7 +1586,8 @@ export class ForwardAgent implements AvalonAgent {
     const tailFirst = tailFirstApplies(this.baseline.tuning, obs);
     const compared = tailFirstVote(this.baseline.tuning, obs);
     if (compared) {
-      const vote = compared.vote && goodVoteGate(obs, this.gates) === null;
+      // Every later leader is certainly red at red's match point: no better team is coming, so "a better swap exists" is no reason to reject.
+      const vote = compared.vote && goodVoteGate(obs, compared.read?.only ? { ...this.gates, teamDominance: false } : this.gates) === null;
       return this.ruleDecision(obs, { type: 'team_vote', vote }, `tail first vote (${compared.why}${vote !== compared.vote ? '; blocked by a vote gate' : ''})`);
     }
     // Round 84 `earlyGo84` / `earlyGoOn84` (Round84.ts; owner 2026-11-26): at red's match point a good seat approves (off the team: outer white;
@@ -1714,6 +1715,11 @@ export class ForwardAgent implements AvalonAgent {
           if (merlinOnTeamOwnApprove(ownMode, obs, seenOn, ownClean, ownMordred)) {
             return this.ruleDecision(obs, { type: 'team_vote', vote: true }, 'merlin on the team: his own view instead of the public-threshold inner black');
           }
+        }
+        // `tailFirstVote`: red has two wins and he sees that every later leader is red — waiting loses the game, so the mission comes before hiding
+        // (owner 2026-11-04). Only a team without a red he sees; human Merlins do it in about two of three votes that decide.
+        if (!vote && !seenRed && tailFirst && tailFirstRead(this.baseline.tuning, obs)?.only && goodVoteGate(obs, { ...this.gates, teamDominance: false }) === null) {
+          return this.ruleDecision(obs, { type: 'team_vote', vote: true }, 'merlin: every later leader is a red he sees');
         }
         // Round 38 `merlinOwnWhite` (BlueRound38.ts): off a team with no red he sees that his own posterior holds clean (≥ 0.9) and the public
         // view of his seat finds plausible — an outer white a loyal with the same public record could also cast.

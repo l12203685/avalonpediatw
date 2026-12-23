@@ -116,9 +116,10 @@ describe('投票先看尾家：百科的四種情況', () => {
 
 describe('投票先看尾家：自己的派票、梅林、範圍', () => {
   it('自己這一局後面還會派隊 → 不開外白洗尾；沒有派票的同伴可以', () => {
-    const rows: Row[] = [...R4, [4, 3, '41267']];
-    expect(vote(game(rows, { me: '5' }))).toBe(false); // 5 家是下一個隊長
-    expect(vote(game(rows, { me: '0' }))).toBe(true);
+    const lakes = [[2, '0', '3', 'good']] as const;
+    expect(vote(game(REUSE, { me: '7', lakes }))).toBe(false); // 7 家是這一局的尾家
+    expect(vote(game(REUSE, { me: '6', lakes }))).toBe(false); // 6 家是第 4 個派
+    expect(vote(game(REUSE, { me: '9', lakes }))).toBe(true);
   });
 
   it('梅林跟同一個位置的忠臣投一樣；隊上有他看得到的紅就不開外白', () => {

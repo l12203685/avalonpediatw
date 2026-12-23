@@ -455,7 +455,7 @@ function tailFirstTxt(why: string, obs: PlayerObservation): string {
     case 'better': return `這隊夠好，後面的隊長一路到${tail}都派不出這麼可靠的隊，所以外白贊成`;
     case 'lastChance': return (obs.failCount ?? 0) === 3
       ? `紅方已經兩勝，否決就輪到${tail}強制局，而他很可疑；這隊比他派的隊可靠，是這一局最後的機會，所以外白贊成`
-      : `紅方已經兩勝，後面的隊長一路到${tail}都可疑；眼前這隊已經接近最乾淨，是這一局最好的機會，所以外白贊成`;
+      : `紅方已經兩勝，後面的隊長一路到${tail}都可疑，等下去也等不到更可靠的隊；眼前這隊是這一局最好的機會，所以外白贊成`;
     case 'ownTurn': return '這隊可以放行，但這一局後面還輪得到它自己派隊：外白等於放棄自己的派票，所以照正常票反對（外黑）';
     case 'thumbTail': return `${tail}是它還分不出來的拇指，不急著洗尾，所以照正常票反對（外黑）`;
     case 'keepOut': return `${tail}可以信任，他派的隊會比這隊可靠，所以外黑，把任務留給尾家（保尾）`;
@@ -514,6 +514,7 @@ const RULES: ReadonlyArray<[RegExp, string | RuleFn]> = [
   // ── 投票：梅林 ──
   [/^merlin on the team: the public view holds it clean enough/, '梅林在隊上；只看公開紀錄這隊夠乾淨，它看到的紅方也不會讓任務當場輸掉，所以照公開的角度贊成'],
   [/^merlin on the team: his own view/, '它在隊上；只看公開紀錄的忠臣會想內黑，但梅林自己看得出這隊沒有足以讓任務失敗的紅方，所以贊成'],
+  [/^merlin: every later leader is a red he sees/, '紅方已經兩勝，後面的隊長一路到尾家梅林都看得到是紅方，等下去一定輸；這隊沒有它看得到的紅方，所以贊成，任務比隱藏重要'],
   [/^merlin: outer white on a team he holds clean/, '梅林知道這隊乾淨，而且只看公開紀錄的忠臣也可能外白這隊，所以外白贊成（不會因此暴露自己）'],
   [/^merlin normal vote \(as a loyal; gated team blocked\)/, '梅林照「只看公開紀錄的忠臣會怎麼投」來投；但這隊有它看到的紅方、通過可能直接輸，所以不跟著贊成'],
   [/^merlin normal vote/, '梅林照「只看公開紀錄的忠臣會怎麼投」來投，避免投票暴露自己看得到紅方'],

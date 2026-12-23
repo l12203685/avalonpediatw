@@ -83,6 +83,8 @@ export interface TailFirstRead {
   best: number;
   /** 紅方兩勝。 */
   key: boolean;
+  /** 【邏輯】紅方兩勝、後面的隊長確定都是紅：等下去就是輸，只剩眼前這隊有機會。 */
+  only: boolean;
   /** 這票可能決定過不過。 */
   decides: boolean;
   /** 場上別人是紅的平均機會。 */
@@ -152,6 +154,7 @@ export function tailFirstRead(tuning: Readonly<AgentTuning>, obs: PlayerObservat
   const extra = (sure ? 1 : 0) + (key ? 1 : 0) + (fc === 3 ? 1 : 0) + (fc === 0 && fullReuseOfLastSuccess(obs, team) ? 1 : 0);
   return {
     need, go, wait, value: go - wait, later, key,
+    only: key && go - wait > 1e-9 && later.every((l) => l.red > 1 - 1e-9),
     best: team.includes(me) ? Math.max(go, mine) : Math.max(go, bestOf(others, k, 0, safe)),
     decides: k + extra >= majority - 1,
     base: (obs.evilCount ?? evilCountFor(ids.length)) / Math.max(1, ids.length - 1),
@@ -166,7 +169,7 @@ export type TailFirstWhy =
 export interface TailFirstVerdict {
   vote: boolean;
   why: TailFirstWhy;
-  /** 公開邏輯直接決定（`provFail`、`vouch`）時沒有。 */
+  /** 公開邏輯直接決定（`provFail`）時沒有。 */
   read: TailFirstRead | null;
 }
 
@@ -177,12 +180,12 @@ export function tailFirstVote(tuning: Readonly<AgentTuning>, obs: PlayerObservat
   // 【邏輯】這隊一定有足夠的紅讓任務失敗。
   if (certaintyFor(obs).minReds(team) >= failsNeeded(obs)) return { vote: false, why: 'provFail', read: null };
   const on = team.includes(obs.myPlayerId);
-  if (!on && tuning.goodVouchFollowUp) {
-    const c = goodVouchTeamConstraint(obs);
-    if (c && (c.banned.some((id) => team.includes(id)) || c.required.some((id) => !team.includes(id)))) return { vote: false, why: 'vouch', read: null };
-  }
   const read = tailFirstRead(tuning, obs);
   if (read === null) return null;
+  if (!on && !read.only && tuning.goodVouchFollowUp) {
+    const c = goodVouchTeamConstraint(obs);
+    if (c && (c.banned.some((id) => team.includes(id)) || c.required.some((id) => !team.includes(id)))) return { vote: false, why: 'vouch', read };
+  }
   const own = on ? onTeam(obs, read) : offTeam(obs, read);
   // 派西的內黑等於說「我分得出拇指」，非必要不要（wiki-148 4.5）：只有他看得出來時，紅方還沒兩勝就照正常票。
   if (obs.myRole === 'percival' && !read.key && own.vote !== on && tailFirstVote(tuning, loyalViewOf(obs))?.vote === on) return { vote: on, why: 'asLoyal', read };
@@ -218,6 +221,7 @@ function onTeam(obs: PlayerObservation, r: TailFirstRead): Verdict {
 function offTeam(obs: PlayerObservation, r: TailFirstRead): Verdict {
   const tail = r.later[r.later.length - 1];
   const doubt = (l: LaterLeader): boolean => l.red >= r.base;
+  if (r.only) return { vote: true, why: 'lastChance' };
   // 不會失敗的隊讓它過：自己後面有派票回合也派不出更好的。
   if (r.go >= TAIL_FIRST.clear && r.value >= 0) return { vote: true, why: 'clear' };
   const good = r.go >= TAIL_FIRST.good && r.value >= TAIL_FIRST.edge;
