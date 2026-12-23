@@ -705,6 +705,18 @@ export function ownViewStrength(obs: PlayerObservation, scope: number, maxRound 
   return Math.max(0, 1 - go / 0.3);
 }
 
+/**
+ * 這一次挑隊用得到的自己的先驗（`ownView`）；用不到 = null，後驗和沒開一樣（所以可以照內容共用）。
+ * 2026-12-11：`loyalMaxRound`（`loyalFlowView` 開著）只用在開關範圍裡的座位（`loyalFlowSeatApplies`：10 人局藍方忠臣，位元 4 再加派西）；其他座位照 `maxRound`。
+ * 這個階段的位元關著時（例如只開投票的 2 在挑隊）也照 `maxRound`（`loyalFlowOwnViewApplies`）。
+ */
+function ownPriorNow(obs: PlayerObservation, opts: Readonly<BayesOptions>): { sigma: number; keep: number; scope: number; maxRound: number } | null {
+  const ov = opts.ownView;
+  if (!ov) return null;
+  const maxRound = (ov.loyalMaxRound !== undefined && loyalFlowOwnViewApplies(opts.loyalFlow, obs) ? ov.loyalMaxRound : ov.maxRound) ?? 0;
+  return ownViewStrength(obs, ov.scope, maxRound) > 0 ? { sigma: ov.sigma, keep: ov.keep, scope: ov.scope, maxRound } : null;
+}
+
 /** Share of proposals that went on a mission (human records; the same table as `BlueRound37.PROPOSAL_GO_RATE`). */
 const OWN_VIEW_GO_RATE: Readonly<Record<number, readonly number[]>> = {
   1: [0.005, 0.005, 0.005, 0.005], 2: [0.015, 0.018, 0.036, 0.082], 3: [0.25, 0.06, 0.11, 0.36], 4: [0.55, 0.21, 0.31, 0.53], 5: [0.43, 0.29, 0.32, 0.53],
@@ -835,7 +847,7 @@ function posterior(obs: PlayerObservation, opts: Readonly<BayesOptions>): Poster
   let out = a.mine.get(sig);
   if (out) return out;
   const grown = a.nv !== obs.voteHistory.length || a.nq !== obs.questHistory.length || a.nl !== (obs.lakeHistory?.length ?? 0);
-  if (grown || (opts.ownView !== undefined && ownViewStrength(obs, 2) > 0)) {
+  if (grown || ownPriorNow(obs, opts)) {
     // 只給這一份觀察、不共用的：挑隊時自己的先驗（`ownView`：第一次派隊的雜訊是照觀察物件抽的亂數，解釋端也會讓複本借別份的抽樣），
     // 還有第一次問過之後紀錄又長了的觀察（正式機給的是房間裡會變長的陣列；底下照觀察物件記的快取還是舊的）。
     out = layeredPosterior(obs, opts);
@@ -883,13 +895,8 @@ function layeredPosterior(obs: PlayerObservation, opts: Readonly<BayesOptions>):
     return base.worlds.length > 0 ? { ...base, wts: ml90Weights(obs, base, opts.ml90) } : base;
   }
   // Round 38 `ownView`: the pick's posterior from the viewer's own prior — the world weights times exp(Σ offsets of the reds in the world).
-  // 2026-12-11：`loyalMaxRound`（`loyalFlowView` 開著）只用在開關範圍裡的座位（`loyalFlowSeatApplies`：10 人局藍方忠臣，位元 4 再加派西）；其他座位照 `maxRound`。
-  // 這個階段的位元關著時（例如只開投票的 2 在挑隊）也照 `maxRound`（`loyalFlowOwnViewApplies`）。
-  const ov0 = opts.ownView;
-  const ov = ov0 && ov0.loyalMaxRound !== undefined
-    ? { sigma: ov0.sigma, keep: ov0.keep, scope: ov0.scope, maxRound: opts.loyalFlow && loyalFlowOwnViewApplies(opts.loyalFlow, obs) ? ov0.loyalMaxRound : (ov0.maxRound ?? 0) }
-    : ov0;
-  if (ov && ownViewStrength(obs, ov.scope, ov.maxRound ?? 0) > 0) {
+  const ov = ownPriorNow(obs, opts);
+  if (ov) {
     // `base` 是照內容共用的：加上自己先驗的結果只記在這一份觀察（`posterior` 的 `mine`），不掛在 `base` 上。
     const base = posterior(obs, under(opts, 'ownView', { ownView: undefined }));
     const off = ownViewOffsets(obs, ov);

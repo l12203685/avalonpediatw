@@ -40,13 +40,13 @@ export function flowOfGame(game: ReplayGame): Flow {
   };
 }
 
-/** 從一個觀察取出它看得到的資訊流（線上用：只含到目前為止的紀錄）。 */
+/** 從一個觀察取出它看得到的資訊流（線上用：只含到目前為止的紀錄）。複製一份：正式機給的是房間裡還會變長的陣列，之後的觀察還會拿這一份接著算。 */
 export function flowOfObs(obs: PlayerObservation): Flow {
   return {
     ids: obs.allPlayerIds,
-    votes: obs.voteHistory,
-    quests: obs.questHistory,
-    lakes: obs.lakeHistory ?? [],
+    votes: [...obs.voteHistory],
+    quests: [...obs.questHistory],
+    lakes: [...(obs.lakeHistory ?? [])],
     evilCount: obs.evilCount ?? 4,
     playerCount: obs.playerCount,
   };

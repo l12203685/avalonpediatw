@@ -10,7 +10,7 @@ import { clearRound50Cache, lakeReads50, proposalReads50, rationalityFeatures50 
 import { buildScenario, observationOf, type ScenarioAsk, type ScenarioFixture } from './scenarios/scenarioSuite';
 import { HeuristicAgent } from './HeuristicAgent';
 import { clearSharedRecords, dropWithGame, MAX_RECORDS, obsContentOf, publicFactsOf, publicRecordOf, sharedRecordCount } from './sharedObs';
-import type { PlayerObservation } from './types';
+import type { PlayerObservation, QuestRecord, VoteRecord } from './types';
 
 // 0 刺客、7 莫甘娜、8 莫德雷德、6 奧伯倫、4 派西、3 梅林
 const ROLES = '078643';
@@ -148,22 +148,24 @@ describe('共用的跟重算的一模一樣', () => {
     }
   });
 
-  it('後驗不管現場（輪到誰派、派了誰、第幾次）：每一種選項都沒有讀那三個欄位，會讀的兩個（readsTable）各算各的', () => {
+  it('後驗不管現場（輪到誰派、派了誰、第幾次）：每一種選項都不看那三個欄位，會看的兩個（readsTable）各算各的', () => {
     const seats = [voteBy('1'), voteBy('4', REC.slice(0, 7), '7890'), obsAt(REC.slice(0, 4), { kind: 'team' })];
-    // 陷阱：不管現場的那一份，誰讀這三個欄位誰就丟錯（真的要讀的選項加進 `readsTable`）。算過的留著，後面的選項只算自己不同的部分。
-    for (const o of seats) for (const f of ['currentLeader', 'proposedTeam', 'failCount']) Object.defineProperty(obsContentOf(o, false).obs, f, { get() { throw new Error(`後驗讀了 ${f}`); } });
-    const seen = new Set<string>();
+    const options = new Map<string, readonly [string, Readonly<BayesOptions>]>();
     for (const k of Object.keys(DEFAULT_AGENT_TUNING) as (keyof AgentTuning)[]) {
       const d: unknown = DEFAULT_AGENT_TUNING[k];
       for (const v of typeof d === 'boolean' ? [!d] : typeof d === 'number' ? [0, 1, 2, 3, 0.5] : []) {
         const opts = bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, [k]: v });
-        const sig = JSON.stringify(opts);
-        if (seen.has(sig)) continue;
-        seen.add(sig);
-        for (const o of seats) expect(() => bayesWorlds(clone(o), opts), `${k}=${v}`).not.toThrow();
+        if (!options.has(JSON.stringify(opts))) options.set(JSON.stringify(opts), [`${k}=${v}`, opts]);
       }
     }
-    expect(seen.size).toBeGreaterThan(50);
+    expect(options.size).toBeGreaterThan(50);
+    // 不管現場的那一份上，三個欄位亂填：有哪一種選項看了，數字就不一樣（真的要看的加進 `readsTable`）
+    const all = (junk: boolean): Map<string, unknown> => {
+      clearSharedRecords();
+      if (junk) for (const o of seats) Object.assign(obsContentOf(o, false).obs, { currentLeader: o.allPlayerIds[6], proposedTeam: o.allPlayerIds.slice(6), failCount: 3 });
+      return new Map([...options.values()].map(([name, opts]) => [name, seats.map((o) => bayesWorlds(clone(o), opts).wts)]));
+    };
+    expect(all(true)).toEqual(all(false));
     const a = voteBy('1');
     const onTable = { ...a, proposedTeam: [a.allPlayerIds[6], a.allPlayerIds[7], a.allPlayerIds[8], a.allPlayerIds[9]], currentLeader: a.allPlayerIds[6] };
     for (const [t, same] of [[{}, true], [{ beliefPendingProposal: true }, false], [{ mlBelief90: 2 }, false]] as const) {
@@ -173,6 +175,25 @@ describe('共用的跟重算的一模一樣', () => {
       expect([a, onTable].map((o) => numbersOf(clone(o), opts))).toEqual(cold);
       if (same) expect(cold[0]).toEqual(cold[1]); else expect(cold[0]).not.toEqual(cold[1]);
     }
+  }, 60_000);
+
+  it('正式機給的是房間裡還會變長的陣列：長了以後，問以前任何一刻都跟全新算的一樣', () => {
+    const lost = ['134', '245', '356', '467', '158', 'oox', '6789', '7890', '8901', '9012'];
+    const look = (cut: number, seat: string): PlayerObservation => ({
+      ...obsAt(lost.slice(0, cut), { kind: 'team' }), myPlayerId: voteBy(seat).myPlayerId, myRole: 'loyal', myTeam: 'good', knownEvils: [], knownWizards: undefined, myLakeResults: [],
+    });
+    const room = { voteHistory: [] as VoteRecord[], questHistory: [] as QuestRecord[], questResults: [] as PlayerObservation['questResults'] };
+    const asked: [PlayerObservation, unknown][] = [];
+    const cuts = [3, 6, 7, 8, 9, 10];
+    for (const cut of cuts) {
+      const now = look(cut, '1');
+      room.voteHistory.push(...now.voteHistory.slice(room.voteHistory.length));
+      room.questHistory.push(...now.questHistory.slice(room.questHistory.length));
+      room.questResults.push(...now.questResults.slice(room.questResults.length));
+      asked.push([now, numbersOf({ ...now, ...room })]);
+      for (const before of cuts.filter((c) => c < cut)) for (const seat of ['2', '5']) { const o = look(before, seat); asked.push([o, numbersOf(o)]); }
+    }
+    for (const [o, got] of asked) expect(got).toEqual(fresh(o, numbersOf));
   }, 60_000);
 
   it('自己的湖：說自己看到的那個人和真的看到的不一樣時，公開視角不共用給別的座位', () => {
