@@ -161,12 +161,12 @@ function percivalR1ThumbFilters(obs: PlayerObservation, team: readonly string[])
   return [(t: readonly string[]): boolean => noAddedThumb(t) && (origSandwich || !sandwiches(t)), noAddedThumb];
 }
 
-/** 換隊的一個候選：會成功的機率（百萬分之幾；紅方 0）、和原本的重疊、雜湊。 */
-interface Repair { t: string[]; p: number; s: number; h: number }
+/** 換隊的一個候選：會成功的機率、全好的機率（百萬分之幾；紅方 0；只有保護局兩個才不同）、和原本的重疊、雜湊。 */
+interface Repair { t: string[]; p: number; c: number; s: number; h: number }
 
 /**
- * 隊長的提議違反鐵邏輯 → 換成同樣人數、不違反的隊：原本有放自己就放自己；藍方挑自己看起來最會成功的（`seatTeamSafe`），同分才比和原本的隊
- * 重疊多少，同分照局面雜湊（固定、不用亂數）。紅方照舊只比重疊（自己是紅，不照「最乾淨」挑）。
+ * 隊長的提議違反鐵邏輯 → 換成同樣人數、不違反的隊：原本有放自己就放自己；藍方挑自己看起來最會成功的（`seatTeamSafe`），一樣會成功就挑比較乾淨的，還是同分才比
+ * 和原本的隊重疊多少，同分照局面雜湊（固定、不用亂數）。紅方照舊只比重疊（自己是紅，不照「最乾淨」挑）。
  * 換的隊也要過表壞認定規則（非強制）與藍方自己的閘門（一定失敗、湖鏈支配、證明的紅、梅林看到的紅）。找不到就照原本的（計數）——
  * 那是鐵邏輯（公開＋自己是好人）和自己的私人資訊（自己的湖、梅林的視野）衝突：私人的真相優先（A0），不派自己證明的紅。
  */
@@ -193,8 +193,11 @@ export function ironFixTeam(obs: PlayerObservation, team: readonly string[]): st
       // 紅方：盡量保留原本帶的紅（同分時）。
       const s = t.filter((id) => orig.has(id)).length * 2 + (good ? 0 : (knownRedsIn(t) === origReds ? 1 : 0));
       const h = hash01(`${me}|${round}|${obs.failCount ?? 0}|${[...t].sort().join(',')}|iron`);
-      const p = good ? Math.round((seatTeamSafe(obs, t, fails) ?? 0) * 1e6) : 0;
-      if (!best || p > best.p || (p === best.p && (s > best.s || (s === best.s && h < best.h)))) best = { t, p, s, h };
+      const safe = (n: number): number => (good ? Math.round((seatTeamSafe(obs, t, n) ?? 0) * 1e6) : 0);
+      const p = safe(fails);
+      const c = fails > 1 ? safe(1) : p;
+      const d = best ? p - best.p || c - best.c || s - best.s || best.h - h : 1;
+      if (d > 0) best = { t, p, c, s, h };
     }
     return best;
   };
