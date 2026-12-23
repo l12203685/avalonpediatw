@@ -5742,64 +5742,6 @@ export function resolveAgentTuning(
   return { ...base, ...(overrides ?? {}) };
 }
 
-/** `describeAgentTuning` 印成「名字=數值」的開關（0 或 false = 關，不印）。用查表，不要寫成一長串 `key === … ||`：型別檢查會變得很慢。 */
-const VALUE_KEYS: ReadonlySet<string> = new Set<AgentTuningKey>([
-  'redHideEarly', 'redCleanApprove', 'goodCleanVote', 'redStackRatio', 'redDivisionVote', 'redFavoriteMate', 'goodCleanLead',
-  'loyalMerlinRead', 'assassinMerlinVotes', 'assassinVoteModel', 'assassinLakeRead', 'assassinLeadRead', 'merlinVoteCover',
-  'merlinLoyalCover', 'beliefBotTables', 'merlinNormalVote', 'redNormalVote', 'goodTailVote', 'goodKeyVote', 'assassinVoteEps',
-  'redHideR1', 'goodTailVotePercival', 'redHideR1Who', 'redKeyWhite', 'redCleanWhite', 'merlinReuseNorm', 'assassinReuseRead',
-  'redHideReuse', 'merlinReuseSkip', 'goodKeyVoteHalf', 'merlinDoomedPublic', 'assassinDoomedRead', 'merlinDoomedAvoid',
-  'merlinDoomedAvoidMix', 'goodR4TwoFail', 'goodTailCleanR3', 'goodReuseExact', 'goodLeadConsistent', 'beliefBiteCell',
-  'oberonBiteReject', 'redLeadConsistent', 'redReuseExact', 'redMatchPointApprove', 'goodVoteAlt', 'loyalTailWhite',
-  'loyalTailWhiteLambda', 'beliefTemper', 'beliefLeadTemper', 'beliefStrongParts', 'redHideR4Solo', 'redHumanVote', 'mpTailWhite',
-  'mordredSoloApprove', 'redTailVote', 'redLakeHuman', 'loyalR2Reuse', 'goodLakeEntropy', 'goodLakeChain', 'goodLakeChainFuture',
-  'goodOnTeamSuspect', 'goodOnTeamSuspectKey', 'beliefRecursive', 'goodBayesVote', 'goodBayesBad', 'goodBayesBadKey',
-  'goodBayesGood', 'goodBayesGoodKey', 'loyalR1Spread', 'beliefLeadRecursive', 'loyalFlowPick', 'beliefRecursiveLeadScope',
-  'beliefLeadBlend', 'loyalR2View', 'loyalSetPick', 'loyalR2ViewKeep', 'percivalThumbSure', 'ownView', 'ownViewScope',
-  'ownViewKeep', 'ownViewRounds', 'percivalThumbRead', 'goodOnTeamState', 'goodReuseWhite', 'goodFourthWhite', 'merlinOwnWhite',
-  'percivalMerlinWhite', 'merlinFlowFollow', 'goodLakeHuman', 'loyalFresh43Tau', 'loyalFresh43', 'merlinKeyApprove42',
-  'merlinKeyApprove41', 'beliefLakeIso41', 'beliefRecalib', 'beliefConventionTremble', 'loyalLakeHolderP42', 'beliefPendingSkip43',
-  'beliefLakePick45', 'tailRedNoVouch45', 'assassinTailRead45', 'redLeadOff45', 'redRankOrderR2Fix45', 'missedOpp47', 'standing47',
-  'respectRead47', 'r1SuccessTrust47', 'lakePlanLead47', 'goodCleanLeadR4Fix47', 'loyalRationality50', 'lakePickSuspicion50',
-  'assassinDerivability50', 'redLakeDisguise50', 'r1ReuseRate49', 'goodCleanLeadR4Fix49', 'earlyWhite49', 'earlyWhite49Mix',
-  'leaderOppVote51', 'leaderOppVote51Delta', 'leaderOppVote51DeltaOut', 'leaderOppVoteRed51', 'lakeUntainted51', 'tailClean52',
-  'merlinKnownRed54', 'failedReuse54', 'exactPick53', 'viewpoint53', 'copyDiscount55', 'copyRepeat55b', 'copyFreq55b',
-  'missionJoint56', 'goLike56', 'missionRole56', 'viewpointPow53', 'blueVoteTemper57', 'merlinPublicThumb58',
-  'merlinPublicThumbScope58', 'merlinOwnRank58', 'onTeamVote59', 'onTeamVote59R3', 'tailRead62', 'merlinForecast64',
-  'merlinForcedThumbGate64', 'oberonR1AlwaysFail64', 'redCrowdWhite65', 'redStackRate65', 'r2InnerBlack66', 'r2InnerBlack66Roles',
-  'r2InnerBlack66Mix', 'redEarlyBlack67', 'redEarlyBlack67Scope', 'lakeChain68', 'lakeChain68Good', 'lakeChain68Scope',
-  'lakeChain68Roles', 'lakeChain68Mix', 'missionScore68', 'redKeyCrowd69', 'redKeyCrowd69Tau', 'r5Lead70', 'r5Lead70Temper',
-  'r2Lead72', 'r2Lead72Temper', 'assassinSight71', 'assassinNeedTwo73', 'assassinWorldLine75', 'assassinWorldLineOwn75',
-  'onTeamR4Key76', 'onTeamR4Open76', 'onTeamR4Soft76', 'onTeamR4Prov76', 'r4KeyFail78', 'r4KeyFail78Roles', 'redPairOne78',
-  'redPairOne78Who', 'redPairAlways78', 'percivalNoInfo74', 'thumbBlend74', 'merlinCover77', 'merlinCoverScope77',
-  'merlinLoyalFree80', 'merlinLoyalFreeScope80', 'merlinTierCover82', 'merlinTierCoverScope82', 'merlinLakeMix82',
-  'merlinGatedThumb83', 'merlinGatedThumbA83', 'merlinGatedThumbB83', 'merlinGatedThumbLake83', 'merlinGatedThumbScope83',
-  'merlinInnerBlackShield87', 'merlinInnerBlackShieldTemp87', 'merlinInnerBlackShieldRate87', 'merlinInnerBlackShieldScope87',
-  'r1Ride86', 'assassinTierSoft86', 'assassinFailReuse86', 'splitMix86', 'merlinEvAssassin88', 'merlinEvScope88', 'merlinEvTemp88',
-  'worldDM89', 'worldDM89Scope', 'earlyGo84', 'earlyGoOn84', 'earlyGoNear84', 'earlyGoScope84', 'innerBlackBar84',
-  'redTailWhite84', 'redSixWhite84', 'redWhiteScope84', 'mlBelief90', 'mlBelief90Scope', 'mlAssassin90', 'lookahead91',
-  'lookahead91Scope', 'practiceFix1129', 'showBadRules', 'ironBite91', 'branch91', 'saveTime91', 'retroWhite91', 'winWhiten91',
-  'loyalReuse91', 'infoValue92', 'infoCont92', 'infoScope92', 'branch92', 'branch92Rule', 'recursiveRead92', 'r1HideBelief92',
-  'tablePlan92', 'redPlan92', 'ironBite93', 'redSpread93', 'exactCopy93', 'exactCopyRoles93', 'redBreak94', 'redBreakScope94',
-  'r12Respect94', 'r12RespectRoles94', 'r12RespectScope94', 'r12Mix94', 'r12MixSide94', 'neiHeiRead95', 'neiHeiRounds95',
-  'neiHeiConsistency95', 'issue238Ai01', 'issue238Ai02', 'issue238Ai03', 'issue238Ai04', 'r1Split85', 'r1Split85Scope',
-  'failTest85', 'failTest85Scope', 'redR5Red71', 'redR5Red71Scope', 'mpOwnRead81', 'mpOwnRead81Scope', 'oberonNormalRate81',
-  'innerBlackEvGate63', 'innerBlackEvGate63Mode', 'loyalCopyCap63', 'assassinPath61', 'redR2Lead61', 'goodLake41',
-  'beliefLakeCal40', 'percivalThumbVote40', 'vote40TailM', 'vote40TailP', 'vote40TailL', 'vote40R5OffM', 'vote40R5OffP',
-  'vote40R5OffL', 'vote40R5OnM', 'vote40R5OnP', 'vote40R5OnL', 'vote40KeyOffM', 'vote40KeyOffP', 'vote40KeyOffL', 'vote40KeyOnM',
-  'vote40KeyOnP', 'vote40KeyOnL', 'vote40OffM', 'vote40OffP', 'vote40OffL', 'vote40OnM', 'vote40OnP', 'vote40OnL',
-  'percivalLakeGuard39', 'loyalLakePair', 'percivalCarry39', 'percivalRead39', 'goodLake39', 'goodEarlyVote', 'goodR4White',
-  'merlinOnTeamOwn', 'loyalTailWhiteLastTau', 'goodBayesR4Kept', 'goodBayesFsReuse', 'merlinPublicPipeline', 'poolNeiHeiRB',
-  'poolNeiHeiMixRB', 'poolNeiHeiScopeRB', 'overFail98a', 'overFail98b', 'overFail98c', 'redKeepCard99', 'engineCopyGuard98',
-  'engineCopyKeep98', 'neiHeiRepeat98', 'spreadLeadRB', 'spreadLeadRolesRB', 'redHideMidRB', 'redLakeShowBadRB', 'redLakeFrameRB',
-  'redLakeCoverRB', 'loyalMimicMerlinRB', 'humanRedVoteRB', 'humanBlueVoteRB', 'humanBlueVoteRolesRB', 'humanRedCardRB',
-  'redBlueHabitRB', 'noWhiteBeforeLeadRB', 'merlinPivotalRB', 'redPublicVoteRB', 'redPublicCardRB', 'topTierCellRB',
-  'bottomTierGuardRB', 'merlinWithinLoyalRB', 'percivalWithinLoyalRB', 'merlinSecondOrderRB', 'flowRead1210', 'percivalMerlinInfo',
-  'percivalFlowLead', 'percivalLines', 'percivalLinesHide', 'percivalInformedRead', 'percivalLinesFresh', 'percivalR1Seats',
-  'loneRedR1Card99', 'r4MatchPoint', 'lakeNoTwoFailTeam', 'percivalFlowLate', 'merlinLoyalView', 'merlinLoyalBase',
-  'merlinLoyalBaseR', 'loyalInterval', 'tailFirstVote',
-]);
-
 /** 人看的簡短描述（文件、報表用）；全關時回 "legacy"。 */
 export function describeAgentTuning(t: AgentTuning): string {
   // 名字同樣用 string 比對（原因見 parseTuningFlag）。要用變數取值時走這兩個別名：byName 就是 t，defaults 就是 DEFAULT_AGENT_TUNING。
@@ -5812,9 +5754,6 @@ export function describeAgentTuning(t: AgentTuning): string {
     if (isConsensusKeyRB(key)) { parts.push(...describeConsensusRB(t, key)); continue; }
     if (isWikiCovKeyWC(key)) { parts.push(...describeWikiCovWC(t, key)); continue; }
     if (key === 'r3NormalVotePriorEvilOnly' && t.r3NormalVotePrior === 0) continue;
-    if (key === 'teamPassRank') { if (t.teamPassRank) parts.push(`teamPassRank=${t.teamPassRank}`); continue; }
-    if (key === 'trembleConventions56b') { if (t.trembleConventions56b) parts.push(`trembleConventions56b=${t.trembleConventions56b}`); continue; }
-    if (VALUE_KEYS.has(key)) { if (byName[key]) parts.push(`${key}=${byName[key]}`); continue; }
     // 第 97 回合：開關照數值印；權重（預設 = 真人反推的值，不是 0）只在和預設不同時印。
     if (key === 'entropyCore97' || key === 'merlinCK97' || key === 'roleCK97') { if (byName[key]) parts.push(`${key}=${byName[key]}`); continue; }
     if (key === 'entropyDirty97' || key === 'entropyKappa97' || key === 'entropyAlpha97' || key === 'entropyAlphaVotes97' || key === 'entropyBeta97' || key === 'entropyRho97' || key === 'entropyGamma97' || key === 'entropyTau97' || key === 'entropyCascade97' || key === 'roleCKPrice97') {
@@ -5823,9 +5762,8 @@ export function describeAgentTuning(t: AgentTuning): string {
     }
     if (key === 'goodCleanVoteMaxAttempt') { if (t.goodCleanVote && t.goodCleanVoteMaxAttempt !== 4) parts.push(`goodCleanVoteMaxAttempt=${t.goodCleanVoteMaxAttempt}`); continue; }
     if (key === 'merlinCoverRate') { if (t.merlinDoomedRed && t.merlinCoverRate !== 1) parts.push(`merlinCoverRate=${t.merlinCoverRate}`); continue; }
-    if (key === 'loyalFlowView') { if (t.loyalFlowView) parts.push(`loyalFlowView=${t.loyalFlowView}`); continue; }
-    if (key === 'goodLeaderWorldPick') { if (t.goodLeaderWorldPick) parts.push(`goodLeaderWorldPick=${t.goodLeaderWorldPick}`); continue; }
-    if (byName[key]) parts.push(key);
+    // 這段文字也是信念快取的鍵（consensus/ConsensusTeam.ts）：數字開關一定要連數值一起印，兩種數值才不會共用快取。
+    if (byName[key]) parts.push(typeof byName[key] === 'number' ? `${key}=${byName[key]}` : key);
   }
   return parts.length === 0 ? 'legacy' : parts.join(',');
 }
