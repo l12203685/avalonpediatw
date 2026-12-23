@@ -282,13 +282,13 @@ function blueApproveBlocked(_tuning: Readonly<AgentTuning>, obs: PlayerObservati
 }
 
 /**
- * 引擎之後的每一層（殘差層、心情、簡單判斷）看到的局面。平常就是自己的局面；引擎因為 `rules488` 位元 1、16 不投贊成時
- * （Issue #488 B：只有自己看得到的資訊才證得出這一隊不可能失敗，`saveTimeWithheld91`），換成坐在同一個位置的忠臣看到的——
- * 同一位騎士當忠臣也會贊成，才改得回贊成（站長 2026-11-04「忠臣做得到 梅林跟派西維爾才能做」），看得到的紅、拇指影響不了這張票。
+ * 引擎之後的每一層（殘差層、心情、簡單判斷）看到的局面。平常就是自己的局面；`rules488` 位元 1、16 管的那一格
+ * （Issue #488 B：只有自己看得到的資訊才證得出這一隊不可能失敗，`saveTimeWithheld91`）換成坐在同一個位置的忠臣看到的——
+ * 引擎投反對或贊成都一樣，同一位騎士當忠臣也會贊成才贊成（站長 2026-11-04「忠臣做得到 梅林跟派西維爾才能做」），看得到的紅、拇指影響不了這張票。
  * 不是一律反對：第 4 局照派成功的隊再加一人這種大家都贊成的隊，只有梅林反對一樣會被認出來。
  */
 function layerView(tuning: Readonly<AgentTuning>, obs: PlayerObservation, engine: AgentAction): PlayerObservation {
-  return engine.type === 'team_vote' && !engine.vote && saveTimeWithheld91(tuning, obs) ? merlinSeatLoyalObs(obs) : obs;
+  return engine.type === 'team_vote' && saveTimeWithheld91(tuning, obs) ? merlinSeatLoyalObs(obs) : obs;
 }
 
 /**
