@@ -19,7 +19,6 @@ import {
 } from './PercivalFlowLead';
 import { PERCIVAL_LATE_THETA, percivalThetaLate } from './PercivalThumbs';
 import { R4_MATCH_POINT_EPS } from './GoodRound5';
-import { explainTeamProposal } from './explain';
 import { answerScenario, buildScenario, observationOf } from './scenarios/scenarioSuite';
 import type { AgentAction, PlayerObservation } from './types';
 
@@ -125,6 +124,74 @@ function oneThumbTeams(o: PlayerObservation): string[][] {
   return out;
 }
 
+/** 帶一根拇指的每一隊都過一次拇指那一格的檢查（不加拇指、最多換一格、照選定的世界和 θ、過 C6、說明照實寫），回傳每種情況出現幾次。 */
+function checkSeats(o: PlayerObservation) {
+  const p = percivalFlowPick(NEW, o)!;
+  const [A, B] = p.worlds.thumbs;
+  const seen = { keepExplained: 0, keepTheta: 0, swapMerlin: 0, swapMorgana: 0, gated: 0 };
+  for (const base of oneThumbTeams(o)) {
+    const c = percivalThumbSeatCheck(NEW, o, base);
+    const s0 = p.scoreOf(base);
+    // 本來就不能派的隊（確定紅、鐵邏輯）不管，交給後面的鐵邏輯那一步。
+    if (!s0) { expect(c, seats(base)).toBeNull(); continue; }
+    expect(c, seats(base)).not.toBeNull();
+    const X = base.includes(A) ? A : B;
+    const kX = X === A ? 0 : 1;
+    const kO = kX === 0 ? 1 : 0;
+    expect(c!.thumb).toBe(X);
+    expect(c!.blueMatch).toBe(true);
+    // 只換拇指那一格，換上來的不是拇指，自己還在。
+    expect(c!.team.includes(o.myPlayerId)).toBe(true);
+    if (c!.swapIn === null) expect(c!.team).toEqual(base);
+    else {
+      expect([A, B]).not.toContain(c!.swapIn);
+      expect(seats(c!.team)).toBe(seats(base.map((x) => (x === X ? c!.swapIn! : x))));
+      expect(p.scoreOf(c!.team)).not.toBeNull();
+      // C6：換完的隊忠臣只看公開資訊也派得出來；原本的隊自己就過不了時，不會更說不通。
+      if (p.publicBlock(base) === null) expect(p.publicBlock(c!.team), seats(base)).toBeNull();
+      // 換完的隊沒有拇指：再檢查一次不會再動。
+      expect(percivalThumbSeatCheck(NEW, o, c!.team)).toBeNull();
+    }
+    const even = Math.abs(p.worlds.weight[0] - p.worlds.weight[1]) < 1e-9;
+    const believedMorgana = !even && p.worlds.weight[kX] < p.worlds.weight[kO];
+    expect(c!.why).toBe(even ? 'even' : believedMorgana ? 'morgana' : 'merlin');
+    const legalSwaps = o.allPlayerIds.filter((y) => !base.includes(y) && y !== A && y !== B).map((y) => base.map((x) => (x === X ? y : x))).filter((t) => p.scoreOf(t) !== null);
+    const openSwaps = legalSwaps.filter((t) => p.publicBlock(t) === null);
+    // 比較相信他是莫甘娜：那個世界裡換了比較乾淨就換（公開資訊會派錯時用最小幅度修正）。
+    // 比較相信他是梅林（或分不出來）：留著他乘 θ；有公開理由（隊裡留著一整支他上過、沒出失敗牌的任務隊）不打折。
+    const k = believedMorgana ? kO : kX;
+    const theta = believedMorgana || c!.explained ? 1 : PERCIVAL_FLOW_MERLIN_SLOT;
+    const gain = (t: readonly string[]): boolean => p.scoreOf(t)!.clean[k] > s0.clean[k] * theta + 1e-9;
+    const swaps = openSwaps.some(gain) || p.publicBlock(base) === null ? openSwaps : legalSwaps;
+    expect(c!.swapIn !== null, seats(base)).toBe(swaps.some(gain));
+    // C6 真的管到人選：只比乾淨會換上來的人，忠臣只看公開資訊派不出來，所以換別人（或留著原本的隊）。
+    if (swaps === openSwaps && legalSwaps.some((t) => p.publicBlock(t) !== null && gain(t))) seen.gated++;
+    if (believedMorgana) { if (c!.swapIn) seen.swapMorgana++; } else if (c!.explained) { expect(c!.swapIn).toBeNull(); seen.keepExplained++; } else if (c!.swapIn) seen.swapMerlin++; else seen.keepTheta++;
+    // 掛點：照檢查的結果換；位元 16 關著（#601 的預設）原樣回傳。
+    const a = select(seats(base));
+    const led = percivalFlowLeadTeam(NEW, o, a, { record: false });
+    expect(teamOf(led)).toBe(seats(c!.team));
+    if (c!.swapIn === null) expect(led).toBe(a);
+    expect(percivalFlowLeadTeam(OLD, o, a, { record: false })).toBe(a);
+    expect(percivalFlowLeadTeam(T(15), o, a, { record: false })).toBe(a);
+    // 理由：只講邏輯、不寫機率；沒換就沒有理由要寫。
+    const txt = percivalThumbSeatPlain(o, c!);
+    if (c!.swapIn === null) { expect(txt).toBeNull(); continue; }
+    expect(txt!.plain).not.toMatch(PROB_WORDS);
+    expect(txt!.plain).toContain('藏梅林優先');
+    expect(txt!.plain).toContain(`${ch(X)}家`);
+    expect(txt!.plain).toContain(believedMorgana ? '莫甘娜' : '能不派梅林就不派');
+    if (believedMorgana) expect(txt!.plain).not.toContain('比較沒把握');
+    else {
+      // 說明寫「換成他比較沒把握」：他是梅林的世界裡真的每次都是（靠 θ 才換）。
+      expect(txt!.plain).toContain(`換成${ch(c!.swapIn)}家比較沒把握，但比讓刺客看出梅林划算`);
+      expect(p.scoreOf(c!.team)!.clean[kX], seats(base)).toBeLessThan(s0.clean[kX] - 1e-9);
+      expect(txt!.plain.includes('兩根姆指我還分不出來')).toBe(even);
+    }
+  }
+  return seen;
+}
+
 describe('the thumb-seat check at blue two wins (bit 16; wiki-207 二): the public team is the base, only the thumb seat is looked at', () => {
   for (const [name, s, seat, forced] of [['R3 2:0', S20, '5', false], ['R4 2:1', S21, '7', false], ['R4 2:1 forced (5th proposal)', S21F, '9', true]] as const) {
     it(`${name}: every team with one thumb — never adds a thumb, changes one seat at most, and follows the committed world and θ`, () => {
@@ -137,93 +204,26 @@ describe('the thumb-seat check at blue two wins (bit 16; wiki-207 二): the publ
       expect(p.worlds.forced).toBe(forced);
       expect(p.worlds.onlyWin).toBe(false);
       expect(p.slot).toEqual([PERCIVAL_FLOW_MERLIN_SLOT, PERCIVAL_FLOW_MERLIN_SLOT]);
-      const [A, B] = p.worlds.thumbs;
-      const seen = { keepExplained: 0, keepTheta: 0, swapMerlin: 0, swapMorgana: 0, gated: 0 };
-      for (const base of oneThumbTeams(o)) {
-        const c = percivalThumbSeatCheck(NEW, o, base);
-        const s0 = p.scoreOf(base);
-        // 本來就不能派的隊（確定紅、鐵邏輯）不管，交給後面的鐵邏輯那一步。
-        if (!s0) { expect(c, seats(base)).toBeNull(); continue; }
-        expect(c, seats(base)).not.toBeNull();
-        const X = base.includes(A) ? A : B;
-        const kX = X === A ? 0 : 1;
-        const kO = kX === 0 ? 1 : 0;
-        expect(c!.thumb).toBe(X);
-        expect(c!.blueMatch).toBe(true);
-        // 只換拇指那一格，換上來的不是拇指，自己還在。
-        expect(c!.team.includes(o.myPlayerId)).toBe(true);
-        if (c!.swapIn === null) expect(c!.team).toEqual(base);
-        else {
-          expect([A, B]).not.toContain(c!.swapIn);
-          expect(seats(c!.team)).toBe(seats(base.map((x) => (x === X ? c!.swapIn! : x))));
-          expect(p.scoreOf(c!.team)).not.toBeNull();
-          // C6：換完的隊忠臣只看公開資訊也派得出來；原本的隊自己就過不了時，不會更說不通。
-          if (p.publicBlock(base) === null) expect(p.publicBlock(c!.team), seats(base)).toBeNull();
-        }
-        const believedMorgana = p.worlds.weight[kX] < p.worlds.weight[kO];
-        expect(c!.why).toBe(believedMorgana ? 'morgana' : 'merlin');
-        // 說明用的「一樣乾淨」照選定的世界比（不算 θ）；沒換就沒有這一欄。
-        if (c!.swapIn === null) expect(c!.asClean).toBeNull();
-        else {
-          const k = believedMorgana ? kO : kX;
-          // 剛好一樣也算「不比原本的隊差」。
-          expect(c!.asClean, seats(base)).toBe(p.scoreOf(c!.team)!.clean[k] > s0.clean[k] - 1e-9);
-        }
-        // 換完的隊沒有拇指：再檢查一次不會再動。
-        if (c!.swapIn !== null) expect(percivalThumbSeatCheck(NEW, o, c!.team)).toBeNull();
-        const legalSwaps = o.allPlayerIds.filter((y) => !base.includes(y) && y !== A && y !== B).map((y) => base.map((x) => (x === X ? y : x))).filter((t) => p.scoreOf(t) !== null);
-        const openSwaps = legalSwaps.filter((t) => p.publicBlock(t) === null);
-        const gain = (t: readonly string[]): boolean => (believedMorgana ? p.scoreOf(t)!.clean[kO] > s0.clean[kO] + 1e-9 : p.scoreOf(t)!.clean[kX] > s0.clean[kX] * (c!.explained ? 1 : PERCIVAL_FLOW_MERLIN_SLOT) + 1e-9);
-        const swaps = openSwaps.some(gain) || p.publicBlock(base) === null ? openSwaps : legalSwaps;
-        // C6 真的管到人選：只比乾淨會換上來的人，忠臣只看公開資訊派不出來，所以換別人（或留著原本的隊）。
-        if (swaps === openSwaps && legalSwaps.some((t) => p.publicBlock(t) !== null && gain(t))) {
-          seen.gated++;
-          if (c!.swapIn !== null) expect(p.publicBlock(c!.team), seats(base)).toBeNull();
-        }
-        if (believedMorgana) {
-          // 比較相信他是莫甘娜：那個世界裡有任何一隊換了會比較乾淨就換（公開資訊會派錯時用最小幅度修正）。
-          const better = swaps.some((t) => p.scoreOf(t)!.clean[kO] > s0.clean[kO] + 1e-9);
-          expect(c!.swapIn !== null, seats(base)).toBe(better);
-          if (c!.swapIn) seen.swapMorgana++;
-        } else {
-          // 比較相信他是梅林：留著他乘 θ；有公開理由（隊裡留著一整支他上過、沒出失敗牌的任務隊）不打折，一定留著。
-          const theta = c!.explained ? 1 : PERCIVAL_FLOW_MERLIN_SLOT;
-          const better = swaps.some((t) => p.scoreOf(t)!.clean[kX] > s0.clean[kX] * theta + 1e-9);
-          expect(c!.swapIn !== null, seats(base)).toBe(better);
-          if (c!.explained) { expect(c!.swapIn).toBeNull(); seen.keepExplained++; } else if (c!.swapIn) seen.swapMerlin++; else seen.keepTheta++;
-          if (c!.swapIn) expect(p.scoreOf(c!.team)!.clean[kX]).toBeGreaterThan(s0.clean[kX] * PERCIVAL_FLOW_MERLIN_SLOT);
-        }
-        // 掛點：照檢查的結果換；位元 16 關著（#601 的預設）原樣回傳。
-        const a = select(seats(base));
-        const led = percivalFlowLeadTeam(NEW, o, a, { record: false });
-        expect(teamOf(led)).toBe(seats(c!.team));
-        if (c!.swapIn === null) expect(led).toBe(a);
-        expect(percivalFlowLeadTeam(OLD, o, a, { record: false })).toBe(a);
-        expect(percivalFlowLeadTeam(T(15), o, a, { record: false })).toBe(a);
-        // 理由：只講邏輯、不寫機率；沒換就沒有理由要寫。
-        const txt = percivalThumbSeatPlain(o, c!);
-        if (c!.swapIn === null) expect(txt).toBeNull();
-        else {
-          expect(txt!.plain).not.toMatch(PROB_WORDS);
-          expect(txt!.plain).toContain('藏梅林優先');
-          expect(txt!.plain).toContain(`${ch(X)}家`);
-          expect(txt!.plain).toContain(believedMorgana ? '莫甘娜' : '能不派梅林就不派');
-          // 換上來的人比較沒把握時照實說（靠 θ 才換），不說成一樣乾淨。
-          // 第 4 局要兩張失敗才失敗：比的是「穩」，不說這隊每個人都乾淨。
-          if (!believedMorgana) expect(txt!.plain).toContain(!c!.asClean ? '比較沒把握' : o.currentRound === 4 ? '這隊一樣穩（這局要兩張失敗才失敗）' : '這隊一樣乾淨');
-        }
-      }
-      // 這個局面裡三種情況都出現過：有公開理由的梅林留著、沒有公開理由的梅林換掉、比較像莫甘娜的換掉。
-      expect(seen.keepExplained).toBeGreaterThan(0);
-      expect(seen.swapMerlin + seen.swapMorgana).toBeGreaterThan(0);
-      // 強制局也一樣過 C6（好人兩勝不是「只看開不開藍」）。
-      expect(seen.gated).toBeGreaterThan(0);
-      if (!forced) {
-        expect(seen.swapMerlin).toBeGreaterThan(0);
-        expect(seen.swapMorgana).toBeGreaterThan(0);
-      }
+      const seen = checkSeats(o);
+      // 三種情況都出現過：有公開理由的梅林留著、沒有公開理由的梅林換掉、比較像莫甘娜的換掉；C6 也真的管到人選（強制局一樣）。
+      for (const k of ['keepExplained', 'swapMerlin', 'swapMorgana', 'gated'] as const) expect(seen[k], k).toBeGreaterThan(0);
     });
   }
+
+  it('the two thumbs cannot be told apart (same public record): whichever is on the team is treated as if he were Merlin — kept only when hiding him costs more than θ', () => {
+    // 9、0 家（拇指）的公開紀錄一模一樣：都沒派過、沒上過任務。1、2、3 成功；1、2、3、4 成功。
+    const o = {
+      myPlayerId: 'P5', myRole: 'percival', knownWizards: ['P9', 'P10'], myTeam: 'good', seatTeam: 'good', playerCount: 10,
+      allPlayerIds: Array.from({ length: 10 }, (_, i) => `P${i + 1}`), knownEvils: [], currentRound: 3, currentLeader: 'P5', gamePhase: 'team_select', failCount: 0,
+      questResults: ['success', 'success'],
+      questHistory: [{ round: 1, team: ids('123'), result: 'success', failCount: 0 }, { round: 2, team: ids('1234'), result: 'success', failCount: 0 }],
+      voteHistory: [], lakeHistory: [], myLakeResults: [], proposedTeam: [],
+    } as unknown as PlayerObservation;
+    const seen = checkSeats(o);
+    expect(seen.swapMerlin).toBeGreaterThan(0);
+    expect(seen.keepTheta).toBeGreaterThan(0);
+    expect(seen.swapMorgana).toBe(0);
+  });
 
   it('a thumb the public certainty layer already knows is good costs nothing: he stays, even with no clean mission team of his on it', () => {
     // 第 2 局 1、2、3、4 四張失敗：四個紅都確定了，拇指 6 公開就是鐵藍；6 沒有上過成功的任務。
@@ -233,7 +233,7 @@ describe('the thumb-seat check at blue two wins (bit 16; wiki-207 二): the publ
     expect(p.slot[p.worlds.thumbs.indexOf('P6')]).toBe(1);
     const c = percivalThumbSeatCheck(NEW, o, ids('56789'))!;
     expect((o.questHistory ?? []).some((h) => h.result === 'success' && h.team.includes('P6'))).toBe(false);
-    expect(c).toMatchObject({ thumb: 'P6', why: 'merlin', explained: true, swapIn: null, asClean: null });
+    expect(c).toMatchObject({ thumb: 'P6', why: 'merlin', explained: true, swapIn: null });
     expect(percivalFlowLeadTeam(NEW, o, select('56789'), { record: false })).toEqual(select('56789'));
   });
 

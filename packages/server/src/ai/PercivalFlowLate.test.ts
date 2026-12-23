@@ -6,16 +6,20 @@
  * 派票【邏輯】1:2 的第 4 局只有一個壞人時任務不會開紅，可以容許一人不確定；【經驗】紅藍紅不要直接沿用第 2 局開藍的隊。
  * 同篇二、藍方聽牌：隱藏優先（派梅林的代價照算）。觀察都是編的（座位 P1–P10）。
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { AgentTuning } from './AgentTuning';
 import type { AgentAction, PlayerObservation } from './types';
 import { DEFAULT_AGENT_TUNING, LEGACY_AGENT_TUNING, parseTuningFlag } from './AgentTuning';
 import { bayesOptionsOf, bayesTeamRedsBelow } from './belief/BayesBelief';
+import { withSeededRandom } from './benchmark/agreement';
+import { explainTeamProposal } from './explain';
 import { HeuristicAgent } from './HeuristicAgent';
 import { PERCIVAL_FLOW_MERLIN_SLOT, percivalFlowLeadApplies, percivalFlowLeadTeam, percivalFlowPick, percivalFlowPlain, percivalRbrR2Team } from './PercivalFlowLead';
 import { ironTeamBreach } from './IronGate';
 import { ironViewNow } from './IronRead';
 import { R4_MATCH_POINT_EPS } from './GoodRound5';
+
+vi.setConfig({ testTimeout: 240_000 });
 
 const IDS = Array.from({ length: 10 }, (_, i) => `P${i + 1}`);
 /** 第 3–5 局的位元全開（`percivalFlowLate` = 7）；位元 8、16（不看後驗有沒有被改到、θ 代價）在 `PercivalThetaLate.test.ts`。 */
@@ -118,6 +122,35 @@ describe('percivalFlowLate: the flag', () => {
       const o = obsQ(q, 'P3', ['P2', 'P7']);
       expect(percivalFlowLeadApplies(T(), o), q.join()).toBe(false);
       expect(percivalFlowLeadTeam(T(), o, START('P3'))).toEqual(START('P3'));
+    }
+  });
+
+  it('blue two wins with the θ bit (default): the whole agent changes only the thumb seat, and the explanation says so', () => {
+    const run = (o: PlayerObservation, tuning: AgentTuning) => withSeededRandom('theta-late', () => {
+      const agent = new HeuristicAgent(o.myPlayerId, undefined, undefined, tuning);
+      agent.onGameStart(o);
+      const team = teamOf(agent.act(o));
+      return { team, text: explainTeamProposal(o, team, agent).plain?.choice ?? '' };
+    });
+    for (const [q, thumbs, out, why] of [
+      // 第 3 局 2:0，拇指 8、9：9 家比較像梅林，沒有現成的理由帶他。
+      [['success', 'success'], ['P8', 'P9'], 'P9', '兩根姆指裡9家比較像梅林'],
+      // 第 4 局 2:1，拇指 1、2：比較相信 1 家是莫甘娜。
+      [['fail', 'success', 'success'], ['P1', 'P2'], 'P1', '我比較相信1家是莫甘娜'],
+    ] as [Q[], [string, string], string, string][]) {
+      const o = obsQ(q, 'P3', thumbs);
+      const old = run(o, T({ percivalFlowLate: 1 }));
+      const now = run(o, DEFAULT_AGENT_TUNING);
+      expect(old.team).toContain(out);
+      expect(now.team).not.toContain(out);
+      expect(now.team.filter((id) => !old.team.includes(id))).toHaveLength(1);
+      expect(now.team.some((id) => thumbs.includes(id))).toBe(false);
+      expect(now.text).toContain('派西維爾先照公開資訊組隊');
+      expect(now.text).toContain('好人已經兩勝，這一局藏梅林優先');
+      expect(now.text).toContain(why);
+      expect(now.text).toContain('只換這一格');
+      expect(now.text).not.toMatch(PROB_WORDS);
+      expect(old.text).not.toContain('只換這一格');
     }
   });
 });
@@ -224,15 +257,19 @@ describe('R4 red-blue-red: not the R2 team whole (wiki-207【經驗】; wcRbrR4W
   it('"not the R2 team whole" is claimed exactly when it changed the pick (this cell ranks by steadiness first, then cleanliness — not by one score)', () => {
     const r2 = ['P10', 'P8', 'P9', 'P2'];
     const seen = { changed: 0, same: 0 };
-    // 拇指 3、8：第 2 局的隊沒有比較穩，但一樣穩而且比較乾淨——只比分數會漏掉。
-    for (const th of [['P3', 'P8'], ['P3', 'P4'], ['P1', 'P7'], ['P4', 'P10'], ['P5', 'P9'], ['P1', 'P6']] as [string, string][]) {
-      const o = obsQ(RBR, 'P2', th);
-      const p = percivalFlowPick(T(), o)!;
-      const free = percivalFlowPick(T({ wcRbrR4WC: 0 }), o)!;
-      const changed = r2.every((id) => free.team.includes(id));
-      expect(p.rbrBlocked !== null, th.join()).toBe(changed);
-      if (!changed) expect(sorted(p.team), th.join()).toEqual(sorted(free.team));
-      seen[changed ? 'changed' : 'same']++;
+    // 2 家、9 家（都在第 2 局的隊上）當隊長，拇指是其他任兩家。2 家、拇指 3、8：第 2 局的隊沒有比較穩，但一樣穩而且比較乾淨——只比分數會漏掉。
+    for (const me of ['P2', 'P9']) {
+      const others = IDS.filter((id) => id !== me);
+      for (const [i, a] of others.entries()) for (const b of others.slice(i + 1)) {
+        const o = obsQ(RBR, me, [a, b]);
+        const p = percivalFlowPick(T(), o)!;
+        const free = percivalFlowPick(T({ wcRbrR4WC: 0 }), o)!;
+        const changed = r2.every((id) => free.team.includes(id));
+        const tag = `${me} ${a} ${b}`;
+        expect(p.rbrBlocked !== null, tag).toBe(changed);
+        if (!changed) expect(sorted(p.team), tag).toEqual(sorted(free.team));
+        seen[changed ? 'changed' : 'same']++;
+      }
     }
     expect(seen.changed).toBeGreaterThan(0);
     expect(seen.same).toBeGreaterThan(0);
