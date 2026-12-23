@@ -2141,7 +2141,7 @@ export interface AgentTuning extends ConsensusTuningRB {
    */
   loyalFlowLate: number;
   /**
-   * 2026-12-24 一份證據只算一次（#678；`belief/voteReads.ts`、`docs/ai/LOYAL_VIEW.md` §19）。只有好人座位的信念讀，三種桌都開；10 人局。位元：
+   * 2026-12-24 一份證據只算一次（#678；`belief/voteReads.ts`、`docs/ai/LOYAL_VIEW.md` §19）。只有好人座位的信念讀，三種桌都開；位元 1 任何人數，其他只在 10 人局。位元：
    * 1 = 照派：同一個核心（同一支隊，或同樣那幾個人只換一個）第 k 次提議、和它的正常票只算 1／√k 份；照派剛開過全藍的隊再乘 0.25；
    *     隊長自己坐過失敗任務或持過湖，他第一次派這個核心算滿一份。取代 `copyDiscount55`、`copyRepeat55b`、`copyFreq55b`、`loyalCopyCap63`；
    * 2 = 任務失敗之後每個人第一次派隊：一張失敗的鐵咬 → 被咬的人偏紅（咬人的人自己不變）；兩張失敗只帶其中一個 → 信那一個；坐過那一隊的人先放掉誰；

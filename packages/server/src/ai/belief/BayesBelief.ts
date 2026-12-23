@@ -1305,7 +1305,7 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
   const vp53 = blueSeat && opts.viewpoint53 !== undefined && opts.viewpoint53.scale > 0 ? opts.viewpoint53 : null;
   // `evidenceOnce`（voteReads.ts）：位元 1 = 同一個核心的第 k 次提議照份數打折；位元 8 = 一張票照這個人平常怎麼投算幾份
   // （真人桌已經有自己擬合的讀票次方 `blueVoteTemper57`，不再打一次折）。
-  const once = blueSeat ? (opts.evidenceOnce ?? 0) & ((opts.blueVoteTemper ?? 0) > 0 ? EVIDENCE.copies : EVIDENCE.copies | EVIDENCE.habits) : 0;
+  const once = blueSeat ? (opts.evidenceOnce ?? 0) & ((opts.blueVoteTemper ?? 0) > 0 || obs.allPlayerIds.length !== 10 ? EVIDENCE.copies : EVIDENCE.copies | EVIDENCE.habits) : 0;
   // Round 56 `missionRole56`: blue seats, 10 players (the 10-player box always holds Oberon).
   const mr56 = blueSeat && opts.missionRole56 === true && obs.allPlayerIds.length === 10;
   // Round 68 `missionScore68`: blue seats, 10 players (the human table is 10-player).

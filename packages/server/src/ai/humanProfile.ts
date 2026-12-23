@@ -213,15 +213,16 @@ export const HUMAN_TABLE_READING: Readonly<Partial<AgentTuning>> = HUMAN_READING
  *   只要有一局整隊在任務隊上又開紅，忠臣／派西當隊長就不再整隊照派（除非「拆開的隊」裡最乾淨的不到原本的一半乾淨）。位元 2 = 之前任何一局開紅都算；
  *   梅林不在範圍內（位元 1 關）——梅林本來就比忠臣常拆，開了反而讓「拆的人＝能力者」更明顯。練習房自我對打（600 局同種子）：這一格忠臣整隊照派
  *   44% → 22%、派西 32% → 20%、梅林 25% → 21%（三種好人拆的比例拉平，拆車不再等於能力者），紅方勝率差 +0.2 個百分點（雜訊內）。量測腳本 `scripts/r1Anchor1218.ts`。
- *   位元 8（拆開的隊拿整隊當尺，拆得更多）2026-12-23 量過，不比現在好，沒開（#623；數字在 `docs/ai/LOYAL_VIEW.md` §16）。
+ *   位元 8（沒坐過那一隊的隊長，拆開的隊拿整隊當尺）2026-12-23 量過看不出好壞、沒開（#623，§16）；2026-12-24 照派只算一份（`evidenceOnce`）之後
+ *   所有隊乾淨的機率一起變低，絕對門檻又讓 235＋0 這幾種整隊照派，所以打開（現在 `r1Split85Scope=10`）。
  *   基準線、真人桌照舊 0（第 85 回合真人桌量尺是負的）。
  * - `goodCleanVoteOnce=0.29`（#621 第三次審查，2026-12-19）：忠臣讀「每個動作只算一次」時乾淨票的門檻（`AgentTuning.goodCleanVoteOnce`）。
  *   0.3 是在每個讀法各算一次的後驗上定的；只算一次之後拆開的隊剛好掉到 0.3 下面，上面的 `r1Split85` 整個失效（第 1 局 235、245 之後又整隊照派）。
- *   門檻照真人 10 人局 11604 個忠臣票對齊（只算一次之下投黑的票數和原本 0.3 一樣）。隊長自己的票（`ownVoteRejects`）和實際投票用同一個門檻。
+ *   門檻照真人 10 人局 11604 個忠臣票對齊（只算一次之下投黑的票數和原本 0.3 一樣）。2026-12-24 `evidenceOnce` 之後重新對齊：0.28（11616 票投黑 8646）。隊長自己的票（`ownVoteRejects`）和實際投票用同一個門檻。
  * 數字與其他選項：`docs/ai/optimization_loop.md` 第 98 回合（`loneRedR1Card99` 在第 98 回合之後那一節）。
  */
 export const PRACTICE_ROOM_KEYS: readonly AgentTuningKey[] = ['engineCopyGuard98', 'neiHeiRepeat98', 'loneRedR1Card99', 'r1Split85', 'r1Split85Scope', 'goodCleanVoteOnce'];
-export const PRACTICE_ROOM_READING: Readonly<Partial<AgentTuning>> = { engineCopyGuard98: 0.9, neiHeiRepeat98: 1, loneRedR1Card99: 1, r1Split85: 0.5, r1Split85Scope: 2, goodCleanVoteOnce: 0.29 };
+export const PRACTICE_ROOM_READING: Readonly<Partial<AgentTuning>> = { engineCopyGuard98: 0.9, neiHeiRepeat98: 1, loneRedR1Card99: 1, r1Split85: 0.5, r1Split85Scope: 10, goodCleanVoteOnce: 0.28 };
 
 /**
  * 這一桌機器人的策略層：對手類型的讀法（`PROFILE_OVERRIDES`），練習房再加 `PRACTICE_ROOM_READING`。

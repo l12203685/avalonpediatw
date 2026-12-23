@@ -38,9 +38,11 @@ function obs(over: Partial<PlayerObservation> = {}): PlayerObservation {
 
 /** The default table with the round-84 switches off, then `over` (the adopted defaults would otherwise fire in these unit checks). */
 // 2026-12-11: loyalFlowView (later default) off too — the voter cases were recorded on the posterior before it.
-const OFF84: Partial<AgentTuning> = { earlyGo84: 0, redSixWhite84: 0, redWhiteScope84: 0, loyalFlowView: 0 };
+// 2026-12-24: evidenceOnce (#678) off for the same reason.
+const OFF84: Partial<AgentTuning> = { earlyGo84: 0, redSixWhite84: 0, redWhiteScope84: 0, loyalFlowView: 0, evidenceOnce: 0 };
 const tun = (over: Partial<AgentTuning>): AgentTuning => resolveAgentTuning({ ...OFF84, ...over });
 const OFF = (): AgentTuning => tun({});
+const EACH: AgentTuning = { ...DEFAULT_AGENT_TUNING, evidenceOnce: 0 };
 
 describe('round 84 switches', () => {
   it('legacy off; the adopted defaults (B1 bot tables only, R2 everywhere); flags parse', () => {
@@ -79,7 +81,7 @@ describe('round 84 switches', () => {
 });
 
 describe('earlyGo84 / earlyGoOn84 (blue)', () => {
-  const opts = bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, loyalFlowView: 0 }); // 2026-12-11: same posterior as tun() (loyalFlowView off there)
+  const opts = bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, loyalFlowView: 0, evidenceOnce: 0 }); // 2026-12-11: same posterior as tun() (loyalFlowView, evidenceOnce off there)
 
   it('the eval: later captains both red-leaning, the product is a probability, the team is compared with the later captains and the whole table', () => {
     const e = earlyGoEval84(obs(), opts);
@@ -196,14 +198,14 @@ describe('redTailWhite84 / redSixWhite84 (red)', () => {
 
   it('R1: the forced captain is a seen red → never; otherwise white iff his public team has no seen red (q = 1)', () => {
     // P3 (Morgana) is the forced captain here.
-    expect(tailSendsClean84(DEFAULT_AGENT_TUNING, red())).toBe(false);
+    expect(tailSendsClean84(EACH, red())).toBe(false);
     expect(redMatchWhite84(tun({ redTailWhite84: 1 }), red())).toBe(false);
     // First proposal led by P8: the forced captain is P2 + ... → the voter himself at offset 4? P8 + 4 = P2 (the voter) → never.
-    expect(tailSendsClean84(DEFAULT_AGENT_TUNING, red({ currentLeader: 'P8', failCount: 0 }))).toBe(false);
+    expect(tailSendsClean84(EACH, red({ currentLeader: 'P8', failCount: 0 }))).toBe(false);
     // Second proposal led by P4: forced captain P7 (Mordred) → never. Third led by P5: forced captain P7 too.
     // A blue forced captain: fourth proposal led by P5 → forced P6.
     const blueTail = red({ currentLeader: 'P5', failCount: 3 });
-    const clean = tailSendsClean84(DEFAULT_AGENT_TUNING, blueTail);
+    const clean = tailSendsClean84(EACH, blueTail);
     expect(redMatchWhite84(tun({ redTailWhite84: 1 }), blueTail)).toBe(clean);
     expect(redMatchWhite84(OFF(), blueTail)).toBe(false);
   });
@@ -215,7 +217,7 @@ describe('redTailWhite84 / redSixWhite84 (red)', () => {
     expect(e.offReds).toEqual(['P2', 'P7']);
     const reach = e.othersYes + e.offReds.length >= e.majority;
     expect(redMatchWhite84(tun({ redSixWhite84: 1 }), blueTail)).toBe(reach);
-    if (!tailSendsClean84(DEFAULT_AGENT_TUNING, blueTail)) expect(redMatchWhite84(tun({ redSixWhite84: 1, redWhiteScope84: 1 }), blueTail)).toBe(false);
+    if (!tailSendsClean84(EACH, blueTail)) expect(redMatchWhite84(tun({ redSixWhite84: 1, redWhiteScope84: 1 }), blueTail)).toBe(false);
     const needed = Math.max(0, e.majority - e.othersYes);
     expect(redMatchWhite84(tun({ redSixWhite84: 1, redWhiteScope84: 4 }), blueTail)).toBe(reach && needed > 0 && e.offReds.indexOf('P2') < needed);
   });
@@ -228,7 +230,7 @@ describe('redTailWhite84 / redSixWhite84 (red)', () => {
       return a.type === 'team_vote' ? a.vote : null;
     };
     const blueTail = red({ currentLeader: 'P5', failCount: 3 });
-    expect(tailSendsClean84(DEFAULT_AGENT_TUNING, { ...blueTail, seatTeam: 'evil' } as PlayerObservation)).toBe(true);
+    expect(tailSendsClean84(EACH, { ...blueTail, seatTeam: 'evil' } as PlayerObservation)).toBe(true);
     expect(decide(tun({ redTailWhite84: 1 }), blueTail)).toBe(true);
     expect(typeof decide(OFF(), blueTail)).toBe('boolean');
   });

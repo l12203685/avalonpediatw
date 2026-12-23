@@ -92,7 +92,7 @@ describe('FPPNS-4-1（0>5 o）回歸', () => {
     const k = getKnight(HAO)!;
     // 模擬瓦騎士作答用的參數（真人桌 avgHuman ＋ 騎士的開關，同 `aiRead.simKnight`）。
     // 2026-12-11：loyalFlowView（之後的預設）關著——開著時殘差層自己的第一名已經是 2-5-6-8-0（帶 0 也帶 5），這裡要示範的是護欄。
-    const tuning = { ...tuningForOpponent('avgHuman', { ...DEFAULT_AGENT_TUNING, loyalFlowView: 0 }), ...knightTuningOverrides(HAO, 'loyal', 'good') };
+    const tuning = { ...tuningForOpponent('avgHuman', { ...DEFAULT_AGENT_TUNING, loyalFlowView: 0, evidenceOnce: 0 }), ...knightTuningOverrides(HAO, 'loyal', 'good') };
     const policy = knightPolicyOf(knightLayerOf(k.profile)!, tuning);
     expect(seats(policy.team(obs, ids('25670')))).toEqual([2, 6, 7, 8, 10]);
     expect(seats(residualTeam(policy, tuning, obs, ids('25670')))).not.toEqual([2, 6, 7, 8, 10]);

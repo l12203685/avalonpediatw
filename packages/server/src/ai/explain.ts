@@ -1230,7 +1230,11 @@ export function voteEvidence(
       const p = evv.teamRedsAtLeast(team, k);
       if (!approve && p >= 0.999) {
         const reds = k >= 2 ? `至少${n}個紅` : '紅';
-        return [evv.provenTeam(team, k) === 'red'
+        const proven = evv.provenTeam(team, k) === 'red';
+        // 少了哪一件就推不出來，說得出來的直接引用（其他紀錄也讓它不放心這隊時，拿掉那一件後驗動得不多，上面找不到）。
+        const by = proven ? certaintyDrivers(obs, team, k) ?? [] : [];
+        if (by.length) return [`照${readBasis(obs)}推得出這隊一定有${reds}：${by.slice(0, 2).map((e) => eventZh(obs, e).replace(/【邏輯】$/, '')).join('、')}【邏輯】`];
+        return [proven
           ? `照${readBasis(obs)}推得出這隊一定有${reds}${alone('（不只靠一件事）')}【邏輯】`
           : `照它讀的紀錄，這隊幾乎一定有${reds}${alone('（不是單靠哪一件事）')}【經驗】`];
       }
