@@ -19,7 +19,7 @@
  *     替代的隊仍然要過隊長的邏輯閘門與投票規則（呼叫端的 `ok`）、隊長自己湖的宣告（`goodVouchTeamConstraint`）、自己的投票規則（`ownVoteRejects`）。
  *     第 30 回合的 `loyalR2Reuse` 是同一個做法用在第 2 局（第 1 局成功之後），所以第 2 局那一半直接用那個開關量，不另寫。
  *   - `r1Split85Scope`（位元）：1 = 梅林也做；2 = 不只前一局——之前任何一局出了失敗牌、包含整個第 1 局的隊都算；4 = 強制局也做；
- *     8 = 隊長自己的乾淨票對拆開的隊拿原本那一隊當尺（`r1SplitBar85`，2026-12-23）；共識層會逼隊長自己投反對的拆法也跳過。
+ *     8 = 沒坐過第 1 局那一隊的隊長，乾淨票對拆開的隊拿原本那一隊當尺（`r1SplitBar85`，2026-12-23）；拆開的隊也照共識層的五格規則（偏紅、鐵紅不派）。
  *
  * 站長 2026-11-26 補充（原話）：「模擬瓦的非尾派忠臣/派西維爾也應該要找前一局開紅的」——非尾派（第 1–4 次提議）的忠臣／派西隊長，前一局任務失敗（開紅）之後，
  * 提議要用到失敗那一隊的資訊：帶其中一部分的人把他們拆開測，不是完全不碰。
@@ -42,7 +42,7 @@ import type { AgentTuning } from './AgentTuning';
 import { bayesOptionsOf, bayesTeamClean } from './belief/BayesBelief';
 import { goodVouchTeamConstraint } from './GoodLakeFollowUp';
 import { innerBlackedThisRound, ownVoteRejects } from './GoodLeadConsistent';
-import { consensusActRB } from './consensus/ConsensusTeam';
+import { consensusExcludesRB } from './consensus/ConsensusTeam';
 
 /** 自我對打的計數（只給 `sp.ts` 印；不影響決策）。 */
 export const round85Stats = { spots: 0, split: 0, keptMath: 0, noAlt: 0, fSpots: 0, fTest: 0, fKeptMath: 0, fNoAlt: 0 };
@@ -85,20 +85,23 @@ export function r1Split85Applies(tuning: Readonly<AgentTuning>, obs: PlayerObser
 }
 
 /**
- * `r1Split85Scope` 位元 8（#623；第 1 局 234＋7、234＋8、345＋6 還整隊照派）：第 3 局隊長自己派「拆開的隊」時，乾淨票門檻的上限。
- * 沒有一個拆開的隊過得了絕對門檻 `tau` → λ ×「含自己、整個第 1 局的隊」裡最乾淨的那一隊（和要不要拆同一個比例）；其他 = Infinity（只看絕對門檻）。
+ * `r1Split85Scope` 位元 8（#623；第 1 局 234＋7、234＋8、345＋6 還整隊照派）：第 3 局，沒坐過第 1 局那一隊的隊長派「拆開的隊」時，乾淨票門檻的上限。
+ * 拆開的隊沒有一個過得了絕對門檻 `tau`、整個第 1 局的隊過得了 → λ ×「含自己、整個第 1 局的隊」裡最乾淨的那一隊（和要不要拆同一個比例）；
+ * 其他 = Infinity（只看絕對門檻；例如第 2 局兩張失敗，第 1 局的隊一定有紅，本來就不會整隊照派）。
  * 絕對門檻（`goodCleanVoteTau`）是照所有人的票校準的：反對換來的是別人派的隊。隊長自己挑隊時，不派拆開的隊換來的就是原本那一隊，所以拿它當尺——
  * 不然每一個拆開的隊都差一點點不到門檻時，就等於每次都賭「第 1 局的人全好」
  *（wiki-222 二、五：每個人都照派＝全桌鐵咬多帶的那一家；wiki-224：不要只賭最可能的那個世界）。
+ * 自己坐過第 1 局那一隊的隊長不用：他照派是有理由的（wiki-221 三；沒坐過的人照派只是跟風，wiki-222 三），三個人裡也只剩兩個不知道。真人 10 人局同一格，
+ * 忠臣隊長沒坐過時第 1 局的隊 61% 藏著紅（609 次），坐過時 41%（230 次）；坐過的人也改成一律拆，派出去的隊反而比較髒（`docs/ai/LOYAL_VIEW.md` §16）。
  * `goodCleanVoteReject` 直接讀這個值，挑隊的閘門（`ownVoteRejects`）和隊長實際的票是同一條規則。
- * 只有第 3 局：第 4 局起一定有一邊兩勝，一張失敗就可能定勝負，照絕對門檻（wiki-207）。這一局自己內黑過的隊也不用（Edward 2026-11-03「先內黑過…但又照派一次」）。
+ * 只有第 3 局：第 4 局起一定有一邊聽牌（wiki-207 二），照絕對門檻。這一局自己內黑過的隊也不用（Edward 2026-11-03「先內黑過…但又照派一次」）。
  */
 export function r1SplitBar85(tuning: Readonly<AgentTuning>, obs: PlayerObservation, team: readonly string[], tau: number): number {
   const scope = tuning.r1Split85Scope ?? 0;
   const me = obs.myPlayerId;
   if ((scope & 8) === 0 || obs.currentRound !== 3 || obs.currentLeader !== me || !team.includes(me) || !r1Split85Applies(tuning, obs)) return Infinity;
   const core = r1SplitCore85(obs, scope)!;
-  if (subset(core, team) || innerBlackedThisRound(obs, team)) return Infinity;
+  if (core.includes(me) || subset(core, team) || innerBlackedThisRound(obs, team)) return Infinity;
   const opts = bayesOptionsOf(tuning);
   let kept = 0;
   for (const fill of combinations(obs.allPlayerIds.filter((id) => id !== me), team.length - 1)) {
@@ -107,16 +110,7 @@ export function r1SplitBar85(tuning: Readonly<AgentTuning>, obs: PlayerObservati
     if (subset(core, t)) kept = Math.max(kept, p);
     else if (p >= tau) return Infinity;
   }
-  return (tuning.r1Split85 ?? 0) * kept;
-}
-
-/**
- * 最後一層（共識層的五格規則：不放偏紅、鐵紅，鐵藍必選）會不會逼隊長自己對這一隊投反對。那一層在「隊長照樣贊成自己的隊」後面，
- * 平常派的隊先照它排過；拆開的隊沒有，所以先問同一個函式，不派自己會投反對的隊。
- */
-function consensusRejects(tuning: Readonly<AgentTuning>, obs: PlayerObservation, team: readonly string[]): boolean {
-  const v = consensusActRB(tuning, { ...obs, gamePhase: 'team_vote', proposedTeam: [...team] }, { type: 'team_vote', vote: true });
-  return v.type === 'team_vote' && !v.vote;
+  return kept >= tau ? (tuning.r1Split85 ?? 0) * kept : Infinity;
 }
 
 /**
@@ -151,7 +145,9 @@ export function r1Split85Team(
     if (p < lambda * base) { round85Stats.keptMath++; return null; }
     if (!ok(t)) continue;
     if (vouch && (vouch.banned.some((id) => t.includes(id)) || vouch.required.some((id) => !t.includes(id)))) continue;
-    if (ownVoteRejects(tuning, obs, t) || (((tuning.r1Split85Scope ?? 0) & 8) !== 0 && consensusRejects(tuning, obs, t))) continue;
+    if (ownVoteRejects(tuning, obs, t)) continue;
+    // 平常派的隊之後會照五格規則再排一次，拆開的隊直接送出：這裡先看，不然會帶湖剛說是壞人的人、自己又投反對。
+    if (((tuning.r1Split85Scope ?? 0) & 8) !== 0 && consensusExcludesRB(tuning, obs, t)) continue;
     round85Stats.split++;
     return t;
   }

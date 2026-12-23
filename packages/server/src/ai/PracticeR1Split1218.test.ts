@@ -96,29 +96,55 @@ describe('practice room: R1 team that rode along on a failed mission gets split 
     }
   }, 180_000);
 
+  // 練習房自我對打真的出現過的局面：0 家第 2 局後湖 1 家，說他是壞人。拆開的隊挑完就送出，沒照共識層的五格規則（偏紅不派）看過，隊長拆隊時會把 1 家帶上，
+  // 輪到投票又反對自己的隊（第一局在這次之前就會這樣，後面三局是只有 `r1SplitBar85`、沒有五格規則時）。
+  it('a split follows the five-bin rule: the seat the lake just called evil is not brought in, and the leader votes for his own team', () => {
+    const SPOTS: readonly [string, string[]][] = [
+      ['918657', ['128', '248', '312', '457', '582', 'ooo', '6258', '7258', '8251', '9258', '0258', 'ooox', '0>1 x', '1825', '2567 5-', '3578 5-']],
+      ['861754', ['139', '257', '316', '459', '597', 'ooo', '6579', '7259', '8971', '9257', '0579', 'ooox', '0>1 x', '1579']],
+      ['214856', ['159', '240', '349', '491', '549', 'ooo', '6459', '7459', '8459', '9145', '0459', 'ooox', '0>1 x', '1459', '2459']],
+      ['216758', ['142', '260', '327', '423', '542', 'ooo', '6452', '7245', '8456', '9245', '0245', 'ooox', '0>1 x', '1245', '2145']],
+    ];
+    for (const [roles, rec] of SPOTS) {
+      const built = buildScenario(fx(roles, rec));
+      const team = teamText(answerScenario(built, practice(), '').team);
+      expect({ roles, keeps: [...rec[4]].every((c) => team.includes(c)), laked: team.includes('1'), vote: ownVote(built, practice(), team) })
+        .toEqual({ roles, keeps: false, laked: false, vote: true });
+    }
+  }, 60_000);
+
   // 固定題以外（規則要通用）：第 1 局的隊換成任何三個人（1 家在不在隊上都有）、第 2 局多帶任何一個人，共 756 種，每 47 種取一種。
   // 每一種都換兩組角色：紅是多帶的人、紅藏在第 1 局的隊上——隊長看不到，派的隊要一樣。完整的表：`scripts/r1SplitTable1223.ts --wide`。
-  it('outside the fixture too: any R1 team (leader on it or not), any added seat, a red hidden anywhere — split, same team whoever is red, accepted by the leader\'s own vote rule; spots the absolute cutoff already split keep their team', () => {
+  // 1 家沒坐過第 1 局那一隊 → 拆開；坐過 → 和只看絕對門檻時一樣。
+  it('outside the fixture too: any R1 team, any added seat, a red hidden anywhere — a leader who did not sit on the R1 team splits it, one who did plays as before; same team whoever is red, accepted by the leader\'s own vote rule; spots the absolute cutoff already split keep their team', () => {
     const S = [...'1234567890'];
     const all = S.flatMap((a, i) => S.slice(i + 1).flatMap((b, j) => S.slice(i + j + 2).flatMap((c) => S.filter((x) => x !== '1' && ![a, b, c].includes(x)).map((x) => [`${a}${b}${c}`, x]))));
     expect(all).toHaveLength(756);
-    let absoluteKeeps = 0;
+    const n = { sat: 0, fixed: 0 };
     for (const [t, x] of all.filter((_, i) => i % 47 === 0)) {
       const out = S.filter((s) => s !== '1' && s !== x && !t.includes(s));
       const r2 = [...'678902345'].filter((y) => !t.includes(y) && y !== x).slice(0, 4).map((y) => `${t}${y}`);
       const [built, hidden] = [x, [...t].find((s) => s !== '1')].map((red) => buildScenario(fx([red, ...out.slice(0, 5)].join(''), [...R1(t), ...r2, `${t}${x}`, 'ooox'])));
       const team = teamText(answerScenario(built, practice(), '').team);
-      const obs = observationOf(built);
       const absolute = teamText(answerScenario(built, { ...practice(), r1Split85Scope: 2 }, '').team);
+      const sameWhoeverIsRed = teamText(answerScenario(hidden, practice(), '').team) === team;
+      const vote = ownVote(built, practice(), team);
+      if (t.includes('1')) {
+        n.sat++;
+        expect({ t, x, team, sameWhoeverIsRed, vote }).toEqual({ t, x, team: absolute, sameWhoeverIsRed: true, vote: true });
+        continue;
+      }
       const whole = (s: string): boolean => [...t].every((c) => s.includes(c));
-      if (whole(absolute)) absoluteKeeps++;
+      if (whole(absolute)) n.fixed++;
+      const obs = observationOf(built);
       expect({
-        t, x, size: team.length, keeps: whole(team), sameWhoeverIsRed: teamText(answerScenario(hidden, practice(), '').team) === team,
-        vote: ownVote(built, practice(), team), rejects: ownVoteRejects(practice(), obs, [...team].map((c) => obs.allPlayerIds[(Number(c) || 10) - 1])),
+        t, x, size: team.length, keeps: whole(team), sameWhoeverIsRed, vote,
+        rejects: ownVoteRejects(practice(), obs, [...team].map((c) => obs.allPlayerIds[(Number(c) || 10) - 1])),
         unchanged: whole(absolute) || absolute === team,
       }).toEqual({ t, x, size: 4, keeps: false, sameWhoeverIsRed: true, vote: true, rejects: false, unchanged: true });
     }
-    // 不是空的檢查：絕對門檻在這些局面大多整隊照派。
-    expect(absoluteKeeps).toBeGreaterThan(8);
+    // 不是空的檢查：兩種隊長都抽到；沒坐過的隊長，絕對門檻在這些局面大多整隊照派。
+    expect(n.sat).toBeGreaterThan(3);
+    expect(n.fixed).toBeGreaterThan(6);
   }, 180_000);
 });

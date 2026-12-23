@@ -137,16 +137,22 @@ describe('round 85 scope bit 8 (#623): no split passes the leader\'s clean-vote 
     }
   }, 60_000);
 
-  it('the bar is λ × the whole R1 team and only there: off without the bit, for the whole team, from round 4 on, for a team he voted against this round, and when some split passes the cutoff', () => {
+  it('the bar is λ × the whole R1 team and only there: off without the bit, for a leader who sat on the R1 team, for the whole team, from round 4 on, for a team he voted against this round, and unless the cutoff takes the whole team and no split', () => {
     const o = lead('234', '7');
     const split = ids('1345');
     const kept = bayesTeamClean(o, ids('1234'), bayesOptionsOf(P(10)))!;
     expect(r1SplitBar85(P(10), o, split, 0.29)).toBeCloseTo(0.5 * kept, 12);
     expect(r1SplitBar85(P(2), o, split, 0.29)).toBe(Infinity);
+    // 自己坐過第 1 局那一隊（135＋7）：照派是有理由的，還是絕對門檻
+    const sat = lead('135', '7');
+    for (const team of ['1234', '1345', '1678']) expect(r1SplitBar85(P(10), sat, ids(team), 0.29)).toBe(Infinity);
+    expect(r1Split85Team(P(10), sat, ids('1235'))).toEqual(r1Split85Team(P(2), sat, ids('1235')));
     expect(r1SplitBar85(P(10), o, ids('1234'), 0.29)).toBe(Infinity);
     expect(r1SplitBar85(P(10), { ...o, currentRound: 4 }, split, 0.29)).toBe(Infinity);
     const blacked = { round: 3, attempt: 1, leader: seatId(2), team: split, approved: false, votes: { [o.myPlayerId]: false } } as unknown as PlayerObservation['voteHistory'][number];
     expect(r1SplitBar85(P(10), { ...o, voteHistory: [...o.voteHistory, blacked] }, split, 0.29)).toBe(Infinity);
+    // 整隊自己也過不了門檻（例如第 2 局兩張失敗，第 1 局的隊一定有紅）→ 本來就不會整隊照派，不用這把尺
+    expect(r1SplitBar85(P(10), o, split, kept + 0.01)).toBe(Infinity);
     // 235＋0：有拆開的隊過得了 0.29 → 比較髒的拆法不會因為這把尺過關
     for (const team of ['1234', '1456', '1678']) expect(r1SplitBar85(P(10), lead('235', '0'), ids(team), 0.29)).toBe(Infinity);
   }, 60_000);
