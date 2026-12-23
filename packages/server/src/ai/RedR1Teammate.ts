@@ -186,6 +186,11 @@ export function loyalViewOf(obs: PlayerObservation): PlayerObservation {
   };
 }
 
+/** 梅林、派西投票時模仿的忠臣：`loyalViewOf`，再加上「讀紀錄的方法和真忠臣一樣」。別的用途（派隊、紅方偽裝、推想別的座位）照舊用 `loyalViewOf`。 */
+export function loyalVoteViewOf(obs: PlayerObservation): PlayerObservation {
+  return { ...loyalViewOf(obs), loyalVoteView: true };
+}
+
 /** Number of this red's visible teammates on `team`. */
 export function visibleTeammatesOn(obs: PlayerObservation, team: readonly string[]): number {
   const mates = new Set(obs.knownEvils);

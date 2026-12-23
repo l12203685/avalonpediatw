@@ -119,6 +119,7 @@ import { loyalFree80Applies, loyalFree80Team } from '../Round80';
 import { merlinLvTraceOf, merlinLoyalViewApplies, merlinLoyalViewGates80, merlinLoyalViewPick, type MerlinLoyalViewPick } from '../MerlinLoyalView';
 import { exactPick53Applies } from '../Round53';
 import { MERLIN_BASE_NO_THUMB, MERLIN_BASE_TRACE, merlinLoyalBaseApplies, merlinLoyalBasePick, merlinSeatLoyalObs, type MerlinBasePick } from '../MerlinLoyalBase';
+import { tailFirstApplies, tailFirstMerlinKeeps, tailFirstRead, tailFirstVote } from '../TailFirstVote';
 import { tierCover82Applies, tierCover82Team } from '../Round82';
 import { gatedThumb83Applies, gatedThumb83Team } from '../Round83';
 import { failTest85Applies, failTest85Team, r1Split85Applies, r1Split85Team } from '../Round85';
@@ -141,7 +142,7 @@ import { beliefFailCards } from '../missionFacts';
 import { evilVouchFollowUpActive, evilVouchTeamConstraint, evilVouchVoteRule } from '../RedLakeFollowUp';
 import { goodVouchTeamConstraint, goodVouchVoteRule } from '../GoodLakeFollowUp';
 import { teamReuseActive, teamReuseCandidateTeams, teamReuseGuard, teamReusePlan, teamReuseScorer } from '../TeamReuse';
-import { loyalViewOf, redR1TeamPlan, visibleTeammatesOn, type RedR1TeamPlan } from '../RedR1Teammate';
+import { loyalViewOf, loyalVoteViewOf, redR1TeamPlan, visibleTeammatesOn, type RedR1TeamPlan } from '../RedR1Teammate';
 import { redLeadOffNow, teamWithoutSelf } from '../RedRound46';
 import { r1ReuseThinTeam49 } from '../BlueRound49';
 import { failedReuseBreakTeam54, merlinBarredReds54 } from '../Round54';
@@ -1604,6 +1605,17 @@ export class ForwardAgent implements AvalonAgent {
         return this.ruleDecision(obs, { type: 'team_vote', vote: true }, 'R1–R2: the team keeps every player of my own proposal of this round');
       }
     }
+    // 2026-12-23 `tailFirstVote` (TailFirstVote.ts; #678): from round 3 on a loyal / Percival compares "this team goes now" with what the later
+    // leaders, above all the forced tail, would send. It replaces every good vote rule below in its scope; Merlin casts the vote of the public loyal
+    // view of his seat (`merlinNormalVote` below). An approval never passes the good vote gates.
+    const tailFirst = tailFirstApplies(this.baseline.tuning, obs);
+    const compared = tailFirstVote(this.baseline.tuning, obs);
+    if (compared) {
+      // Every later leader is certainly red at red's match point: no better team is coming, so "a better swap exists" is no reason to reject.
+      const vote = compared.vote && goodVoteGate(obs, compared.read?.only ? { ...this.gates, teamDominance: false } : this.gates) === null;
+      return this.ruleDecision(obs, { type: 'team_vote', vote }, compared.why === 'vouch' ? 'blue vouch follow-up reject'
+        : `tail first vote (${compared.why}${vote !== compared.vote ? '; blocked by a vote gate' : ''})`);
+    }
     // Round 84 `earlyGo84` / `earlyGoOn84` (Round84.ts; owner 2026-11-26): at red's match point a good seat approves (off the team: outer white;
     // on it: no inner black) when no later captain up to the forced fifth is expected to send a cleaner team and this one is near the cleanest.
     // Merlin only as the public loyal view of his seat and never on a team with a red he sees. Never past the good vote gates or Merlin's fatal team.
@@ -1618,7 +1630,7 @@ export class ForwardAgent implements AvalonAgent {
         return this.ruleDecision(obs, { type: 'team_vote', vote: la91Vote.vote }, la91Vote.reason);
       }
     }
-    if (earlyGo84(this.baseline.tuning, obs)) {
+    if (!tailFirst && earlyGo84(this.baseline.tuning, obs)) {
       const gated = goodVoteGate(obs, this.gates) !== null || (obs.myRole === 'merlin' && merlinVoteFatal(obs, this.baseline.tuning));
       if (!gated) return this.ruleDecision(obs, { type: 'team_vote', vote: true }, `red match point: no later captain sends a cleaner team (round 84, ${(obs.proposedTeam ?? []).includes(obs.myPlayerId) ? 'on the team' : 'outer white'})`);
     }
@@ -1636,7 +1648,7 @@ export class ForwardAgent implements AvalonAgent {
     // Round 28 (Merlin / Percival) `mpTailWhite` (GoodVoteAlt.ts; D3 stage 2, Edward 2026-11-04「忠臣做得到 梅林跟派西維爾才能做」): the same
     // tail white, only when the public loyal view of this seat casts it — Merlin never on a team with a red he sees, Percival only when his
     // own posterior agrees. The good vote gates and Merlin's fatal team still bind (`TailWhiteFires.ts`).
-    if (mpTailWhiteFires(this.baseline.tuning, obs, this.gates)) {
+    if (!tailFirst && mpTailWhiteFires(this.baseline.tuning, obs, this.gates)) {
       return this.ruleDecision(obs, { type: 'team_vote', vote: true }, `${obs.myRole} tail white (as the public loyal view; D3 stage 2)`);
     }
     // Round 66 `r2InnerBlack66` (Round66.ts): R2, non-forced, on the team (not the leader) — a loyal whose own reading puts P(a red on the team)
@@ -1690,7 +1702,7 @@ export class ForwardAgent implements AvalonAgent {
     // `merlinNormalVote` < 1（照自己看到的投），不然他們的引擎在這一格照樣一票把自己指出來。比例是 1（正式的預設）時沒有差別。
     if (merlinNormalVoteNow(this.baseline.tuning, obs) || (obs.myRole === 'merlin' && saveTimeWithheld91(this.baseline.tuning, obs))) {
       _forwardDecideCalls -= 1;
-      const asLoyal = this.decide(loyalViewOf(obs));
+      const asLoyal = this.decide(loyalVoteViewOf(obs));
       if (asLoyal.action.type === 'team_vote') {
         const team = obs.proposedTeam ?? [];
         const onTeam = team.includes(obs.myPlayerId);
@@ -1702,12 +1714,15 @@ export class ForwardAgent implements AvalonAgent {
         // Merlin's own sight makes the team must-fail (his seen reds); like his on-team normal white (owner 2026-10-30) only the public must-fail
         // gate and the dominance gate bind.
         const keyApprove = onTeam && merlinKeyApprove41Now(this.baseline.tuning, obs) && goodVoteGate(obs, { ...this.gates, mustFail: false }) === null
-          && goodVoteGate(loyalViewOf(obs), this.gates) === null;
+          && goodVoteGate(loyalVoteViewOf(obs), this.gates) === null;
         // Round 42 `merlinKeyApprove42` bit 8: the key approve does not need the loyal view's approve (still on the team only, and only a team
         // holding a red he sees: merlinKeyApprove41Now checks that).
         const keyAlone = keyApprove && ((this.baseline.tuning.merlinKeyApprove42 ?? 0) & 8) !== 0;
+        // `tailFirstVote`: while red has fewer than two wins a failed mission does not end the game (R4 at 2:1 leads to 2:2). On the team he follows the
+        // loyal approve even with two reds he sees on it — an inner black no loyal of his seat casts would name him.
+        const fatal = merlinVoteFatal(obs, this.baseline.tuning) && !(tailFirst && obs.questResults.filter((r) => r === 'fail').length < 2);
         // Owner 2026-11-12: on the team he may approve now and then (場內偶爾投白); off the team never a team holding a red he sees (不能開外白).
-        const vote = (asLoyal.action.vote || keyAlone) && (!merlinVoteFatal(obs, this.baseline.tuning) || keyApprove)
+        const vote = (asLoyal.action.vote || keyAlone) && (!fatal || keyApprove)
           && (onTeam || (!seenRed && goodVoteGate(obs, this.gates) === null));
         // Round 38 `merlinOnTeamOwn` (BlueRound38.ts; checklist AV-11): on the team, the public loyal threshold says reject and his seen reds
         // cannot lose on the spot — Merlin votes from his own view (human Merlins inner-black a team without a seen red 15%, the bot 41%).
@@ -1720,7 +1735,7 @@ export class ForwardAgent implements AvalonAgent {
         const ownMode = this.baseline.tuning.merlinOnTeamOwn ?? 0;
         if (!vote && onTeam && ownMode > 0 && !merlinVoteFatal(obs, this.baseline.tuning) && goodVoteGate(obs, { ...this.gates, mustFail: false }) === null
           && !(obs.myLakeResults ?? []).some((l) => l.result === 'evil' && team.includes(l.targetId))
-          && merlinOwnViewReject(bayesVoteCriteria(this.baseline.tuning, loyalViewOf(obs)), obs)) {
+          && (tailFirst ? tailFirstMerlinKeeps(this.baseline.tuning, obs, loyalVoteViewOf(obs)) : merlinOwnViewReject(bayesVoteCriteria(this.baseline.tuning, loyalVoteViewOf(obs)), obs))) {
           const seenOn = team.filter((id) => obs.knownEvils.includes(id)).length;
           const ownOpts = bayesOptionsOf(this.baseline.tuning);
           const unseen = team.filter((id) => !obs.knownEvils.includes(id));
@@ -1732,9 +1747,14 @@ export class ForwardAgent implements AvalonAgent {
             return this.ruleDecision(obs, { type: 'team_vote', vote: true }, 'merlin on the team: his own view instead of the public-threshold inner black');
           }
         }
+        // `tailFirstVote`: red has two wins and he sees that every later leader is red — waiting loses the game, so the mission comes before hiding
+        // (owner 2026-11-04). Only a team without a red he sees; human Merlins do it in about two of three votes that decide.
+        if (!vote && !seenRed && tailFirst && tailFirstRead(this.baseline.tuning, obs)?.only && goodVoteGate(obs, { ...this.gates, teamDominance: false }) === null) {
+          return this.ruleDecision(obs, { type: 'team_vote', vote: true }, 'merlin: every later leader is a red he sees');
+        }
         // Round 38 `merlinOwnWhite` (BlueRound38.ts): off a team with no red he sees that his own posterior holds clean (≥ 0.9) and the public
         // view of his seat finds plausible — an outer white a loyal with the same public record could also cast.
-        if (!vote && !onTeam && !seenRed && goodVoteGate(obs, this.gates) === null && merlinOwnWhiteNow(this.baseline.tuning, obs, loyalViewOf(obs))) {
+        if (!vote && !onTeam && !seenRed && goodVoteGate(obs, this.gates) === null && merlinOwnWhiteNow(this.baseline.tuning, obs, loyalVoteViewOf(obs))) {
           return this.ruleDecision(obs, { type: 'team_vote', vote: true }, 'merlin: outer white on a team he holds clean and the public view finds plausible');
         }
         return this.ruleDecision(obs, { type: 'team_vote', vote }, `merlin normal vote (as a loyal${vote !== asLoyal.action.vote ? '; gated team blocked' : ''})`);

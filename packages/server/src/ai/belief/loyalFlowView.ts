@@ -212,12 +212,14 @@ export interface LoyalFlowViewCfg {
 }
 
 /**
- * 這個座位在不在開關的範圍裡（藍方忠臣，位元 4 再加派西；10 人局；公開忠臣視角、紅方看忠臣視角都不動），不看階段。
+ * 這個座位在不在開關的範圍裡（藍方忠臣，位元 4 再加派西；10 人局；公開忠臣視角、紅方看忠臣視角都不動；
+ * 梅林、派西投票時模仿的忠臣 `loyalVoteView` 跟真忠臣一樣讀），不看階段。
  * `BayesBelief` 的 ownView 只讀第 1 局也用這一條（範圍外的座位：派西〔沒有位元 4〕、梅林、紅方、非 10 人局照舊）。
  */
 export function loyalFlowSeatApplies(cfg: LoyalFlowViewCfg | undefined, obs: PlayerObservation): boolean {
   if (!cfg || !((cfg.phases & 3) > 0)) return false;
-  if ((obs.seatTeam ?? obs.myTeam) !== 'good' || obs.myTeam !== 'good' || obs.redLoyalView === true || obs.publicLoyalView === true) return false;
+  if ((obs.seatTeam ?? obs.myTeam) !== 'good' || obs.myTeam !== 'good' || obs.redLoyalView === true) return false;
+  if (obs.publicLoyalView === true && obs.loyalVoteView !== true) return false;
   if (!(obs.myRole === 'loyal' || ((cfg.phases & 4) !== 0 && obs.myRole === 'percival'))) return false;
   return (obs.allPlayerIds ?? []).length === 10;
 }

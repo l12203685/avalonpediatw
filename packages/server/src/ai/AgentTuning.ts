@@ -2224,6 +2224,12 @@ export interface AgentTuning extends ConsensusTuningRB {
    * （預設關：真人重播和真人湖同一個人的比例變差，反例見 docs/ai/wiki_coverage/batches.md）。0 = 關。
    */
   lakeValue: number;
+  /**
+   * 2026-12-23 好人的票先看尾家（`TailFirstVote.ts`；#678，百科〈尾家與強制局〉wiki-206、〈聽牌與決勝局〉wiki-207、〈內黑〉wiki-148）：第 3 局起、非強制，
+   * 比「這隊現在出任務」和「否決之後，後面的隊長一路到尾家派的隊」，不跟固定門檻比；第 4 局問兩個紅。位元 1 = 在隊上，第 4 局起（預設贊成，尾家可信、這隊可疑才內黑）；
+   * 2 = 不在隊上（預設反對，看不出會失敗、夠好又明顯比等下去可靠、只剩可疑的尾家而這隊可靠很多、最後機會才外白）；4 = 在隊上連第 3 局也管（自我對打三藍明顯變少，預設關）；8 = 在隊上連 1:2 第 4 局也管（自我對打藍方勝明顯變少，預設關）。管到的票取代 `goodBayesVote`、`goodReuseWhite`、`earlyGo84`、尾家外白、區間投票和五格規則。0 = 關。
+   */
+  tailFirstVote: number;
 }
 
 export type AgentTuningKey = keyof AgentTuning;
@@ -2691,6 +2697,7 @@ export const AGENT_TUNING_KEYS: readonly AgentTuningKey[] = [
   'goodOnTeamSuspectKey',
   'goodOnTeamSuspect',
   'lakeValue',
+  'tailFirstVote',
 ];
 
 /** 2026-10-12 之前的行為：所有開關關閉。 */
@@ -3159,6 +3166,7 @@ export const LEGACY_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   goodOnTeamSuspectKey: 0,
   goodOnTeamSuspect: 0,
   lakeValue: 0,
+  tailFirstVote: 0,
 });
 
 /**
@@ -3793,6 +3801,8 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   goodOnTeamSuspectKey: 0,
   goodOnTeamSuspect: 0,
   lakeValue: 3, // 忠臣、梅林湖答案會改變下一隊的人；派完自己拿湖的忠臣尾家（強制局）連湖一起想（wiki-147、wiki-206；站長 12/23）。派西（位元 4）關
+  // 百科的大原則先用（站長 12/16）；第 3 局在隊上（位元 4）量到反效果，先關。
+  tailFirstVote: 3,
 });
 
 /** 環境變數名稱（值：數字開關用數字，布林開關用 1/0/true/false）。 */
@@ -4259,6 +4269,7 @@ export const AGENT_TUNING_ENV: Readonly<Record<AgentTuningKey, string>> = Object
   goodOnTeamSuspectKey: 'AVALON_TUNING_GOOD_ON_TEAM_SUSPECT_KEY',
   goodOnTeamSuspect: 'AVALON_TUNING_GOOD_ON_TEAM_SUSPECT',
   lakeValue: 'AVALON_TUNING_LAKE_VALUE',
+  tailFirstVote: 'AVALON_TUNING_TAIL_FIRST_VOTE',
 });
 
 function parseBool(raw: string): boolean | undefined {
@@ -5605,6 +5616,11 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     const value = raw === undefined ? 1 : Number.parseInt(raw, 10);
     if (!Number.isInteger(value) || value < 0 || value > 2) throw new Error(`loyalMerlinRead needs 0–2, got "${raw}"`);
     return { loyalMerlinRead: value };
+  }
+  if (name === 'tailFirstVote') {
+    const value = raw === undefined ? 3 : Number.parseInt(raw, 10);
+    if (!Number.isInteger(value) || value < 0 || value > 15) throw new Error(`tailFirstVote needs 0–15, got "${raw}"`);
+    return { tailFirstVote: value };
   }
   if (name === 'goodCleanLead') {
     const value = raw === undefined ? 3 : Number.parseInt(raw, 10);

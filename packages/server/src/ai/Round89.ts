@@ -69,11 +69,11 @@ export function dm89Cfg(t: Readonly<Partial<AgentTuning>>): DM89Cfg | null {
   };
 }
 
-/** 這個觀察用不用聯合層：藍方座位（紅方凍結）、忠臣（派西要位元 1），公開忠臣視角要位元 64。 */
+/** 這個觀察用不用聯合層：藍方座位（紅方凍結）、忠臣（派西要位元 1），公開忠臣視角要位元 64（投票時模仿的忠臣 `loyalVoteView` 跟真忠臣一樣讀）。 */
 export function dm89Applies(cfg: DM89Cfg | null | undefined, obs: PlayerObservation): 'loyal' | 'percival' | null {
   if (!cfg) return null;
   if ((obs.seatTeam ?? obs.myTeam) !== 'good' || obs.redLoyalView === true || obs.myTeam !== 'good') return null;
-  if (obs.publicLoyalView === true && !cfg.publicViews) return null;
+  if (obs.publicLoyalView === true && !cfg.publicViews && obs.loyalVoteView !== true) return null;
   if (obs.myRole === 'loyal') return 'loyal';
   if (cfg.percival && obs.myRole === 'percival' && (obs.knownWizards ?? []).length === 2 && obs.publicLoyalView !== true) return 'percival';
   return null;

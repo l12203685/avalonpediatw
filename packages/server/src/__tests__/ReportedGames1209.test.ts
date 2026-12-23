@@ -31,8 +31,9 @@ const DEFAULT: AgentTuning = { ...DEFAULT_AGENT_TUNING };
  * 「尾家 7 家後驗 0.77」、「1 在第 2 局失敗時還有非任務的藍來源」）。忠臣視角開著時同一份牌譜的後驗不同，局面的前提就不成立
  * （例如第 2 局失敗後 1 的後驗掉到 0.36，那時 1 的藍來源只有任務 1，照規則先退回中立、湖之後才回到偏藍——規則照樣對，只是不是這一題要驗的情形）。
  * 所以只在這幾個測試把 `loyalFlowView` 釘成 0，讓局面的前提照舊成立；規則本身沒有改。
+ * 第 3 局起好人的票現在由 `tailFirstVote`（#678）決定、五格規則整個讓開；這幾題驗的是五格規則自己的豁免，所以一起釘成 0。
  */
-const FLOW0: AgentTuning = { ...DEFAULT_AGENT_TUNING, loyalFlowView: 0, evidenceOnce: 0 };
+const FLOW0: AgentTuning = { ...DEFAULT_AGENT_TUNING, loyalFlowView: 0, evidenceOnce: 0, tailFirstVote: 0 };
 /** 2026-12-24 一份證據只算一次（`evidenceOnce`，#678）同樣會移動後驗：S1 的 0 家照樣退回中立，但最乾淨的隊換了人；派隊的逐字比對照這個設定驗。 */
 const EACH: AgentTuning = { ...DEFAULT_AGENT_TUNING, evidenceOnce: 0 };
 const SEEDS = ['s1', 's2', 's3', 's4'];
