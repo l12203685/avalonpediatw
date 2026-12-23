@@ -1,7 +1,10 @@
 name: Import Discord records
 
 # 每天把 Discord 論壇 #牌譜紀錄與覆盤（每篇貼文一局）的牌譜匯入 Google 試算表的「Discord匯入」分頁，
-# 30 分鐘後 refresh-analysis-cache.yml 會把 牌譜 + Discord匯入 一起算進戰績分析快取。
+# 成功後 refresh-analysis-cache.yml 接著跑，把 牌譜 + Discord匯入 一起算進戰績分析快取。
+#
+# 誰來觸發（#577）：伺服器每天 03:17 用 auto=true 觸發（packages/server/src/services/dailyDispatch.ts），照排程的規則跑；
+# GitHub 自己的排程常晚好幾小時，留著當備援：那一天（台北 03:00 起算）已經自動匯入成功過就跳過，失敗的話就是重試。
 #
 # Discord 訊息只會發兩種：格式回覆（reply，在討論串）與手動才發的牌譜修正清單（fix_list，在「牌譜修正」頻道），見下。
 # reply 開啟時另外管理論壇標籤「待修正」：需要修正的貼文加上、修好的拿掉（只動這一個標籤；需要「管理討論串」）。
@@ -29,20 +32,27 @@ name: Import Discord records
 #   每週最多一次。找不到頻道或沒有權限時只留 notice。dry run 只計數不發。repo variable DISCORD_FIX_LIST 設為
 #   'false' 時手動勾了也不發。
 #
-# 寫入與否：手動執行看 write 勾選（預設不寫，只做 dry run）；排程執行預設寫入
+# 寫入與否：手動執行看 write 勾選（預設不寫，只做 dry run）；自動的執行（排程、伺服器的 auto）預設寫入
 #   （2026-10-12 首次寫入 82 局驗證無誤後開啟），repo variable DISCORD_IMPORT_WRITE 設為 'false' 可暫停
-#   （只影響排程執行）。
+#   （只影響自動的執行）。
 # 金鑰：DISCORD_BOT_TOKEN（bot 需能看論壇與讀訊息歷史；回覆另需在討論串發言的權限）；試算表金鑰同 refresh-analysis-cache.yml
 #   （AVALON_STATS_SHEETS_CREDENTIALS_JSON，沒有就用 GOOGLE_SHEETS_CREDENTIALS_JSON）。
 #   寫入需要服務帳號對試算表有「編輯者」權限（dry run 檢視者即可）。
 # 公開 repo：log 與 job summary 只有數量與固定的原因字串，不含玩家名字、牌譜內容、貼文標題或連結。
 #   不要在這裡加 --report（含標題，只給本機用；CI 中會被拒絕）。
 
+# 執行名稱帶 mode：伺服器與下面「今天做過了嗎」用它認自動的那次，refresh-analysis-cache.yml 也只接 mode=auto 的。
+run-name: "Import Discord records mode=${{ (github.event_name == 'schedule' || inputs.auto) && 'auto' || inputs.write && 'write' || 'dry-run' }}"
+
 on:
   schedule:
     - cron: '17 19 * * *'   # 每天 03:17 台灣時間，早於 refresh-analysis-cache 的 03:47
   workflow_dispatch:
     inputs:
+      auto:
+        description: '照每天排程的規則跑（伺服器每天 03:17 用這個；勾了就不看下面的選項，今天已經自動匯入過就跳過）'
+        type: boolean
+        default: false
       write:
         description: '寫入試算表的「Discord匯入」分頁（不勾 = dry run：只解析、去重、印數量）'
         type: boolean
@@ -62,6 +72,7 @@ on:
 
 permissions:
   contents: read
+  actions: read   # 查今天自動匯入過了沒
 
 concurrency:
   group: import-discord-records
@@ -79,8 +90,30 @@ jobs:
     env:
       PYTHONDONTWRITEBYTECODE: '1'
     steps:
+      # 同時觸發的會排隊（concurrency），排到時看得到前一個的結果。跳過時 creds 不跑，後面每一步都看 creds 的 secret，所以全部不做。
+      # 查不到就照跑：以 discord_post_id 為鍵，重跑不會寫出重複的列。
+      - name: Did an automatic import already succeed today?
+        id: today
+        if: github.event_name == 'schedule' || inputs.auto
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # 「今天」從台北 03:00（19:00 UTC）起算，看這次執行建立的時間；半夜才醒的排程算前一天的。
+          already="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/import-discord-records.yml/runs?per_page=50" | jq --argjson me "${GITHUB_RUN_ID}" '
+            def day: fromdate - 68400 | . - . % 86400;
+            .workflow_runs as $runs
+            | ($runs[] | select(.id == $me) | .created_at | day) as $today
+            | any($runs[]; .conclusion == "success" and .head_branch == "main" and (.created_at | day) == $today
+                and (.event == "schedule" or (.display_title // "" | endswith("mode=auto"))))')" || already=""
+          if [ "${already}" = "true" ]; then
+            echo "::notice title=Discord import skipped::An automatic import already succeeded today (since 03:00 Taipei)."
+            echo "### Discord 牌譜匯入：略過（今天已經自動匯入過）" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          echo "already=${already}" >> "$GITHUB_OUTPUT"
+
       - name: Check the secrets
         id: creds
+        if: steps.today.outputs.already != 'true'
         env:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           PRIMARY_JSON: ${{ secrets.AVALON_STATS_SHEETS_CREDENTIALS_JSON }}
@@ -112,6 +145,7 @@ jobs:
         if: steps.creds.outputs.secret != ''
         env:
           EVENT: ${{ github.event_name }}
+          INPUT_AUTO: ${{ inputs.auto }}
           INPUT_WRITE: ${{ inputs.write }}
           INPUT_LIMIT: ${{ inputs.limit }}
           INPUT_REPLY: ${{ inputs.reply }}
@@ -120,6 +154,11 @@ jobs:
           VAR_REPLY: ${{ vars.DISCORD_IMPORT_REPLY }}
           VAR_FIX_LIST: ${{ vars.DISCORD_FIX_LIST }}
         run: |
+          # 伺服器每天的觸發（auto）跟排程完全一樣，其他輸入不看。
+          if [ "${INPUT_AUTO:-}" = "true" ]; then
+            EVENT=schedule
+            INPUT_LIMIT=""
+          fi
           write=false
           reply=false
           fix_list=false

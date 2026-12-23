@@ -105,16 +105,20 @@ export function reuseOrFlow80(tuning: Readonly<AgentTuning>, obs: PlayerObservat
   return norm !== null && keyOf(norm) === keyOf(cur);
 }
 
+export type TeamGate80 = (team: readonly string[]) => boolean;
+/** 由嚴到寬的一串關卡，至少一關。 */
+export type TeamGates80 = readonly [TeamGate80, ...TeamGate80[]];
+
 /**
- * 第 80 回合的挑法：`cur` = 現行預設這一次會派的隊；`allowed` = 梅林自己的關卡（邏輯閘門、湖、證明的紅）；`publicAllowed` = 公開視角的邏輯閘門；
- * `barred` = 梅林不放的人。回傳要派的隊（不改就是 `cur` 本身）。
+ * 第 80 回合的挑法：`cur` = 現行預設這一次會派的隊；`allowed` = 梅林自己的關卡（邏輯閘門、湖、證明的紅），給一串 = 由嚴到寬，用第一個換得出乾淨隊的（#612）；
+ * `publicAllowed` = 公開視角的邏輯閘門；`barred` = 梅林不放的人。回傳要派的隊（不改就是 `cur` 本身）。
  */
 export function loyalFree80Team(
   tuning: Readonly<AgentTuning>,
   obs: PlayerObservation,
   cur: readonly string[],
-  allowed: (team: readonly string[]) => boolean,
-  publicAllowed: (team: readonly string[]) => boolean,
+  allowed: TeamGate80 | TeamGates80,
+  publicAllowed: TeamGate80,
   barred: readonly string[],
 ): readonly string[] {
   if (!loyalFree80Applies(tuning, obs) || cur.length === 0) return cur;
@@ -129,7 +133,11 @@ export function loyalFree80Team(
   const curThumb = cur.some((id) => seen.has(id));
   const plausible = set.teams.filter((t) => t.plausible);
   round80Stats.setSize += plausible.length;
-  const clean = plausible.filter((t) => t.thumbs === 0 && allowed(t.team));
+  // 下面能換的隊：說得通的；不是位元 4、現行的隊又帶拇指時，說得通的範圍外也行（用能力避開）。都換不出 = 最後一關。
+  const gates: readonly TeamGate80[] = typeof allowed === 'function' ? [allowed] : allowed;
+  const from = (bits & 4) !== 0 || !curThumb ? plausible : set.teams;
+  const gate = gates.find((g) => from.some((t) => t.thumbs === 0 && g(t.team))) ?? gates[gates.length - 1];
+  const clean = plausible.filter((t) => t.thumbs === 0 && gate(t.team));
   if (clean.length > 0) round80Stats.cleanInSet++;
   // 現行那一支乾淨、又在說得通的範圍裡 → 照舊。現行那一支不含自己（第 3 局起照派人數已滿的成功隊）時直接算它的公開機率。
   if (!curThumb) {
@@ -157,7 +165,7 @@ export function loyalFree80Team(
   round80Stats.fallback++;
   if ((bits & 4) !== 0 || !curThumb) return cur;
   // 用能力避開：不帶看得到的紅、過他自己關卡、公開分數最高的那支（和現行 `merlinLoyalStyleTeam` 最後一步同一個排序）。
-  const avoid = set.teams.filter((t) => t.thumbs === 0 && allowed(t.team)).sort((x, y) => y.score - x.score);
+  const avoid = set.teams.filter((t) => t.thumbs === 0 && gate(t.team)).sort((x, y) => y.score - x.score);
   if (avoid.length === 0) return cur;
   round80Stats.fallbackClean++;
   return avoid[0].team;

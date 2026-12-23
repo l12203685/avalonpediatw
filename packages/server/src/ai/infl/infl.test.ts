@@ -5,11 +5,12 @@
 import { describe, it, expect } from 'vitest';
 import { parseReplayGame, type PaipuRow, type ReplayGame } from '../benchmark/sheetsReplay';
 import { fitLogisticRegression, sigmoid } from './logistic';
-import { bitOf, flowOfGame, lakeSig, seatViewObs } from './flow';
+import { bitOf, flowOfGame, lakeSig, popcount, sameFactsBefore, seatViewObs, type Flow } from './flow';
 import { BASE_FEATURES, FlowFeatures, N_BASE, N_EXTRA } from './voteFeatures';
 import { PolicyVoteReader, featureColumns, truthOf, type PolicyModel } from './policyModel';
 import { fitCellTables } from './cellTables';
 import { bestTeamMask, sharesOf, skeletonPosterior } from './posterior';
+import { RecursiveProposalReader, recursiveModels } from './recursiveRead';
 import { roleKingLabel, roleKings } from './roleKings';
 import { buildReplayObservation } from '../benchmark/replayObservation';
 import { ROLE_CLASSES } from './voteFeatures';
@@ -110,6 +111,52 @@ describe('policy posterior', () => {
     const best = bestTeamMask((m) => { seen++; return m === 0b1111 ? 1 : 0; }, flow.ids, 'P1', 4);
     expect(seen).toBe(84); // C(9, 3)
     expect(best.mask).toBe(0b1111);
+  });
+});
+
+describe('讀者接著同一局較短的資訊流算（只求快，數字不變）', () => {
+  const full = flowOfGame(game1());
+  /** 走到第 n 次提議（不含）為止看得到的資訊流。 */
+  const upTo = (n: number): Flow => {
+    const { round } = full.votes[n];
+    return { ...full, votes: full.votes.slice(0, n), quests: full.quests.filter((q) => q.round < round), lakes: full.lakes.filter((l) => l.round < round) };
+  };
+  const { vote, proposal } = recursiveModels();
+  const features = (f: Flow): FlowFeatures => new FlowFeatures(f, { useBayesView: true });
+  const worlds = Array.from({ length: 1 << 10 }, (_, w) => w).filter((w) => popcount(w) === 4);
+  const viewers = [['P1', null], ['P5', null], ['P9', null], ['P3', bitOf(full, 'P9') | bitOf(full, 'P1') | bitOf(full, 'P8')]] as const;
+
+  it('一次一次接手，和每次從頭算完全一樣（票、派隊、每個觀察者、每個世界）', () => {
+    // 第 1–5 次提議是第 1 局、6–10 第 2 局、11–15 第 3 局（前面多一個湖）、16 起第 4 局（再多一個湖）。
+    let from = 4;
+    let ff = features(upTo(from));
+    let votes = new PolicyVoteReader(vote, ff);
+    let teams = new RecursiveProposalReader(proposal, ff);
+    for (const n of [7, 11, 13, 16]) {
+      for (const w of worlds) for (const [id, sees] of viewers) { votes.worldLog(id, from, w, sees); teams.worldLog(id, from, w, () => false); }
+      const longer = features(upTo(n));
+      longer.adoptFrom(ff, from);
+      const v2 = new PolicyVoteReader(vote, longer);
+      v2.adoptFrom(votes, from);
+      const t2 = new RecursiveProposalReader(proposal, longer, { reader: teams, upTo: from });
+      const fresh = features(upTo(n));
+      const v0 = new PolicyVoteReader(vote, fresh);
+      const t0 = new RecursiveProposalReader(proposal, fresh);
+      for (const [id, sees] of viewers) {
+        expect(worlds.map((w) => v2.worldLog(id, n, w, sees))).toEqual(worlds.map((w) => v0.worldLog(id, n, w, sees)));
+        expect(worlds.map((w) => t2.worldLog(id, n, w, (l) => l === 'P2'))).toEqual(worlds.map((w) => t0.worldLog(id, n, w, (l) => l === 'P2')));
+      }
+      ff = longer; votes = v2; teams = t2; from = n;
+    }
+  });
+
+  it('之前的任務或湖不一樣就不能接手；之後才有的不影響', () => {
+    const a = upTo(12);
+    expect(sameFactsBefore(a, upTo(16), 3)).toBe(true);
+    expect(sameFactsBefore(a, { ...a, quests: a.quests.map((q) => ({ ...q, failCount: 0, result: 'success' as const })) }, 3)).toBe(false);
+    expect(sameFactsBefore(full, { ...full, lakes: full.lakes.slice(1) }, 4)).toBe(false);
+    expect(sameFactsBefore(full, { ...full, lakes: full.lakes.slice(0, 1) }, 3)).toBe(true);
+    expect(sameFactsBefore(a, { ...a, evilCount: 3 }, 1)).toBe(false);
   });
 });
 

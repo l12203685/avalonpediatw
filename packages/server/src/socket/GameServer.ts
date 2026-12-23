@@ -20,6 +20,7 @@ import { lakeStartOf } from '../ai/BlueRound47';
 import { privateLakeResults, publicLakeHistory } from '../ai/lakeRecords';
 import { PlayerObservation, AvalonAgent } from '../ai/types';
 import { gameIdOf } from '../ai/gameId';
+import { clearSharedRecords } from '../ai/sharedObs';
 import {
   ASSASSIN_ASK_TEXT, AssassinCommandWait, RED_TALK_SUBMIT_DELAY_MS, assassinAutoNotice, assassinAutoStabEnabled, assassinWaitDeadline,
   autoStabRuleText, autoStabText, autoSuggestionText, disconnectStabText, humanAssassinAutoDeadline, pickShownSuggestion, redAssassinView, redTalkEnabled,
@@ -2159,6 +2160,7 @@ export class GameServer implements LiveSnapshotHost {
 
   /** Called whenever a room transitions to 'ended' state */
   private onGameEnded(roomId: string, room: Room): void {
+    clearSharedRecords(); // 百科AI 共用的計算（`sharedObs.ts`）：打完就放掉記憶體；別的房間只是重算，決定不變
     // 刺殺階段紅方討論：這局結束了，不再等指令
     this.stopRedTalk(roomId);
     this.redTalk?.delete(roomId);
