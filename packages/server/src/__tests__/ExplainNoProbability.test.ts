@@ -139,8 +139,8 @@ function contradictions(where: string, ex: DecisionExplanation): string[] {
   return out;
 }
 
-/** 說不出理由的（「……不適用，所以不列」：對不上當時的決定）。百科AI 的每一手都留著當時的軌跡，不應該有。 */
-const noReason = (ex: DecisionExplanation): boolean => (ex.plain?.choice ?? '').includes('所以不列');
+/** 說不出理由的（「……不適用，所以不列」：對不上當時的決定；湖人的「不一定就是這個原因」）。百科AI 的每一手都留著當時的軌跡，不應該有。 */
+const noReason = (ex: DecisionExplanation): boolean => /所以不列|不一定就是這個原因/.test(ex.plain?.choice ?? '');
 
 /** 白話翻不出來的規則（「規則原文在細節裡」）：規則原文收在 `rule`。 */
 function untranslated(ex: DecisionExplanation): string[] {
