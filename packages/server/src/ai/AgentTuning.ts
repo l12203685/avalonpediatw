@@ -4305,6 +4305,7 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
   const eq = spec.indexOf('=');
   // 刻意標成 string：標成 AgentTuningKey 的話，下面每個 `name ===` 都會讓型別檢查器重篩整份名單，
   // 開關越多越慢（幾百個比較時，整個專案的 tsc 從半分鐘變成 9 分鐘）。
+  // 這樣名字打錯不會編譯失敗，改由 AgentTuning.test.ts 逐一檢查每個開關讀得出對的型別。
   const name: string = (eq >= 0 ? spec.slice(0, eq) : spec).trim();
   const raw = eq >= 0 ? spec.slice(eq + 1) : undefined;
   if (!(AGENT_TUNING_KEYS as readonly string[]).includes(name)) {
@@ -5725,7 +5726,7 @@ export function resolveAgentTuning(
   return { ...base, ...(overrides ?? {}) };
 }
 
-/** `describeAgentTuning` 印成「名字=數值」的開關（0 = 關，不印）。用查表，不要寫成一長串 `key === … ||`：型別檢查會變得很慢。 */
+/** `describeAgentTuning` 印成「名字=數值」的開關（0 或 false = 關，不印）。用查表，不要寫成一長串 `key === … ||`：型別檢查會變得很慢。 */
 const VALUE_KEYS: ReadonlySet<string> = new Set<AgentTuningKey>([
   'redHideEarly', 'redCleanApprove', 'goodCleanVote', 'redStackRatio', 'redDivisionVote', 'redFavoriteMate', 'goodCleanLead',
   'loyalMerlinRead', 'assassinMerlinVotes', 'assassinVoteModel', 'assassinLakeRead', 'assassinLeadRead', 'merlinVoteCover',
@@ -5784,31 +5785,31 @@ const VALUE_KEYS: ReadonlySet<string> = new Set<AgentTuningKey>([
 ]);
 
 /** 人看的簡短描述（文件、報表用）；全關時回 "legacy"。 */
-export function describeAgentTuning(tuning: AgentTuning): string {
-  // 名字同樣用 string 比對（原因見 parseTuningFlag）；t、defaults 是同一份物件，只是用字串取值。
-  const t = tuning as unknown as Readonly<Record<string, unknown>>;
+export function describeAgentTuning(t: AgentTuning): string {
+  // 名字同樣用 string 比對（原因見 parseTuningFlag）。要用變數取值時走這兩個別名：byName 就是 t，defaults 就是 DEFAULT_AGENT_TUNING。
+  const byName = t as unknown as Readonly<Record<string, unknown>>;
   const defaults = DEFAULT_AGENT_TUNING as unknown as Readonly<Record<string, unknown>>;
   const parts: string[] = [];
   if (t.r3NormalVotePrior !== 0) parts.push(`r3NormalVotePrior=${t.r3NormalVotePrior}`);
   for (const key of AGENT_TUNING_KEYS as readonly string[]) {
     if (key === 'r3NormalVotePrior') continue;
-    if (isConsensusKeyRB(key)) { parts.push(...describeConsensusRB(tuning, key)); continue; }
-    if (isWikiCovKeyWC(key)) { parts.push(...describeWikiCovWC(tuning, key)); continue; }
+    if (isConsensusKeyRB(key)) { parts.push(...describeConsensusRB(t, key)); continue; }
+    if (isWikiCovKeyWC(key)) { parts.push(...describeWikiCovWC(t, key)); continue; }
     if (key === 'r3NormalVotePriorEvilOnly' && t.r3NormalVotePrior === 0) continue;
     if (key === 'teamPassRank') { if (t.teamPassRank) parts.push(`teamPassRank=${t.teamPassRank}`); continue; }
     if (key === 'trembleConventions56b') { if (t.trembleConventions56b) parts.push(`trembleConventions56b=${t.trembleConventions56b}`); continue; }
-    if (VALUE_KEYS.has(key)) { if (t[key]) parts.push(`${key}=${t[key]}`); continue; }
+    if (VALUE_KEYS.has(key)) { if (byName[key]) parts.push(`${key}=${byName[key]}`); continue; }
     // 第 97 回合：開關照數值印；權重（預設 = 真人反推的值，不是 0）只在和預設不同時印。
-    if (key === 'entropyCore97' || key === 'merlinCK97' || key === 'roleCK97') { if (t[key]) parts.push(`${key}=${t[key]}`); continue; }
+    if (key === 'entropyCore97' || key === 'merlinCK97' || key === 'roleCK97') { if (byName[key]) parts.push(`${key}=${byName[key]}`); continue; }
     if (key === 'entropyDirty97' || key === 'entropyKappa97' || key === 'entropyAlpha97' || key === 'entropyAlphaVotes97' || key === 'entropyBeta97' || key === 'entropyRho97' || key === 'entropyGamma97' || key === 'entropyTau97' || key === 'entropyCascade97' || key === 'roleCKPrice97') {
-      if (t[key] !== defaults[key]) parts.push(`${key}=${t[key]}`);
+      if (byName[key] !== defaults[key]) parts.push(`${key}=${byName[key]}`);
       continue;
     }
     if (key === 'goodCleanVoteMaxAttempt') { if (t.goodCleanVote && t.goodCleanVoteMaxAttempt !== 4) parts.push(`goodCleanVoteMaxAttempt=${t.goodCleanVoteMaxAttempt}`); continue; }
     if (key === 'merlinCoverRate') { if (t.merlinDoomedRed && t.merlinCoverRate !== 1) parts.push(`merlinCoverRate=${t.merlinCoverRate}`); continue; }
     if (key === 'loyalFlowView') { if (t.loyalFlowView) parts.push(`loyalFlowView=${t.loyalFlowView}`); continue; }
     if (key === 'goodLeaderWorldPick') { if (t.goodLeaderWorldPick) parts.push(`goodLeaderWorldPick=${t.goodLeaderWorldPick}`); continue; }
-    if (t[key]) parts.push(key);
+    if (byName[key]) parts.push(key);
   }
   return parts.length === 0 ? 'legacy' : parts.join(',');
 }
