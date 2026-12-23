@@ -4,7 +4,7 @@
  * 站長 11/18：「每日一題 我希望 你先讓百科AI去跑個答案出來給我 我順便可以修正百科AI的思考和盲點」。
  *
  * 做法：用牌譜把題目那一家在出題那一刻的觀察重建出來（aiRead.decisionObservation → buildReplayObservation，只放那一家
- * 當下看得到的資訊，大廳角色不照座位），交給正式的百科AI（ForwardAgent 包 HeuristicAgent，DEFAULT_AGENT_TUNING），問它會怎麼做：
+ * 當下看得到的資訊，大廳角色不照座位），交給正式的百科AI（HeuristicAgent，和房間裡的騎士同一條路，DEFAULT_AGENT_TUNING），問它會怎麼做：
  *   - pick：它會派的隊（或刺殺的目標）；
  *   - top：派隊題＝每一種同人數的隊在它的貝氏信念下「隊上沒有紅」（第 4 局要 2 張失敗：紅少於 2 人）的機率，前 5 名；
  *          刺殺題＝它刺殺排序用的分數（模型＋投票＋派隊＋重派讀法）換算成機率，照它真的排序（先看分層，再看分數）；
@@ -339,7 +339,8 @@ function answerTeam(game: SimGame, target: AiAnswerTarget, opts: AiAnswerOptions
   if (knowledge) reasons.push({ source: 'knowledge', label: '角色資訊', text: knowledge });
   const replay = action.type === 'team_select' ? withSeededRandom(seed, () => replayRule(obs, agent, action, { forwardActive: true })) : undefined;
   if (replay) reasons.push({ source: 'rule', label: '決策路徑（explain 對照前向推理軌跡）', text: replay.mismatch ? `${replay.rule}（重算和實際不同，僅供參考）` : replay.rule });
-  const tr = agent.lastForward?.forward.last?.reasoningTrace;
+  const fwd = agent.lastForward?.forward.last;
+  const tr = fwd?.reasoningTrace;
   if (tr) reasons.push({ source: 'trace', label: '前向推理軌跡（內部標籤原文，座位換成 N家）', text: traceText(tr.summary, aiSeats, tr.usedFallback ? tr.fallbackReason ?? '未知' : null) });
   if (action.type === 'team_select') {
     const review = explainTeamProposal(obs, action.teamIds);
@@ -382,6 +383,8 @@ function answerTeam(game: SimGame, target: AiAnswerTarget, opts: AiAnswerOptions
     : proposal.wentOnMission
       ? `${proposal.approveCount} 票贊成通過 → ${mission ? `${mission.failCount} 張失敗，任務${mission.failed ? '失敗' : '成功'}` : '（沒有任務紀錄）'}`
       : `${proposal.approveCount} 票贊成，沒過`;
+  // 前向推理的分數只在最後派的就是它挑的那一隊時才有意義（後面的步驟可能換了隊）。
+  const fwdKept = fwd?.action.type === 'team_select' && action.type === 'team_select' && fwd.action.teamIds.every((id) => (action as { teamIds: string[] }).teamIds.includes(id));
   const aiReds = redsOn(game, aiSeats);
   const realReds = redsOn(game, realSeats);
 
@@ -396,7 +399,7 @@ function answerTeam(game: SimGame, target: AiAnswerTarget, opts: AiAnswerOptions
       text: `派 ${teamDigits(aiSeats)}`,
       p: aiP === null ? null : r3(aiP),
       rank: aiP === null ? null : rankOf(allP, aiP),
-      forwardScore: tr.usedFallback ? null : r3(tr.chosenScore),
+      forwardScore: !tr || tr.usedFallback || !fwdKept ? null : r3(tr.chosenScore),
     },
     top: {
       metric,

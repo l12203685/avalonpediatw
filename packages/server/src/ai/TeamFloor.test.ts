@@ -92,10 +92,10 @@ describe('開關', () => {
     expect(LEGACY_AGENT_TUNING.teamFloor).toBe(0);
     expect(parseTuningFlag('teamFloor=5')).toEqual({ teamFloor: 5 });
     expect(() => parseTuningFlag('teamFloor=16')).toThrow();
-    const loyal = observationOf(spot('784963', `136, 247, 390, 469, 578, oxx, ${V03}`, '5'));
-    const swap = (obs: PlayerObservation, team: string, teamFloorBits: number) => teamFloorSwap({ ...TABLES.human, teamFloor: teamFloorBits }, obs, ids(team));
-    expect(swap(loyal, '1230', FLOOR_LOYAL_KEY)?.why).toBe('floor');
-    expect(swap(loyal, '1230', FLOOR_LOYAL_REST | FLOOR_PERCIVAL)).toBeNull();
+    const loyal = observationOf(spot('570893', SPOTS[8].record, '4'));
+    const swap = (obs: PlayerObservation, team: string, teamFloorBits: number) => teamFloorSwap({ ...TABLES.bot, teamFloor: teamFloorBits }, obs, ids(team));
+    expect(swap(loyal, '2369', FLOOR_LOYAL_KEY)?.why).toBe('floor');
+    expect(swap(loyal, '2369', FLOOR_LOYAL_REST | FLOOR_PERCIVAL)).toBeNull();
     const certain = observationOf(spot('869154', SPOTS[3].record, '0'));
     expect(swap(certain, '12470', FLOOR_PROVEN)).toMatchObject({ why: 'proven', to: expect.arrayContaining(ids('24570')) });
     expect(swap(certain, '12470', 0)).toBeNull();
@@ -122,7 +122,7 @@ const CH = '0123456789';
 function randomSpot(seed: number, percival: boolean): BuiltScenario | null {
   const rand = rng(seed);
   const pick = (from: string, n: number): string => { const left = [...from]; let out = ''; while (out.length < n) out += left.splice(Math.floor(rand() * left.length), 1)[0]; return out; };
-  const roles = pick(CH, 6);
+  let roles = pick(CH, 6);
   const evil = roles.slice(0, 4);
   const stopRound = 3 + Math.floor(rand() * 3);
   const rows: string[] = [];
@@ -143,7 +143,10 @@ function randomSpot(seed: number, percival: boolean): BuiltScenario | null {
     if (red >= 3 || blue >= 3) return null;
   }
   const seat = CH[leader % 10];
-  if (percival ? seat !== roles[4] : roles.includes(seat)) return null;
+  if (evil.includes(seat)) return null;
+  // 派西、梅林是誰不影響前面的紀錄（任務只看紅方）：派西的題讓隊長當派西。
+  const rest = [...CH].filter((c) => !evil.includes(c) && c !== seat);
+  roles = evil + (percival ? seat + rest[0] : rest[0] + rest[1]);
   try { return spot(roles, rows.join(','), seat); } catch { return null; }
 }
 

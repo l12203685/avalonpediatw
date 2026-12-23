@@ -10,6 +10,7 @@
  *     真人局量過，小幅換隊沒有代價，掉到八成以下的才是問題（33% 對 51%）。所以是下限，不是「永遠派最乾淨的」。
  *  4. 自己確定全好的隊贏過任何其他隊，就算是這一局被否決過的（#656 的照抄規則管的是「比較乾淨」的隊，不是證明的）。
  *  5. 強制局差不多穩時，忠臣先照帶過我、沒被推翻的那支隊（〈第 4 集〉159：帶我的隊長至少和我看法一致）。
+ *     好幾位隊長每一隊都留著的人，忠臣要差得更多才丟（同篇 156）。
  *  6. 照派成功的隊（站長 11/03）在一般提議照舊；強制局、一紅就輸時，和「把自己放進去的最穩隊」比，派比較穩的。
  *
  * 不管：第 1、2 局的一般提議（回應上家）、梅林、紅方、10 人以外的局。不抽亂數；同分先留最多原本的人，再照座位相對位置的雜湊（不看名字）。
@@ -37,7 +38,7 @@ export const FLOOR_PERCIVAL = 4;
 export const FLOOR_PROVEN = 8;
 
 /** 送出的隊至少要有最穩那隊的幾成。 */
-export const FLOOR = { loyalKey: 0.85, percivalKey: 0.9, rest: 0.8 } as const;
+export const FLOOR = { loyalKey: 0.85, percivalKey: 0.9, rest: 0.8, kept: 0.7 } as const;
 /** 差不到一個百分點 = 一樣穩。 */
 const SAME = 0.01;
 const SURE = 1 - 1e-9;
@@ -93,6 +94,13 @@ function teamsThatHeldMe(obs: PlayerObservation): { team: string[]; leader: stri
   return now.filter((v, k) => v.team.includes(me) && v.leader !== me && !v.team.some((id) => v.votes[id] === false)
     && !now.slice(k + 1).some((w) => v.team.includes(w.leader) && !w.team.some((id) => id !== w.leader && v.team.includes(id))))
     .map((v) => ({ team: [...v.team], leader: v.leader })).reverse();
+}
+
+/** 這一局至少三位別的隊長派過，而且每一隊都留著的人（〈第 8 集〉156：幾位隊長都留的人不要隨便丟）。 */
+function keptByLeaders(obs: PlayerObservation): string[] {
+  const others = (obs.voteHistory ?? []).filter((v) => v.round === (obs.currentRound ?? 1) && v.leader !== obs.myPlayerId);
+  if (new Set(others.map((v) => v.leader)).size < 3) return [];
+  return others[0].team.filter((id) => id !== obs.myPlayerId && others.every((v) => v.team.includes(id)));
 }
 
 /** 這個座位、這次提議歸這一步管嗎。 */
@@ -174,8 +182,12 @@ export function teamFloorSwap(tuning: Readonly<Partial<AgentTuning>>, obs: Playe
   // 練習房的拆車故意接受比較不穩的隊（`r1Split85`）：和整隊照派第 1 局的隊比時，用它自己的比例。
   const core = r1Split85Applies(full, obs) ? r1SplitCore85(obs, tuning.r1Split85Scope ?? 0) : null;
   const split = core !== null && !holds(sent, core);
+  // 忠臣送出的隊留著好幾位隊長都留的人：要丟掉他們，得差得更多。
+  const group = loyal && sent.includes(me) ? keptByLeaders(obs) : [];
+  const keeps = group.length >= 2 && holds(sent, group);
+  const ratio = (t: readonly string[]): number => Math.min(base, split && holds(t, core) ? tuning.r1Split85 ?? 0 : 1, keeps && !holds(t, group) ? FLOOR.kept : 1);
   const from = worth(sent, mine);
-  const short = pool.filter((c) => c.p >= mine && from < (split && holds(c.team, core) ? Math.min(base, tuning.r1Split85 ?? 0) : base) * c.worth - 1e-9);
+  const short = pool.filter((c) => c.p >= mine && from < ratio(c.team) * c.worth - 1e-9);
   if (short.length === 0) return null;
   const top = Math.max(...short.map((c) => c.worth));
   const bins = consensusTierGuard(full, obs, sent);

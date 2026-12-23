@@ -344,9 +344,9 @@ describe('AgentTuning — flags', () => {
       'showBadRules=1',
       'tailClean52=2',
       'tailFirstVote=3', // 投票先看尾家（#678；百科 wiki-206、207、148）
-      'teamFloor=15', // 最後送出的隊不能比最穩的隊差太多（#678；百科 wiki-206、207、224）
       'tailRedNoVouch45=0.5',
       'teamDominanceGate',
+      'teamFloor=15', // 最後送出的隊不能比最穩的隊差太多（#678；百科 wiki-206、207、224）
       'teamReuse',
       'viewpoint53=3',
       'viewpointPow53=0.5',
