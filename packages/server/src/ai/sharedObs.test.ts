@@ -8,7 +8,8 @@ import { buildCertainty, buildPublicCertainty } from './belief/Certainty';
 import { ironViewNow } from './IronRead';
 import { clearRound50Cache, lakeReads50, proposalReads50, rationalityFeatures50 } from './Round50';
 import { buildScenario, observationOf, type ScenarioAsk, type ScenarioFixture } from './scenarios/scenarioSuite';
-import { clearSharedRecords, MAX_RECORDS, obsContentOf, publicFactsOf, publicRecordOf, sharedRecordCount } from './sharedObs';
+import { HeuristicAgent } from './HeuristicAgent';
+import { clearSharedRecords, dropWithGame, MAX_RECORDS, obsContentOf, publicFactsOf, publicRecordOf, sharedRecordCount } from './sharedObs';
 import type { PlayerObservation } from './types';
 
 // 0 刺客、7 莫甘娜、8 莫德雷德、6 奧伯倫、4 派西、3 梅林
@@ -94,6 +95,15 @@ describe('認內容', () => {
     expect(sharedRecordCount()).toBe(MAX_RECORDS);
     clearSharedRecords();
     expect(sharedRecordCount()).toBe(0);
+  });
+
+  it('一局打完全部放掉，別的模組登記的表也是', () => {
+    const a = voteBy('1');
+    const before = numbersOf(a);
+    const table = dropWithGame(new Map([['x', 1]]));
+    new HeuristicAgent(a.myPlayerId).onGameEnd(a, true);
+    expect([sharedRecordCount(), table.size]).toEqual([0, 0]);
+    expect(numbersOf(clone(a))).toEqual(before);
   });
 });
 

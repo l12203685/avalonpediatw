@@ -14,6 +14,7 @@
  */
 import type { PlayerObservation } from './types';
 import { BETA_TEAM_50, proposalReads50, type ProposalRead50 } from './Round50';
+import { dropWithGame } from './sharedObs';
 
 export interface ViewpointTerm53 {
   /** 隊長的位元。 */
@@ -38,7 +39,7 @@ export interface ViewpointTerm53 {
  * 一張 8KB，只留最近 `SHARED_MAX` 次提議（一局大約 15–25 次）。
  */
 const SHARED_MAX = 256;
-const shared = new Map<ProposalRead50, { pl: Float64Array; sums: Float64Array | undefined }>();
+const shared = dropWithGame(new Map<ProposalRead50, { pl: Float64Array; sums: Float64Array | undefined }>());
 
 function sharedOf(r: ProposalRead50, seats: number): { pl: Float64Array; sums: Float64Array | undefined } {
   let t = shared.get(r);

@@ -25,6 +25,7 @@ import type { AvalonAgent, PlayerObservation, QuestRecord, VoteRecord } from '..
 import { SelfPlayEngine } from '../ai/SelfPlayEngine';
 import { gameIdOf } from '../ai/gameId';
 import { releaseSpectrumGame } from '../ai/consensus/SpectrumMachine';
+import { clearSharedRecords } from '../ai/sharedObs';
 import { seededRandom, withSeededRandom } from '../ai/benchmark/agreement';
 import {
   explainAssassination,
@@ -650,5 +651,6 @@ async function playOnce(roomManager: RoomManager, args: MyKnightSelfGameArgs, op
     engine.cleanup();
     // 這一局的推理快取（一局一份，#435）用不到了：馬上放掉，不留到被別的局擠掉（找 spot 一批會打好幾十局）。
     releaseSpectrumGame(gameIdOf(room));
+    clearSharedRecords();
   }
 }

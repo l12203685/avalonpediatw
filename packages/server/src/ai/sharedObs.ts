@@ -115,5 +115,9 @@ export function obsContentOf(obs: PlayerObservation, table = true): ObsContent {
 /** 現在留著幾個時刻（測試、量記憶體用）。 */
 export function sharedRecordCount(): number { return records.size; }
 
-/** 全部放掉（測試、量記憶體用）。 */
-export function clearSharedRecords(): void { records.clear(); facts.clear(); }
+const tables: { clear(): void }[] = [];
+/** 別的模組照內容認、自己有上限的表：一局打完跟著一起放掉。 */
+export function dropWithGame<T extends { clear(): void }>(table: T): T { tables.push(table); return table; }
+
+/** 一局打完：全部放掉。別的房間還在打也沒關係，只是重算。 */
+export function clearSharedRecords(): void { records.clear(); facts.clear(); for (const t of tables) t.clear(); }

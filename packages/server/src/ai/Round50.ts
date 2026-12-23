@@ -32,7 +32,7 @@ import { bayesOptionsOf, bayesWorlds, type BayesOptions } from './belief/BayesBe
 import { analyzeGoodLake } from './GoodLakeInfo';
 import { returnLakeOptions } from './belief/Certainty';
 import { successfulTeamReuse } from './assassin/VisibleRedProposals';
-import { publicRecordOf, type PublicRecord } from './sharedObs';
+import { dropWithGame, publicRecordOf, type PublicRecord } from './sharedObs';
 
 /** 每一次提議的不合理度上限（nats；含確定紅的隊在後驗下幾乎是 0）。 */
 export const D_CAP = 4;
@@ -172,7 +172,7 @@ export interface LakeRead50 {
   d: number;
 }
 
-const cache = new Map<string, ProposalRead50 | LakeRead50 | null>();
+const cache = dropWithGame(new Map<string, ProposalRead50 | LakeRead50 | null>());
 const CACHE_MAX = 60000;
 function remember<T extends ProposalRead50 | LakeRead50 | null>(key: string, value: T): T {
   if (cache.size >= CACHE_MAX) cache.clear();

@@ -27,6 +27,7 @@ import { AVALON_CONFIG, type Role } from '@avalon/shared';
 import type { PlayerObservation } from '../types';
 import type { BayesOptions } from '../belief/BayesBelief';
 import { missionFailed } from '../missionFacts';
+import { dropWithGame } from '../sharedObs';
 import { bitOf, flowOfObs, maskOf, popcount, questsBefore, sameFactsBefore, type Flow } from './flow';
 import { FEATURE_NAMES, FlowFeatures, N_BASE, N_EXTRA, ROLE_CLASSES, type RoleClass } from './voteFeatures';
 import { P_CLIP, readerFor, type PolicyModel } from './policyModel';
@@ -630,6 +631,7 @@ const mixFlowReaders = new WeakMap<FlowFeatures, RoleMixtureReader>();
 
 interface Entry { key: string; sigs: string[]; ff: FlowFeatures; quests: number; lakes: number }
 const recent: Entry[] = [];
+dropWithGame({ clear: () => { recent.length = 0; } });
 const MAX_ENTRIES = 24;
 const voteSig = (v: PlayerObservation['voteHistory'][number]): string =>
   `${v.round}|${v.attempt}|${v.leader}|${v.team.join(',')}|${Object.keys(v.votes).sort().map((k) => `${k}${v.votes[k] ? '+' : '-'}`).join('')}`;
