@@ -364,7 +364,7 @@ AI騎士 擂台白名單（`arena/knobs.ts`，現在 19 個）在第二階段改
 | `tailClean52` | main | 2 | 合併 | P2 | 站長 11/19 派西 1-5／2-5 用最乾淨的隊；P2 | 讀：Round52；量測：採用、中性 | 是 |  |
 | `merlinKnownRed54` | main | 7 | 由原則取代 | L0 | 站長「這種 bug 蠻嚴重的」：梅林不把出過失敗的可見紅放上隊＝鐵邏輯（他自己視角的鐵紅） | 讀：Round54；量測：採用 | 是 |  |
 | `failedReuse54` | main | 0 | 刪除 | C4 | 預設關、量過不採用；正式預設、AI騎士名冊、RSI、真人桌、腳本都沒用；不是站長提出 | 讀：ForwardAgent、Round54 | 否 | 是 |
-| `exactPick53` | main | 0 | 由原則取代 | C1 | 站長 11/19 精確挑隊（只剩腳本）；五格決策涵蓋 | 讀：Round53；用到：腳本 | 是 |  |
+| `exactPick53` | main | 3（2026-12-23 起，#657；之前 0） | 由原則取代 | C1 | 站長 11/19 精確挑隊（模式 1、2 只剩腳本）；模式 3（站長 12/17「忠臣不派到姆指的機會跟思維要更高」）只給忠臣，守五格的組成、明顯比較乾淨才換（`LOYAL_VIEW.md` §17） | 讀：Round53；用到：正式預設、腳本 | 是 |  |
 | `viewpoint53` | main | 3 | 合併 | B3 | 站長 11/19「1-1～1-4 都跟 1-5 一樣」：隊長視角讀法；B3 本體 | 讀：BayesBelief、Round50、Round70 等 5 檔；用到：真人桌、腳本 | 是 |  |
 | `copyDiscount55` | main | 0 | 合併 | B2 | 站長 11/19 第一、二局任務結果合起來看：照派的提議打折；B2 | 讀：BayesBelief、humanProfile、read97；用到：真人桌、腳本 | 是 |  |
 | `copyRepeat55b` | main | 0 | 合併 | B2 | 同一隊第二次照派打折；B2 | 讀：BayesBelief、humanProfile；用到：真人桌、腳本 | 否 |  |

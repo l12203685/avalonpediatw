@@ -48,12 +48,13 @@ import { AVALON_CONFIG } from '@avalon/shared';
 import { IRON_TRACE, enforceIronRules, ironFixDeclare, ironGateStats, ironLakeTargets } from './IronGate';
 import { consensusActRB, consensusStats, machineOf } from './consensus/ConsensusTeam';
 import type { MachineState } from './consensus/SpectrumMachine';
+import { exactPick53Team } from './Round53';
 import { clearInfo97, infoText97, lastInfo97 } from './info/core97';
 import { scoreAssassinCandidates } from './assassin/AssassinModel';
 import { merlinPickFacts } from './redAssassinTalk';
 import { adjustedProbabilities, doomedTierCandidates, tierCandidates, visibleRedEvidence } from './assassin/VisibleRedProposals';
 import {
-  type PlainKind, type PlainReason, type SeatWhy, plainActionTxt, plainAlliesOn, plainKnow, plainMismatch, plainMostSuspected, plainReadMerlin, plainReadRed, plainRuleText,
+  type PlainKind, type PlainReason, type SeatWhy, plainActionTxt, plainAlliesOn, plainKnow, plainMismatch, plainMissionsOn, plainMostSuspected, plainReadMerlin, plainReadRed, plainRuleText,
   plainScored, plainSeat, plainSeatFacts, plainSeats, plainSecondProposal, plainTeamCompare, plainTeamSteps, readBasis, seesAllies, teamStepLabels, unknownTeamSteps,
   voteKindTxt,
 } from './explainPlain';
@@ -635,7 +636,10 @@ function replayPath(
     // 共識層（`ForwardAgent.act` 的最後一步）在軌跡之後還會把贊成改成反對：照改過的票說（區間判斷又換回贊成的，下面照區間判斷說；
     // 沒有換回來、最後卻投了贊成 = 引擎以外的層換的，對不上）。
     const consensusNo = traced.type === 'team_vote' && traced.vote && consensusRejects(shadow.tuning, obs, traced);
-    const action: AgentAction = consensusNo ? REJECT : traced;
+    // `exactPick53=3`（Round53.ts，只給忠臣）：忠臣隊長在 act1 最後一步把前向推理的隊換成自己後驗明顯比較乾淨的隊（HeuristicAgent.act1 同一個順序）。
+    // 舊的模式 1、2（預設沒開；同分抽亂數、也給派西）重播不跟。
+    const exact = obs.gamePhase === 'team_select' && shadow.tuning.exactPick53 === 3 ? exactPick53Team(shadow.tuning, obs, traced) : traced;
+    const action: AgentAction = consensusNo ? REJECT : exact;
     const desc = consensusNo ? LATER_VOTE : trace.chosen.description;
     const summary = typeof trace.summary === 'string' ? trace.summary : '';
     seen(action, desc, summary);
@@ -668,6 +672,15 @@ function replayPath(
         if (sameAction(final, iv)) return { rule, mismatch: !sameAction(iv, real), derived: p !== null, plain: p ? loyalIntervalPlain(obs, p) : '忠臣照區間判斷挑隊' };
         return { rule: `${rule}；鐵邏輯檢查再換：${ironExplain(obs, final)}`, mismatch: !sameAction(final, real), plain: ironPlain(obs, final) };
       }
+    }
+    // 忠臣精確挑隊（`exactPick53=3`）換了前向推理的隊、區間判斷法（上一段）沒有再換：說是這一步。之後 act0 的幾步只給派西，忠臣只剩鐵邏輯。
+    if (obs.gamePhase === 'team_select' && action !== traced && action.type === 'team_select' && shadow.tuning.exactPick53 === 3 && obs.myRole === 'loyal') {
+      const final = ironFinal(obs, action);
+      const rule = '忠臣精確挑隊（exactPick53）：含自己、守得住前面規則的隊裡，照自己讀到的公開紀錄最可能全好的一隊';
+      const missions = plainMissionsOn(obs, action.teamIds);
+      const plain = `把任務結果、派隊、投票一起看，它能派的隊裡這一隊最可能全好${missions ? `：${missions}` : ''}`;
+      if (sameAction(final, action)) return { rule, mismatch: !sameAction(action, real), plain };
+      return { rule: `${rule}；鐵邏輯檢查再換：${ironExplain(obs, final)}`, mismatch: !sameAction(final, real), plain: ironPlain(obs, final) };
     }
     // 同一套讀法的投票（`loyalInterval` 位元 2）：讀法說得清楚、換了票時說是這一步。
     if (obs.gamePhase === 'team_vote' && action.type === 'team_vote') {
