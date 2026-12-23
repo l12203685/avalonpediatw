@@ -343,6 +343,7 @@ describe('AgentTuning — flags', () => {
       'saveTime91=1', // 第 91 回合（像真人）
       'showBadRules=1',
       'tailClean52=2',
+      'tailFirstVote=3', // 投票先看尾家（#678；百科 wiki-206、207、148）
       'tailRedNoVouch45=0.5',
       'teamDominanceGate',
       'teamReuse',
