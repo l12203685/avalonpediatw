@@ -33,14 +33,8 @@ import { analyzeGoodLake, pickGoodLakeTargetInfoMax } from './GoodLakeInfo';
 import { untaintedLakePick51 } from './Round51';
 import { lakeChain68Pick } from './Round68';
 import { lookahead91LakeTarget } from './Round91';
-import { pickGoodLakeTargetEntropy } from './BlueRound30';
-import { pickGoodLakeTargetChain } from './BlueRound32';
-import { goodLake39Pick } from './BlueRound39';
-import { goodLake41Pick } from './BlueRound41';
 import { percivalThumbLake1129 } from './PracticeFix1129';
 import { exposedRed, observerLakeTargets } from './ObserverRules';
-import { percivalRead39 } from './BlueRound39Percival';
-import { goodLakeHumanPool } from './BlueRound38';
 import { claimPossibleForGoodHolder, returnLakeOptions } from './belief/Certainty';
 import { redLakeDisguiseNow } from './Round50';
 import { redLakePlan92 } from './Round92';
@@ -49,7 +43,6 @@ import { lakeTwoFailFilter } from './LakeTwoFail';
 import { merlinLakeMix82Now } from './Round82';
 import { consensusLakeRB, lakeOffIron } from './consensus/ConsensusTeam';
 import { LAKE_PICK, lakeValueChoice, lakeValueOn, type LakeChoice } from './LakeValue';
-import { tailLakeTargetWC } from './wikicov/TailLake';
 
 type Camp = 'good' | 'evil';
 
@@ -138,17 +131,11 @@ export function deriveValidLakeTargets(
  */
 export function goodLakeAvoidSet(
   obs: PlayerObservation,
-  tuning: Pick<AgentTuning, 'percivalBlueLake'> & Partial<Pick<AgentTuning, 'percivalLakeGuard39'>> = getDefaultAgentTuning(),
+  tuning: Pick<AgentTuning, 'percivalBlueLake'> = getDefaultAgentTuning(),
 ): Set<string> {
   const avoidSet = new Set<string>(obs.knownEvils);
   if (!tuning.percivalBlueLake) {
     for (const wizardId of obs.knownWizards ?? []) avoidSet.add(wizardId);
-  }
-  // Round 39 `percivalLakeGuard39` (lp39 LH-11 / PL-01; owner item, measured only): Percival does not lake the thumb his
-  // round-39 read gives as Morgana at confidence >= 0.7 (below that both thumbs stay ordinary candidates).
-  if ((tuning.percivalLakeGuard39 ?? 0) > 0 && obs.myRole === 'percival' && (obs.seatTeam ?? obs.myTeam) === 'good') {
-    const rd = percivalRead39(obs);
-    if (rd?.unfav && rd.conf >= 0.7) avoidSet.add(rd.unfav);
   }
   return avoidSet;
 }
@@ -249,14 +236,9 @@ function pickLakeTargetForTeamBase(
     if (back.length > 0) return back[0];
   }
   // `lakeNoTwoFailTeam`（LakeTwoFail.ts；wiki-147 十【邏輯】、wiki-206 2-5 之後的湖中推理表）：忠臣、派西持湖不往自己坐過的兩張失敗隊湖。
-  // 還湖之後（還湖是被宣紅的持湖者一定要做的事，不被這條拿掉）、所有好人湖的路徑之前（拇指湖、前瞻、湖中鏈、熵、第 39／41 回合、共同資訊）；
+  // 還湖之後（還湖是被宣紅的持湖者一定要做的事，不被這條拿掉）、所有好人湖的路徑之前（拇指湖、答案會改變下一隊的人、前瞻、共同資訊）；
   // 全部被濾掉時照原本的名單。
   if (holderTeam === 'good') validTargets = lakeTwoFailFilter(tuning, obs, validTargets).kept;
-  // 百科覆蓋缺口 7 `wcTailLakeWC`（wikicov/TailLake.ts；百科 W147-6、W147-27）：紅方兩勝或最後一湖，下一局的尾家可疑就湖他（定尾派）。關著：不變。
-  if (holderTeam === 'good' && (tuning.wcTailLakeWC ?? 0) > 0) {
-    const tail = tailLakeTargetWC(tuning, obs, validTargets);
-    if (tail !== null) return tail;
-  }
 
   if (!isSmartLakeEnabled()) {
     // Legacy: good picks knownEvils[0] (useless), evil picks random.
@@ -301,39 +283,23 @@ function pickLakeTargetForTeamBase(
     // precedence over goodLakeTargetMostSuspicious; falls through to it
     // (or to the legacy rule) only when no evil set is consistent with
     // the record. Deterministic; no Math.random.
-    // ── AgentTuning.goodLakeEntropy（第 30 回合；Edward 2026-11-05）── expected gain of the table's public information,
-    // the holder's own trustworthiness included (BlueRound30.publicLakeGain).
-    // ── AgentTuning.goodLakeChain（第 32 回合；Edward 2026-11-05「好人湖中鏈」）── the table's public information over every
-    // remaining lake (the laked seat holds the next one; each holder's trustworthiness in every declaration; BlueRound32).
-    // ── AgentTuning.lookahead91（第 91 回合；路線圖 Phase D）── 2 層前瞻選湖（資訊增益 × 對手拿湖反制）。
     // ── AgentTuning.practiceFix1129 bit 2（PracticeFix1129.ts；站長 2026-11-29 裁定）── 兩根拇指、讀成梅林的那根坐過失敗的任務 → 湖他（宣藍傳出公共資訊）。
     const thumbLake = percivalThumbLake1129(tuning, obs, unknownCandidates);
     if (thumbLake !== null) return thumbLake;
     // ── AgentTuning.lakeValue 位元 1（LakeValue.ts；百科 wiki-147、wiki-206，站長 12/23）── 湖「答案會改變下一隊」的人。
     const valued = goodLakeChoice(tuning, obs, unknownCandidates);
     if (valued !== null) return valued.pick.id;
+    // ── AgentTuning.lookahead91（第 91 回合；路線圖 Phase D）── 2 層前瞻選湖（資訊增益 × 對手拿湖反制）。
     const la91Lake = lookahead91LakeTarget(tuning, obs, unknownCandidates);
     if (la91Lake !== null) return la91Lake;
-    const chainPick = pickGoodLakeTargetChain(tuning, obs, unknownCandidates);
-    if (chainPick !== null) return chainPick;
-    const entropyPick = pickGoodLakeTargetEntropy(tuning, obs, unknownCandidates);
-    if (entropyPick !== null) return entropyPick;
-    // ── AgentTuning.goodLake41（第 41 回合；BlueRound41.ts）── 湖中分數（資訊 ＋ 權重 × 好人機率）照局勢的人選範圍；同分不用亂數、不用座位。
-    const lake41 = goodLake41Pick(tuning, obs, unknownCandidates);
-    if (lake41 !== null) return lake41;
-    // ── AgentTuning.goodLake39（第 39 回合；BlueRound39.ts）── 第 1、2 湖照比分順序的分類、不湖出過兩張失敗的隊、同分不照座位序。
-    const lake39 = goodLake39Pick(tuning, obs, unknownCandidates);
-    if (lake39 !== null) return lake39;
     if (tuning.goodLakeInfoMax) {
-      // Round 38 `goodLakeHuman` / `percivalLakeNoMorgana` (BlueRound38.ts): the holder's candidates, then the same common-information pick.
-      const humanPool = goodLakeHumanPool(tuning, obs, unknownCandidates);
       // Round 68 `lakeChain68` (Round68.ts): candidates who sat on a mission with fail cards docked, the trust term reweighted — scoped by score state.
-      const chain68 = lakeChain68Pick(tuning, obs, humanPool, (o, c) => analyzeGoodLake(o, c));
+      const chain68 = lakeChain68Pick(tuning, obs, unknownCandidates, (o, c) => analyzeGoodLake(o, c));
       if (chain68 !== null) return chain68;
       // Round 51 B `lakeUntainted51` (Round51.ts): a loyal holder's score is docked for candidates who sat on a failed mission.
-      const untainted = untaintedLakePick51(tuning, obs, humanPool, (o, c) => analyzeGoodLake(o, c));
+      const untainted = untaintedLakePick51(tuning, obs, unknownCandidates, (o, c) => analyzeGoodLake(o, c));
       if (untainted !== null) return untainted;
-      const pick = pickGoodLakeTargetInfoMax(obs, humanPool, undefined, tuning.goodLakeTieSpread || (tuning.goodLakeHuman ?? 0) > 0 ? Math.random : undefined);
+      const pick = pickGoodLakeTargetInfoMax(obs, unknownCandidates, undefined, tuning.goodLakeTieSpread ? Math.random : undefined);
       if (pick !== null) return pick;
     }
     // ── AgentTuning.goodLakeTargetMostSuspicious (2026-10-12) ──

@@ -1939,7 +1939,7 @@ function leadTemperOf(x: number): Pick<BayesOptions, 'leadVoteTemper' | 'leadPro
 }
 
 /**
- * Round 30 `goodLakeEntropy`: the posterior's worlds (red-set bitmasks over the viewer's seats) and their weights, plus the
+ * The posterior's worlds (red-set bitmasks over the viewer's seats) and their weights, plus the
  * probability a RED holder declares "evil" about a target (the red-lake cell the posterior reads; a good holder is truthful).
  */
 export function bayesWorlds(obs: PlayerObservation, opts: Readonly<BayesOptions> = {}): { worlds: readonly number[]; wts: readonly number[]; bitOf: (id: string) => number; redLakeEvil: (targetRed: boolean) => number } {

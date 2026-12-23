@@ -9,7 +9,6 @@
  *   - `standing47`：桌面地位——別人的提議放他進隊的比例（第 1 局起全部的提議，不算他自己派的）；分三段。
  *   - `respectRead47`：不參考前面提議的隊長（同一局第 2–4 次提議，隊上除了自己沒有任何前面提議過的人）。
  *   - `r1SuccessTrust47`：第 1 局成功的隊員在第 2、3 局的讀法（站長說「不要過度相信」；殘差權重的方向照資料，見 `W47`）。
- *   - `lakePlanLead47`：持湖者當隊長、這局之後還有湖：在「夠乾淨」的隊裡（乾淨機率 ≥ 最乾淨 − ε），挑任務結果出來之後湖的資訊量期望值最高的隊。
  *   - `goodCleanLeadR4Fix47`：第 4 局（10 人局要兩張失敗）「最乾淨」改成「少於兩紅的機率最高」（11/21 百科AI 作答發現：一紅的隊過了也不會失敗）。
  *
  * 權重（對數勝算，紅 > 0）照第 1E 節用真人局擬合：`scripts/fitRound47.ts` 在真人局的忠臣決策點，把真紅對「預設後驗的 logit ＋ 這些特徵」
@@ -158,35 +157,3 @@ export function lakeAfterThisRound(obs: PlayerObservation): boolean {
   return r >= 2 && r <= 4 && obs.playerCount >= 7;
 }
 
-const h2 = (p: number): number => (p <= 0 || p >= 1 ? 0 : -(p * Math.log2(p) + (1 - p) * Math.log2(1 - p)));
-
-/**
- * `lakePlanLead47`：持湖者派這隊、任務結果出來之後，湖能拿到的資訊量期望值。任務結果照「紅都出失敗」近似（失敗張數 = 隊上紅數，
- * 超過一個紅的都算同一種「兩張以上」），每種結果下挑可以湖的人裡最不確定的一個（二元熵最大），對結果的機率加權。
- */
-export function lakePlanValue47(ww: Weighted47, obs: PlayerObservation, team: readonly string[]): number {
-  const me = obs.myPlayerId;
-  const used = new Set<string>([...(obs.lakeHistory ?? []).flatMap((l) => [l.holderId, l.targetId]), me]);
-  const first = obs.voteHistory[0]?.leader;
-  if (first && (obs.lakeHistory ?? []).length === 0) {
-    const ids = obs.allPlayerIds;
-    used.add(ids[(ids.indexOf(first) - 1 + ids.length) % ids.length]);
-  }
-  const targets = obs.allPlayerIds.filter((id) => !used.has(id));
-  if (targets.length === 0) return 0;
-  const mask = team.reduce((m, id) => m | ww.bitOf(id), 0);
-  const groups = new Map<number, { p: number; red: number[] }>();
-  ww.worlds.forEach((w, i) => {
-    const o = Math.min(popcount(w & mask), 2);
-    let g = groups.get(o);
-    if (!g) { g = { p: 0, red: targets.map(() => 0) }; groups.set(o, g); }
-    g.p += ww.wts[i];
-    targets.forEach((t, j) => { if ((w & ww.bitOf(t)) !== 0) g!.red[j] += ww.wts[i]; });
-  });
-  let v = 0;
-  for (const g of groups.values()) {
-    if (g.p <= 0) continue;
-    v += g.p * Math.max(...g.red.map((r) => h2(r / g.p)));
-  }
-  return v;
-}
