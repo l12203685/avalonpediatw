@@ -1,8 +1,10 @@
 name: Test & Lint
 
 on:
+  # claude/** 只在開了 PR 時跑（PR 那一次測的是和 main 合起來的樣子）；推送再跑一次是同樣的測試，只會讓大家多排隊。
+  # 還沒寫完想先跑：開草稿 PR。
   push:
-    branches: [main, 'claude/**', 'gpt/**']
+    branches: [main, 'gpt/**']
     paths-ignore:
       - '**.md'
       - 'docs/**'
