@@ -1451,7 +1451,8 @@ export function formatReveal(input: RevealInput): string {
     const said = l.claim === 'evil' ? '說是紅' : l.claim === 'good' ? '說是好人' : '沒有宣告';
     parts.push({ text: `真人：${seatLabel(l.holderSeat)} 湖 ${seatLabel(l.realTarget)}，${said}（其實是${l.realRed ? '紅' : '好人'}）` });
     if (!input.everyone && l.mine) {
-      parts.push({ text: `${l.mine.coAnswer ? '這題' : '你'}湖 ${seatLabel(l.mine.target)}（${l.mine.red ? '紅' : '好人'}）${l.mine.target === l.realTarget ? '＝真人' : ''}` });
+      // 跟刺殺題那一行一樣：看的人是代答者、或那一次是代答湖的 → 「這題」（#574）。
+      parts.push({ text: `${input.coAnswer || l.mine.coAnswer ? '這題' : '你'}湖 ${seatLabel(l.mine.target)}（${l.mine.red ? '紅' : '好人'}）${l.mine.target === l.realTarget ? '＝真人' : ''}` });
     }
   }
   if (input.playerSpot) parts.push({ text: playerSpotLine(input.playerSpot, input.platform) });
