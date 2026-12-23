@@ -441,6 +441,7 @@ function tailFirstTxt(why: string, obs: PlayerObservation): string {
   const tail = id === null ? '尾家' : id === obs.myPlayerId ? '尾家（它自己）' : `尾家 ${plainSeat(obs, id)}`;
   const two = failsNeeded(obs) >= 2;
   const on = `它在隊上${two ? '；第 4 局要兩張失敗，怕的是兩個紅方同車' : ''}`;
+  const ownLater = [1, 2, 3, 4].some((o) => o <= 4 - (obs.failCount ?? 0) && leaderAhead(obs, o) === obs.myPlayerId);
   switch (why) {
     case 'asLoyal': return (obs.proposedTeam ?? []).includes(obs.myPlayerId)
       ? '只有它自己看得出這隊可疑，坐在同一個位置的忠臣看不出來；紅方還沒兩勝，這時內黑等於告訴別人它分得出拇指，所以照正常票贊成'
@@ -448,7 +449,7 @@ function tailFirstTxt(why: string, obs: PlayerObservation): string {
     case 'normalOn': return `${on}；後面的隊長一路到${tail}，看不出會派出明顯更可靠的隊，所以照正常票贊成`;
     case 'idleOn': return `${on}；場外還沒有會來的白球，它反對也改變不了結果，內黑只是多給別人線索，所以照正常票贊成`;
     case 'calmOn': return `${on}；後面也許派得出更可靠的隊，但紅方還沒兩勝、差得也不多，這時候內黑只是多給別人線索，所以照正常票贊成`;
-    case 'doubtOn': return `${on}；這隊有它懷疑的人，可是後面的隊長一路到${tail}也都可疑，把這一局留給他們不會比較好，所以照正常票贊成`;
+    case 'doubtOn': return `${on}；這隊有它懷疑的人，可是後面${ownLater ? '其他隊長也都可疑，它自己也派不出更可靠的隊' : `的隊長一路到${tail}也都可疑`}，等下去不會比較好，所以照正常票贊成`;
     case 'keepOwn': return `${on}；這一局後面會輪到它自己當隊長，它派得出比這隊更可靠的隊：否決只是多一次提議，所以內黑，留給自己派`;
     case 'keepTail': return `${on}；${tail}可以信任，他派的隊會比這隊可靠：否決只是多一次提議，所以內黑，把任務留給尾家（保尾）`;
     case 'suspect': return `這隊${two ? '可能有兩個紅方同車' : '有它懷疑的人'}，讓後面的隊長重派會比較可靠，所以內黑`;
