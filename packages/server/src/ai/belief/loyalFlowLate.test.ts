@@ -1,7 +1,11 @@
+import fs from 'fs';
+import path from 'path';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_AGENT_TUNING, describeAgentTuning, LEGACY_AGENT_TUNING, parseTuningFlag } from '../AgentTuning';
 import { campOf } from '../benchmark/sheetsReplay';
-import { answerScenario, buildScenario, observationOf, type ScenarioAsk, type ScenarioFixture } from '../scenarios/scenarioSuite';
+import { tuningForOpponent } from '../humanProfile';
+import { answerScenario, buildScenario, observationOf, type ScenarioAsk, type ScenarioFile, type ScenarioFixture } from '../scenarios/scenarioSuite';
+import { rationalityAdj50, W50_ALL } from '../Round50';
 import type { PlayerObservation } from '../types';
 import { baseActStats, baseActValues, baseActLive, bayesOptionsOf, bayesWorlds } from './BayesBelief';
 import { lateClasses, loyalFlowItems, loyalFlowLogs, LOYAL_FLOW_TABLE_PRIOR, LOYAL_FLOW_VIEW_ONCE, type LoyalFlowItem } from './loyalFlowView';
@@ -37,7 +41,7 @@ const EVEN = ['123 456+', 'ooo', '2347 56+', 'ooox', '0>1 o'];
 const RED2_ROLES = '279038';
 const RED2 = ['123', '234', '345', '456', '125', 'oox', '3468', '3789', '3458', '6789', '4670', 'ooox', '0>3 o'];
 const SPOT_35 = [...RED2, '1389', '2389 70+ 38-', '3458', '1348'];
-// 1:2，第 4 局（要兩張失敗）4-3：14567 被 0 外白、1 內黑。
+// 1:2，第 4 局（要兩張失敗）4-2：14567 被 0 外白、1 內黑。
 const R4_12 = ['145 368+', 'ooo', '2345 16+', 'ooox', '0>4 o', '3459 18+', 'ooox', '4>6 o', '13456', '14567 0+ 1-'];
 // 2:2，第 5 局尾家 1：7 外灑 24569，0 外白，4、5 內黑。
 const R5_22 = [...R4_12, '13568 4+', 'ooooo', '6>8 o', '24569 0+ 45-'];
@@ -107,8 +111,9 @@ describe('loyalFlowLate：第 3–5 局的隊長與外白照同一套讀法讀',
     }
   });
   it('外白的隊後來失敗，不讀成外白的人是紅（第 3 局起外白提前出發的隊約一半會失敗）；第 2 局照讀', () => {
+    // 出過任務的隊由任務結果讀：那一張外白這一層整張不讀。
     const late = itemsOf(seenBy(R, [...BLUE2, '1238 79+', 'ooox', '1>5 o'], '5'));
-    expect(late.some((x) => x.act === '3-1:P7')).toBe(true);
+    expect(late.some((x) => x.act === '3-1:P7')).toBe(false);
     expect(late.some((x) => x.term === 'pushedFail')).toBe(false);
     expect(itemsOf(seenBy(R, [...EVEN, '1356'], '4')).filter((x) => x.term === 'pushedFail').map((x) => x.a).sort()).toEqual([P('5'), P('6')]);
   });
@@ -195,6 +200,20 @@ describe('loyalFlowLate：任務、湖的結果排在派票前面', () => {
     expect(termsAt(seenBy(R, [...BLUE2, '1234 8+'], '5'), '3-1:P8')).toEqual([]);
     expect(termsAt(seenBy(R, [...BLUE2, '1237 8+'], '5'), '3-1:P8')).toContain('tailGrab');
   });
+  it('出過任務的隊由任務結果讀：3-1 通過、出任務之後，那一次的外白和外灑一項都不讀（成功、失敗都一樣）；沒通過的照讀', () => {
+    const went = (cards: string): PlayerObservation => seenBy(R, [...EVEN, '1258 679+', cards, '1>5 o'], '0');
+    for (const cards of ['oooo', 'ooox']) for (const c of '3679') expect(termsAt(went(cards), `3-1:${P(c)}`)).toEqual([]);
+    const refused = seenBy(R, [...EVEN, '1258 6+ 5-'], '0');
+    for (const c of '36') expect(termsAt(refused, `3-1:${P(c)}`)).toContain(`washTail/${P('7')}`);
+    // 第 1、2 局出過任務的隊照舊讀。
+    expect(itemsOf(seenBy(R, [...EVEN, '1356'], '4')).some((x) => x.act === `2-1:${P('5')}`)).toBe(true);
+  });
+  it('沒得挑的時候（0:2 只有 1、2、3、6 沒上過失敗任務）派的正好是這四個人 = 照著結果走，不讀成洗尾；換一個被點名的 8 才讀', () => {
+    const red2 = (team: string): PlayerObservation => seenBy(R, ['459 1236+', 'oox', '4780 1236+', 'ooox', '0>3 o', `${team} 4+ 1-`], '6');
+    expect(lateClasses(red2('1236'), 3).noChoice).toBe(true);
+    expect(termsAt(red2('1236'), '3-1:P4')).toEqual([]);
+    expect(termsAt(red2('1238'), '3-1:P4')).toContain(`washTail/${P('7')}`);
+  });
   it('放行結果支持的隊不算「這一桌多常外白」：後面那一張外白的份量不變', () => {
     const w = (first: string): number => itemsOf(seenBy(R, [...BLUE2, first, '1237 9+'], '5')).find((x) => x.act === '3-2:P9' && x.term === 'hostile')!.w;
     expect(w('1234 678+ 12-')).toBe(w('1234'));
@@ -262,6 +281,8 @@ describe('loyalFlowLate：看尾家的動作', () => {
     expect([other.act, other.mode, other.b, other.w < 0]).toEqual(['4-2:P1', 'xor', P('8'), true]);
     // 別人看同一局：尾家 5 上過失敗的 125。
     expect(keep(SPOT_35, '4')).toBeUndefined();
+    // 尾家 8 自己就在被內黑的隊上：1 不要的是有 8 的隊，不是把任務留給他。
+    expect(keep([...R4_12.slice(0, -1), '14568 0+ 1-'], '6')).toBeUndefined();
   });
 });
 
@@ -279,6 +300,52 @@ describe('loyalFlowLate：一個動作只算一次', () => {
     const live = v.filter((_, i) => wts[i] > 0);
     return Math.max(...live) - Math.min(...live);
   };
+  /** 真正的後驗（這一層不讀第 3 局以後）每個世界的對數權重，減掉改過的那一個後驗；最高的世界當 0（後驗只差一個常數）。 */
+  type Opts = Partial<ReturnType<typeof bayesOptionsOf>>;
+  const realShare = (obs: PlayerObservation, without: { obs?: PlayerObservation; opts?: Opts }, both: Opts = {}): number[] => {
+    // 只看原本的後驗：忠臣視角這一層整個關掉（它的「這一桌多常這樣做」會跟著拿掉的票變）。
+    const o = { ...bayesOptionsOf(tuned(0)), loyalFlow: undefined, ...both };
+    const a = bayesWorlds(obs, o);
+    const b = bayesWorlds(without.obs ?? obs, { ...o, ...without.opts });
+    expect(b.worlds).toEqual(a.worlds);
+    const d = a.wts.map((x, i) => (x > 0 ? Math.log(x) - Math.log(b.wts[i]) : 0));
+    const top = Math.max(...d.filter((_, i) => a.wts[i] > 0));
+    return d.map((x, i) => (a.wts[i] > 0 ? x - top : 0));
+  };
+  const recorded = (obs: PlayerObservation, act: string): number[] => {
+    const { wts } = post(obs, 0);
+    const v = baseActLive(baseActValues(obs, bayesOptionsOf(tuned(0))).get(act)!, wts);
+    const top = Math.max(...v.filter((_, i) => wts[i] > 0));
+    return v.map((x, i) => (wts[i] > 0 ? x - top : 0));
+  };
+  const same = (x: readonly number[], y: readonly number[]): void => { expect(x.length).toBe(y.length); expect(Math.max(...x.map((v, i) => Math.abs(v - y[i])))).toBeLessThan(1e-9); };
+  it('記下來的那一份就是真正的後驗讀進去的那一份：拿掉隊內、隊外的一票，後驗正好少那麼多（含梅林混合）', () => {
+    for (const [obs, round, attempt, seat] of [[obsOf(RED2_ROLES, SPOT_35, '5'), 3, 2, '3'], [obsOf(RED2_ROLES, SPOT_35, '5'), 3, 2, '7'], [obsOf(RED2_ROLES, R4_12, '6'), 4, 2, '1']] as const) {
+      const cut = { ...obs, voteHistory: obs.voteHistory.map((v) => (v.round === round && v.attempt === attempt ? { ...v, votes: Object.fromEntries(Object.entries(v.votes).filter(([id]) => id !== P(seat))) } : v)) } as PlayerObservation;
+      // 隊長視角（`viewpoint53`）讀的是後面的隊長怎麼派：這一票在那裡是別的動作的背景，不是這一票自己的份，兩邊都關掉再比。
+      const real = realShare(obs, { obs: cut }, { viewpoint53: undefined });
+      expect(span(real, post(obs, 0).wts)).toBeGreaterThan(0.01);
+      same(recorded(obs, `${round}-${attempt}:${P(seat)}`), real);
+    }
+  });
+  it('強制局的隊長合理度（第 50 回合）也在記下來的那一份裡：關掉它，真正的後驗和記下來的少一樣多', () => {
+    const obs = voteOf(R, FORCED, '5', '12345');
+    const act = '3-5:P7';
+    const on = baseActValues(obs, bayesOptionsOf(tuned(0))).get(act)!;
+    const off = baseActValues(obs, { ...bayesOptionsOf(tuned(0)), rationality50: undefined }).get(act);
+    const { wts } = post(obs, 0);
+    const d = on.map((x, i) => (wts[i] > 0 ? x - (off?.[i] ?? 0) : 0));
+    const top = Math.max(...d.filter((_, i) => wts[i] > 0));
+    // 湖中挑誰那一份（`W50_ALL.lake`）不屬於哪一次提議，先拿掉。
+    const lake = rationalityAdj50(obs, 1, { ...W50_ALL, prop: 0, tail: 0 });
+    const { worlds, bitOf } = post(obs, 0);
+    const both = realShare(obs, { opts: { rationality50: undefined } });
+    const noLake = both.map((x, i) => (wts[i] > 0 ? x - [...lake].reduce((a, [id, v]) => a + ((worlds[i] & bitOf(id)) !== 0 ? v : 0), 0) : 0));
+    const most = Math.max(...noLake.filter((_, i) => wts[i] > 0));
+    const real = noLake.map((x, i) => (wts[i] > 0 ? x - most : 0));
+    expect(span(real, wts)).toBeGreaterThan(0.01);
+    same(d.map((x, i) => (wts[i] > 0 ? x - top : 0)), real);
+  });
   it('第 3 局以後的每一個動作（含強制局的隊長）：同一層最多是最強的一種讀法，加上原本的後驗也不超過比較強的那一份', () => {
     for (const obs of [voteOf(R, FORCED, '5', '12345'), obsOf(RED2_ROLES, SPOT_35, '5'), obsOf(RED2_ROLES, R4_12, '6'), voteOf(RED2_ROLES, R5_22, '6', '13468')]) {
       const p = post(obs, 0);
@@ -327,6 +394,27 @@ describe('0:2 的 3-5（兩紅之後的強制局，尾家是忠臣 5）', () => 
       expect(team).toEqual(expect.arrayContaining([3, 5, 8]));
       for (const s of [2, 7, 10]) expect(team).not.toContain(s);
       expect(team.filter((s) => campOf(built.game.seatRoles[s - 1]) === 'evil')).toEqual([]);
+    }
+  }, 60_000);
+});
+
+describe('站長 spot：讀了第 3 局以後的票，任務結果還是排在前面', () => {
+  const file = JSON.parse(fs.readFileSync(path.join(__dirname, '../scenarios/fixtures.json'), 'utf8')) as ScenarioFile;
+  const built = (id: string): ReturnType<typeof buildScenario> => buildScenario(file.scenarios.find((fx) => fx.id === id)!);
+  it('藍紅紅 4-1（R4MP-loyal-bluefail-fail）：兩個紅不同車', () => {
+    const b = built('R4MP-loyal-bluefail-fail');
+    for (const seed of ['', 's1', 's2']) {
+      const team = answerScenario(b, DEFAULT_AGENT_TUNING, seed).team!;
+      expect(team.filter((s) => campOf(b.game.seatRoles[s - 1]) === 'evil').length).toBeLessThanOrEqual(1);
+    }
+  }, 60_000);
+  it('0:2 之後 3456 成功的 4-1（A1-belief-clean-after-two-fails）：第五個人不是兩支失敗隊都在的 7，7 也不比一支都沒上過的 1 乾淨', () => {
+    const b = built('A1-belief-clean-after-two-fails');
+    for (const tuning of [DEFAULT_AGENT_TUNING, tuningForOpponent('weakHuman')]) for (const seed of ['', 's1', 's2']) {
+      const a = answerScenario(b, tuning, seed);
+      expect(a.team).toEqual(expect.arrayContaining([3, 4, 5, 6]));
+      expect(a.team).not.toContain(7);
+      expect(a.pRed![6]).toBeGreaterThan(a.pRed![0]);
     }
   }, 60_000);
 });

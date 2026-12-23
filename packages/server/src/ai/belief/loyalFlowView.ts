@@ -128,6 +128,7 @@ export const LOYAL_FLOW_RED_OPPOSE = 64;
  * - `LOYAL_FLOW_LATE_TAIL`（4）：看尾家的動作——`washTail`（洗尾：外灑、外白）、`keepTail`（兩紅之後的內黑）。
  *   紅方聽牌時的外白不另外讀成「衝刺隊友」：〈黑白球投票〉4.3 防衝「沒有根據就把所有外白都當成衝刺」是不該做的，壞人有時故意外白全好的隊（真人牌譜約三、四成）。
  * 白一支結果支持的隊 = 放行：那一張外白整張不讀，也不算「這一桌多常外白」。沒帶的人被結果點名時，不讀成對他的敵意。
+ * 出過任務的隊由任務結果讀：那一次提議的黑白球、外灑都不讀。
  */
 export const LOYAL_FLOW_LATE_ROUNDS = 1;
 export const LOYAL_FLOW_LATE_FORCED = 2;
@@ -383,6 +384,12 @@ export function loyalFlowItems(
   const failsNeeded = (round: number): number => AVALON_CONFIG[(obs.allPlayerIds ?? []).length]?.questFailsRequired?.[round - 1] ?? 1;
   /** 這一隊有幾個人沒有結果撐腰（結果沒講到的人，或被結果點名的人）。0 = 整隊都是結果支持的人。 */
   const offResults = (v: VoteRecord): number => { const { backed, tainted } = classesOf(v.round); return v.team.filter((id) => !backed.has(id) || tainted.has(id)).length; };
+  /**
+   * 這一隊已經出過任務（第 maxRound 局之後）：任務結果 > 派票＋黑白球（〈入門行動方針〉），這一次提議的黑白球和外灑都不再讀——票和結果合起來怎麼讀，原本的後驗已經讀了。
+   * 真人牌譜（2,273 局，第 3–5 局）：失敗的隊，開外白的人是紅 51%、沒開的 33%，尾家是紅兩邊一樣（48%、47%）；外白說的是開白球的人自己，不是尾家。
+   * 做選擇的當下還不知道結果，所以照樣算一次機會（「這一桌多常這樣做」）。
+   */
+  const gone = (v: VoteRecord): boolean => isLate(v.round) && v.approved === true && (obs.questHistory ?? []).some((q) => q.round === v.round);
   /** 讀進來的提議（`quick` 掃的是整個 `voteHistory`）。 */
   const lateSet = new Set<VoteRecord>(vh);
   /** 這一次提議那一局的尾家（第 5 次＝強制局的隊長；隊長每提議一次往下一家）。 */
@@ -586,9 +593,11 @@ export function loyalFlowItems(
   const whiteOpp: { at: number; X: string; hit: boolean }[] = [];
   // 第 maxRound 局之後，白一支結果支持的隊 = 照著結果放行（〈入門行動方針〉任務結果 > 湖中 > 派票＋黑白球），這一張外白不讀，也不算一次機會。
   // 結果支持 = 隊上沒有結果撐腰的人不夠讓任務失敗（〈解讀前人派票〉重用成功隊是另一回事；第 4 局要兩張失敗，〈尾家〉4-5 保護局、〈聽牌與決勝局〉
-  // 「可以容許一個不確定的人」，所以要兩個人才算）。只是沒被點名、從來沒出過任務的人不算撐腰。第 1–maxRound 局一律讀（和以前一樣）。
-  const resultsTeam = (v: VoteRecord): boolean => isLate(v.round) && offResults(v) < failsNeeded(v.round);
-  const readWhites = (v: VoteRecord): string[] => (resultsTeam(v) ? [] : outsideWhites(v));
+  // 「可以容許一個不確定的人」，所以要兩個人才算）。只是沒被點名、從來沒出過任務的人不算撐腰；但沒被點名的人一隊就坐得下（`noChoice`）、
+  // 隊上又全是他們時，也是照著結果走。第 1–maxRound 局一律讀（和以前一樣）。
+  const cleanTeam = (v: VoteRecord): boolean => { const { tainted, noChoice } = classesOf(v.round); return noChoice && v.team.every((id) => !tainted.has(id)); };
+  const resultsTeam = (v: VoteRecord): boolean => isLate(v.round) && (offResults(v) < failsNeeded(v.round) || cleanTeam(v));
+  const readWhites = (v: VoteRecord): string[] => (resultsTeam(v) || gone(v) ? [] : outsideWhites(v));
   vh.forEach((v, j) => {
     // 強制局沒有票（`late` 才會讀到強制局）。
     if (v.attempt >= 5 || resultsTeam(v)) return;
@@ -848,8 +857,8 @@ export function loyalFlowItems(
         if (!isLate(v.round) || v.attempt >= 5 || T === undefined) return;
         // washTail（洗尾；〈尾家〉三個動作怎麼做「洗尾：外白、外灑」；外置位怎麼讀洗尾、保尾：「假設 5 是好人 ⇒ 開外白的三人裡大多是兩壞；假設 5 是壞人 ⇒ 大多是兩好，
         // 因為壞人不太會兩壞去洗兩壞」）：隊上沒有尾家 → 外灑的隊長、外白的人是不讓他派 → 和他一紅一藍。尾家被結果點名時也讀：讀的不是「尾家壞」，是他和尾家不同邊。
-        // 結果支持的隊不讀；我的提議不當白球讀法的對象。尾家是我時：`hostile` 讀過的外白不重複；我被結果點名時 `hostile` 不讀，外白仍然是洗尾。
-        if (v.leader !== me && !v.team.includes(T) && !resultsTeam(v)) {
+        // 結果支持的隊、出過任務的隊（`gone`）不讀；我的提議不當白球讀法的對象。尾家是我時：`hostile` 讀過的外白不重複；我被結果點名時 `hostile` 不讀，外白仍然是洗尾。
+        if (v.leader !== me && !v.team.includes(T) && !resultsTeam(v) && !gone(v)) {
           const washers: [string, string, number][] = T === me && dropOK(me, v.round) ? [] : outsideWhites(v).filter((id) => id !== me && id !== T).map((id) => [id, '外白', whiteW(j)]);
           if (!v.team.includes(v.leader)) washers.push([v.leader, '外灑', tableW(offOpp, j, none, P.leaderOff)]);
           for (const [X, how, f] of washers) {
@@ -858,8 +867,9 @@ export function loyalFlowItems(
         }
         // keepTail（保尾；〈尾家〉外置位怎麼讀洗尾、保尾：「兩紅之後，場內的人一直打黑球 ⇒ 常是在反給後面的人或尾家」「反給公認的好人是防守」）：
         // 兩紅之後的內黑不是「這隊有壞」，是把任務留給尾家 → 和他同一邊。尾家是別人、又被結果點名時不讀：真人牌譜裡這時內黑的人八成是藍、尾家卻過半是紅——他是不要這一隊，不是信任尾家。
+        // 尾家自己就在這一隊上時也不讀（和 `washTail` 同一個條件）：他不要的是有尾家的隊，不是把任務留給尾家。出過任務的隊（`gone`）不讀。
         if (failsBefore(v.round) < 2) return;
-        const f = T === me || dropOK(T, v.round) ? tableW(blackOpp, j, none, P.innerBlack) : 0;
+        const f = !v.team.includes(T) && !gone(v) && (T === me || dropOK(T, v.round)) ? tableW(blackOpp, j, none, P.innerBlack) : 0;
         for (const X of v.team) {
           const vote = (v.votes ?? {})[X];
           if (X === me || X === v.leader || vote === undefined) continue;
