@@ -56,7 +56,7 @@ export const OPPONENT_LABEL: Readonly<Record<OpponentType, string>> = {
  * 2026-12-16 梅林以忠臣視角為地基（`MerlinLoyalBase.ts`；站長「把梅林預設打開」）：`merlinLoyalFree80=0.5` 換成地基的 `merlinLoyalBase=13`（地基＋忠臣流程的隊＋完全不帶看得到的紅）、
  * `merlinLoyalBaseR=0.5`（同一個「說得通」的倍數）；`merlinLoyalFree80` 留在清單裡（地基關掉時的舊做法）。
  */
-export const PROFILE_KEYS: readonly AgentTuningKey[] = ['copyDiscount55', 'copyRepeat55b', 'copyFreq55b', 'viewpoint53', 'viewpointPow53', 'blueVoteTemper57', 'missionRole56', 'merlinOwnRank58', 'onTeamVote59', 'assassinPath61', 'redR2Lead61', 'merlinPublicThumb58', 'goLike56', 'oberonNormalVote', 'r2InnerBlack66', 'redStackRate65', 'lakeChain68', 'redKeyCrowd69', 'redR5Red71', 'thumbBlend74', 'assassinWorldLine75', 'redRankOrderR2Fix45', 'redPairOne78', 'merlinLoyalFree80', 'merlinLoyalBase', 'merlinLoyalBaseR', 'merlinGatedThumb83', 'earlyGo84', 'mlBelief90'];
+export const PROFILE_KEYS: readonly AgentTuningKey[] = ['viewpoint53', 'viewpointPow53', 'blueVoteTemper57', 'missionRole56', 'merlinOwnRank58', 'onTeamVote59', 'assassinPath61', 'redR2Lead61', 'merlinPublicThumb58', 'goLike56', 'oberonNormalVote', 'r2InnerBlack66', 'redStackRate65', 'lakeChain68', 'redKeyCrowd69', 'redR5Red71', 'thumbBlend74', 'assassinWorldLine75', 'redRankOrderR2Fix45', 'redPairOne78', 'merlinLoyalFree80', 'merlinLoyalBase', 'merlinLoyalBaseR', 'merlinGatedThumb83', 'earlyGo84', 'mlBelief90'];
 
 /**
  * 「不會過度」（第 57 回合）：三種真人桌共用 `HUMAN_READING`，每一層最多再改 `TIER_MAX_KEYS` 個開關、每個開關最多偏離共用值 `TIER_MAX_STEP`
@@ -173,7 +173,7 @@ export const TIER_SWITCH_KEYS: readonly AgentTuningKey[] = ['assassinWorldLine75
  *   （實際的局開始前不知道隊友在哪、也不知道自己是不是紅方）。`overFail98a` 是座位約定；`overFail98b` 讓殘差層的牌照機率抽，
  *   同一個人這一局出過失敗、下一次可能改藏（模型的特徵裡沒有自己之前出過什麼），和「出者恆出、藏者恆藏」衝突。鍵都留著、預設 0。
  */
-const HUMAN_READING: Readonly<Partial<AgentTuning>> = { copyDiscount55: 0.75, viewpoint53: 0, viewpointPow53: 0, blueVoteTemper57: 0.4, missionRole56: 1, merlinOwnRank58: 0.5, onTeamVote59: 0.55, assassinPath61: 1, redR2Lead61: 1, merlinPublicThumb58: 0, goLike56: 31, oberonNormalVote: true, r2InnerBlack66: 0.9, redStackRate65: 0, lakeChain68: 0.25, redKeyCrowd69: 1, redR5Red71: 1, thumbBlend74: 0.25, redRankOrderR2Fix45: 1, redPairOne78: 0, merlinLoyalBase: 45, merlinLoyalBaseR: 0.5, merlinGatedThumb83: 0, earlyGo84: 0, mlBelief90: 3 };
+const HUMAN_READING: Readonly<Partial<AgentTuning>> = { viewpoint53: 0, viewpointPow53: 0, blueVoteTemper57: 0.4, missionRole56: 1, merlinOwnRank58: 0.5, onTeamVote59: 0.55, assassinPath61: 1, redR2Lead61: 1, merlinPublicThumb58: 0, goLike56: 31, oberonNormalVote: true, r2InnerBlack66: 0.9, redStackRate65: 0, lakeChain68: 0.25, redKeyCrowd69: 1, redR5Red71: 1, thumbBlend74: 0.25, redRankOrderR2Fix45: 1, redPairOne78: 0, merlinLoyalBase: 45, merlinLoyalBaseR: 0.5, merlinGatedThumb83: 0, earlyGo84: 0, mlBelief90: 3 };
 
 /**
  * 分層的小調整（第 57 回合；每層最多一個開關、偏離共用值最多 0.1）：

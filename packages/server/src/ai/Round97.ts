@@ -3,7 +3,7 @@
  * RSA 合作溝通、貝氏風險 vs 最大後驗——都要變成引擎真正的推理，對上百科的概念與思考原則）。核心在 `info/core97.ts`，這個檔是開關與接線。
  *
  * `entropyCore97` = 位元組合（預設 0＝關；關著時對局逐一相同）：
- *   1 = 讀（理論 a、b）：信念用校準過的 log-LR——真人表的鐵咬（含 3＋1 續派，`biteRead96`）、完全照派不重複算（瀑布：`copyDiscount55`）、
+ *   1 = 讀（理論 a、b）：信念用校準過的 log-LR——真人表的鐵咬（含 3＋1 續派，`biteRead96`）、完全照派不重複算（瀑布：現在是 `evidenceOnce` 位元 1）、
  *       內黑多讀（`neiHeiRead95`）；值照真人局樣本外的對數損失挑（`scripts/infoCore97.ts --part read`），見 `READ97`。
  *   2 = 藍方隊長的隊（理論 b、c、d）：在引擎原本的關卡（鐵邏輯、表壞認定規則、湖禁區、拇指計畫）裡，挑
  *       U = −risk + α·eig + αv·eigVotes + β·signal − ρ·robust − γ·leak 最大的隊（梅林才有 leak）；權重 = 真人反推（`entropy*97`）。
