@@ -169,7 +169,7 @@ describe('loyalFlowLate：任務、湖的結果排在派票前面', () => {
   });
 
   it('延伸也一樣：4 的 3689 全是照著結果走的人，6 帶不帶都讀不出延伸 → 7 延伸 5 時，這一桌還沒有人有過機會', () => {
-    const obs = seenBy(RED2_ROLES, ['125', 'oox', '2368', '1470', 'ooox', '0>3 o', '3689', '1245', '2368', '1278'], '8');
+    const obs = seenBy(RED2_ROLES, ['125 346+', 'oox', '2368', '1470 26+', 'ooox', '0>3 o', '3689', '1245', '2368', '1278'], '8');
     expect(lateClasses(obs, 3).noChoice).toBe(true);
     const ext = itemsOf(obs).find((x) => x.act === '3-4:P7' && x.term === 'extend')!;
     expect([ext.a, ext.b]).toEqual([P('5'), P('7')]);
