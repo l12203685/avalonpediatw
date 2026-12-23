@@ -9,7 +9,7 @@
  * 不會重複發：狀態檔（threads-state 分支的 state/<日期>.json）有貼文 id 就不再發 A；
  * 沒有的話再查自己最近的貼文裡有沒有今天那一篇（同一天、同一個標題；舊貼文看「題號 <今天的題號>」——上次發了卻沒記下來）。
  * A 發了、第一則留言沒成功（狀態檔 commentId 是 null）的話，之後的執行只補發留言。
- * 發 A 之前先把「要發了」（attemptAt）和這一份題目推上去，推不上去就不發：發出去卻沒記下來就中斷時，下一次認得出那一篇。
+ * 圖都收好、真的發 A 之前，先把「要發了」（attemptAt）和這一份題目推上去，推不上去就不發：發出去卻沒記下來就中斷時，下一次認得出那一篇。
  * 每次真的發出東西就馬上把狀態檔推上去（checkpoint）；發佈的回應不明時先查是不是已經發了（threadsApi）；
  * 發留言前先查自己的回覆裡有沒有回這一篇的，有就沿用。
  * 內容檢查沒過時，plan.json 不放貼文、留言的內容（CI 的附件是公開的），只放檢查訊息。
@@ -66,7 +66,7 @@ export interface ThreadsStateRecord {
   draft: ThreadsDraft;
   /** auto＝這條管線發的；manual＝站長手動發、事後補記。 */
   source: 'auto' | 'manual';
-  /** 發 A 之前記的時間；有這個、沒有 postId＝那一次發的結果不明（見 postDaily）。 */
+  /** 真的發 A 之前記的時間；有這個、沒有 postId＝那一次發的結果不明（見 postDaily）。 */
   attemptAt?: string;
   postId: string | null;
   permalink?: string;

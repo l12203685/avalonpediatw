@@ -2841,17 +2841,21 @@ class OncePerDayTest(WorkflowStepTest):
         self.assertEqual(self.already(self.REFRESH_STEP, REFRESH, self.LATE, [], jobs=jobs("skipped")), "false")
         self.assertIn("- name: Import (dry run unless write is on)\n", WORKFLOW.read_text(encoding="utf-8"))
 
-    def test_a_refresh_pushed_out_of_the_queue_is_made_up_for(self) -> None:
+    def test_a_lost_refresh_behind_an_import_is_made_up_for(self) -> None:
         # A refresh started by hand is running, the one behind the import waits, and a late schedule run takes its
         # place in the queue (GitHub keeps one waiting run). The new games are in no refresh yet: this run does it.
-        def ran(hour: int, conclusion: str, event: str, run_id: int) -> dict:
+        def ran(hour: int, conclusion: str | None, event: str, run_id: int) -> dict:
             return self.a_run(f"2026-12-23T0{hour}:00:00Z", conclusion, event, "Refresh analysis cache", run_id)
-        by_hand, pushed_out = ran(0, "success", "workflow_dispatch", 1), ran(1, "cancelled", "workflow_run", 2)
+        def behind_import(conclusion: str | None) -> list[dict]:
+            return [ran(0, "success", "workflow_dispatch", 1), ran(1, conclusion, "workflow_run", 2)]
         cases = [
-            ("pushed out after the one by hand", [by_hand, pushed_out], "false"),
-            ("made up for since", [by_hand, pushed_out, ran(2, "success", "schedule", 3)], "true"),
-            ("only a schedule run was cancelled: no games are missing", [by_hand, ran(1, "cancelled", "schedule", 2)], "true"),
-            ("yesterday's does not matter", [by_hand, self.a_run("2026-12-22T18:00:00Z", "cancelled", "workflow_run", "x", 2)], "true"),
+            ("pushed out of the queue", behind_import("cancelled"), "false"),
+            ("failed", behind_import("failure"), "false"),
+            ("made up for since", [*behind_import("cancelled"), ran(2, "success", "schedule", 3)], "true"),
+            ("behind a dry run by hand: it had nothing to do", behind_import("skipped"), "true"),
+            ("still waiting: it will do its own work", behind_import(None), "true"),
+            ("only a schedule run was cancelled", [*behind_import("success"), ran(2, "cancelled", "schedule", 3)], "true"),
+            ("yesterday's", [ran(0, "success", "workflow_dispatch", 1), self.a_run("2026-12-22T18:00:00Z", "cancelled", "workflow_run", run_id=2)], "true"),
         ]
         for name, runs, want in cases:
             with self.subTest(case=name):
