@@ -1,5 +1,5 @@
 /**
- * 投票先看尾家（`tailFirstVote`；#678）：第 3 局起、非強制的提議，忠臣和派西（梅林照坐在他位置、只看公開紀錄的忠臣投）比較兩件事——
+ * 投票先看尾家（`tailFirstVote`；#678）：第 3 局起（在隊上預設第 4 局起）、非強制的提議，忠臣和派西（梅林照坐在他位置、只看公開紀錄的忠臣投）比較兩件事——
  *   放行＝這隊現在出任務不會失敗；
  *   等下去＝否決之後，後面的隊長一路到尾家強制局派的隊不會失敗（前面的提議不一定過得了，所以大半看尾家）。
  * 不是拿「這隊乾不乾淨」去跟一個固定門檻比。
@@ -19,6 +19,7 @@
  *
  * 三個角色同一個函式，能力只加在上面：紅方還沒兩勝時，派西、梅林的異常票要坐在同一個位置、只看公開紀錄的忠臣也會投才投（站長 11/04「忠臣做得到
  * 梅林跟派西維爾才能做」）；紅方兩勝時任務比隱藏重要，照自己看到的投。派西用自己的後驗（含拇指）；梅林的票在 ForwardAgent 的 `merlinNormalVote`。
+ * 第 3 局在隊上（位元 4）預設關：自我對打裡好人的內黑少了，尾家強制局就讀不出誰是藍，三藍明顯變少（量測在 #686）。只有【邏輯】後面的隊長確定都是紅、等下去就是輸的時候照樣管。
  * 只用這個座位看得到的資訊。比較用的是同一份後驗的兩個值，後驗整體偏悲觀時兩邊一起偏。
  */
 import type { AgentTuning } from './AgentTuning';
@@ -52,9 +53,20 @@ export const TAIL_FIRST = {
   lonePair: 0.5,
 } as const;
 
-/** 位元 1 = 在隊上（內黑／內白）；2 = 不在隊上（外白／外黑）；4 = 紅方兩勝時在隊上不留差距：等下去比較好就內黑（量測用，預設關）。 */
+/** 位元 1 = 在隊上（內黑／內白），第 4 局起；2 = 不在隊上（外白／外黑），第 3 局起；4 = 在隊上連第 3 局也管（預設關）。 */
 export function tailFirstMode(tuning: Readonly<Partial<AgentTuning>>): number {
   return tuning.tailFirstVote ?? 0;
+}
+
+/** 【邏輯】紅方兩勝、後面的隊長確定都是紅：等下去就是輸。 */
+function waitingLoses(obs: PlayerObservation): boolean {
+  if ((obs.questResults ?? []).filter((r) => r === 'fail').length < 2) return false;
+  const cert = certaintyFor(obs);
+  for (let o = 1; o <= 4 - (obs.failCount ?? 0); o++) {
+    const id = leaderAhead(obs, o);
+    if (id === null || id === obs.myPlayerId || !cert.isCertRed(id)) return false;
+  }
+  return true;
 }
 
 /** 這一票歸這個比較管嗎（第 3 局起、非強制、好人、自己不是隊長；紅方照忠臣投票的視角不管）。五格規則、區間投票看這個決定要不要讓開。 */
@@ -62,7 +74,10 @@ export function tailFirstApplies(tuning: Readonly<Partial<AgentTuning>>, obs: Pl
   if (obs.gamePhase !== 'team_vote' || obs.myTeam !== 'good' || obs.redLoyalView === true) return false;
   if ((obs.currentRound ?? 1) < 3 || (obs.failCount ?? 0) >= 4 || obs.currentLeader === obs.myPlayerId) return false;
   const team = obs.proposedTeam ?? [];
-  return team.length > 0 && (tailFirstMode(tuning) & (team.includes(obs.myPlayerId) ? 1 : 2)) !== 0;
+  const mode = tailFirstMode(tuning);
+  if (team.length === 0) return false;
+  if (!team.includes(obs.myPlayerId)) return (mode & 2) !== 0;
+  return obs.currentRound === 3 ? (mode & 4) !== 0 || ((mode & 1) !== 0 && waitingLoses(obs)) : (mode & 1) !== 0;
 }
 
 export interface LaterLeader {
@@ -195,7 +210,7 @@ export function tailFirstVote(tuning: Readonly<AgentTuning>, obs: PlayerObservat
     const c = goodVouchTeamConstraint(obs);
     if (c && (c.banned.some((id) => team.includes(id)) || c.required.some((id) => !team.includes(id)))) return { vote: false, why: 'vouch', read };
   }
-  const own = tailFirstDecide(obs, read, tailFirstMode(tuning));
+  const own = tailFirstDecide(obs, read);
   // 派西的內黑等於說「我分得出拇指」，非必要不要（wiki-148 4.5）：只有他看得出來時，紅方還沒兩勝就照正常票。
   if (obs.myRole === 'percival' && !read.key && own.vote !== on && tailFirstVote(tuning, loyalViewOf(obs))?.vote === on) return { vote: on, why: 'asLoyal', read };
   return { ...own, read };
@@ -215,17 +230,17 @@ export function tailFirstMerlinKeeps(tuning: Readonly<AgentTuning>, obs: PlayerO
 type Verdict = Pick<TailFirstVerdict, 'vote' | 'why'>;
 
 /** 兩邊都讀好之後怎麼投（只有規則，不再看紀錄）。 */
-export function tailFirstDecide(obs: PlayerObservation, r: TailFirstRead, mode = 3): Verdict {
-  return (obs.proposedTeam ?? []).includes(obs.myPlayerId) ? onTeam(obs, r, r.key && (mode & 4) !== 0 ? 0 : TAIL_FIRST.edgeKey) : offTeam(obs, r);
+export function tailFirstDecide(obs: PlayerObservation, r: TailFirstRead): Verdict {
+  return (obs.proposedTeam ?? []).includes(obs.myPlayerId) ? onTeam(obs, r) : offTeam(obs, r);
 }
 
 /** 尾家可信，而且他派的隊會比這隊可靠。 */
 const tailTrusted = (r: TailFirstRead, tail: LaterLeader): boolean => tail.red <= TAIL_FIRST.trust * r.base && tail.safe > r.go;
 
 /** 在隊上：預設贊成；等下去明顯比較可靠才內黑。 */
-function onTeam(obs: PlayerObservation, r: TailFirstRead, near: number): Verdict {
+function onTeam(obs: PlayerObservation, r: TailFirstRead): Verdict {
   const gain = r.wait - r.go - 1e-9;
-  if (gain < near || r.go >= TAIL_FIRST.clear) return { vote: true, why: 'normalOn' };
+  if (gain < TAIL_FIRST.edgeKey || r.go >= TAIL_FIRST.clear) return { vote: true, why: 'normalOn' };
   if (!r.key && gain < TAIL_FIRST.edge) return { vote: true, why: 'calmOn' };
   if (!r.decides && gain < TAIL_FIRST.edgeIdle) return { vote: true, why: 'idleOn' };
   if (r.later.some((l) => l.id === obs.myPlayerId && l.safe > r.go)) return { vote: false, why: 'keepOwn' };

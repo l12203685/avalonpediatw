@@ -2218,8 +2218,8 @@ export interface AgentTuning extends ConsensusTuningRB {
   goodLakeChain: number;
   /**
    * 2026-12-23 好人的票先看尾家（`TailFirstVote.ts`；#678，百科〈尾家與強制局〉wiki-206、〈聽牌與決勝局〉wiki-207、〈內黑〉wiki-148）：第 3 局起、非強制，
-   * 比「這隊現在出任務」和「否決之後，後面的隊長一路到尾家派的隊」，不跟固定門檻比；第 4 局問兩個紅。位元 1 = 在隊上（預設贊成，尾家可信、這隊可疑才內黑）；
-   * 2 = 不在隊上（預設反對，看不出會失敗、夠好又明顯比等下去可靠、最後機會才外白）；4 = 紅方兩勝時在隊上不留差距（量測用）。取代 `goodBayesVote`、`goodReuseWhite`、`earlyGo84`、尾家外白、區間投票和五格規則在第 3 局起的票。0 = 關。
+   * 比「這隊現在出任務」和「否決之後，後面的隊長一路到尾家派的隊」，不跟固定門檻比；第 4 局問兩個紅。位元 1 = 在隊上，第 4 局起（預設贊成，尾家可信、這隊可疑才內黑）；
+   * 2 = 不在隊上（預設反對，看不出會失敗、夠好又明顯比等下去可靠、最後機會才外白）；4 = 在隊上連第 3 局也管（自我對打三藍明顯變少，預設關）。管到的票取代 `goodBayesVote`、`goodReuseWhite`、`earlyGo84`、尾家外白、區間投票和五格規則。0 = 關。
    */
   tailFirstVote: number;
 }
@@ -3819,7 +3819,7 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   goodLakeChainFuture: 0,
   goodOnTeamSuspect: 0,
   goodLakeChain: 0,
-  // 百科的大原則先用（站長 12/16），遇到反例再修。
+  // 百科的大原則先用（站長 12/16）；第 3 局在隊上（位元 4）量到反效果，先關。
   tailFirstVote: 3,
 });
 

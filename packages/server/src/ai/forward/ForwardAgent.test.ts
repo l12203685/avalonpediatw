@@ -583,8 +583,8 @@ describe('ForwardAgent.decide team_vote R1-R2 force normal', () => {
   });
 
   it('R3 team_vote runs full forward pipeline (no delegation)', () => {
-    // `goodCleanVote` (round 3) and `tailFirstVote` (#678) would decide this vote by rule ahead of the pipeline: off.
-    const baseline = new HeuristicAgent('R3', undefined, undefined, { goodCleanVote: 0, goodBayesVote: 0, tailFirstVote: 0 });
+    // `goodCleanVote` (round 3) would reject this team by rule ahead of the pipeline: off.
+    const baseline = new HeuristicAgent('R3', undefined, undefined, { goodCleanVote: 0, goodBayesVote: 0 });
     baseline.onGameStart(makeObs({}));
     const fa = new ForwardAgent('R3', baseline);
     const obs = makeObs({

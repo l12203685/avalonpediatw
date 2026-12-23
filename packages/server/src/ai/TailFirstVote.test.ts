@@ -50,6 +50,9 @@ function game(rows: readonly Row[], seat: Seat, turn = 0, n = 10): PlayerObserva
   } as unknown as PlayerObservation;
 }
 
+/** 第 3 局在隊上也照比較投（位元 4，預設關）。 */
+const R3_ON: Partial<AgentTuning> = { tailFirstVote: 7 };
+const FULL: AgentTuning = { ...DEFAULT_AGENT_TUNING, ...R3_ON };
 const agent = (o: PlayerObservation, over: Partial<AgentTuning> = {}): HeuristicAgent => new HeuristicAgent(o.myPlayerId, undefined, undefined, { ...DEFAULT_AGENT_TUNING, ...over });
 function vote(o: PlayerObservation, over: Partial<AgentTuning> = {}): boolean {
   const a = agent(o, over).act(o);
@@ -81,39 +84,44 @@ const PASSED_TWICE: Row[] = [[1, 1, '158', '234', '', 2], [2, 1, '2367', '145', 
 /** 1:2，第 1 局 145、第 2 局 6789 都兩張失敗，0 家湖 1 家是好人 → 4、5 家一定是紅；4-3 是 3 家派，後面只剩 4 家和尾家 5 家。 */
 const ONLY_REDS_LEFT: Row[] = [[1, 5, '451', '', '', 2], [2, 1, '6123'], [2, 2, '6789', '', '', 2], [3, 1, '8123'], [3, 2, '9123'], [3, 3, '1230', '', '', 0], [4, 1, '12367'], [4, 2, '21389'], [4, 3, '31267']];
 
-interface Spot { name: string; rows: readonly Row[]; seat: Seat; vote: boolean; why: TailFirstWhy }
+/** `r3on`：第 3 局在隊上，要開位元 4 才歸這裡管。 */
+interface Spot { name: string; rows: readonly Row[]; seat: Seat; vote: boolean; why: TailFirstWhy; r3on?: true }
+const tun = (s: Spot): Partial<AgentTuning> => (s.r3on ? R3_ON : {});
 const SPOTS: Spot[] = [
-  { name: '保尾：尾家湖過是好人，這隊可疑 → 內黑留給尾家', rows: KEEP('4890'), seat: { me: '0', lakes: [[2, '0', '5', 'good']] }, vote: false, why: 'keepTail' },
+  { name: '保尾：尾家湖過是好人，這隊可疑 → 內黑留給尾家', rows: KEEP('4890'), seat: { me: '0', lakes: [[2, '0', '5', 'good']] }, vote: false, why: 'keepTail', r3on: true },
   { name: '同一隊，尾家湖過是壞人 → 在隊上照正常票贊成', rows: KEEP('4890'), seat: { me: '0', lakes: [[2, '0', '5', 'evil']] }, vote: true, why: 'normalOn' },
   { name: '最後機會：否決就輪到確定是紅的尾家 → 外白', rows: KEEP('4231'), seat: { me: '0', lakes: [[2, '0', '5', 'evil']] }, vote: true, why: 'lastChance' },
   { name: '後面的隊長確定都是紅：等下去就是輸，這隊再可疑也讓它過', rows: NO_ONE_LEFT('3896'), seat: { me: '0', lakes: [[2, '0', '1', 'good']] }, vote: true, why: 'lastChance' },
+  { name: '第 3 局在隊上，後面的隊長確定都是紅：不用開位元 4 也贊成', rows: NO_ONE_LEFT('3810'), seat: { me: '0', lakes: [[2, '0', '1', 'good']] }, vote: true, why: 'normalOn' },
   { name: '第 4 局問兩個紅：看不出兩個紅同車 → 外白放行', rows: [...R4, [4, 3, '41236'], [4, 4, '61234']], seat: { me: '0' }, vote: true, why: 'clear' },
   { name: '第 4 局：三個都可疑的人同車 → 外黑', rows: [...R4, [4, 3, '41236'], [4, 4, '56712']], seat: { me: '0' }, vote: false, why: 'notGood' },
   { name: '第 4 局：隊上湊不到兩個紅 → 有一個可疑的人也不內黑', rows: PASSED_TWICE, seat: { me: '2', lakes: [[2, '0', '6', 'good'], [3, '6', '3', 'good']] }, vote: true, why: 'normalOn' },
   { name: '整隊照派成功隊，尾家可疑 → 洗尾，自己這一局後面還會派隊也一樣', rows: REUSE, seat: { me: '6', lakes: [[2, '0', '3', 'good']] }, vote: true, why: 'wash' },
   { name: '第 4 局：後面只剩確定是紅的兩家 → 一個紅湊不到兩張失敗也等不到更好的，外白', rows: ONLY_REDS_LEFT, seat: { me: '0', lakes: [[2, '0', '1', 'good']] }, vote: true, why: 'lastChance' },
   { name: '紅方還沒兩勝，只有派西看得出這隊可疑（拇指 2、4 都在隊上） → 照正常票，不表態', rows: [...R4, [4, 3, '41267']], seat: { me: '1', role: 'percival', thumbs: '24' }, vote: true, why: 'asLoyal' },
-  { name: 'S1 決賽 3-4：忠臣 6 家在隊上贊成', rows: FINAL, seat: { me: '6', lakes: [[2, '0', '9', 'good']] }, vote: true, why: 'normalOn' },
-  { name: 'S1 決賽 3-4：派西 9 家在隊上贊成', rows: FINAL, seat: { me: '9', role: 'percival', thumbs: '28', lakes: [[2, '0', '9', 'good']] }, vote: true, why: 'calmOn' },
+  { name: 'S1 決賽 3-4：忠臣 6 家在隊上贊成', rows: FINAL, seat: { me: '6', lakes: [[2, '0', '9', 'good']] }, vote: true, why: 'normalOn', r3on: true },
+  { name: 'S1 決賽 3-4：派西 9 家在隊上贊成', rows: FINAL, seat: { me: '9', role: 'percival', thumbs: '28', lakes: [[2, '0', '9', 'good']] }, vote: true, why: 'calmOn', r3on: true },
   { name: 'S1 第 6 集 3-3：忠臣 1 家在場外也要幫忙開白', rows: EP6, seat: { me: '1' }, vote: true, why: 'lastChance' },
-  { name: 'S1 第 6 集 3-3：派西 2 家在隊上贊成', rows: EP6, seat: { me: '2', role: 'percival', thumbs: '70' }, vote: true, why: 'normalOn' },
+  { name: 'S1 第 6 集 3-3：派西 2 家在隊上贊成', rows: EP6, seat: { me: '2', role: 'percival', thumbs: '70' }, vote: true, why: 'normalOn', r3on: true },
 ];
 
 describe('投票先看尾家：百科的四種情況', () => {
-  it.each(SPOTS)('$name', ({ rows, seat, vote: want, why }) => {
-    const o = game(rows, seat);
-    expect(vote(o)).toBe(want);
-    expect(tailFirstVote(DEFAULT_AGENT_TUNING, o)).toMatchObject({ vote: want, why });
+  it.each(SPOTS)('$name', (s) => {
+    const { vote: want, why } = s;
+    const o = game(s.rows, s.seat);
+    expect(vote(o, tun(s))).toBe(want);
+    expect(tailFirstApplies(DEFAULT_AGENT_TUNING, o)).toBe(!s.r3on);
+    expect(tailFirstVote({ ...DEFAULT_AGENT_TUNING, ...tun(s) }, o)).toMatchObject({ vote: want, why });
   });
 
   it('換座位號碼，票不變', () => {
-    for (const s of SPOTS) for (const turn of [3, 7]) expect(vote(game(s.rows, s.seat, turn)), `${s.name} 轉 ${turn}`).toBe(s.vote);
+    for (const s of SPOTS) for (const turn of [3, 7]) expect(vote(game(s.rows, s.seat, turn), tun(s)), `${s.name} 轉 ${turn}`).toBe(s.vote);
   });
 
   it('給人看的理由跟票一致，沒有機率', () => {
     for (const s of SPOTS) {
       const o = game(s.rows, s.seat);
-      const { choice } = explainTeamVote(o, s.vote, agent(o)).plain!;
+      const { choice } = explainTeamVote(o, s.vote, agent(o, tun(s))).plain!;
       expect(choice, s.name).toContain(`它投${s.vote ? '贊成' : '反對'}`);
       expect(choice, s.name).not.toMatch(s.vote ? /所以[^。，]*(反對|內黑|外黑)/ : /所以[^。，]*(贊成|內白|外白)/);
       expect(choice, s.name).not.toMatch(/%|機率|偏壞|門檻|估計/);
@@ -161,12 +169,6 @@ describe('投票先看尾家：自己的派票、梅林、範圍', () => {
     expect([at(0.17, true), at(0.17, false), at(0.25, false)].map((r) => why(ON, r))).toEqual(['suspect', 'idleOn', 'suspect']);
   });
 
-  it('位元 4：紅方兩勝時在隊上，等下去比較好就內黑，不留差距', () => {
-    const r = read(0.3, 0.33, [['s2', 0.5, 0.3], ['s3', 0.2, 0.4]], { key: true });
-    const vote4 = (gain: number, mode: number): boolean => tailFirstDecide({ myPlayerId: 's1', myRole: 'loyal', ...ON } as PlayerObservation, { ...r, wait: r.go + gain }, mode).vote;
-    expect([vote4(0.03, 3), vote4(0.03, 7), vote4(-0.01, 7)]).toEqual([true, false, true]);
-  });
-
   it('後面只剩確定是紅的隊長：等下去算輸', () => {
     const r = tailFirstRead(DEFAULT_AGENT_TUNING, game(ONLY_REDS_LEFT, { me: '0', lakes: [[2, '0', '1', 'good']] }))!;
     expect(r.later.map((l) => l.red)).toEqual([1, 1]);
@@ -200,7 +202,7 @@ describe('投票先看尾家：自己的派票、梅林、範圍', () => {
 
   it('紅方兩勝時在隊上：同一個隊長、同一個可信的尾家，這隊差他派的隊一截才內黑，差不多照正常票', () => {
     const rest = [...'12356789'];
-    const votes = rest.flatMap((a, i) => rest.slice(i + 1).map((b) => tailFirstVote(DEFAULT_AGENT_TUNING, game(KEEP(`4${a}${b}0`), { me: '0', lakes: [[2, '0', '5', 'good']] }))!))
+    const votes = rest.flatMap((a, i) => rest.slice(i + 1).map((b) => tailFirstVote(FULL, game(KEEP(`4${a}${b}0`), { me: '0', lakes: [[2, '0', '5', 'good']] }))!))
       .filter((v) => v.read !== null && v.read.go < TAIL_FIRST.clear);
     expect(new Set(votes.map((v) => v.vote)).size).toBe(2);
     for (const v of votes) expect(v.vote, v.why).toBe(v.read!.wait - v.read!.go < TAIL_FIRST.edgeKey);
@@ -213,18 +215,19 @@ describe('投票先看尾家：自己的派票、梅林、範圍', () => {
   });
 
   it('只管第 3 局起、非強制、自己不是隊長的好人票', () => {
-    const o = game(KEEP('4890'), { me: '0' });
+    const o = game(KEEP('4238'), { me: '0' });
     expect(tailFirstApplies(DEFAULT_AGENT_TUNING, o)).toBe(true);
     for (const over of [{ currentRound: 2 }, { failCount: 4 }, { currentLeader: o.myPlayerId }, { myTeam: 'evil' }, { redLoyalView: true }] as Partial<PlayerObservation>[]) {
       expect(tailFirstApplies(DEFAULT_AGENT_TUNING, { ...o, ...over })).toBe(false);
     }
   });
 
-  it('開關：位元 1 在隊上、2 不在隊上，預設兩個都開', () => {
-    const on = game(KEEP('4890'), { me: '0' });
+  it('開關：位元 1 第 4 局起在隊上、2 不在隊上、4 第 3 局在隊上；預設 3', () => {
+    const on = game([...R4, [4, 3, '41230']], { me: '0' });
     const off = game(KEEP('4238'), { me: '0' });
-    const applies = (mode: number): boolean[] => [on, off].map((o) => tailFirstApplies({ tailFirstVote: mode }, o));
-    expect([0, 1, 2, 3].map(applies)).toEqual([[false, false], [true, false], [false, true], [true, true]]);
+    const on3 = game(KEEP('4890'), { me: '0' });
+    const applies = (mode: number): boolean[] => [on, off, on3].map((o) => tailFirstApplies({ tailFirstVote: mode }, o));
+    expect([0, 1, 2, 3, 7].map(applies)).toEqual([[false, false, false], [true, false, false], [false, true, false], [true, true, false], [true, true, true]]);
     expect(DEFAULT_AGENT_TUNING.tailFirstVote).toBe(3);
     expect(parseTuningFlag('tailFirstVote')).toEqual({ tailFirstVote: 3 });
     expect(() => parseTuningFlag('tailFirstVote=8')).toThrow();
