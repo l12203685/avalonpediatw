@@ -3377,6 +3377,39 @@ class PlayerSplitTest(unittest.TestCase):
         twice = split_log(8) + [dated("3", s_date(9), "三紅")]
         self.assertEqual(moves(merged, gc.parse_game_log(twice)), {"Ilse Marr": 2})
 
+    def test_a_split_rewritten_to_someone_else_is_allowed_once(self) -> None:
+        """拆分改寫成另一個人：上一版坐那裡的是舊規則的人，他少的也是規則拿走的（跟改寫更正一樣）。"""
+        def night(rows: list[list[str]], splits: list[dict], previous: list | None = None) -> tuple[list, dict[str, int]]:
+            aliases = gc.parse_player_aliases({**SPLIT_DOC, "splits": {"Tovo Wren": splits}})
+            recorded = gc.parse_game_log(rows)
+            games, _ = gc.canonicalize_player_names(recorded, aliases)
+            return games, gc.rule_moves(recorded, games, aliases, seats_by_game(previous or []))
+
+        before = [{"as": "Orla Pike", "games": ["S3", "S4", "S5"]}]
+        after = [{"as": "Orla Pike", "games": ["S3", "S4"]}, {"as": "Zed Ash", "games": ["S5"]}]
+        previous, _ = night(split_log(8), before)
+        games, moves = night(split_log(8), after, previous)
+        self.assertEqual(games[4].seat_players["1"], "Zed Ash")
+        self.assertEqual(moves, {"Orla Pike": 1})
+        self.assertEqual(night(split_log(8), after, games)[1], {})  # 之後每晚
+
+        # 舊規則把她算成那一局本來就有的人（丁 有兩個座位），改寫後 丁 剩自己的座位
+        doubled, _ = night(split_log(8), [{"as": "丁", "games": ["S5"]}])
+        self.assertEqual(night(split_log(8), [{"as": "Zed Ash", "games": ["S5"]}], doubled)[1], {"丁": 1})
+
+        # 手誤把 S5 的 丁 改打成 Ilse Marr（那一局打了她兩次）：丁 少的一局不是規則拿走的，規則有沒有改寫都一樣
+        typed = split_log(8)
+        typed[5][LOG_HEADERS.index(gc.PLAYER_COLUMNS["4"])] = "Ilse Marr"
+        for splits in (before, after):
+            self.assertNotIn("丁", night(typed, splits, previous)[1])
+
+        # 用日期挑局的規則不認改寫：範圍裡沒有她的局，手誤把別人改打成她看起來也一樣
+        june = [{"as": "Orla Pike", "from": s_date(0), "to": s_date(7)}]
+        stranger = split_log(8)
+        stranger[5][LOG_HEADERS.index(gc.PLAYER_COLUMNS["1"])] = "Wynn Hale"
+        previous, _ = night(stranger, june)
+        self.assertEqual(night(split_log(8), june, previous)[1], {})
+
     def test_guard_accepts_the_drop_the_split_explains(self) -> None:
         prev = fake_cache(players=3)
         prev["players"]["players"].append({"name": "Ilse Marr", "totalGames": 40.0})
@@ -3706,6 +3739,24 @@ class SeatFixTest(unittest.TestCase):
         changed = gc.parse_player_aliases(self.doc({"game": "S2", "seats": {"7": "Zed Ash"}}))
         again, _ = gc.apply_seat_fixes(recorded, changed)
         self.assertEqual(gc.rule_moves(recorded, again, changed, seats_by_game(fixed)), {"Orla Pike": 1})
+
+    def test_a_fixed_seat_explains_only_who_sat_there(self) -> None:
+        """一個更正的座位只算在上一版坐那裡的人頭上，不會又算給紀錄上的人，蓋掉他在別的座位真的少的一局。"""
+        def moves(rows: list[list[str]], seats: dict[str, str], previous: list) -> dict[str, int]:
+            aliases = gc.parse_player_aliases(self.doc({"game": "S2", "seats": seats}))
+            recorded = gc.parse_game_log(rows)
+            fixed, _ = gc.apply_seat_fixes(recorded, aliases)
+            return gc.rule_moves(recorded, fixed, aliases, seats_by_game(previous))
+
+        doubled = gc.parse_game_log(self.doubled_log(6, "2"))  # 辛 在 7、8 號，壬 在 9 號
+        rows = self.doubled_log(6, "2")
+        rows[2][LOG_HEADERS.index(gc.PLAYER_COLUMNS["8"])] = "Zed Moss"  # 手誤蓋掉 辛 的 8 號
+        # 7 號昨天更正成 Orla Pike、今天改寫成 Zed Ash：拿走的是 Orla Pike
+        first, _ = gc.apply_seat_fixes(doubled, gc.parse_player_aliases(self.doc({"game": "S2", "seats": {"7": "Orla Pike"}})))
+        self.assertEqual(moves(rows, {"7": "Zed Ash"}, first), {"Orla Pike": 1})
+        # 更正把 辛 從 7 號換到 9 號（試算表的 9 號已經手動改好）：一拿一還
+        rows[2][LOG_HEADERS.index(gc.PLAYER_COLUMNS["9"])] = "辛"
+        self.assertEqual(moves(rows, {"7": "庚", "9": "辛"}, doubled), {"壬": 1})
 
     def test_one_game_with_a_fix_and_a_split_counts_each_seat_once(self) -> None:
         """GitHub #583 第 3 點：快取裡 辛 坐 S2 的 7、8 號；更正把 7 號給 庚，拆分把 3 號的 丙 算成 辛，8 號被手動改掉。辛 只少

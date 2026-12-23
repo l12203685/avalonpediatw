@@ -6584,11 +6584,11 @@ def rule_moves(
     單位是座位：紀錄把同一人寫在兩個座位時，快取算他兩局（GitHub #577）。
 
     逐局比三份座位：`previous`＝現有快取的每局資料集（dataset_seats_by_game）、`recorded`＝這次的紀錄（規則套用前）、
-    `games`＝這次的結果（規則套用後，和 recorded 逐列對應）。某人在一局少的座位要有規則說明才給，而且只看上一版和這次
-    不一樣的座位。說明有兩種，取大的：
-    - 這次紀錄寫的是他，規則換成別人；
-    - 上一版坐的是他，規則指名給這次坐的人（試算表先手動改成跟規則一樣時，紀錄上已經看不出規則做了什麼）。
-    整個人離開那一局時，每個座位都要有說明，只說明得了一部分就不給。
+    `games`＝這次的結果（規則套用後，和 recorded 逐列對應）。只看上一版和這次不一樣的座位，一個座位只算在一個人頭上：
+    - 更正寫的座位：上一版坐這裡的人；
+    - 拆分換掉的座位：紀錄上的那個人（他同一天換了座位也算）；列了局號的拆分改寫成另一個人時，是照舊規則坐在這裡的人；
+    - 試算表先手動改成跟拆分一樣的座位：上一版坐這裡的人。
+    規則同時把他換到別的座位的扣回來。整個人離開那一局時，每個座位都要有說明，只說明得了一部分就不給。
 
     規則進了快取以後，上一版那個座位已經是規則說的人，所以額度只有一次，他在別局少的照樣擋下；同一局同時有更正和拆分
     也不會各給一次（GitHub #583）。`previous` 是空的（資料集不見、讀不出來、跟快取對不上）就全都不給；None（快取比
@@ -6608,24 +6608,33 @@ def rule_moves(
         if not before or ids[gid] > 1:
             continue
         was, wrote, now = who(before), who(row.seat_players), who(g.seat_players)
-        taken, named = Counter(), Counter()  # 規則從紀錄拿走的座位、規則指名換人的座位；換到別的座位的扣回來
+        had, kept = Counter(was.values()), Counter(now.values())
+        taken: Counter = Counter()  # 規則從誰拿走幾個座位
         for seat in SEATS:
             old, new = was[seat], now[seat]
             if old == new:
                 continue
-            if wrote[seat] != new:
-                taken.update({wrote[seat]: 1, new: -1})
-            if (gid, seat) in fixed or any(
-                    rule.key == old and aliases.identity_key(rule.as_name) == new and rule.seat in ("", seat)
-                    and rule.picks(g) for rule in aliases.splits):
-                named.update({old: 1, new: -1})
-        had, kept = Counter(was.values()), Counter(now.values())
-        for seat, name in before.items():
+            name = wrote[seat]
+            if (gid, seat) in fixed:
+                loser = old
+            elif name != new:
+                # 改寫過的拆分：紀錄上的人和新的人上一版都不在這一局，他的座位上一版都是 old（舊規則給的名字）。手誤把 old 改打成
+                # 這個名字，看起來也一樣，所以只認列了局號的規則：用日期、分類挑局的，範圍裡每一局都可能打錯。
+                rewritten = not had[name] and not had[new] and all(was[s] == old for s in SEATS if wrote[s] == name) and any(
+                    rule.key == name and gid in rule.games for rule in aliases.splits)
+                loser = old if rewritten else name
+            elif any(rule.key == old and aliases.identity_key(rule.as_name) == new and rule.seat in ("", seat)
+                     and rule.picks(g) for rule in aliases.splits):
+                loser = old
+            else:
+                continue
+            taken.update({loser: 1, new: -1})
+        for seat, shown in before.items():
             player = was[seat]
             lost = had.pop(player, 0) - kept[player]  # pop：每人只算一次
-            allow = min(lost, max(taken[player], named[player]))
+            allow = min(lost, taken[player])
             if player and allow > 0 and (kept[player] or allow == lost):
-                out[name] += allow
+                out[shown] += allow
     return dict(out)
 
 
