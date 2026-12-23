@@ -2089,7 +2089,7 @@ export interface AgentTuning extends ConsensusTuningRB {
    * 8 = 第 3 局起不看「後驗有沒有被資訊流改到」（〈思考 SOP〉不分有沒有拇指派過隊；第 1、2 局照舊要看）。
    * 16 = 派梅林照 θ 代價（`PERCIVAL_CALIBRATION.md`「一般能不派梅林就盡量不派」）：第 3 局起原本流程不再因為帶比較像梅林的那根加分
    * （`RoleStrategy` 的 findMerlin +0.6、`percivalThumbPlan39` 的「只上過成功的任務就帶」），沒走兩個世界挑隊的提議（好人兩勝的第 3 局 2:0、第 4 局 2:1）
-   * 只檢查拇指那一格（`percivalThumbSeatCheck`；wiki-207 二「選公開資訊推得出來的組合」「用最小幅度修正」）。
+   * 只檢查拇指那一格（`percivalThumbSeatCheck`；wiki-207 二「選公開資訊推得出來的組合」「用最小幅度修正」）。第 3 局起派西在自己派的隊上，共識層不強制反對。
    * 第 4 局 1:2 一樣穩的隊裡挑隊上沒有紅的機率最高的（忠臣隊長的 `matchPointTeam` 同一條）。
    * 預設 31（全開）；1 = 只開第 3 局（2026-12-23 之前的派法，要退回就設 1）。量測見 `docs/ai/PERCIVAL_CALIBRATION.md` 最後一節。
    */

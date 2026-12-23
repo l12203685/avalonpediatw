@@ -39,10 +39,13 @@
  *     分數 = 派西整個後驗裡這隊會成功的機率（不分世界、不偏信、派梅林不打折、不乘 vouch／湖）。第 4 局要兩張失敗，「會成功」= 隊上最多一個紅
  *     （同篇派票「最多一個不確定的人」「不讓兩個壞人同車」；忠臣隊長的 `r4MatchPoint` 位元 1 同一個目標）。一樣穩（差不到 `R4_MATCH_POINT_EPS`）的隊裡
  *     挑隊上沒有紅的機率最高的（`matchPointTeam` 同一條）：容許一個不確定的人，不是多帶一個也沒差；一樣穩的隊裡帶拇指要乘 θ（不讓梅林更好認）。
- *   - 好人已經兩勝（第 3 局 2:0、第 4 局 2:1）不走（同篇二：藏梅林優先；忠臣隊長在這一格也不改）。第 5 局 2:2 照兩個世界（同篇三），不走區間判斷法（有一方兩勝時忠臣也不走）。
+ *   - 好人已經兩勝（第 3 局 2:0、第 4 局 2:1）不走（同篇二：藏梅林優先；忠臣隊長在這一格也不改）。第 5 局 2:2 照兩個世界（同篇三），不走區間判斷法（有一方兩勝時忠臣也不走）；
+ *     先求開藍：證明全好的隊優先，不然只在差不多乾淨的隊裡（`PERCIVAL_DECIDING_NEAR`）比 θ、C6、C4；第 5 次提議的強制局只看開不開藍（θ = 1）。
+ *   - 位元 8 開著時，兩個世界差不多重（`PERCIVAL_LATE_UNSURE`）就不選世界、兩根拇指都不帶（wiki-176「分不出來時不要賭」）。
  *   - 位元 16（派梅林的 θ 代價；`PercivalThumbs.percivalThetaLate`）：第 3 局起原本流程不再因為「帶比較像梅林的那根」加分；沒走兩個世界挑隊的提議
  *     （好人兩勝的兩格、位元沒開的局）最後過 `percivalThumbSeatCheck`：公開資訊的隊當地基，只檢查拇指那一格（同篇二「選公開資訊推得出來的組合」
- *     「公開資訊會派錯時……用最小幅度修正」；Edward「一般能不派梅林就盡量不派」）。
+ *     「公開資訊會派錯時……用最小幅度修正」；Edward「一般能不派梅林就盡量不派」）。照派梅林上過、沒有失敗牌的隊時 θ = 1。
+ *     派出來的隊自己要贊成：共識層的強制反對不套用在派西自己派的隊（`consensus/ConsensusTeam.ts`）。
  *   - 紅藍紅的第 4 局（`wcRbrR4WC` 開）：不整隊照派第 2 局的隊（同篇【經驗】；忠臣隊長的 `r4KeepGuard` 同一條）。
  * 其他時候回傳原本的動作。最後一步仍是 `enforceIronRules`。
  */
@@ -342,9 +345,12 @@ export const PERCIVAL_LATE_UNSURE = 0.02;
  */
 export const PERCIVAL_DECIDING_NEAR = 0.85;
 
-/** 隊裡留著一整支 `thumb` 上過、沒有失敗牌的任務隊（照派已經成功的隊）：帶他有公開理由，不算 θ 代價。 */
-function cleanRunWith(obs: PlayerObservation, team: readonly string[], thumb: string): boolean {
-  return (obs.questHistory ?? []).some((h) => !missionFailed(h) && !((h.failCount ?? 0) > 0) && h.team.includes(thumb) && h.team.every((id) => team.includes(id)));
+/**
+ * 隊裡留著一整支 `thumb` 上過、沒有失敗牌的任務隊（照派已經成功的隊）：帶他有公開理由，不算 θ 代價。`extra` = 除了那支隊最多再加幾個人
+ * （兩個世界挑隊是整隊重挑，只有原樣照派、或照派再加一個人才算；拇指那一格的檢查其他人都不動，不限）。
+ */
+function cleanRunWith(obs: PlayerObservation, team: readonly string[], thumb: string, extra = Infinity): boolean {
+  return (obs.questHistory ?? []).some((h) => !missionFailed(h) && !((h.failCount ?? 0) > 0) && h.team.includes(thumb) && team.length - h.team.length <= extra && h.team.every((id) => team.includes(id)));
 }
 
 /** 這一個決定要不要走（不含「後驗有沒有被改到」）。 */
@@ -793,12 +799,12 @@ export function percivalFlowPick(
   const slot = (t: string): number => (onlyWin || (pub && pub.isCertGood(t)) ? 1 : THETA);
   const slotA = slot(A);
   const slotB = slot(B);
-  // 第 3 局起（位元 16）：照派他上過、沒有失敗牌的隊時 θ = 1（和 `percivalThumbSeatCheck` 同一條）。
+  // 第 3 局起（位元 16）：照派他上過、沒有失敗牌的隊（原樣，或再加一個人）時 θ = 1。
   const thetaLate = percivalThetaLate(tuning, obs);
   const slotOn = (team: readonly string[], k: 0 | 1): number => {
     const t = k === 0 ? A : B;
     if (!team.includes(t)) return 1;
-    return thetaLate && cleanRunWith(obs, team, t) ? 1 : k === 0 ? slotA : slotB;
+    return thetaLate && cleanRunWith(obs, team, t, 1) ? 1 : k === 0 ? slotA : slotB;
   };
   // 第 1 局不帶姆指的裁定（例外：另一根姆指當隊長時放進隊的那一根）。
   const r1NoThumbs = percivalNoThumbsR1Active(tuning as AgentTuning, obs);
@@ -1252,7 +1258,7 @@ export function percivalFlowPick(
     commitReason,
     unsure,
     deciding,
-    repeats: thetaLate && !onlyWin && [A, B].some((t) => chosen.team.includes(t) && cleanRunWith(obs, chosen.team, t)),
+    repeats: thetaLate && !onlyWin && [A, B].some((t) => chosen.team.includes(t) && cleanRunWith(obs, chosen.team, t, 1)),
     explainedFor,
     gatedOut,
     publicBlock: blockOf,

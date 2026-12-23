@@ -529,6 +529,10 @@ describe('R5 2:2 (both sides on match point; wiki-207 三): two worlds, commit, 
     const mor = k === 0 ? B : A;
     expect(p.team).not.toContain(mor);
     expect(p.slot[k]).toBe(PERCIVAL_FLOW_MERLIN_SLOT);
+    // 照派剛過的 2、3、4、5、6：帶梅林的 1、2、3、4、5 只乾淨一點點，不值得付 θ（隊裡有第 1 局的 1、3、4，但多了兩個人，不算照派）。
+    expect(seats(p.team)).toBe('23456');
+    expect(p.repeats).toBe(false);
+    expect(p.scoreOf(ids('12345'))!.clean[k]).toBeGreaterThan(p.scoreOf(p.team)!.clean[k]);
     // 有一方兩勝時不走區間判斷法（忠臣也不走）：開紅就輸，照那個世界整體的讀法挑，不只照比較重的那條路。
     expect(p.interval).toBeNull();
     const value = (t: readonly string[]): number => { const x = p.scoreOf(t)!; return x.clean[k] * (t.includes(mer) ? p.slot[k] : 1) * x.bonus; };
@@ -541,7 +545,7 @@ describe('R5 2:2 (both sides on match point; wiki-207 三): two worlds, commit, 
     expect(txt).not.toMatch(PROB_WORDS);
   });
 
-  it('only one world left (Morgana is proven): nothing to commit to, θ still applies — the old lead sent Merlin, now he stays off', () => {
+  it('only one world left (Morgana is proven): nothing to commit to; every team without Merlin is clearly less clean, so he rides (a red mission loses for certain)', () => {
     const o = obsOf(ONE, { kind: 'team', seat: '9' });
     expect(o.currentRound).toBe(5);
     expect(percivalFlowLeadRoute(NEW, o)).toBe('worlds');
@@ -552,12 +556,15 @@ describe('R5 2:2 (both sides on match point; wiki-207 三): two worlds, commit, 
     expect(p.committed).toBeNull();
     expect(p.team).not.toContain('P4');
     expect(p.slot[0]).toBe(PERCIVAL_FLOW_MERLIN_SLOT);
-    // 不帶梅林的這一隊，贏過每一隊帶梅林、付完 θ 的隊。
-    const value = (t: readonly string[]): number => { const x = p.scoreOf(t)!; return x.clean[0] * (t.includes('P1') ? p.slot[0] : 1) * x.bonus; };
-    const withMerlin = legalTeams(o, p).filter((t) => t.includes('P1') && p.publicBlock(t) === null);
-    expect(withMerlin.length).toBeGreaterThan(0);
-    expect(p.team).not.toContain('P1');
-    expect(value(p.team)).toBeGreaterThanOrEqual(Math.max(...withMerlin.map(value)) * (1 - PERCIVAL_FLOW_ROBUST_TOL) - 1e-9);
+    // 只照 θ 打折的話會派不帶梅林的 2、3、6、8、9；那隊明顯比較沒把握，決勝局不換（#669 第 1 輪審查）。
+    const clean = (t: readonly string[]): number => p.scoreOf(t)!.clean[0];
+    const all = legalTeams(o, p);
+    const max = Math.max(...all.map(clean));
+    const noMerlin = Math.max(...all.filter((t) => !t.includes('P1')).map(clean));
+    expect(noMerlin).toBeLessThan(max * PERCIVAL_DECIDING_NEAR);
+    expect(noMerlin).toBeGreaterThan(max * PERCIVAL_FLOW_MERLIN_SLOT);
+    expect(p.team).toContain('P1');
+    expect(clean(p.team)).toBeGreaterThanOrEqual(max * PERCIVAL_DECIDING_NEAR - 1e-9);
     expect(teamOf(act(o, NEW))).toBe(seats(p.team));
     expect(teamOf(act(o, OLD))).toContain('1');
     const txt = percivalFlowPlain(o, percivalFlowPick(NEW, o, { loyalView: true })!).plain;
@@ -664,7 +671,7 @@ describe('Percival never votes against the team he has just proposed (hard rule 
     ['R5 2:2, both worlds alive', { roles: '603742', record: ['143', '247', '370', '478', '530', 'ooo', '6530', '7530', '8350', '9350', '0153', 'oooo', '0>1 x', '1357 5-', '2359 5-', '3458 5-', '4503', '5360', 'ooox', '1>3 x', '60458 4- 5- 8-', '72350 2-', '83570 5-', '93450 4- 5-', '03458', 'oooxx', '3>6 o', '12479 2- 4- 9-', '21459 2- 5- 9-', '36459 4- 5- 9-'] }, '4'],
   ];
   const ownVote = (sc: Sc, seat: string, team: string, tuning: AgentTuning): boolean => {
-    const o = obsOf(sc, { kind: 'vote', seat, team: `${seat}${team.replace(seat, '')}` });
+    const o = obsOf(sc, { kind: 'vote', seat, team });
     expect(o.currentLeader).toBe(o.myPlayerId);
     return (act(o, tuning) as { vote: boolean }).vote;
   };
