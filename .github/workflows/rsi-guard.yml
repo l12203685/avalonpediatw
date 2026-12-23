@@ -1,10 +1,12 @@
 name: RSI guard
 
-# 自我改進（RSI）的護欄（docs/ai/rsi/README.md）：從 rsi/*、claude/rsi-*、auto/knight-rsi* 分支開的 PR
-#   1. 不能碰 docs/ai/rsi/protected.txt 列的路徑（評估器、門檻、基準資料、遊戲規則）；
+# 自我改進（RSI）的護欄（docs/ai/rsi/README.md）：從 rsi/*、claude/rsi-*、claude/knight-rsi*、auto/knight-rsi* 分支開的 PR
+#   1. 只能改四個資料夾：packages/server/src/ai、packages/server/src/arena、community-bots/_knights、docs/ai/rsi；
+#      其中 docs/ai/rsi/protected.txt 列的檔（副檔名不同的同名檔也算）、給 AI 的規則檔、隱藏檔、node_modules、package.json、tsconfig 也不能碰。改名、刪除、只差大小寫都算；
 #   2. docs/ai/rsi/META_AGENT.md 只能改「策略」那一段（<!-- STRATEGY:BEGIN --> 到 <!-- STRATEGY:END -->）；
-#   3. docs/ai/rsi/archive.json 只能在後面加列，舊的列一個字都不能改。
-# 用 pull_request_target：這個檔和清單一律照 main 上的版本跑，PR 改了這個檔也沒用；只讀 PR 的檔案內容（git show），不執行 PR 的任何程式。
+#   3. docs/ai/rsi/archive.json 只能在後面加列，舊的列不能改；
+#   4. 把 main 的兩個舊版本接在一起的，或分支太舊又改到 2、3 的檔，要先合併 main。
+# 用 pull_request_target：這個檔一律照 main 的版本跑，清單照目標分支的版本（進 main 就是 main 的），PR 改了它們也沒用；只讀 PR 的檔案內容（git show），不執行 PR 的任何程式。
 # 要當成合併的必要檢查，站長在 branch protection 把「RSI guard / guard」設成 required。
 
 on:
@@ -16,7 +18,7 @@ permissions:
 
 jobs:
   guard:
-    if: startsWith(github.head_ref, 'rsi/') || startsWith(github.head_ref, 'claude/rsi-') || startsWith(github.head_ref, 'auto/knight-rsi')
+    if: startsWith(github.head_ref, 'rsi/') || startsWith(github.head_ref, 'claude/rsi-') || startsWith(github.head_ref, 'claude/knight-rsi') || startsWith(github.head_ref, 'auto/knight-rsi')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -30,17 +32,29 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
-          git fetch -q origin "pull/${PR}/head:rsi-pr-head"
-          python3 - <<'EOF'
+          git fetch -q origin "pull/${PR}/head:refs/heads/rsi-pr-head"
+          python3 -I - <<'EOF'
           import fnmatch, json, os, subprocess, sys
           base = os.environ['BASE']
-          head = 'rsi-pr-head'
-          mb = subprocess.check_output(['git', 'merge-base', base, head], text=True).strip()
-          changed = subprocess.check_output(['git', 'diff', '--name-only', mb, head], text=True).split()
+          head = 'refs/heads/rsi-pr-head'  # 寫全名：有同名的 tag 時，短名會指到 tag
+          mbs = subprocess.check_output(['git', 'merge-base', '--all', base, head], text=True).split()
+          mb = mbs[0]
+          # --no-renames：改名搬走時，舊的路徑也要列出來；-z：中文檔名照原樣
+          changed = subprocess.check_output(['git', 'diff', '--no-renames', '--name-only', '-z', mb, head], text=True).split('\0')[:-1]
           pats = [l.strip() for l in open('docs/ai/rsi/protected.txt', encoding='utf-8') if l.strip() and not l.startswith('#')]
-          bad = []
+          # 把 main 的兩個舊版本接在一起，會有兩個共同起點，只比其中一個會漏掉「改回舊版」
+          bad = [] if len(mbs) == 1 else ['more than one merge base: merge main first']
+          # 評估器、流程檔、套件設定、遊戲規則都在這四個資料夾外面
+          allowed = ('packages/server/src/ai/', 'packages/server/src/arena/', 'community-bots/_knights/', 'docs/ai/rsi/')
+          stem = lambda p: os.path.splitext(p.lower())[0]
           for f in changed:
-              if any(fnmatch.fnmatch(f, p) for p in pats):
+              parts = f.lower().split('/')
+              if not f.startswith(allowed):
+                  bad.append(f'outside the folders this agent may change: {f}')
+              elif 'node_modules' in parts or parts[-1] == 'package.json' or fnmatch.fnmatchcase(parts[-1], 'tsconfig*.json'):
+                  bad.append(f'changes how modules are found: {f}')
+              # 比名字時不看副檔名：有些工具（例如 vitest）會先讀同名的 .js
+              elif any(fnmatch.fnmatchcase(f.lower(), p.lower()) or stem(f) == stem(p) for p in pats):
                   bad.append(f'protected path changed: {f}')
 
           def show(ref, path):
@@ -56,18 +70,23 @@ jobs:
               if text.count(b) != 1 or text.count(e) != 1 or text.index(b) > text.index(e):
                   return 'MARKERS-BROKEN'
               return text[:text.index(b)] + text[text.index(e):]
-          m = 'docs/ai/rsi/META_AGENT.md'
-          if m in changed and outside(show(mb, m)) != outside(show(head, m)):
-              bad.append(f'{m}: only the strategy section (between the STRATEGY markers) may change')
-          a = 'docs/ai/rsi/archive.json'
+          m, a = 'docs/ai/rsi/META_AGENT.md', 'docs/ai/rsi/archive.json'
+          for p in (m, a):
+              if any(f != p and f.lower() == p.lower() for f in changed):
+                  bad.append(f'{p}: another file whose name differs only in upper/lower case')
+          if m in changed:
+              new = outside(show(head, m))
+              if new in (None, 'MARKERS-BROKEN') or new != outside(show(mb, m)):
+                  bad.append(f'{m}: only the strategy section may change and each STRATEGY marker must stay exactly once (old branch: merge main first)')
           if a in changed:
               try:
-                  old = json.loads(show(mb, a) or '{"variants": []}')['variants']
-                  new = json.loads(show(head, a))['variants']
+                  # 比每一列的 JSON 文字：Python 覺得 False == 0、1 == 1.0，直接比會漏；NaN、Infinity 不是 JSON，int() 會報錯
+                  rows = lambda ref: [json.dumps(r, sort_keys=True) for r in json.loads(show(ref, a), parse_constant=int)['variants']]
+                  old, new = rows(mb), rows(head)
                   if new[:len(old)] != old:
                       bad.append(f'{a}: existing rows were changed or removed (append only)')
               except Exception as ex:
-                  bad.append(f'{a}: not valid JSON ({ex})')
+                  bad.append(f'{a}: missing, not valid JSON, or the branch is older than this file (merge main first): {ex}')
           print(f'{len(changed)} files changed')
           for b in bad:
               print(f'::error::{b}')
