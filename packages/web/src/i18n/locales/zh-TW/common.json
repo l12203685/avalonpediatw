@@ -146,7 +146,10 @@
       "title": "進階",
       "clearLocalAndReload": "清除本機資料並重新載入",
       "clearWarning": "此動作會清除本機儲存的登入狀態與快取，完成後需重新登入"
-    }
+    },
+    "unlinkConfirm": "確定要解除 {{provider}} 的綁定？",
+    "unlinkSuccess": "已解除綁定",
+    "unlinkFailed": "解除綁定失敗，請再試一次"
   },
   "stats": {
     "claimHistoryBtn": "歷史戰績認領",

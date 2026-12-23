@@ -13,7 +13,7 @@ const read = (path) => readFileSync(`${SRC}${path}`, 'utf8');
 const sources = readdirSync(SRC, { recursive: true })
   .map((f) => String(f).replaceAll('\\', '/'))
   .filter((f) => /\.tsx?$/.test(f))
-  .map((f) => ({ f, text: read(f) }));
+  .map((f) => ({ f, text: read(f).replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '') })); // 註解裡的例子不算
 
 /** 巢狀物件 → { 'a.b.c': 字串 }；複數的 _one／_other 併成同一個 key（中文沒有複數）。 */
 const flat = (tree, prefix = '', out = {}) => {
@@ -36,6 +36,32 @@ test('中英文的 key 一樣，每一句帶的變數也一樣', () => {
     // 量詞（{{unit}}：張、場……）英文不用
     for (const key of Object.keys(zh)) assert.deepEqual(vars(en[key]), vars(zh[key]).filter((v) => v !== 'unit' || vars(en[key]).includes(v)), `${ns}:${key}`);
   }
+});
+
+test('程式裡寫到的 key 都有文字（沒有的話，畫面會直接印出 key）', async () => {
+  for (const f of readdirSync(`${SRC}i18n`)) if (/\.ts$/.test(f)) await import(`../src/i18n/${f}`);
+  const known = new Set(Object.keys(i18n.store.data['zh-TW']).flatMap((ns) => Object.keys(bundle('zh-TW', ns))));
+  // const K = 'analytics.cohort' 再接 `${K}.note`：這個檔自己的常數，或別的檔 export 的
+  const constants = (text, start) => {
+    const out = {};
+    for (const [, name, value] of text.matchAll(new RegExp(`${start}const (\\w+) = '(?:\\w+:)?(\\w+(?:\\.\\w+)*)'`, 'g'))) (out[name] ??= []).push(value);
+    return out;
+  };
+  const shared = Object.assign({}, ...sources.map(({ text }) => constants(text, 'export ')));
+  let checked = 0;
+  for (const { f, text } of sources) {
+    const bases = { ...shared, ...constants(text, '') };
+    for (const [, key, hasDefault] of text.matchAll(/\bt\(\s*'(?:\w+:)?(\w+(?:\.\w+)*)'\s*(,\s*\{[^}]*\bdefaultValue\b)?/g)) {
+      checked += 1;
+      assert.ok(hasDefault || known.has(key), `${f}：${key} 沒有文字`);
+    }
+    for (const [, name, rest] of text.matchAll(/\bt\(\s*`\$\{(\w+)\}((?:\.\w+)+)`/g)) {
+      if (!bases[name]) continue;
+      checked += 1;
+      assert.ok(bases[name].some((base) => known.has(base + rest)), `${f}：\`\${${name}}${rest}\` 沒有文字`);
+    }
+  }
+  assert.ok(checked > 1000, `只檢查到 ${checked} 個 key`);
 });
 
 test('每個「說明」連結、ⓘ 的「完整說明」都指到說明頁裡有的那一條', () => {

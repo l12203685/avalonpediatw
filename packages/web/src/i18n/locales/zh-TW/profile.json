@@ -11,7 +11,8 @@
   "follow": {
     "followSuccess": "已追蹤 {{name}}",
     "unfollowSuccess": "已取消追蹤 {{name}}",
-    "loading": "…"
+    "loading": "…",
+    "follow": "追蹤"
   },
   "unfollow": "取消追蹤",
   "editProfile": "編輯個人資料",

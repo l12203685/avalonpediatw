@@ -146,7 +146,10 @@
       "title": "Advanced",
       "clearLocalAndReload": "Clear local data and reload",
       "clearWarning": "This clears local login state and caches — you'll need to sign in again"
-    }
+    },
+    "unlinkConfirm": "Unlink {{provider}}?",
+    "unlinkSuccess": "Unlinked",
+    "unlinkFailed": "Could not unlink. Please try again."
   },
   "stats": {
     "claimHistoryBtn": "Claim historical records",

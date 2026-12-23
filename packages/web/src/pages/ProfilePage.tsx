@@ -741,7 +741,7 @@ export default function ProfilePage(): JSX.Element {
                         }`}
                       >
                         {isFollowingUser ? <UserMinus size={12} /> : <UserPlus size={12} />}
-                        {followLoading ? t('profile:follow.loading') : isFollowingUser ? t('profile:unfollow') : t('profile:follow')}
+                        {followLoading ? t('profile:follow.loading') : isFollowingUser ? t('profile:unfollow') : t('profile:follow.follow')}
                       </button>
                     )}
                   </div>

@@ -11,7 +11,8 @@
   "follow": {
     "followSuccess": "Following {{name}}",
     "unfollowSuccess": "Unfollowed {{name}}",
-    "loading": "…"
+    "loading": "…",
+    "follow": "Follow"
   },
   "unfollow": "Unfollow",
   "editProfile": "Edit Profile",
