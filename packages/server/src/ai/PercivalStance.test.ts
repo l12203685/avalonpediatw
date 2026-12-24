@@ -233,4 +233,39 @@ describe('理由', () => {
       }
     }
   });
+
+  /** 送出的隊、挑隊的結果、說明（重播要對得上）。 */
+  function told(o: PlayerObservation, ov: Partial<AgentTuning>): { team: string; p: NonNullable<ReturnType<typeof percivalFlowPick>>; rule: string; plain: string } {
+    const g = new HeuristicAgent(o.myPlayerId, undefined, undefined, ov);
+    const p = percivalFlowPick(g.tuning, o)!;
+    return { team: digits(o, p.team), p, ...percivalFlowPlain(o, p) };
+  }
+
+  it('1:2 的第 4 局照站的那個世界挑：不說「不分世界、不偏信」；站邊關著才說', () => {
+    const o = spot('328069', '147, 258, 369, 467, 579, ooo, 5679, 1479, 1568, 4579, 1270, ooox, 0>2 o, 1457, 1257, 3579, 1479, 2579, ooox, 2>8 o', '6');
+    let moved = 0;
+    for (const [n, ov] of Object.entries(TABLES)) {
+      const t = told(o, ov);
+      expect(t.p.keyWorld, n).toBe(o.allPlayerIds[8]);
+      for (const x of [t.plain, t.rule]) expect(x, n).not.toMatch(/不分世界|不偏信/);
+      expect(t.plain).not.toMatch(BAD);
+      if (t.p.steadiest?.world) { moved++; expect(t.plain, n).toContain('照讀法梅林是9家，那樣看這隊最不會讓兩個紅方同車'); }
+      const off = told(o, { ...ov, ...OFF });
+      expect(off.p.keyWorld).toBeNull();
+      expect(off.rule).toContain('不分世界、不偏信');
+    }
+    expect(moved).toBeGreaterThan(0);
+  });
+
+  it('站了邊、不照抄拇指派過的隊才換掉的：理由先說拿掉哪一隊（真人桌 2347 → 3467）；沒有換掉就不說', () => {
+    const o = spot('984732', '138, 247, 359, 469, 590, oox, 2467, 4679, 2489, 1467, 1560, oooo, 1467, 2347', '3');
+    const t = told(o, TABLES.human);
+    expect(digits(o, t.p.copiedFor()!.team)).toBe('2347');
+    expect(t.team).not.toBe('2347');
+    for (const x of [t.plain, t.rule]) expect(x).toContain('2、3、4、7家是拇指2家自己派過、還沒成功的隊，照抄等於替他背書，所以先拿掉那一隊');
+    expect(t.plain).not.toMatch(BAD);
+    const spot3 = told(spot('764953', '126 0+, 249, 135 8+, 378 149+, oox', '5'), TABLES.human);
+    expect(spot3.p.copiedFor()).toBeNull();
+    expect(spot3.plain).not.toContain('先拿掉');
+  });
 });

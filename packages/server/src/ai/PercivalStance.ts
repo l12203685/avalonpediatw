@@ -5,7 +5,7 @@
  * 站長 10/14「分不出就都不帶」；2026-12-15「只會有兩種世界」，分得出一點就選比較重的那邊，差距再小也選。
  *
  * 分得出來（照順序）：
- *   1. 確定的事實（任務、湖、鐵邏輯）只剩一個世界。
+ *   1. 確定的事實（任務、湖）只剩一個世界。從派票、投票讀出來的鐵紅（`IronRead.ts`）不算：派隊時不派他，這裡還沒接。
  *   2. 拇指自己做的事裡有一項可以比較的讀法指向比較重的那邊（`percivalThumbActs`）。
  *   3. 比較重的那邊到了 `percivalStanceTau`。
  * 任務、湖推翻原本的讀法時後驗跟著換邊，下一次問就是另一個世界；這裡不記得上一次站哪一邊。
@@ -47,7 +47,7 @@ export interface PercivalStance {
   q: number;
 }
 
-/** 拇指自己做的事指向誰是梅林：[A, B]。只算可以比較的讀法——回去帶派錯的隊長（`merlinReturn`）、第 1、2 局比另一根多的外白。 */
+/** 拇指自己做的事指向誰是梅林：[A, B]。只算可以比較的讀法——回去帶派錯的隊長（`merlinReturn`）、第 1、2 局比另一根多的外白。預設只看到第 2 局的動作（`maxRound`），第 3 局起的還沒接。 */
 export function percivalThumbActs(obs: PlayerObservation, maxRound = 2): [boolean, boolean] {
   const [A, B] = obs.knownWizards ?? [];
   const back = percivalConsistencyItems(obs, maxRound).filter((x) => x.term === 'merlinReturn');

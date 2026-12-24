@@ -549,7 +549,7 @@ export interface PercivalFlowPick {
   /**
    * 紅方兩勝的第 4 局（要兩張失敗）：一樣穩（P(不到兩個紅) 差不到 `R4_MATCH_POINT_EPS`）的隊裡改挑別隊之前、最穩的那隊（沒有改 = null；說明用）。
    * 改挑的理由：隊上沒有紅的機率比較高（`hideThumb` = null），或最穩的那隊帶了拇指 `hideThumb`、一樣穩時不派他（帶拇指乘 θ）；
-   * `world` = 站了邊（`percivalStance`），差不多穩的隊裡照那個世界挑最穩的（那根拇指是梅林）。
+   * `world` = 站了邊（`percivalStance`），差不多穩的隊裡照那個世界挑最穩的（那根拇指是梅林）；一樣穩、又不是前兩個理由時也是它。
    */
   steadiest: (PercivalScored & { hideThumb: string | null; world: string | null }) | null;
   /** C7：分數差不多、換成容錯比較高的隊之前的那隊（沒有換 = null）。 */
@@ -558,16 +558,20 @@ export interface PercivalFlowPick {
   robustCells: number[];
   /** 一隊在每一格的乾淨（和 `cells` 對齊；說明、測試用）。 */
   cellClean: (team: readonly string[]) => number[];
-  /**
-   * 區間判斷法（位元 32，2026-12-16）：兩個世界各自的區間讀法（[thumbs[0] 是梅林, thumbs[1] 是梅林]；沒有可以分的群組 = 那個世界的 primary 是 null），
-   * 和選定的世界裡 S8 的結果（沒走 = null）。位元關著、沒有選世界時 null。
-   */
   /** 站邊（`percivalStance`；PercivalStance.ts）；沒開 = null。 */
   stance: PercivalStance | null;
   /** 分不出來、照兩個世界裡比較差的那個挑的（`STANCE_NONE`）：帶了拇指時 `over` = 不帶拇指最好的隊（沒有 = null）；`copied` = 因為是拇指自己的名單而不派的那一隊。其他 = null。 */
   noneBy: { over: string[] | null; copied: { team: string[]; thumb: string } | null } | null;
   /** 這一局要兩張失敗、沒有別的隊差不多穩，所以兩根拇指都帶（`STANCE_LAST`）：換掉的那一隊。沒有 = null。 */
   bothFor: string[] | null;
+  /** 紅方兩勝的第 4 局照哪一根是梅林的世界挑（站了邊、不是強制局；有沒有因此換隊都算）；不分世界 = null。 */
+  keyWorld: string | null;
+  /** 說明用（用到才算）：站了邊時，沒有「不照抄拇指派過的隊」這一條會派的那一隊和派過它的拇指；答案不會變 = null。 */
+  copiedFor: () => { team: string[]; thumb: string } | null;
+  /**
+   * 區間判斷法（位元 32，2026-12-16）：兩個世界各自的區間讀法（[thumbs[0] 是梅林, thumbs[1] 是梅林]；沒有可以分的群組 = 那個世界的 primary 是 null），
+   * 和選定的世界裡 S8 的結果（沒走 = null）。位元關著、沒有選世界時 null。
+   */
   interval: {
     views: [IntervalView | null, IntervalView | null];
     result: IntervalPickResult<IntervalCandidate> | null;
@@ -737,7 +741,8 @@ function validLean(x: number | undefined): boolean { return typeof x === 'number
 export function percivalFlowPick(
   tuning: Readonly<Partial<AgentTuning>>,
   obs: PlayerObservation,
-  opts: { loyalView?: boolean; params?: PercivalFlowParams } = {},
+  /** `copies` = 不套「不照抄拇指派過的隊」（只給 `copiedFor` 比對用）。 */
+  opts: { loyalView?: boolean; params?: PercivalFlowParams; copies?: boolean } = {},
 ): PercivalFlowPick | null {
   const thumbs = thumbsOf(obs);
   if (!thumbs) return null;
@@ -936,7 +941,7 @@ export function percivalFlowPick(
   // 換上來的常常是另一個世界的好人，變成兩個世界各拿一半（wiki-176 範例 1：信 7 梅可以派 7 自己的 5670，3670 不在任何一個世界的名單上）。
   const finiteRaw = scored.filter((s) => Number.isFinite(s.score));
   const listed = (s: PercivalScored): string | null => {
-    if (!(byWorse || stWorld) || redTwo || (s.kind !== 'smooth' && (byWorse || forced))) return null;
+    if (opts.copies || !(byWorse || stWorld) || redTwo || (s.kind !== 'smooth' && (byWorse || forced))) return null;
     return thumbListOf(obs, s.team, byWorse);
   };
   const unlisted = finiteRaw.filter((s) => listed(s) === null);
@@ -1068,6 +1073,7 @@ export function percivalFlowPick(
   // 挑隊上沒有紅的機率最高的——容許「一個」不確定的人，不是多帶一個也沒差（忠臣隊長的 `matchPointTeam` 同一條）。
   // 派西多一條：一樣穩的隊裡帶拇指要付 θ（公開確定層認定鐵藍的那根不用）——這一局的勝算一樣時，沒有理由讓梅林更好認。
   let steadiest: PercivalFlowPick['steadiest'] = null;
+  let keyWorld: string | null = null;
   // 紅藍紅有沒有改到這一格的決定（不擋第 2 局的隊時會不會挑到它；這一格不只照分數挑，不能只比分數）；不是這一格 = null。
   let rbrTaken: boolean | null = null;
   if (keyRound && need >= 2) {
@@ -1086,6 +1092,7 @@ export function percivalFlowPick(
     // 量化成同一種格子再比（和 `better` 一樣），結果和列舉的順序無關。
     // 站了邊：整體差不多穩（`STANCE_KEY`）的隊裡照那個世界挑最穩的，換邊就整隊換（強制局派了就出，只看整體）。
     const side = stWorld && !forced && stance!.stance !== 'none' ? (stance!.stance === 'A' ? 0 : 1) : null;
+    keyWorld = side === null ? null : [A, B][side];
     const steadyPick = (all: readonly PercivalScored[]): PercivalScored => {
       const topAll = all.reduce((m, x) => Math.max(m, x.whole), 0);
       const list = side === null ? all : all.filter((x) => x.whole >= topAll * STANCE_KEY);
@@ -1100,7 +1107,8 @@ export function percivalFlowPick(
       // 改挑的隊照讀法沒有比較乾淨 = 是為了不帶最穩那隊上的拇指才改的（說明要照實寫）。
       const thumb = chosen.team.includes(A) ? A : chosen.team.includes(B) ? B : null;
       const cleaner = scoreBucket(noRed(pick.team)) > scoreBucket(noRed(chosen.team));
-      steadiest = { ...chosen, hideThumb: !cleaner && hide(chosen.team) < 1 && hide(pick.team) >= 1 ? thumb : null, world: side !== null && pick.whole < chosen.whole - R4_MATCH_POINT_EPS ? [A, B][side] : null };
+      const hideThumb = !cleaner && hide(chosen.team) < 1 && hide(pick.team) >= 1 ? thumb : null;
+      steadiest = { ...chosen, hideThumb, world: pick.whole < chosen.whole - R4_MATCH_POINT_EPS || (!cleaner && hideThumb === null) ? keyWorld : null };
       chosen = pick;
     }
     const blocked = rbrScored.filter((x) => Number.isFinite(x.score));
@@ -1325,6 +1333,12 @@ export function percivalFlowPick(
   const sentK: 0 | 1 | null = chosen.team.includes(A) ? 0 : chosen.team.includes(B) ? 1 : null;
   const paidForClean = deciding && !unsure && sentK !== null && slotOn(chosen.team, sentK) < 1
     && finiteAll.some((s) => s.kind === 'smooth' && !base.includes(s) && scoreBucket(inWorld(s, sentK)) > scoreBucket(inWorld(chosen, sentK)));
+  const copiedFor: PercivalFlowPick['copiedFor'] = () => {
+    if (committed === null || unlisted.length === 0 || unlisted.length === finiteRaw.length) return null;
+    const free = percivalFlowPick(tuning, obs, { ...opts, copies: true });
+    const thumb = free ? listed(evaluate(free.team)) : null;
+    return free && free.committed === committed && thumb !== null ? { team: [...free.team], thumb } : null;
+  };
   return {
     team: chosen.team,
     score: chosen.score,
@@ -1368,6 +1382,8 @@ export function percivalFlowPick(
     stance,
     noneBy,
     bothFor,
+    keyWorld,
+    copiedFor,
     interval: ivOn ? { views: ivViews, result: ivRes, once: ivOnce } : null,
   };
 }
@@ -1688,9 +1704,6 @@ function robustText(obs: PlayerObservation, p: PercivalFlowPick, from: readonly 
   return fallback();
 }
 
-/**
- * C1（第六輪）先選一個世界時的理由：選哪個世界、為什麼（R4：誰的派法和公開資訊對得上、誰還沒動作），那個世界裡的子假設，最後挑的隊。不寫機率。
- */
 /** 分不出來的理由：拇指有沒有動作、照兩個世界挑了哪一隊、為什麼不照抄拇指的名單。 */
 function nonePlain(obs: PlayerObservation, p: PercivalFlowPick, tail: string): { rule: string; plain: string } {
   const [A, B] = p.worlds.thumbs;
@@ -1724,6 +1737,9 @@ function forcedCommitPlain(obs: PlayerObservation, p: PercivalFlowPick, commitTx
   return { rule: `派西照站的那個世界派強制局（percivalStance）：${txt}`, plain: `派西維爾把兩根拇指分成兩個世界來讀。${txt}。` };
 }
 
+/**
+ * C1（第六輪）先選一個世界時的理由：選哪個世界、為什麼（R4：誰的派法和公開資訊對得上、誰還沒動作），那個世界裡的子假設，最後挑的隊。不寫機率。
+ */
 function percivalCommitPlain(obs: PlayerObservation, p: PercivalFlowPick): { rule: string; plain: string } {
   const k = p.committed!;
   const w = p.worlds;
@@ -1748,7 +1764,9 @@ function percivalCommitPlain(obs: PlayerObservation, p: PercivalFlowPick): { rul
         : ledBy(K) && ledBy(O)
           ? `拿兩根拇指的派法和公開資訊比，${seatText(obs, K)}的比較對得上`
           : `兩根拇指都還沒當過隊長，照目前的公開資訊（投票和任務），${seatText(obs, K)}是梅林比較說得通`;
-  const commitTxt = `只會有兩個世界，先選一個、再挑那個世界裡最好的隊（不把兩個世界混成一隊）：${why}，所以照${seatText(obs, K)}是梅林的世界挑`;
+  // 會派的本來是拇指自己的名單：先說拿掉了那一隊，後面的「最好的隊」「帶他的隊沒有這隊好」都是跟剩下的比。
+  const copied = p.copiedFor();
+  const commitTxt = `只會有兩個世界，先選一個、再挑那個世界裡最好的隊（不把兩個世界混成一隊）：${why}，所以照${seatText(obs, K)}是梅林的世界挑${copied ? `；${seatsText(obs, copied.team)}是拇指${seatText(obs, copied.thumb)}自己派過、還沒成功的隊，照抄等於替他背書，所以先拿掉那一隊` : ''}`;
   if (w.onlyWin) return forcedCommitPlain(obs, p, commitTxt);
   const needTwo = (AVALON_CONFIG[obs.playerCount]?.questFailsRequired[(obs.currentRound ?? 1) - 1] ?? 1) >= 2;
   const cleanest = needTwo ? '最穩的' : '最乾淨的';
@@ -1843,7 +1861,8 @@ export function percivalFlowPlain(obs: PlayerObservation, pIn: PercivalFlowPick)
   const winOnly = w.forced ? '強制局只看開不開藍' : '這局開紅就輸，只看開不開藍';
   // 關鍵局：拇指一梅一娜（wiki-176〈思考 SOP〉【邏輯】），不寫「兩根同色」（Gemini 審查 #601）；強制局照舊。
   // 強制局也不寫「兩根同色」（#602：拇指一梅一娜是邏輯，沒有兩根同色的情況）。
-  const winOnlyWorlds = w.keyRound ? '只看開不開藍時不分世界、不偏信' : '強制局不分世界、不偏信';
+  // 第 4 局 1:2 照站的那個世界挑時（`keyWorld`）不說「不分世界」。
+  const winOnlyWorlds = pIn.keyWorld !== null ? '' : `（${w.keyRound ? '只看開不開藍時' : '強制局'}不分世界、不偏信）`;
   if (w.onlyWin) {
     // 這隊的後驗乾淨機率是不是最高：不是的話（vouch／湖讓它贏）照實說是哪個讀法以外的資訊補上的（Codex 審查 Medium、第 2 輪）。
     // 不是最乾淨的時候，絕不說「這隊最乾淨」。
@@ -1874,7 +1893,7 @@ export function percivalFlowPlain(obs: PlayerObservation, pIn: PercivalFlowPick)
       ? `${winOnly}，兩根拇指都不派：${why}`
       : single
         ? sentT === knownT ? `${winOnly}：梅林${seatText(obs, sentT)}也上，${why}` : `${winOnly}：這隊帶了已經分出來是莫甘娜的${seatText(obs, sentT)}，${why}`
-        : `${winOnly}：這隊帶了拇指${seatText(obs, sentT)}（${winOnlyWorlds}），${why}`;
+        : `${winOnly}：這隊帶了拇指${seatText(obs, sentT)}${winOnlyWorlds}，${why}`;
   } else if (single) {
     // 公開確定層已經認定梅林鐵藍（θ = 1）：他就是一個乾淨的位置，不說「幫刺客認人」。
     // 這隊沒帶他 = 帶他的隊沒有比較好（Codex 審查 Low：不說「帶不帶一樣」——拿他換掉一個有風險的人可能更乾淨，那時就會帶他）。
@@ -2007,7 +2026,7 @@ export function percivalFlowPlain(obs: PlayerObservation, pIn: PercivalFlowPick)
   const parts = (xs: string[]): string => xs.filter((x) => x.length > 0).join('；');
   const rule = single
     ? `派西照兩個世界挑隊：${parts([worldsTxt, cellTxt, rbrTxt, pick])}`
-    : `派西照兩個世界挑隊：${parts([worldsTxt, cellTxt, rbrTxt, single || w.onlyWin ? '' : p.reads.map((x) => x.plain ?? '').filter((x) => x.length > 0).join('；'), w.keyRound ? '' : '共同資訊（交集）可信度最高', leanTxt, w.onlyWin ? (!w.keyRound ? `強制局只看整隊${needTwo ? '會不會讓任務成功' : '乾不乾淨'}（不分世界、不偏信），${pIn.lastStand ? '差不多乾淨的才看' : '再算進'}被偏藍的隊長派過的人和湖` : `這局只看整隊${needTwo ? '會不會讓任務成功' : '乾不乾淨'}（不分世界、不偏信）`) : needTwo ? '派拇指＝極化（押他是梅林；這局要兩張失敗才失敗，他是紅的世界只剩隊上沒有別的紅才會成功）、兩根都不派＝平滑（容錯）' : '派拇指＝極化（只在他是梅林的世界成立）、兩根都不派＝平滑（容錯）', pick])}`;
+    : `派西照兩個世界挑隊：${parts([worldsTxt, cellTxt, rbrTxt, single || w.onlyWin ? '' : p.reads.map((x) => x.plain ?? '').filter((x) => x.length > 0).join('；'), w.keyRound ? '' : '共同資訊（交集）可信度最高', leanTxt, w.onlyWin ? (!w.keyRound ? `強制局只看整隊${needTwo ? '會不會讓任務成功' : '乾不乾淨'}（不分世界、不偏信），${pIn.lastStand ? '差不多乾淨的才看' : '再算進'}被偏藍的隊長派過的人和湖` : `這局只看整隊${needTwo ? '會不會讓任務成功' : '乾不乾淨'}（${pIn.keyWorld !== null ? `差不多穩的隊裡，照${seatText(obs, pIn.keyWorld)}是梅林的世界挑` : '不分世界、不偏信'}）`) : needTwo ? '派拇指＝極化（押他是梅林；這局要兩張失敗才失敗，他是紅的世界只剩隊上沒有別的紅才會成功）、兩根都不派＝平滑（容錯）' : '派拇指＝極化（只在他是梅林的世界成立）、兩根都不派＝平滑（容錯）', pick])}`;
   const head = single ? `派西維爾的兩根拇指已經分出來：${seatText(obs, knownT)}是梅林。` : `派西維爾把兩根拇指分成兩個世界來讀（${seatText(obs, A)}是梅林，或${seatText(obs, B)}是梅林）。`;
   // 2026-12-15（Edward Spot 3「要從目前為止所有線索跟證據來做貝式推論」）：每個世界各自怎麼讀（拇指的派法放回那個世界檢查一致性），
   // 只看一個世界時最乾淨的隊；最後才是兩個世界合起來挑的隊。不寫機率（覆盤的寫法）。
