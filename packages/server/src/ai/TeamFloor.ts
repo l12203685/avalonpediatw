@@ -183,7 +183,8 @@ export function teamFloorSwap(tuning: Readonly<Partial<AgentTuning>>, obs: Playe
   const passes = provenOn && stake.fear === 'twoReds' && mine < 1 - SAME ? cands.filter((c) => sureBelow(c.team, stake.need)) : [];
   if (passes.length > 0) return swap(choose(passes, fewThumbs), 'passes');
 
-  const pool = cands.filter((c) => !rejected.some((r) => same(r, c.team)) && (tierOk === null || tierOk(c.team)) && (keep === null || keep(c.team)));
+  // 派西照站邊的規則不照抄拇指的隊（`percivalStance`）：下限也不換成那種隊；自己確定全好的隊在上面已經先挑了。
+  const pool = cands.filter((c) => !rejected.some((r) => same(r, c.team)) && (!flow || flow.copyOf(c.team) === null) && (tierOk === null || tierOk(c.team)) && (keep === null || keep(c.team)));
   if (pool.length === 0) return null;
   const best = Math.max(...pool.map((c) => c.p));
   // 忠臣的強制局：差不多穩時，先照帶過我、沒被推翻的隊。派完自己拿湖的尾家已經在差不多穩的隊裡為了湖挑過（`lakePlanTeam`），不改。
