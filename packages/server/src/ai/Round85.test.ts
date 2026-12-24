@@ -118,13 +118,13 @@ describe('round 85 pick', () => {
 });
 
 describe('round 85 scope bit 8 (#623): no split passes the leader\'s clean-vote cutoff → measured against the whole R1 team', () => {
-  // `leaderReads: 0`：要「拆開的隊全部過不了絕對門檻」的局面才考得到這把尺；`leaderReads` 之後 234＋7 自己就過得了。
-  const P = (r1Split85Scope: number): AgentTuning => ({ ...DEFAULT_AGENT_TUNING, ...overridesForTable('avgHuman', { practice: true }), r1Split85Scope, leaderReads: 0 });
+  const P = (r1Split85Scope: number): AgentTuning => ({ ...DEFAULT_AGENT_TUNING, ...overridesForTable('avgHuman', { practice: true }), r1Split85Scope });
   // 第 1 局 t 成功、第 2 局 t＋x 一張失敗（都是第 5 次強制出隊），第 3 局 1 家（忠臣）當隊長。
   const lead = (t: string, x: string): PlayerObservation => observationOf(buildScenario(fx(['128', '234', '345', '456', t, 'ooo',
     ...['6', '7', '8', '9', '0'].filter((y) => y !== x).map((y) => `${t}${y}`), `${t}${x}`, 'ooox'])));
   const vote = (o: PlayerObservation, team: string[], leader = o.myPlayerId): PlayerObservation => ({ ...o, gamePhase: 'team_vote', proposedTeam: team, currentLeader: leader }) as PlayerObservation;
-  const CASES = [['234', '7', '1345'], ['234', '8', '1345'], ['345', '6', '1234']] as const;
+  // 2026-12-24 `evidenceOnce`（#678）之後 234＋7 的拆法過得了絕對門檻，換成 235＋0；`leaderReads` 之後 345＋6 最乾淨的拆法是 1450。
+  const CASES = [['235', '0', '1345'], ['234', '8', '1345'], ['345', '6', '1450']] as const;
 
   it('the leader sends the cleanest split, and his own vote rule accepts it (not only the leader override); the same team from another leader still meets the absolute cutoff', () => {
     for (const [t, x, split] of CASES) {
@@ -154,8 +154,8 @@ describe('round 85 scope bit 8 (#623): no split passes the leader\'s clean-vote 
     expect(r1SplitBar85(P(10), { ...o, voteHistory: [...o.voteHistory, blacked] }, split, 0.29)).toBe(Infinity);
     // 整隊自己也過不了門檻（例如第 2 局兩張失敗，第 1 局的隊一定有紅）→ 本來就不會整隊照派，不用這把尺
     expect(r1SplitBar85(P(10), o, split, kept + 0.01)).toBe(Infinity);
-    // 235＋0：有拆開的隊過得了 0.29 → 比較髒的拆法不會因為這把尺過關
-    for (const team of ['1234', '1456', '1678']) expect(r1SplitBar85(P(10), lead('235', '0'), ids(team), 0.29)).toBe(Infinity);
+    // 235＋0：有拆開的隊過得了 0.26（照派只算一份以後，最乾淨的拆法 1345 是 0.27）→ 比較髒的拆法不會因為這把尺過關
+    for (const team of ['1234', '1456', '1678']) expect(r1SplitBar85(P(10), lead('235', '0'), ids(team), 0.26)).toBe(Infinity);
   }, 60_000);
 });
 

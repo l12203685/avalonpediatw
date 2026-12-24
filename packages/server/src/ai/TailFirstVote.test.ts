@@ -151,12 +151,15 @@ describe('投票先看尾家：百科的四種情況', () => {
   it('2:2、尾家可信（機器人桌）：派西讀尾家沒那麼確定，這隊幾乎一定失敗時也內黑留給尾家', () => {
     const seat: Seat = { me: '1', role: 'percival', thumbs: '36', lakes: CHAIN };
     const o = game(TRUST_TAIL('41238'), seat);
-    // `leaderReads: 0`：要「尾家也派不出乾淨的隊」才走到這條理由；`leaderReads` 之後預測尾家（忠臣）派得出乾淨很多的隊，照樣內黑，理由換成等尾家比較好。
-    const table = { leaderReads: 0 };
-    expect(tailFirstVote({ ...DEFAULT_AGENT_TUNING, ...table }, o)).toMatchObject({ vote: false, why: 'lostNow' });
+    // 2026-12-24 `evidenceOnce`（#678）：照派只算一份之後，機器人桌的派西也信得過尾家，和真人桌一樣保尾。
+    expect(tailFirstVote(DEFAULT_AGENT_TUNING, o)).toMatchObject({ vote: false, why: 'trustTail' });
     expect(vote(o)).toBe(false);
-    expect(vote(o, table)).toBe(false);
-    const { choice } = explainTeamVote(o, false, agent(o, table)).plain!;
+    // 讀尾家沒那麼確定的時候（照原本的讀法）。
+    // `leaderReads: 0`：要「尾家也派不出乾淨的隊」才走到這條理由；`leaderReads` 之後預測尾家（忠臣）派得出乾淨很多的隊，照樣內黑，理由換成等尾家比較好。
+    const each = { evidenceOnce: 0, leaderReads: 0 };
+    expect(tailFirstVote({ ...DEFAULT_AGENT_TUNING, ...each }, o)).toMatchObject({ vote: false, why: 'lostNow' });
+    expect(vote(o, each)).toBe(false);
+    const { choice } = explainTeamVote(o, false, agent(o, each)).plain!;
     expect(choice).toContain('留給尾家');
     expect(choice).not.toMatch(/%|機率|機會|偏壞|門檻|估計/);
   });
@@ -236,7 +239,8 @@ describe('投票先看尾家：自己的派票、梅林、範圍', () => {
 
   it('後面只剩確定是紅的隊長：等下去算輸', () => {
     const r = tailFirstRead(DEFAULT_AGENT_TUNING, game(ONLY_REDS_LEFT, { me: '0', lakes: [[2, '0', '1', 'good']] }))!;
-    expect(r.later.map((l) => l.red)).toEqual([1, 1]);
+    expect(r.later).toHaveLength(2);
+    for (const l of r.later) expect(l.red).toBeCloseTo(1, 12);
     expect([r.wait, r.only]).toEqual([0, true]);
   });
 

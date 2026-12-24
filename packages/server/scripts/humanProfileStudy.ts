@@ -9,7 +9,7 @@
  * 對另外 9 人說的紅機率 p = `bayesRedShare`）。差別：(1) 一次量好幾個變體（同一批點）；(2) 桌分成網站「陣容強度」的三層——
  * 弱（S < 38）、一般（38 ≤ S < 55）、強（S ≥ 55，= 高端桌），S 不知道的局另外一格，和 `humanProfile.ts` 挑真人桌讀法用的切點同一組
  * （`DEFAULT_COHORT_CUTS` 的 sLo／sHi）。
- * 預設變體：`ai`（現行預設）、`CD75`（copyDiscount55=0.75）、`CD100`（=1）、`REP`（copyRepeat55b=1）、`FR`（copyRepeat55b=1＋copyFreq55b=1）。
+ * 預設變體：`ai`（現行預設）、`ONCE0`（evidenceOnce=0）、`ONCE1`（只開照派打折）。
  *
  * 第 57 回合（分強度層的真人桌讀法）加上：
  * - `--split train|test|all`：train = 偶數號的局（擬合用）、test = 奇數號的局（驗證用；同 `beliefCalibrationCurve.ts` 第 48 回合的切法）。`--limit N` 只用前 N 局。
@@ -41,7 +41,7 @@ interface Variant { name: string; flags: string[]; opts: BayesOptions }
 
 function variants(): Variant[] {
   const specs = argv.flatMap((a, i) => (a === '--variant' ? [argv[i + 1]] : []));
-  const list = specs.length ? specs : ['ai:', 'CD75:copyDiscount55=0.75', 'CD100:copyDiscount55=1', 'REP:copyRepeat55b=1', 'FR:copyRepeat55b=1,copyFreq55b=1'];
+  const list = specs.length ? specs : ['ai:', 'ONCE0:evidenceOnce=0', 'ONCE1:evidenceOnce=1'];
   return list.map((spec) => {
     const [name, rest = ''] = spec.split(':');
     const flags = rest.split(',').filter(Boolean);

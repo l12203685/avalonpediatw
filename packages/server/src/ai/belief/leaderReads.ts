@@ -1,5 +1,5 @@
 /**
- * 把每一次派隊當成回應來讀（`AgentTuning.leaderReads`，#678；`docs/ai/LOYAL_VIEW.md` §19）：他留誰、換誰、哪個角色會這樣派。
+ * 把每一次派隊當成回應來讀（`AgentTuning.leaderReads`，#678；`docs/ai/LOYAL_VIEW.md` §20）：他留誰、換誰、哪個角色會這樣派。
  *
  * 每一項都是 `LoyalFlowItem`，動作（`act`）和 `loyalFlowView`、原本後驗的同一次提議同一個名字，所以同一次提議不管被幾條讀法讀到都只算一次
  * （`loyalFlowLogs` 的 dedupe：形狀加起來，份量縮到最強的那一種讀法）。沒有亂數、不看座位順序：座位改名，數字跟著改名。
@@ -8,9 +8,10 @@
  *   - 猜他在想什麼，只用他派的那一刻看得到的東西（同一局更早的提議、之前幾局的任務與湖）；不帶被結果點名的人是照著結果走，不讀成懷疑（`lateClasses`）。
  *     唯一看後來結果的是 `keepCore`：替照派的人說話，要那一組到現在都沒有整組失敗過。
  *   - 一個動作只有一份：同一次換人對得上好幾位前面的隊長時，幾種說法平分一份；一模一樣的隊只算一支、照派不算延伸。
+ *   - 和 `evidenceOnce` 同一把尺：同一個核心第 k 次提議算 1／√k 份；任務失敗後第一次派隊，那邊已經讀成對失敗的回應（鐵咬、信任、先放掉誰）的，這裡不再讀。
  *   - 觀察者自己的提議不當「被修正的隊」：我知道自己是藍，不把別人不照我的隊讀成敵意。我也不放進任何「裡面有紅」的名單。
  *   - 那一局出過任務之後，讀法減半，之後每多一局任務再減半（任務結果 > 派票，`LOYAL_FLOW_DONE_ROUND_DECAY`）。
- * 強度照真人牌譜定（2,273 局）；有幾條牌譜看不出方向、是照百科放的，寫在 `docs/ai/LOYAL_VIEW.md` §19。
+ * 強度照真人牌譜定（2,273 局）；有幾條牌譜看不出方向、是照百科放的，寫在 `docs/ai/LOYAL_VIEW.md` §20。
  */
 import { missionFailed, failCards } from '../missionFacts';
 import { NEIHEI_DIFF_98, neiHeiDiffs98 } from './neiHeiRepeat98';
@@ -18,6 +19,7 @@ import { BETA_TEAM_50, type ProposalRead50 } from '../Round50';
 import type { PlayerObservation, VoteRecord } from '../types';
 import { lateClasses, loyalTableWeight, LOYAL_FLOW_DONE_ROUND_DECAY, LOYAL_FLOW_TABLE_PRIOR, type LoyalFlowItem, type LoyalFlowStrengths, type LoyalFlowTerm } from './loyalFlowView';
 import { relayGroups } from './relayGroups';
+import { EVIDENCE, sourceWeights, voteReads } from './voteReads';
 
 /** 修正與延伸：修正 = 他是好人的話「被換掉的人（和上一位隊長）至少一個紅」，多半是被換掉的隊員；延伸 = 認同留下來的人，不一定認同那位隊長。 */
 export const LEADER_READS_CORRECT = 1;
@@ -83,16 +85,22 @@ export function surpriseOf(r: ProposalRead50, seats: readonly string[]): { put: 
  * 讀成抄、疊的那個人，不算接力的獨立理由，也不算延伸。
  * 忠臣、派西都可以用（只用公開紀錄和「我是藍」）；派西要在每個拇指世界裡疊，由派西那邊的接點決定，這裡不看拇指。
  */
-export function leaderReadItems(obs: PlayerObservation, bits: number, reads?: readonly (ProposalRead50 | null)[], base: readonly LoyalFlowItem[] = []): LoyalFlowItem[] {
+export function leaderReadItems(obs: PlayerObservation, bits: number, reads?: readonly (ProposalRead50 | null)[], base: readonly LoyalFlowItem[] = [], evidenceOnce = 0): LoyalFlowItem[] {
   const me = obs.myPlayerId;
   const all = obs.voteHistory ?? [];
   const quests = obs.questHistory ?? [];
   const out: LoyalFlowItem[] = [];
   const recip = new Set(base.filter((x) => x.term === 'recip').map((x) => x.act));
   const copied = new Set(base.filter((x) => x.term === 'copy').map((x) => `${x.act}|${x.b}`));
+  // `evidenceOnce`（voteReads.ts）：同一個核心第 k 次提議只算 1／√k 份；任務失敗後第一次派隊已經讀成鐵咬、信任、先放掉誰的，不再讀第二次。
+  const share = (evidenceOnce & EVIDENCE.copies) !== 0 ? sourceWeights(all, obs) : null;
+  const answered = new Set(voteReads(obs, { bits: evidenceOnce & EVIDENCE.bites }).map((x) => `${x.tag}:${x.actor}`));
   const names = (ids: readonly string[]): string => ids.join('、');
   const add = (v: VoteRecord, term: LoyalFlowTerm, x: Omit<LoyalFlowItem, 'term' | 'act' | 'round' | 'why' | 'reading'>, text: string, who = v.leader): void => {
-    const w = x.w * LOYAL_FLOW_DONE_ROUND_DECAY ** quests.filter((q) => q.round >= v.round).length;
+    // 一群人（好幾次提議合起來看）和票不是那一次提議自己的讀法。
+    const own = term !== 'relay' && term !== 'voteDiff';
+    if (own && answered.has(`${tagOf(v)}:${who}`)) return;
+    const w = (own && share ? share[all.indexOf(v)] : 1) * x.w * LOYAL_FLOW_DONE_ROUND_DECAY ** quests.filter((q) => q.round >= v.round).length;
     // 平分給好幾個人（好幾位前面的隊長）的，合起來是同一種讀法（`reading`），合起來一份。
     if (w !== 0) out.push({ ...x, w, term, reading: `${term}:${tagOf(v)}:${who}`, round: v.round, act: `${tagOf(v)}:${who}`, why: `${tagOf(v)} ${who} ${text}` });
   };

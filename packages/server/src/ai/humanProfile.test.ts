@@ -112,8 +112,8 @@ describe('one baseline, small per-opponent adjustments', () => {
       expect(t.loneRedR1Card99).toBe(0);
     }
   });
-  it('round 98 B, C (#406), loneRedR1Card99 (#495), r1Split85 (#RNJ9B5DRC) and goodCleanVoteOnce (#621): practice rooms add engineCopyGuard98=0.9, neiHeiRepeat98=1, loneRedR1Card99=1, r1Split85=0.5 (scope 2), goodCleanVoteOnce=0.29 on top of the table reading; nothing else', () => {
-    expect(PRACTICE_ROOM_READING).toEqual({ engineCopyGuard98: 0.9, neiHeiRepeat98: 1, loneRedR1Card99: 1, r1Split85: 0.5, r1Split85Scope: 2, goodCleanVoteOnce: 0.29 });
+  it('round 98 B, C (#406), loneRedR1Card99 (#495), r1Split85 (#RNJ9B5DRC) and goodCleanVoteOnce (#621): practice rooms add engineCopyGuard98=0.9, neiHeiRepeat98=1, loneRedR1Card99=1, r1Split85=0.5 (scope 10), goodCleanVoteOnce=0.28 on top of the table reading; nothing else', () => {
+    expect(PRACTICE_ROOM_READING).toEqual({ engineCopyGuard98: 0.9, neiHeiRepeat98: 1, loneRedR1Card99: 1, r1Split85: 0.5, r1Split85Scope: 10, goodCleanVoteOnce: 0.28 });
     expect(Object.keys(PRACTICE_ROOM_READING).sort()).toEqual([...PRACTICE_ROOM_KEYS].sort());
     for (const k of PRACTICE_ROOM_KEYS) {
       expect(DEFAULT_AGENT_TUNING[k]).toBe(0);
@@ -123,7 +123,7 @@ describe('one baseline, small per-opponent adjustments', () => {
     for (const type of ['weakHuman', 'avgHuman', 'strongHuman'] as const) {
       expect(overridesForTable(type)).toBe(PROFILE_OVERRIDES[type]);
       expect(overridesForTable(type, { practice: false })).toBe(PROFILE_OVERRIDES[type]);
-      expect(overridesForTable(type, { practice: true })).toEqual({ ...PROFILE_OVERRIDES[type], engineCopyGuard98: 0.9, neiHeiRepeat98: 1, loneRedR1Card99: 1, r1Split85: 0.5, r1Split85Scope: 2, goodCleanVoteOnce: 0.29 });
+      expect(overridesForTable(type, { practice: true })).toEqual({ ...PROFILE_OVERRIDES[type], engineCopyGuard98: 0.9, neiHeiRepeat98: 1, loneRedR1Card99: 1, r1Split85: 0.5, r1Split85Scope: 10, goodCleanVoteOnce: 0.28 });
     }
     // An all-bot table is the baseline, practice room or not.
     expect(overridesForTable('ai', { practice: true })).toEqual({});
@@ -198,7 +198,7 @@ describe('the human reading changes blue seats only', () => {
   it('a loyal reads the copied team as less clean at a human table; a red seat reads the same at every table', () => {
     const human = tuningForOpponent('avgHuman', DEFAULT_AGENT_TUNING);
     expect(human.viewpoint53).toBe(0); // the leader-viewpoint reading (V3P) is off at human tables
-    const ai = bayesRedShare(obs(), bayesOptionsOf({ ...human, copyDiscount55: 0 }));
+    const ai = bayesRedShare(obs(), bayesOptionsOf({ ...human, evidenceOnce: 0 }));
     const hu = bayesRedShare(obs(), bayesOptionsOf(human));
     const s = (m: Map<string, number>): number => ['P4', 'P5', 'P7'].reduce((a, id) => a + (m.get(id) ?? 0), 0);
     expect(s(hu)).toBeGreaterThan(s(ai));

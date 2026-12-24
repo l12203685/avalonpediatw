@@ -11,8 +11,9 @@ import { leaderReadAdjust, leaderReadItems, LEADER_READS_CALIBRATE, LEADER_READS
 import { loyalFlowItems, loyalFlowLogs, LOYAL_FLOW_VIEW_ONCE, type LoyalFlowItem } from './loyalFlowView';
 import { neiHeiDiffs98 } from './neiHeiRepeat98';
 import { relayGroups } from './relayGroups';
+import { EVIDENCE } from './voteReads';
 
-/** 把每一次派隊當成回應來讀（`leaderReads`，#678；`docs/ai/LOYAL_VIEW.md` §19）。局面都是座位代號，0 = 10 家。 */
+/** 把每一次派隊當成回應來讀（`leaderReads`，#678；`docs/ai/LOYAL_VIEW.md` §20）。局面都是座位代號，0 = 10 家。 */
 const P = (c: string): string => `P${c === '0' ? 10 : Number(c)}`;
 const digit = (id: string): string => (id === 'P10' ? '0' : id.slice(1));
 /** 下一位隊長的那一刻，觀察者換成 me（忠臣；只有公開紀錄）。 */
@@ -398,6 +399,29 @@ describe('一次提議只算一次、座位改名數字跟著改名、我自己�
       const b = read(other, 255);
       expect(b.map((x) => [x.term, x.a, x.b, x.group, x.w, x.act])).toEqual(a.map((x) => [x.term, ren(x.a), x.b === undefined ? undefined : ren(x.b), x.group?.map(ren), x.w, x.act?.replace(/:(P\d+)$/, (_, id: string) => `:${ren(id)}`)]));
     }
+  });
+});
+
+describe('和 `evidenceOnce` 同一把尺：一次派隊只算一次', () => {
+  const D6 = ['134', '245', '356', '467', '159', 'ooo', '6789', '7890', '8901', '1590 23+', 'ooox', '0>4 o', '0234', '1540'];
+  const once = (obs: PlayerObservation, bits: number): LoyalFlowItem[] => leaderReadItems(obs, 255, proposalReads50(obs), loyalFlowItems(obs, 2), bits);
+  it('同一個核心第 k 次提議：讀法跟著只算 1／√k 份（6789 → 7890；8901 只和 7890 同核心）', () => {
+    const obs = obsOf('078695', D6, '2');
+    const sum = (bits: number, act: string): number => of(once(obs, bits), 'leftOut').filter((x) => x.act?.startsWith(act)).reduce((a, x) => a + x.w, 0);
+    for (const [act, k] of [['2-1', 1], ['2-2', 2], ['2-3', 2]] as const) {
+      expect(sum(0, act)).toBeGreaterThan(0);
+      expect(sum(EVIDENCE.copies, act), act).toBeCloseTo(sum(0, act) / Math.sqrt(k), 9);
+    }
+  });
+  it('任務失敗後第一次派隊已經讀成鐵咬（1590 → 1540 = 咬 9）：不再讀成「信 4、0」', () => {
+    const obs = obsOf('078695', D6, '2');
+    const mine = (bits: number): string[] => once(obs, bits).filter((x) => x.act === '3-2:P1').map((x) => x.term);
+    expect(mine(0)).toContain('putIn');
+    expect(mine(EVIDENCE.bites)).toEqual([]);
+    // 正式設定走的就是這一條；其他人的派隊照讀。
+    const items = loyalFlowReadItems(obs, bayesOptionsOf(DEFAULT_AGENT_TUNING).loyalFlow!, DEFAULT_AGENT_TUNING.evidenceOnce);
+    expect(items.some((x) => x.act === '3-2:P1' && x.term === 'putIn')).toBe(false);
+    expect(items.some((x) => x.act === '3-1:P10' && x.term === 'putIn')).toBe(true);
   });
 });
 

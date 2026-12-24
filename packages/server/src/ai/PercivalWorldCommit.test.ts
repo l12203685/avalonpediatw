@@ -271,7 +271,8 @@ describe('C7 — smooth and fault-tolerant inside the committed world (generic)'
   it('整條流程：C7 換過之後，R3 不會為了少一個有爭議的座位，再換成容錯比較低的隊（#610）', () => {
     // 5 家派西，拇指 3、6，照「3 是梅林」挑。C7 把 1580 換成 1570；1578 分數一樣、沒有有爭議的座位，但比較不容錯。
     const obs = { ...scenario('462053', ['168 9+', '280', '315 46+', '435 9721+', 'oox']), currentLeader: 'P5' };
-    const p = withSeededRandom('pick', () => percivalFlowPick(tuningOf(R6), obs, { params: { commit: 0 } }))!;
+    // 2026-12-24 `evidenceOnce`（#678）之後這一題的分數順序變了，C7 不用換；兩步的先後照原本的讀法驗。
+    const p = withSeededRandom('pick', () => percivalFlowPick({ ...tuningOf(R6), evidenceOnce: 0 }, obs, { params: { commit: 0 } }))!;
     const worst = (t: readonly string[]): number => Math.min(...p.robustCells.map((j) => p.cellClean(t)[j]));
     const inWorld = (d: string): PercivalScored => { const s = p.scoreOf(ids(d))!; return { ...s, score: s.clean[0] * s.bonus, fromCommon: false }; };
     expect(seats(p.robustFor!.team)).toBe('1580');

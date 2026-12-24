@@ -33,7 +33,9 @@ const DEFAULT: AgentTuning = { ...DEFAULT_AGENT_TUNING };
  * 所以只在這幾個測試把 `loyalFlowView` 釘成 0，讓局面的前提照舊成立；規則本身沒有改。
  * 第 3 局起好人的票現在由 `tailFirstVote`（#678）決定、五格規則整個讓開；這幾題驗的是五格規則自己的豁免，所以一起釘成 0。
  */
-const FLOW0: AgentTuning = { ...DEFAULT_AGENT_TUNING, loyalFlowView: 0, tailFirstVote: 0 };
+const FLOW0: AgentTuning = { ...DEFAULT_AGENT_TUNING, loyalFlowView: 0, evidenceOnce: 0, tailFirstVote: 0 };
+/** 2026-12-24 一份證據只算一次（`evidenceOnce`，#678）同樣會移動後驗：S1 的 0 家照樣退回中立，但最乾淨的隊換了人；派隊的逐字比對照這個設定驗。 */
+const EACH: AgentTuning = { ...DEFAULT_AGENT_TUNING, evidenceOnce: 0 };
 const SEEDS = ['s1', 's2', 's3', 's4'];
 /**
  * 遊戲 B 的第 4 局、S1 都是 1:2（紅方兩勝、這局要兩張失敗）。2026-12-14 起忠臣在這一格照「最多一個不確定的人」挑隊（`r4MatchPoint`，
@@ -149,9 +151,8 @@ describe('不該受影響的局面', () => {
     // 2026-12-17 起忠臣照區間判斷法派隊（`loyalInterval=3`）：3568 只在「468 至少二壞」那條路上一定有壞人，兩條路一起看比守住兩條路的 3569 可靠得多（容錯的例外），預設照舊派 3568（練習房 12-18 改了，見下一段）。
     // 2026-12-18 百科回報 #RNJ9B5DRC：練習房開 `r1Split85`（`humanProfile.ts` `PRACTICE_ROOM_READING`）。第 1 局 568 成功、第 2 局 5680 整隊在上面開紅，
     // 練習房的 3 家忠臣不再整隊照派 568，改派 3458（仍不帶 0）；預設照舊 3568。
-    // 2026-12-24 `leaderReads`（#678）：9、0 沿用 568 卻只拿掉 4 → 4 比以前可疑一點，練習房換成 3569（照樣拆開 568、不帶 0）；預設照舊 3568。
-    const want = name === '練習房' ? '3569' : '3568';
-    it(`${name}：遊戲 A 的 3 家派 ${want}（還沒有新的任務結果，0 留在偏紅、不上隊）`, () => {
+    const want = name === '練習房' ? '3458' : '3568';
+    it(`${name}：遊戲 A 的 3 家照樣派 ${want}（還沒有新的任務結果，0 留在偏紅、不上隊）`, () => {
       expect(binOf(tuning, obsOf('482019', PRE_A, { kind: 'team', seat: '3' }), 'P10')).toBe('leanRed');
       for (const t of teams('482019', PRE_A, '3', tuning)) expect(t).toBe(want);
     });
@@ -164,7 +165,7 @@ describe('不該受影響的局面', () => {
     const obs = obsOf('682019', rec, { kind: 'team', seat: '4' });
     expect(obs.myRole).toBe('loyal');
     expect(binOf(DEFAULT, obs, 'P10')).toBe('neutral');
-    for (const t of teams('682019', rec, '4', MP0(DEFAULT))) expect(t).toBe('03457');
+    for (const t of teams('682019', rec, '4', MP0(EACH))) expect(t).toBe('03457');
   });
   it('S2（3568 全成功）：0 的後驗更高，留在偏紅，4 家照樣派 34568', () => {
     const rec = [...S_PRE, 'oooo'];

@@ -38,7 +38,6 @@ describe('round 97 knobs', () => {
     expect(readTuning97(t)).toBe(t);
     const on = readTuning97(T({ entropyCore97: 1 }));
     expect(on.biteRead96).toBe(READ97.biteRead96);
-    expect(on.copyDiscount55).toBe(READ97.copyDiscount55);
     // a value already on is kept
     expect(readTuning97(T({ entropyCore97: 1, biteRead96: 2 })).biteRead96).toBe(2);
     expect(bayesOptionsOf(T({ entropyCore97: 1 })).biteRead96).toBe(READ97.biteRead96);

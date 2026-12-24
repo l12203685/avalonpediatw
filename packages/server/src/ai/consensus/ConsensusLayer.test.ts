@@ -201,9 +201,9 @@ describe('five-bin machine', () => {
     }
   });
 
-  /** 新的機器人在這個局面投的票，走正式路徑 `HeuristicAgent.act()`。`leaderReads: 0`：要關著位元 4 時真的會反對才考得到（之後 8790 本來就贊成）。 */
-  const actVote = (obs: PlayerObservation, rules488: number): boolean | null => {
-    const agent = new HeuristicAgent(obs.myPlayerId, undefined, undefined, { rules488, leaderReads: 0 });
+  /** 新的機器人在這個局面投的票，走正式路徑 `HeuristicAgent.act()`。 */
+  const actVote = (obs: PlayerObservation, rules488: number, over: Partial<AgentTuning> = {}): boolean | null => {
+    const agent = new HeuristicAgent(obs.myPlayerId, undefined, undefined, { rules488, ...over });
     agent.onGameStart({ ...obs, gamePhase: 'team_select', currentRound: 1, failCount: 0, proposedTeam: [], voteHistory: [], questHistory: [], questResults: [] });
     const a = withSeededRandom('488-c', () => agent.act(obs));
     return a.type === 'team_vote' ? a.vote : null;
@@ -216,7 +216,8 @@ describe('five-bin machine', () => {
   ])('rules488 bit 4: the $role leader (seat $seat) does not reject the $sent he has just sent', ({ role, roles, record, seat, sent }) => {
     const obs = observationOf(buildScenario({ id: 'cl4', cls: 'x', title: 'x', source: 'x', roles, record, ask: { kind: 'vote', seat, team: sent }, expect: [] } as ScenarioFixture));
     expect([obs.myRole, obs.currentLeader]).toEqual([role, P(seat)]);
-    expect([0, 8, 4, 15].map((rules488) => actVote(obs, rules488))).toEqual([false, false, true, true]);
+    // `leaderReads: 0`：要關著位元 4 時真的會反對才考得到（之後 8790 本來就贊成）。
+    expect([0, 8, 4, 15].map((rules488) => actVote(obs, rules488, { leaderReads: 0 }))).toEqual([false, false, true, true]);
   });
 
   // 同一個位元，共識層後面的那一步（忠臣的區間判斷，第 3 局起）：1 家第 3 局先派 1256、沒過，2 家原樣再派一次；引擎投贊成，區間判斷改成反對。
@@ -226,9 +227,12 @@ describe('five-bin machine', () => {
       ask: { kind: 'vote', seat: '1', team: '2156' }, expect: [] } as ScenarioFixture));
     expect([obs.myRole, obs.currentLeader]).toEqual(['loyal', P('2')]);
     const approve: AgentAction = { type: 'team_vote', vote: true };
-    expect(loyalIntervalVote({ ...DEFAULT_AGENT_TUNING, rules488: 0 }, obs, approve)).toEqual({ type: 'team_vote', vote: false });
-    expect(loyalIntervalVote({ ...DEFAULT_AGENT_TUNING, rules488: 4 }, obs, approve)).toBe(approve);
-    expect([0, 8, 4, 15].map((rules488) => actVote(obs, rules488))).toEqual([false, false, true, true]);
+    // 2026-12-24 `evidenceOnce`（#678）：同一個核心派兩次只算一份之後，區間判斷本來就贊成這一隊；位元 4 照原本的讀法驗。
+    const each = { ...DEFAULT_AGENT_TUNING, evidenceOnce: 0 };
+    expect(loyalIntervalVote({ ...DEFAULT_AGENT_TUNING, rules488: 0 }, obs, approve)).toEqual(approve);
+    expect(loyalIntervalVote({ ...each, rules488: 0 }, obs, approve)).toEqual({ type: 'team_vote', vote: false });
+    expect(loyalIntervalVote({ ...each, rules488: 4 }, obs, approve)).toBe(approve);
+    expect([0, 8, 4, 15].map((rules488) => actVote(obs, rules488, { evidenceOnce: 0 }))).toEqual([false, false, true, true]);
   });
 
   // `rules488` 位元 8（Issue #488 C）：第 2 局第 3 次提議 1358，1 家是派西維爾、自己在隊上，5、8 家是他的兩根拇指。共識層「拇指未定就避開」要他投反對；
