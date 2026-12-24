@@ -50,6 +50,7 @@
  *   - 紅藍紅的第 4 局（`wcRbrR4WC` 開）：不整隊照派第 2 局的隊（同篇【經驗】；忠臣隊長的 `r4KeepGuard` 同一條）。
  * 其他時候回傳原本的動作。最後一步仍是 `enforceIronRules`。
  */
+import { respondOutText, respondPool, respondPools, type RespondOut } from './RespondLead';
 import { AVALON_CONFIG } from '@avalon/shared';
 import type { AgentTuning } from './AgentTuning';
 import type { AgentAction, PlayerObservation } from './types';
@@ -114,7 +115,7 @@ export const PERCIVAL_FLOW_ROBUST = 16;
  * 那個世界沒有可以分的群組時照舊。
  */
 export const PERCIVAL_FLOW_INTERVAL = 32;
-/** 64 = 區間判斷法的新分岔點和「兩條路差不多時只挑兩條路自己的隊」（#678；和忠臣 `loyalInterval` 位元 4、16、64 同一套，`docs/ai/LOYAL_VIEW.md` §22）。要 32 開著。 */
+/** 64 = 區間判斷法的新分岔點和「兩條路差不多時只挑兩條路自己的隊」（#678；和忠臣 `loyalInterval` 位元 4、16、64 同一套，`docs/ai/LOYAL_VIEW.md` §23）。要 32 開著。 */
 export const PERCIVAL_FLOW_BRANCHES = 64;
 /**
  * C7（Edward 2026-12-15：「極化的決策又是正確的，要嘛剛好賭對，要嘛你就是能力者……所以才會說盡可能平滑、容錯率高
@@ -550,6 +551,8 @@ export interface PercivalFlowPick {
   explainedFor: PercivalScored | null;
   /** C6：沒有這道關卡時會選的隊，因為只看公開資訊派不出來而不派（沒有 = null）。 */
   gatedOut: PercivalPublicBlock | null;
+  /** `respondLead`：照同一條路線本來會選的隊，因為回應上家的規則（`why`）沒有留在候選裡（沒有 = null）。 */
+  respondOut: RespondOut | null;
   /** C6：任意一隊只看公開資訊派不出來的原因（派得出來、C6 沒開、這隊只看開不開藍 = null）；`percivalThumbSeatCheck` 用。 */
   publicBlock: (team: readonly string[]) => PercivalPublicBlock | null;
   /** 派梅林的代價 θ（[thumbs[0], thumbs[1]]；公開確定層認定那根鐵藍、或這個決定只看開不開藍 = 1）。 */
@@ -750,20 +753,34 @@ function validLean(x: number | undefined): boolean { return typeof x === 'number
 export function percivalFlowPick(
   tuning: Readonly<Partial<AgentTuning>>,
   obs: PlayerObservation,
-  opts: { loyalView?: boolean; params?: PercivalFlowParams; copies?: boolean } = {},
+  /** `copies` = 不套「不照抄拇指派過的隊」（比對用）。`respond` = false：不看回應上家（`respondLead`）。 */
+  opts: { loyalView?: boolean; params?: PercivalFlowParams; copies?: boolean; respond?: boolean } = {},
 ): PercivalFlowPick | null {
-  const p = flowPickNoCopy(tuning, obs, opts);
+  const p = flowPickAnswered(tuning, obs, opts);
   const bits = Math.round(tuning.percivalFlowLead ?? 0);
   if (!p || (bits & PERCIVAL_FLOW_BRANCHES) === 0 || succeededCore(tuning, obs) === null || keepsSucceeded(tuning, obs, p.team)) return p;
-  const before = flowPickNoCopy({ ...tuning, percivalFlowLead: bits & ~PERCIVAL_FLOW_BRANCHES }, obs, opts);
+  const before = flowPickAnswered({ ...tuning, percivalFlowLead: bits & ~PERCIVAL_FLOW_BRANCHES }, obs, opts);
   return before && keepsSucceeded(tuning, obs, before.team) ? before : p;
 }
 
-function flowPickNoCopy(
+/** 照讀法挑，再看回應得了上家沒有（`respondLead`）。 */
+function flowPickAnswered(
   tuning: Readonly<Partial<AgentTuning>>,
   obs: PlayerObservation,
-  /** `copies` = 不套「不照抄拇指派過的隊」（比對用）。 */
-  opts: { loyalView?: boolean; params?: PercivalFlowParams; copies?: boolean } = {},
+  opts: { loyalView?: boolean; params?: PercivalFlowParams; copies?: boolean; respond?: boolean },
+): PercivalFlowPick | null {
+  const p = flowPickFresh(tuning, obs, opts);
+  if (!p || opts.respond === false || !respondPools(tuning, obs)) return p;
+  // 第 1、2 局：照讀法挑的隊回應不了上家時，才在回應得了的隊裡再挑一次（讀法不變，RespondLead.ts）。
+  const r = flowPickOnce(tuning, obs, opts, opts.copies !== true, p.team);
+  return r?.respondOut ? { ...r, copied: p.copied } : p;
+}
+
+/** 不看回應上家：照讀法挑，挑到照抄拇指的隊時拿掉再挑一次。 */
+function flowPickFresh(
+  tuning: Readonly<Partial<AgentTuning>>,
+  obs: PlayerObservation,
+  opts: { loyalView?: boolean; params?: PercivalFlowParams; copies?: boolean },
 ): PercivalFlowPick | null {
   const free = flowPickOnce(tuning, obs, opts, false);
   const thumb = free && opts.copies !== true ? free.copyOf(free.team) : null;
@@ -787,6 +804,8 @@ function flowPickOnce(
   obs: PlayerObservation,
   opts: { loyalView?: boolean; params?: PercivalFlowParams },
   noCopies: boolean,
+  /** 照讀法挑的隊：給了就看它回應得了上家沒有，回應不了就只在回應得了的隊裡挑。 */
+  asked: readonly string[] | null = null,
 ): PercivalFlowPick | null {
   const thumbs = thumbsOf(obs);
   if (!thumbs) return null;
@@ -1040,7 +1059,7 @@ function flowPickOnce(
   const own = (list: PercivalScored[]): PercivalScored[] => (noCopies && canRefuse ? list.filter((s) => listed(s) === null) : list);
   const openBase = own(base);
   const openOk = own(finite);
-  const open = openOk.length > 0 ? openOk : openBase;
+  const { items: open, out: respondOut } = respondPool(tuning, obs, openOk.length > 0 ? openOk : openBase, (s) => s.team, asked, false, asked !== null);
   // 分不出誰是梅林時挑隊的範圍：兩根都不帶的隊，沒有才是全部。
   const noThumb = (list: PercivalScored[]): PercivalScored[] => { const sm = list.filter((s) => s.kind === 'smooth'); return sm.length > 0 ? sm : list; };
   const best: Partial<Record<PercivalTeamKind, PercivalScored>> = {};
@@ -1419,6 +1438,7 @@ function flowPickOnce(
     repeats: thetaLate && !onlyWin && [A, B].some((t) => chosen.team.includes(t) && cleanRunWith(obs, chosen.team, t, 1)),
     explainedFor,
     gatedOut,
+    respondOut,
     publicBlock: blockOf,
     slot: [slotA, slotB],
     steadiest,
@@ -1838,17 +1858,19 @@ function percivalCommitPlain(obs: PlayerObservation, p: PercivalFlowPick): { rul
   const s3 = p.explainedFor ?? last;
   const s2 = p.avoidedFor ?? s3;
   const s1 = p.robustFor ?? s2;
+  // 帶他的隊是因為回應上家的規則不在候選裡時，只能說剩下的隊。
+  const noK = p.respondOut?.team.includes(K) ? '剩下的隊裡，帶他的沒有這隊好' : '帶他的隊沒有這隊好';
   const sendsK = s1.team.includes(K);
   const rep = p.repeats && p.team.includes(K);
   const pick = sendsK
       ? `這個世界裡最好的隊是${seatsText(obs, s1.team)}，${seatText(obs, K)}也上${sentText(p, rep)}`
-      : `這個世界裡最好的隊是${seatsText(obs, s1.team)}，不派${seatText(obs, K)}本人（派梅林等於多丟一個忠臣在外面，也幫刺客認人；算進這個代價，帶他的隊沒有這隊好${lessCertainText(obs, p, k, K, s1.team)}）`;
+      : `這個世界裡最好的隊是${seatsText(obs, s1.team)}，不派${seatText(obs, K)}本人（派梅林等於多丟一個忠臣在外面，也幫刺客認人；算進這個代價，${noK}${lessCertainText(obs, p, k, K, s1.team)}）`;
   const robTxt = robustText(obs, p, p.robustFor ? s1.team : null, s2.team);
   const avoidTxt = p.avoidedFor
     ? `不過${seatsText(obs, s2.team.filter((id) => p.disputed.includes(id) && !s3.team.includes(id)))}在這個世界的不同讀法裡一下偏好、一下偏壞；${seatsText(obs, s3.team)}差不多安全、又避開他，所以改派${seatsText(obs, s3.team)}`
     : '';
   const exTxt = p.explainedFor ? explainText(obs, p.explainedFor, p.team) : '';
-  const gTxt = gateText(obs, p.gatedOut, '這個世界');
+  const gTxt = [gateText(obs, p.gatedOut, '這個世界'), respondOutText(obs, p.respondOut)].filter((x) => x.length > 0).join('；');
   const tail = [robTxt, avoidTxt, exTxt].filter((x) => x.length > 0).join('；');
   const head = `派西維爾把兩根拇指分成兩個世界來讀（${seatText(obs, A)}是梅林，或${seatText(obs, B)}是梅林）。`;
   // 區間判斷法（位元 32）：選定的世界裡照錨點、區間、光譜、不變量讀，照比較可能的那條路挑隊（覆盤的寫法，不寫機率）。
@@ -1858,7 +1880,7 @@ function percivalCommitPlain(obs: PlayerObservation, p: PercivalFlowPick): { rul
     const ivTxt = intervalPlain(obs, ivView, iv.result, p.team, { once: iv.once });
     const thumbTxt = p.team.includes(K)
       ? `${seatText(obs, K)}也上${sentText(p, rep)}`
-      : `不派${seatText(obs, K)}本人（派梅林等於多丟一個忠臣在外面，也幫刺客認人；算進這個代價，帶他的隊沒有這隊好）`;
+      : `不派${seatText(obs, K)}本人（派梅林等於多丟一個忠臣在外面，也幫刺客認人；算進這個代價，${noK}）`;
     const plainIv = `${head}${commitTxt}。${readsTxt ? `${readsTxt}。` : ''}${seatText(obs, K)}是梅林的世界裡，${ivTxt}。${gTxt ? `${gTxt}。` : ''}${thumbTxt}。`;
     const ruleIv = `派西照兩個世界挑隊（區間判斷法）：${[`兩個世界：${seatText(obs, A)}梅林${seatText(obs, B)}莫甘娜，或反過來`, commitTxt, readsTxt, ivTxt, gTxt, thumbTxt].filter((x) => x.length > 0).join('；')}`;
     return { rule: ruleIv, plain: plainIv };
@@ -2112,7 +2134,7 @@ export function percivalFlowPlain(obs: PlayerObservation, pIn: PercivalFlowPick)
   // C4（第六輪）：只看隱藏資訊差不多，改派公開紀錄支持的隊。C6：只看隱藏資訊最好的隊忠臣派不出來。
   const exTxt0 = explainText(obs, pIn.avoidedFor ? (pIn.explainedFor ? pIn.explainedFor : null) : pIn.explainedFor, pIn.team);
   const gTxt0 = gateText(obs, pIn.gatedOut, '照上面的挑法');
-  const avoidTxt = [gTxt0, avoidTxt0, exTxt0].filter((x) => x.length > 0).join('；');
+  const avoidTxt = [gTxt0, respondOutText(obs, pIn.respondOut), avoidTxt0, exTxt0].filter((x) => x.length > 0).join('；');
   const plainTxt = `${head}${cellTxt ? `${cellTxt}。` : ''}${readsTxt ? `${readsTxt}。` : ''}${common ? `${common}。` : ''}${perWorld ? `${perWorld}。` : ''}${leanTxt ? `${leanTxt}。` : ''}${rbrTxt ? `${rbrTxt}。` : ''}${copied ? `${copied}。` : ''}${pick}${avoidTxt ? `；${avoidTxt}` : ''}。`;
   return { rule: avoidTxt ? `${rule}；${avoidTxt}` : rule, plain: plainTxt };
 }

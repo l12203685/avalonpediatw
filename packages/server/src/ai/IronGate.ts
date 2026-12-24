@@ -169,8 +169,9 @@ interface Repair { t: string[]; p: number; c: number; s: number; h: number }
  * 和原本的隊重疊多少，同分照局面雜湊（固定、不用亂數）。紅方照舊只比重疊（自己是紅，不照「最乾淨」挑）。
  * 換的隊也要過表壞認定規則（非強制）與藍方自己的閘門（一定失敗、湖鏈支配、證明的紅、梅林看到的紅）。找不到就照原本的（計數）——
  * 那是鐵邏輯（公開＋自己是好人）和自己的私人資訊（自己的湖、梅林的視野）衝突：私人的真相優先（A0），不派自己證明的紅。
+ * `first`：先只在這種隊裡找，沒有才照上面的順序（閘門自己不傳；`respondMerlinSwap` 用）。
  */
-export function ironFixTeam(obs: PlayerObservation, team: readonly string[]): string[] {
+export function ironFixTeam(obs: PlayerObservation, team: readonly string[], first?: (t: readonly string[]) => boolean): string[] {
   const view = ironViewNow(obs);
   if (view.worlds.length === 0 || ironTeamBreach(obs, team, view).length === 0) return [...team];
   const me = obs.myPlayerId;
@@ -203,7 +204,7 @@ export function ironFixTeam(obs: PlayerObservation, team: readonly string[]): st
   };
   // 派西第 1 局的姆指規則先守（依序放寬）；沒有任何一隊守得住才只看鐵邏輯（鐵邏輯優先）。
   let best: Repair | null = null;
-  for (const keep of [...percivalR1ThumbFilters(obs, team), null]) {
+  for (const keep of [...(first ? [first] : []), ...percivalR1ThumbFilters(obs, team), null]) {
     best = search(keep);
     if (best) break;
   }

@@ -1,5 +1,5 @@
 /**
- * 區間判斷法的新分岔點（`loyalInterval` 位元 4／8／16／32／64、`percivalFlowLead` 位元 64；#678，LOYAL_VIEW.md §22）。
+ * 區間判斷法的新分岔點（`loyalInterval` 位元 4／8／16／32／64、`percivalFlowLead` 位元 64；#678，LOYAL_VIEW.md §23）。
  * 局面都是百科影片、牌譜的例子（只有座位；0 = 10 號位），走騎士在房間裡的整條路徑（HeuristicAgent.act），三張桌、預設參數都跑。
  */
 import { describe, expect, it } from 'vitest';
@@ -14,6 +14,7 @@ import { overridesForTable } from './humanProfile';
 import { intervalOverallClean, justSucceededTeam, LOYAL_INTERVAL_PAIR, loyalIntervalPick, loyalIntervalPlain, loyalIntervalSwap, loyalIntervalSwapPlain, teamsWithMe } from './LoyalInterval';
 import { answerScenario, buildScenario, observationOf, seatChar, type BuiltScenario, type ScenarioFixture } from './scenarios/scenarioSuite';
 import { percivalFlowPick } from './PercivalFlowLead';
+import { respondSet } from './RespondLead';
 import type { PlayerObservation } from './types';
 
 const SLOW = 180_000;
@@ -338,6 +339,26 @@ describe('第 1 局不照抄的門檻看真的送出的隊', () => {
   }, SLOW);
 });
 
+describe('和「回應前面的隊長」（respondLead）一起開', () => {
+  it.each(NAMES)('%s 桌：原本的隊回應得了上家時，這一步換上的也回應得了；四壞檢查也一樣', (t) => {
+    let swapped = 0;
+    const r2 = ['147, 258, 369, 470, 158, oox', '147, 258, 369, 470, 189, ooo, 1589', '125, 236, 347, 458, 257, ooo'].map((r, i) => obsOf(spot('478930', r, i === 1 ? '7' : '6')));
+    for (const o of [...R1.map(([r, seat]) => r1(r, seat)), ...r2]) {
+      if (o.myRole !== 'loyal') continue;
+      const size = o.currentRound === 1 ? 3 : 4;
+      const set = respondSet(TABLES[t], o, teamsWithMe(TABLES[t], o, size));
+      if (!set) continue;
+      for (const c of allTeams(o, size).filter((_, i) => i % 5 === 0)) {
+        const s = set.ok(c) ? loyalIntervalSwap(TABLES[t], o, c) : null;
+        if (!s) continue;
+        swapped++;
+        expect(set.why(s.team), `${digits(c)} → ${digits(s.team)}`).toBeNull();
+      }
+    }
+    expect(swapped).toBeGreaterThan(0);
+  }, SLOW);
+});
+
 describe('理由寫的和重算的一樣', () => {
   it.each(NAMES)('%s 桌：「這條路最好的是」真的最好；有更好的隊沒拿來挑時，寫出那一隊和原因', (t) => {
     let best = 0;
@@ -364,6 +385,7 @@ describe('理由寫的和重算的一樣', () => {
           expect(share(x, on)).toBeGreaterThan(mine);
           const by = o.voteHistory.filter((v) => digits(v.team) === digits(x)).map((v) => seatOfId(v.leader) % 10);
           if (by.length > 0) expect(m[6]).toBe(`${[...new Set(by)].join('、')}家派過，不照抄`);
+          else if (m[6] === '不在回應得了前面隊長、又夠穩的隊裡') expect(p.respondOut).toBeTruthy();
           else if (m[6] === '兩條路合起來不夠穩') expect(share(x)).toBeLessThan(share(p.team));
           else { expect(m[6]).toContain('整隊反過來'); expect(o.voteHistory.some((v) => [v.leader, ...v.team].some((id) => id !== o.myPlayerId && x.includes(id)))).toBe(false); }
         }
