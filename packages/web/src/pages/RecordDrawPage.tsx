@@ -6,6 +6,7 @@ import { RESULT_TAGS, type RecordDisplayPrefs, type RecordGame } from '../utils/
 import {
   RECORD_INPUT_EXAMPLE,
   RECORD_INPUT_MAX,
+  RECORD_INPUT_SAMPLE,
   drawHash,
   hasNames,
   hasRoles,
@@ -248,7 +249,7 @@ export default function RecordDrawPage(): JSX.Element {
             autoCorrect="off"
             autoComplete="off"
             aria-label="文字牌譜"
-            placeholder={'把牌譜貼在這裡，例如：\n257 1+\n1469 6- 28+\noox'}
+            placeholder={`把牌譜貼在這裡，例如：\n${RECORD_INPUT_SAMPLE}`}
             data-testid="record-draw-input"
             className="block w-full resize-y rounded-lg border border-zinc-600 bg-zinc-950 px-3 py-2 font-mono text-base leading-6 text-white placeholder-zinc-500 focus:border-amber-400 focus:outline-none lg:min-h-[24rem]"
           />

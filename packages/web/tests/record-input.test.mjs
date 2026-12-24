@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   RECORD_INPUT_EXAMPLE,
+  RECORD_INPUT_SAMPLE,
   drawHash,
   hasNames,
   hasRoles,
@@ -20,6 +21,12 @@ const only = (r) => {
   return r.issues[0];
 };
 const SHOW = { roles: true, names: true };
+
+test('輸入框的灰字例子照著打也沒有任何問題', () => {
+  const r = parse(RECORD_INPUT_SAMPLE);
+  assert.deepEqual(r.issues, []);
+  assert.deepEqual(r.game.rounds.map((x) => [x.proposals.length, x.mission]), [[2, 'oox']]);
+});
 
 test('範例沒有任何問題：10 人、四輪、兩個湖、角色、名字、刺殺、隊長都讀得到', () => {
   const r = parse(RECORD_INPUT_EXAMPLE);
