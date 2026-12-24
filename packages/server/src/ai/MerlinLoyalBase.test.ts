@@ -480,12 +480,12 @@ describe('#616：每一種挑法的白話都有理由（照派 3+1、能力、�
     // 第 1 局 378 成功；第 2 局要 4 人：照派 378 再補隊長自己。
     const obs = scenario(SEES_239, ['126 0+', '249', '135 8+', '378 149+', 'ooo']);
     const reuse = merlinLoyalBasePlain(obs, pick({ mode: 'flow', flowKind: 'reuse', team: ids('3578') }));
-    expect(reuse).toBe('派3578；照派第1局成功的378、再補5家，忠臣在這個位置也會這樣派');
+    expect(reuse).toBe('派3578；照派第1局成功的378、再補5家，坐在這個位置的忠臣這樣派也說得通');
     noLeak(reuse);
     // 整隊相同（人數一樣的局）不寫「再補」。
-    expect(merlinLoyalBasePlain(obs, pick({ mode: 'flow', flowKind: 'reuse', team: ids('378') }))).toContain('照派第1局成功的378，忠臣在這個位置也會這樣派');
+    expect(merlinLoyalBasePlain(obs, pick({ mode: 'flow', flowKind: 'reuse', team: ids('378') }))).toContain('照派第1局成功的378，坐在這個位置的忠臣這樣派也說得通');
     // 沒有帶到一整支成功的隊：順著這一局前面的提議。
-    expect(merlinLoyalBasePlain(obs, pick({ mode: 'flow', flowKind: 'flow', team: ids('1256') }))).toContain('順著這一局前面的提議派，忠臣在這個位置也會這樣派');
+    expect(merlinLoyalBasePlain(obs, pick({ mode: 'flow', flowKind: 'flow', team: ids('1256') }))).toContain('順著這一局前面的提議派，坐在這個位置的忠臣這樣派也說得通');
   });
 
   it('順著全場帶的那根拇指派（flow）、剛好包住一整支成功的隊：不說成照派那一隊', () => {

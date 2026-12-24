@@ -76,12 +76,9 @@ describe('r4MatchPoint: the flag', () => {
 
 describe('A1: the loyal leader at R4 1:2', () => {
   it('(a) the team holds the best P(fewer than two reds) within ε among the iron-logic-compliant teams, cleanest among those', () => {
-    // 要一份「最乾淨的隊」和「最不會兩紅同車的隊」不同的紀錄：照鐵讀法還沒進後驗（`ironReadBelief`、`missionRole56`，#678）搭的，現在這一份兩隊剛好一樣。
-    const X = { ironReadBelief: 0, missionRole56: 0 };
-    const opts = bayesOptionsOf(T(X));
     const o = r4(RBR);
-    const dflt = teamOf(goodCleanLeadTeam(T(X), o, START));
-    const clean = teamOf(goodCleanLeadTeam({ ...OFF, ...X }, o, START));
+    const dflt = teamOf(goodCleanLeadTeam(T(), o, START));
+    const clean = teamOf(goodCleanLeadTeam(OFF, o, START));
     const below2 = (t: readonly string[]): number => bayesTeamRedsBelow(o, t, 2, opts)!;
     const cleanP = (t: readonly string[]): number => bayesTeamClean(o, t, opts)!;
     const view = ironViewNow(o);

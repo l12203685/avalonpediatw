@@ -250,7 +250,7 @@ function sourceStatesM(obs: PlayerObservation, me: string, post: Post, ability: 
 }
 
 /** 從頭重算每一家的獨立來源。 */
-function supportsOf(obs: PlayerObservation, me: string, src: Map<string, MachineSource>, ability: Map<string, AbilityRead>, prev: Map<string, SeatState>, ruler: number): Map<string, { red: Set<string>; blue: Set<string> }> {
+function supportsOf(obs: PlayerObservation, me: string, post: Post, src: Map<string, MachineSource>, ability: Map<string, AbilityRead>, prev: Map<string, SeatState>, ruler: number): Map<string, { red: Set<string>; blue: Set<string> }> {
   const out = new Map<string, { red: Set<string>; blue: Set<string> }>();
   for (const id of obs.allPlayerIds) if (id !== me) out.set(id, { red: new Set(), blue: new Set() });
   const add = (id: string, side: 'red' | 'blue', key: string): void => { const s = out.get(id); if (s) s[side].add(key); };
@@ -262,6 +262,9 @@ function supportsOf(obs: PlayerObservation, me: string, src: Map<string, Machine
     if (l.declaredClaim === 'none' || l.holderId === me) continue;
     const hb = prev.get(l.holderId)?.bin;
     if (hb && isRedBin(hb)) continue;
+    // 持湖的人自己看比一開始更像紅的（還沒到偏紅的格子也算）：他說的好不能替別人撐藍（位元 2）。
+    // 退回中立、沒有更像紅的人說的話照舊算（站長 12/10 裁定 1 的連帶效應），所以這裡不用「洗清」那條比較嚴的線。
+    if ((ruler & 2) !== 0 && l.declaredClaim === 'good' && redShare(post, l.holderId) > START_RED) continue;
     add(l.targetId, l.declaredClaim === 'good' ? 'blue' : 'red', `L:${l.holderId}`);
   }
   // 鐵紅的人帶誰、挺誰，不能替那個人撐藍（湖上面已經擋了）。
@@ -437,7 +440,7 @@ function step(obs: PlayerObservation, e: Ev, k: number, prevState: MachineState,
   const ability = abilityReads(publicView93(view), opts);
   const prev = prevState.seats;
   const src = sourceStatesM(view, me, post, ability, prev, thumbs, ruler);
-  const base = supportsOf(view, me, src, ability, prev, ruler);
+  const base = supportsOf(view, me, post, src, ability, prev, ruler);
   const cert = buildCertainty(view);
   // 鐵紅／鐵藍：接上鐵邏輯模組時用它的輸出（暫代版的鐵邏輯、連鎖、回溯都停用），自己只定偏紅／中立／偏藍。
   // 傳觀察者自己的視角（模組只用公開紀錄與「自己是不是好人」：內建資訊最優先）

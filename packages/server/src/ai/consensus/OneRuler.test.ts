@@ -12,6 +12,7 @@ import { exposedActs, ironActs, ironReadLogs, IRON_READ, lakeAct, voteAct } from
 import { seatRedsTogether, beliefViewOf } from '../belief/referencePosterior';
 import { replayRule } from '../explain';
 import { overridesForTable } from '../humanProfile';
+import { merlinSeatLoyalObs } from '../MerlinLoyalBase';
 import { answerScenario, buildScenario, observationOf, seatChar, type BuiltScenario, type ScenarioAsk, type ScenarioFixture } from '../scenarios/scenarioSuite';
 import type { AgentAction, PlayerObservation } from '../types';
 import { classOf, consensusSwapLabel, consensusTeamRB, earlyOnTeamViolates, machineOf, teamViolates, unverifiedOn } from './ConsensusTeam';
@@ -27,7 +28,7 @@ const TABLES: Record<string, AgentTuning> = {
 const NAMES = Object.keys(TABLES);
 
 const spot = (roles: string, record: string, ask: ScenarioAsk): BuiltScenario => buildScenario({
-  id: 'ruler', cls: 'ruler', title: '', source: '', roles, record: record.split(',').map((x) => x.trim()), ask, expect: [],
+  id: 'ruler', cls: 'ruler', title: '', source: '', roles, record: record.split(',').map((x) => x.trim()).filter(Boolean), ask, expect: [],
 } as ScenarioFixture);
 const id = (c: string): string => seatId(c === '0' ? 10 : Number(c));
 const ids = (team: string): string[] => [...team].map(id);
@@ -36,6 +37,7 @@ const act = (obs: PlayerObservation, tuning: AgentTuning): { agent: HeuristicAge
   const agent = new HeuristicAgent(obs.myPlayerId, undefined, undefined, tuning);
   return { agent, action: agent.act(obs) };
 });
+const teamKey = (a: AgentAction): string => (a.type === 'team_select' ? [...a.teamIds].sort().join() : '');
 const ballot = (b: BuiltScenario, tuning: AgentTuning): boolean => {
   const { action } = act(observationOf(b), tuning);
   if (action.type !== 'team_vote') throw new Error('expected a vote');
@@ -357,7 +359,59 @@ describe('百科影片的局面', () => {
   }, SLOW);
 });
 
+describe('梅林：輸了就輸掉的局，不拿確定會過的隊去換', () => {
+  // 2:2 的第 5 局，他自己確定全好的隊（他的視野＋湖＋任務）；五格的先後、忠臣的隊「差不多穩」都不能換掉它。
+  const CASES: [string, string, string, RegExp][] = [
+    ['839064', '4', '169, 234 3-, 234 4-, 146, 234, ooo, 2456 5- 70+, 2345 24- 70+, 7890 790-, 2349 17+, oooo, 0>2 x, 3680 36-, 2349 1567+, ooox, 2>6 o, 23469 9- 1578+, oooxx, 6>7 o, 13457 13457- 0+', /^14567$/],
+    ['387210', '0', '378 1+, 269 7+, 345, 347, 135, ooo, 3670, 6790, 1345 8+, 2349, 5670, ooox, 0>5 o, 1578, 1235, 2345, 2345, 2345, ooxx, 5>8 x, 15679 5- 20+, ooooo, 8>9 o, 15790 10- 2+, 15790 10-, 15790 10-', /^[14569]{4}0$/],
+    ['136720', '0', '178, 125, 370, 346, 450, ooo, 4560, 4570, 2458, 3490 0-, 4560, ooox, 0>7 x, 1468 6-, 1260 60-, 3469 6-, 3468 36- 1+, 3456, oooo, 7>6 o, 34569 1+, oooxx, 6>5 o, 25678 2-, 12568 26-, 15890 50-', /^[24589]{4}0$/],
+  ];
+  it.each(CASES)('%s，%s 家當隊長', (roles, seat, record, want) => {
+    for (const t of ['bot', 'human']) expect(sent(spot(roles, record, TEAM(seat)), t), t).toMatch(want);
+  }, SLOW);
+
+  it('五格換隊：領先會沒了的局，不換成他自己看明顯比較不會過的隊', () => {
+    const [roles, seat, record] = CASES[0];
+    const obs = observationOf(spot(roles, record, TEAM(seat)));
+    const mine = { type: 'team_select' as const, teamIds: ids('14567') };
+    expect(consensusTeamRB(DEFAULT_AGENT_TUNING, obs, mine, () => true)).toBe(mine);
+  }, SLOW);
+});
+
+describe('湖說好：持湖的人信得過才替別人撐藍', () => {
+  it('0 家自己就很像紅的，他說 6 家好不能把 6 家推到偏藍；3 家照樣派 13578', () => {
+    const b = spot('640725', '128, 267, 356, 247 6+, 158, ooo, 2567 2-, 2470, 1580, 1289, 4670, oooo, 0>6 o, 4670 1359+, ooox, 6>5 o, 12568 18- 9+', TEAM('3'));
+    const m = machineOf(DEFAULT_AGENT_TUNING, observationOf(b), 'loyal');
+    expect(m.seats.get(id('0'))!.pRed).toBeGreaterThan(0.5);
+    expect(m.seats.get(id('6'))!.bin).toBe('neutral');
+    expect(sent(b)).toBe('13578');
+  }, SLOW);
+});
+
 describe('白話理由和真的走的那一步一樣', () => {
+  it('梅林說「忠臣也會派這隊」時，坐在那個位置的忠臣真的派這隊；整局第一次提議只說「派得出」', () => {
+    const SAY: [string, string, string][] = [
+      ['037196', '6', '278 1+, 267, 246 3+, 470, 567, oox, 2346, 2780, 3468, 2790 56+, ooxx, 0>6 o, 1458, 1248 148-, 2346 46-, 1469 469-, 4568, oooo, 6>9 o, 45689'],
+      ['162548', '8', '147, 278, 347, 147, 257, oox, 6789, 1347, 2780, 3679, 2890, oooo, 0>9 o, 1347 4-, 2489 4-, 1345 4-, 1479 0+, 1345, ooox, 56789 89-, 12790 290-'],
+      ['670154', '4', '168, 238, 358 2+, 458, 235, ooo, 2356 8+, 5780, 2356 18+, ooox, 0>3 o, 3590, 2390, 1350 7+, 2350 7+, 3580, ooox, 3>9 o'],
+    ];
+    let said = 0;
+    for (const t of NAMES) for (const [roles, seat, record] of SAY) {
+      const obs = observationOf(spot(roles, record, TEAM(seat)));
+      const { agent, action } = act(obs, TABLES[t]);
+      if (!(replayRule(obs, agent, action)?.plain ?? '').includes('忠臣也會派這隊')) continue;
+      said++;
+      expect(teamKey(act(merlinSeatLoyalObs(obs), TABLES[t]).action), `${t} ${roles}`).toBe(teamKey(action));
+    }
+    expect(said).toBeGreaterThan(0);
+    const start = observationOf(spot('234561', '', TEAM('1')));
+    for (const t of NAMES) {
+      const { agent, action } = act(start, TABLES[t]);
+      expect(replayRule(start, agent, action)?.plain ?? '', t).not.toMatch(/忠臣(也會派這隊|會派的隊)/);
+    }
+  }, SLOW);
+
+
   const SPOTS: BuiltScenario[] = [
     ...RECORDS.map((r) => spot(r.roles, r.record, TEAM(r.seat))),
     spot('517863', '123, 234, 345, 456, 158, oxx', { kind: 'vote', seat: '2', team: '1267' }),

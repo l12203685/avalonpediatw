@@ -49,6 +49,7 @@ import { R4_MATCH_POINT_EPS } from '../GoodRound5';
 import { keepOwnTeamApprove488 } from '../GoodLeadConsistent';
 import { isGoodReuseExact } from '../GoodReuseExact';
 import { roundStake } from '../TeamFloor';
+import { merlinBaseDoomed } from '../MerlinLoyalBase';
 
 type Allowed = (team: readonly string[]) => boolean;
 type Kind = 'loyal' | 'percival' | 'merlin' | 'red';
@@ -138,6 +139,13 @@ export function consensusTierGuard(tuning: Readonly<AgentTuning>, obs: PlayerObs
 
 /** 兩隊「一樣穩」：自己看會全好的機率差不到這麼多（`ironRuler` 位元 2；和 `TeamFloor.ts` 同一個寬度）。 */
 export const SAME_CLEAN = 0.01;
+
+/** 這一局任務失敗，藍方就輸了（紅方已經兩勝），或領先沒了（現在剛好領先一局）。 */
+function failureCosts(obs: PlayerObservation): boolean {
+  const red = (obs.questResults ?? []).filter((r) => r === 'fail').length;
+  const blue = (obs.questResults ?? []).length - red;
+  return red >= 2 || blue - red === 1;
+}
 
 const logClean = (post: Post | null, team: readonly string[], need: number): number => (post ? Math.log(Math.max(1 - dirtyIn(post, team, need), 1e-6)) : 0);
 
@@ -236,6 +244,15 @@ export function consensusTeamRB(tuning: Readonly<AgentTuning>, obs: PlayerObserv
       const own: Post | null = ow.worlds.length > 0 ? { worlds: ow.worlds, wts: ow.wts, bitOf: ow.bitOf } : null;
       const seen = new Set(obs.knownEvils ?? []);
       const clean = (t: readonly string[]): number => (t.some((id) => seen.has(id)) || !own ? 0 : 1 - dirtyIn(own, t, need));
+      // 五格是公開的讀法，梅林知道的比較多（`ironRuler` 位元 2）：失敗就輸掉或丟掉領先的局，不換成他自己看明顯比較不會過的隊；原本的隊確定會過時，
+      // 換上的也要確定會過。注定被否決的提議不出任務，照舊。
+      if (!fits && own && ((tuning.ironRuler ?? 0) & 2) !== 0 && failureCosts(obs) && !merlinBaseDoomed(obs)) {
+        const pass = (t: readonly string[]): number => 1 - dirtyIn(own, t, need);
+        const mine = pass(action.teamIds);
+        const floor = mine >= 1 - 1e-9 ? 1 - 1e-9 : mine - SAME_CLEAN;
+        pool = pool.filter((t) => pass(t) >= floor);
+        if (pool.length === 0) return action;
+      }
       chosen = fits ? action.teamIds : pickBy(obs, pool, (t) => 10 * clean(t) + overlap(t) * 0.01 + notCopy(t) * 0.001, 'clm');
     } else {
       chosen = fits ? action.teamIds : pickBy(obs, pool, (t) => overlap(t) + 0.5 * notCopy(t) + 0.01 * logClean(m.post, t, need), 'cl');

@@ -30,8 +30,8 @@ const IDS = Array.from({ length: 10 }, (_, i) => `P${i + 1}`);
 /** 第 3–5 局的位元全開（`percivalFlowLate` = 7）；位元 8、16（不看後驗有沒有被改到、θ 代價）在 `PercivalThetaLate.test.ts`。 */
 const T = (over: Partial<AgentTuning> = {}): AgentTuning => ({ ...DEFAULT_AGENT_TUNING, percivalFlowLate: 7, ...over });
 const OFF = T({ percivalFlowLate: 0 });
-/** 幾個合成的局面是照「鐵讀法還沒進後驗」、五格還會超過四紅（`ironReadBelief`、`missionRole56`、`ironRuler`，#678）的讀法搭的：驗的是派西怎麼挑、理由怎麼說，不是哪一隊最乾淨。 */
-const READ0: Partial<AgentTuning> = { ironRuler: 0, ironReadBelief: 0, missionRole56: 0 };
+/** 幾個合成的局面是照「鐵讀法還沒進後驗」、五格還會超過四紅（`ironReadBelief`、`ironRuler`，#678）的讀法搭的：驗的是派西怎麼挑、理由怎麼說，不是哪一隊最乾淨。 */
+const READ0: Partial<AgentTuning> = { ironRuler: 0, ironReadBelief: 0 };
 const v = (r: number, a: number, leader: string, team: string[], approved = false) => ({
   round: r, attempt: a, leader, team, approved, votes: Object.fromEntries(IDS.map((id) => [id, team.includes(id)])),
 });

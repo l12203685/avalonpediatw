@@ -57,7 +57,7 @@ const r4 = (): PlayerObservation => r3({ currentRound: 4, questResults: ['fail',
 // 現行預設的讀法（不是 Q1／Q2 用的 `T()`）。
 const D = (over: Partial<AgentTuning> = {}): AgentTuning => ({ ...DEFAULT_AGENT_TUNING, ...over });
 /** 幾個合成的局面（五格的格子、換不換隊）是照 #678 第二個 PR 之前的讀法搭的：驗的是精確挑隊和格子的規則，不是現在的格子。 */
-const BEFORE: Partial<AgentTuning> = { ironRuler: 0, ironReadBelief: 0, missionRole56: 0 };
+const BEFORE: Partial<AgentTuning> = { ironRuler: 0, ironReadBelief: 0 };
 const seats = (ids: readonly string[]): string => ids.map((id) => (id === 'P10' ? '0' : id.slice(1))).sort().join('');
 /** 12/09 回報的遊戲 A（`ReportedGames1209.test.ts` 同一份）：第 1 局 568 成功、第 2 局 5680 一張失敗，第 3 局第 3 次提議前（3 家忠臣派）。 */
 const PRE_A = ['178', '269', '367', '468', '568', 'ooo', '4568', '5678', '4568', '5689', '5680', 'ooox', '0>5 o', '1458', '2569'];
@@ -394,6 +394,9 @@ describe('exactPick53 3：實際路徑與網站的「為什麼」', () => {
     expect(sent(o, D({ ...BEFORE, exactPick53: 0 }))).toBe('01569');
     expect(sent(o, D(BEFORE))).toBe('01569');
     expect(sent(merlin, D(BEFORE))).toBe('01569');
+    // 正式預設一樣。
+    expect(sent(o, D())).toBe('01569');
+    expect(sent(merlin, D())).toBe('01569');
     // 梅林後面還有一次五格的檢查（公開的格子）：照派忠臣的那一隊、格子的組成對 → 留著；不說那是忠臣的隊，就照同一格裡的先後換掉。
     const loyal = { type: 'team_select' as const, teamIds: P('01569') };
     const allow = (): boolean => true;
