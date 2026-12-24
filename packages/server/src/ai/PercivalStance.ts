@@ -20,7 +20,7 @@ import type { PlayerObservation } from './types';
 export const STANCE_NONE = 1;
 /** 分得出來時整隊照那個世界挑；不照抄拇指派過、還沒成功的那一整隊。 */
 export const STANCE_WORLD = 2;
-/** 第 1、2 局的非強制提議也照站邊（沒有這一位時只有第 1、2 局的強制局、第 3 局以後）。 */
+/** 第 1、2 局的非強制提議也照站邊（沒有這一位時只有第 1、2 局的強制局、第 3 局以後）。預設關：同種子 4004 局自我對打的三藍明顯變差。 */
 export const STANCE_EARLY = 4;
 /** 紅方兩勝：要兩張失敗的局可以兩根都帶（沒有別的隊差不多穩時）；2:2 的強制局只比乾不乾淨。 */
 export const STANCE_LAST = 8;

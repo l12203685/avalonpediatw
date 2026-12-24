@@ -312,7 +312,7 @@ describe('AgentTuning — flags', () => {
       'percivalR1Seats=1',
       'percivalR1ThumbOnThumb',
       'percivalRead39=2',
-      'percivalStance=31',
+      'percivalStance=27',
       'percivalStanceTau=0.65',
       'percivalThumbLogic',
       'percivalWorldRead=7',

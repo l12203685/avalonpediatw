@@ -21,6 +21,8 @@ vi.setConfig({ testTimeout: 240_000 });
 const TABLES: Record<string, Partial<AgentTuning>> = {
   bot: {}, human: overridesForTable('avgHuman'), practice: overridesForTable('avgHuman', { practice: true }),
 };
+/** 位元 4（第 1、2 局的一般提議也站邊）預設關：第 1、2 局的題目另外打開來驗。 */
+const EARLY: Partial<AgentTuning> = { percivalStance: 31 };
 const OFF: Partial<AgentTuning> = { percivalStance: 0, percivalLeaderReads: 0, percivalWorldRead: 0 };
 const tuningOf = (ov: Partial<AgentTuning>): AgentTuning => new HeuristicAgent('P1', undefined, undefined, ov).tuning;
 
@@ -49,23 +51,23 @@ function sent(o: PlayerObservation, ov: Partial<AgentTuning>, seed = 's'): strin
   return digits(o, a.teamIds);
 }
 /** 每一種桌、每一種名字的答案都要通過。 */
-function everywhere(o: PlayerObservation, ok: (team: string, table: string) => void): void {
-  for (const [name, ov] of Object.entries(TABLES)) for (const k of [0, 1, 2]) ok(sent(renamed(o, k), ov), name);
+function everywhere(o: PlayerObservation, ok: (team: string, table: string) => void, over: Partial<AgentTuning> = {}): void {
+  for (const [name, ov] of Object.entries(TABLES)) for (const k of [0, 1, 2]) ok(sent(renamed(o, k), { ...ov, ...over }), name);
 }
 const none = (thumbs: string) => (team: string, table: string): void => { for (const t of thumbs) expect(team, `${table} ${team}`).not.toContain(t); };
 
-describe('分不出來：兩根都不帶', () => {
+describe('分不出來：兩根都不帶（第 1、2 局一般提議要開位元 4）', () => {
   it.each([
     ['T49a 1-5 一張失敗，兩根都說得通', '798063', '124, 235, 346, 457, 358, oox', '6', '39'],
     ['VA4a 兩根都沒當過隊長', '185049', '125, 236, 137 246+, oox', '4', '89'],
     ['VA4c 兩根都沒當過隊長', '578930', '124, 235 146+, oox', '3', '70'],
     ['BT1 兩根都沒當過隊長', '380947', '125, 269, 359 126+, oox', '4', '78'],
     ['g41-1-8 第 2 局', '509187', '140 67+, 129, 280 2- 37+, 245, 245, oox, 4670 1+, 2367 6- 4+', '8', '0'],
-  ])('%s', (_t, roles, rec, seat, thumbs) => { everywhere(spot(roles, rec, seat), none(thumbs)); });
+  ])('%s', (_t, roles, rec, seat, thumbs) => { everywhere(spot(roles, rec, seat), none(thumbs), EARLY); });
 
   it('第 1 局：不把拇指換成自己、照抄他派過的那一隊（126／247／370 不派 470；147／258 不派 347；145／267 不派 345）', () => {
     for (const [roles, rec, seat, copy] of [['837245', '126, 247, 370', '4', '470'], ['819032', '147, 258', '3', '347'], ['819032', '145, 267', '3', '345']] as const) {
-      everywhere(spot(roles, rec, seat), (t) => expect(t).not.toBe(copy));
+      everywhere(spot(roles, rec, seat), (t) => expect(t).not.toBe(copy), EARLY);
     }
   });
 
@@ -74,8 +76,8 @@ describe('分不出來：兩根都不帶', () => {
   });
 
   it('出過任務成功的隊可以照帶：578 開藍後派 5678、125 開藍後派 1259', () => {
-    everywhere(spot('927061', '145, 278, 390, 469, 578, ooo', '6'), (t) => expect(t).toBe('5678'));
-    everywhere(spot('437096', '125, 256, 125, 124, 125, ooo, 1256, 1257, 1258', '9'), (t) => expect(t).toBe('1259'));
+    everywhere(spot('927061', '145, 278, 390, 469, 578, ooo', '6'), (t) => expect(t).toBe('5678'), EARLY);
+    everywhere(spot('437096', '125, 256, 125, 124, 125, ooo, 1256, 1257, 1258', '9'), (t) => expect(t).toBe('1259'), EARLY);
   });
 });
 
@@ -135,7 +137,7 @@ describe('站邊的規則', () => {
     const o = spot('798063', '124, 235, 346, 457, 358, oox', '6');
     expect(sent(o, OFF)).toBe('2346');
     expect(percivalStance(o, tuningOf(OFF))).toBeNull();
-    expect(parseTuningFlag('percivalStance')).toEqual({ percivalStance: 31 });
+    expect(parseTuningFlag('percivalStance')).toEqual({ percivalStance: 27 });
     expect(parseTuningFlag('percivalWorldRead=3')).toEqual({ percivalWorldRead: 3 });
     expect(parseTuningFlag('percivalLeaderReads=0.25')).toEqual({ percivalLeaderReads: 0.25 });
     expect(parseTuningFlag('percivalStanceTau')).toEqual({ percivalStanceTau: 0.65 });
@@ -196,7 +198,7 @@ describe('理由', () => {
       ['324059', '137, 249, 359, 479', '5', '強制局'],
     ] as const) {
       const o = spot(roles, rec, seat);
-      for (const ov of Object.values(TABLES)) {
+      for (const ov of Object.values(TABLES).flatMap((t) => (says === '兩根都不帶' ? [{ ...t, ...EARLY }] : [t, { ...t, ...EARLY }]))) {
         const g = new HeuristicAgent(o.myPlayerId, undefined, undefined, ov);
         g.onGameStart(o);
         const a = withSeededRandom('s', () => g.act(o));
