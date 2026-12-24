@@ -165,7 +165,8 @@ describe('(a) a loyal-justifiable team without a red he sees is sent', () => {
 describe('(b) ability only when every justifiable team of a real proposal holds a red he sees (11/25)', () => {
   it('real proposal (forced 2-5 on the same record), every L team holds a seen red → a red-free team, the smallest change from the best L team', () => {
     const obs = { ...scenario(SEES_260, SPOT3), failCount: 4 };
-    const t = tuningOf({});
+    // `leaderReads: 0`：要「改最少」和「從頭挑」是不同的隊才考得到；`leaderReads` 之後兩個剛好是同一隊。
+    const t = tuningOf({ leaderReads: 0 });
     const p = merlinLoyalBasePick(t, obs, { cur: ids('5134'), allowed: () => true, publicAllowed: () => true, barred: [] })!;
     expect(p).not.toBeNull();
     expect(p.mode).toBe('ability');

@@ -266,7 +266,8 @@ export interface LoyalPublicView {
 export function publicLoyalView(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, need: number): LoyalPublicView | null {
   try {
     const lo: PlayerObservation = { ...obs, myRole: 'loyal', knownWizards: [], knownEvils: [] };
-    const p = bayesWorlds(lo, bayesOptionsOf({ ...tuning, percivalMerlinInfo: 0 }));
+    // 派西挑隊還不讀 `leaderReads`（#678 派西那一半由 wk-percival 接到兩個拇指世界）；梅林的地基是忠臣流程，跟著忠臣讀。
+    const p = bayesWorlds(lo, bayesOptionsOf({ ...tuning, percivalMerlinInfo: 0, ...(obs.myRole === 'percival' ? { leaderReads: 0 } : {}) }));
     const tot = p.wts.reduce((a, b) => a + b, 0);
     if (!(tot > 0) || p.worlds.length !== p.wts.length) return null;
     const maskOf = (ids: readonly string[]): number => ids.reduce((m, id) => m | p.bitOf(id), 0);
@@ -652,7 +653,7 @@ const PERCIVAL_FLOW_EVEN = 1e-9;
 function loyalSplit(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, A: string, B: string): [number, number] | null {
   try {
     const lo: PlayerObservation = { ...obs, myRole: 'loyal', knownWizards: [] };
-    const p = bayesWorlds(lo, bayesOptionsOf({ ...tuning, percivalMerlinInfo: 0 }));
+    const p = bayesWorlds(lo, bayesOptionsOf({ ...tuning, percivalMerlinInfo: 0, leaderReads: 0 }));
     const ba = p.bitOf(A);
     const bb = p.bitOf(B);
     let a = 0;

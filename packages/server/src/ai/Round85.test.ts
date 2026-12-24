@@ -123,8 +123,8 @@ describe('round 85 scope bit 8 (#623): no split passes the leader\'s clean-vote 
   const lead = (t: string, x: string): PlayerObservation => observationOf(buildScenario(fx(['128', '234', '345', '456', t, 'ooo',
     ...['6', '7', '8', '9', '0'].filter((y) => y !== x).map((y) => `${t}${y}`), `${t}${x}`, 'ooox'])));
   const vote = (o: PlayerObservation, team: string[], leader = o.myPlayerId): PlayerObservation => ({ ...o, gamePhase: 'team_vote', proposedTeam: team, currentLeader: leader }) as PlayerObservation;
-  // 2026-12-24 `evidenceOnce`（#678）之後 234＋7 的拆法過得了絕對門檻，換成 235＋0。
-  const CASES = [['235', '0', '1345'], ['234', '8', '1345'], ['345', '6', '1234']] as const;
+  // 2026-12-24 `evidenceOnce`（#678）之後 234＋7 的拆法過得了絕對門檻，換成 235＋0；`leaderReads` 之後 345＋6 最乾淨的拆法是 1450。
+  const CASES = [['235', '0', '1345'], ['234', '8', '1345'], ['345', '6', '1450']] as const;
 
   it('the leader sends the cleanest split, and his own vote rule accepts it (not only the leader override); the same team from another leader still meets the absolute cutoff', () => {
     for (const [t, x, split] of CASES) {
