@@ -139,9 +139,7 @@ describe('投票先看尾家：百科的四種情況', () => {
     '2:2、尾家可信（%s桌）：派西信不過這隊就內黑留給尾家，不因為預測尾家也會派錯而放行；同隊的忠臣、梅林也內黑', (_n, type, practice) => {
       const table = overridesForTable(type, { practice });
       const seat: Seat = { me: '1', role: 'percival', thumbs: '36', lakes: CHAIN };
-      for (const team of ['41238', '41235', '41256', '41279']) expect(vote(game(TRUST_TAIL(team), seat), { ...table, ...PERCIVAL_STANCE_OFF }), team).toBe(false);
-      // 站邊（#678）之後派西信 3 是梅林：3 自己派過 345，4 只會是好人或莫德雷德，所以 41235 沒那麼可疑；只有強桌因此照正常票放行。
-      for (const team of ['41238', '41235', '41256', '41279']) expect(vote(game(TRUST_TAIL(team), seat), table), team).toBe(type === 'strongHuman' && team === '41235');
+      for (const team of ['41238', '41235', '41256', '41279']) expect(vote(game(TRUST_TAIL(team), seat), table), team).toBe(false);
       const o = game(TRUST_TAIL('41238'), seat);
       expect(tailFirstVote({ ...DEFAULT_AGENT_TUNING, ...table }, o)).toMatchObject({ vote: false, why: 'trustTail' });
       const { choice } = explainTeamVote(o, false, agent(o, table)).plain!;
@@ -218,6 +216,13 @@ describe('投票先看尾家：自己的派票、梅林、範圍', () => {
     expect([why(seat, r), why(seat, { ...r, key: true })]).toEqual(['thumbTail', 'wash']);
     // 站邊開著時問 `percivalStance`：分不出來才算，分得出來就照比較投（不再看尾家多紅）。
     expect((['none', 'A', 'B'] as const).map((stance) => why(seat, { ...r, stance }))).toEqual(['thumbTail', 'wash', 'wash']);
+  });
+
+  it('2:2、尾家可信、派西自己也在隊上：這隊多半會失敗、不接近最乾淨的隊就保尾；尾家信不過、隊夠好、差不多最乾淨時照正常票', () => {
+    const r = read(0.3, 0.05, [['s5', 0, 0.05]], { key: true, best: 0.53, stance: 'A' });
+    const seat = { ...ON, myRole: 'percival' } as const;
+    expect([why(seat, r), why(seat, { ...r, best: 0.38 }), why(seat, { ...r, go: 0.55, best: 0.8 }), why(seat, { ...r, later: [{ id: 's5', red: 0.4, safe: 0.05 }] })])
+      .toEqual(['trustTail', 'normalOn', 'normalOn', 'normalOn']);
   });
 
   it('紅方兩勝、尾家可信、這隊比我叫得出來最乾淨的隊差很多 → 內黑；少一樣都照正常票', () => {

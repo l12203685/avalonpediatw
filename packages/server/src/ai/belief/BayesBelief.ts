@@ -657,7 +657,7 @@ export interface BayesOptions {
   loyalFlow?: LoyalFlowViewCfg;
   /** `percivalLeaderReads`／`percivalWorldRead` 位元 2：派西在每個拇指世界裡讀其他人（`flowRead1210.ts` `percivalWorldWeights`）。Absent = off. */
   percivalWorld?: PercivalWorldCfg;
-  /** `percivalWorldRead` 位元 4：隊長視角（`viewpoint53`）只在每個拇指世界裡用，不動「誰是梅林」的份量（`thumbSplitWeights`）；份量照沒有隊長視角時的提議表讀，所以要記住它蓋掉的次方。Absent = off. */
+  /** `percivalWorldRead` 位元 4：隊長視角（`viewpoint53`）對「誰是梅林」的份量只算一半（和沒有它時的份量取中間，`thumbSplitWeights`）；沒有它的那一份照提議表讀，所以要記住它蓋掉的次方。Absent = off. */
   thumbOnce?: { proposalTemper?: number; leadProposalTemper?: number };
 }
 
@@ -1229,7 +1229,9 @@ export function loyalFlowReweight(
 /** 2026-12-10：這個決定的後驗有沒有被 `flowRead1210`／`percivalMerlinInfo` 真的改到（`PercivalFlowLead.ts` 只在有改到時換隊）。 */
 export function flowReadFired(obs: PlayerObservation, opts: Readonly<BayesOptions>): boolean {
   if (!opts.flowRead || !flowReadApplies(opts.flowRead, obs)) return false;
-  return posterior(obs, opts) !== posterior(obs, { ...opts, flowRead: undefined });
+  // 蓋在上面的幾層（`thumbOnce`、`percivalWorld`、`evidenceOnce`）只要有作用就回傳新的後驗，留著比會永遠算「改到」；`flowReadPosterior` 沒改到時回傳底下那一份本身。
+  const layer = under(opts, 'flowReadTop', { thumbOnce: undefined, percivalWorld: undefined, evidenceBase: true });
+  return posterior(obs, layer) !== posterior(obs, under(layer, 'flowRead', { flowRead: undefined }));
 }
 
 /**
@@ -1486,7 +1488,6 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
   // 照份數打折：同樣份數的提議一起算。
   const vp53Groups = [...new Set(vp53Terms.map((t) => srcOf(t.ix)))].map((k) => ({ k, terms: vp53Terms.filter((t) => srcOf(t.ix) === k) }));
   // Percival (his own view): the good thumb is Merlin in each world.
-  // `percivalWorldRead` 位元 4：拇指自己的派隊由派西的梅林資訊（`percivalMerlinInfo1210`）讀，這裡不再當梅林讀第二次。
   const vp53Thumbs = vp53 && obs.myRole === 'percival' && obs.publicLoyalView !== true && (obs.knownWizards ?? []).length === 2 ? view.maskOf(obs.knownWizards ?? []) : 0;
   const dmPre = dm89 ? dm89Pre(obs, dm89Perc ? 'percival' : 'loyal', dm89, bit, (t) => view.maskOf(t), (round, k) => proposalProb('good', round, k), (on, hasRed, round) => voteProb('good', on, hasRed, round, true)) : null;
   const mixOn = mixMode > 0 && !recMix && !dm89Loyal;

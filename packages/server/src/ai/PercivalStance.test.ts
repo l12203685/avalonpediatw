@@ -5,10 +5,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_AGENT_TUNING, parseTuningFlag, type AgentTuning } from './AgentTuning';
 import { HeuristicAgent } from './HeuristicAgent';
-import { percivalFlowPick, percivalFlowPlain } from './PercivalFlowLead';
+import { percivalFlowLeadRoute, percivalFlowPick, percivalFlowPlain } from './PercivalFlowLead';
 import { percivalStance, stanceOf, thumbListOf } from './PercivalStance';
 import { r4MatchPointNow } from './R4MatchPoint';
-import { bayesOptionsOf, bayesWorlds } from './belief/BayesBelief';
+import { bayesOptionsOf, bayesWorlds, flowReadFired } from './belief/BayesBelief';
 import { percivalImpossibleLeads, percivalMerlinInfo1210, percivalWorldApplies } from './belief/flowRead1210';
 import { withSeededRandom } from './benchmark/agreement';
 import { explainSnapshot, replayRule } from './explain';
@@ -71,6 +71,27 @@ describe('分不出來：兩根都不帶（第 1、2 局一般提議要開位元
     }
   });
 
+  it('預設（位元 4 關）：沒有拇指的資訊改到後驗，第 2 局的一般提議不走兩個世界，也不會因此多帶一根拇指', () => {
+    for (const [roles, rec, seat, thumbs] of [['578930', '124, 235 146+, oox', '3', '70'], ['380947', '125, 269, 359 126+, oox', '4', '78'], ['185049', '125, 236, 137 246+, oox', '4', '89']] as const) {
+      const o = spot(roles, rec, seat);
+      for (const [name, ov] of [...Object.entries(TABLES), ['strong', overridesForTable('strongHuman')] as const]) {
+        expect(flowReadFired(o, bayesOptionsOf(tuningOf(ov))), name).toBe(false);
+        expect(percivalFlowLeadRoute(tuningOf(ov), o), name).toBeNull();
+        if (name !== 'bot') none(thumbs)(sent(o, ov), name); // 機器人桌這一步是原本流程的隊，站邊之前就帶一根
+      }
+    }
+  });
+
+  it('wiki-176 範例 1（2-5 強制局，拇指 7、9）：帶了 7 就派 7 的世界最好的隊 5670（他自己派過的也算），不為了不照抄換成 3670', () => {
+    for (const inner of [' 6-', '']) {
+      const o = spot('398207', `147, 260, 238, 478, 358, oox, 2360, 5670${inner}, 3680, 1349`, '0');
+      const allowed = ['5670', '1570', '2570', '4570', '1390', '3490', '1340', '1360', '1450', '1560', '1350'];
+      everywhere(o, (t, n) => expect(allowed, `${n} ${t}`).toContain(t));
+      expect(sent(o, overridesForTable('strongHuman'))).toBe('5670');
+      expect(sent(o, TABLES.human)).toBe('5670');
+    }
+  });
+
   it('1-5 強制局：478 是拇指 4 的隊，不派 578；先比不帶拇指的隊', () => {
     everywhere(spot('391054', '128, 246, 379, 478', '5'), (t, n) => { expect(t).not.toBe('578'); none('49')(t, n); });
   });
@@ -87,9 +108,10 @@ describe('分得出來：整隊照那個世界', () => {
     everywhere(spot('324059', '137, 249, 359, 479', '5'), (t) => expect(t).toBe('579'));
   });
 
-  it('任務推翻原本的讀法就換邊：1:2 的第 4 局站到 9，派 14567', () => {
+  it('任務推翻原本的讀法就換邊：1:2 的第 4 局站到 9（B），隊上沒有 2', () => {
     const o = spot('328069', '147, 258, 369, 467, 579, ooo, 5679, 1479, 1568, 4579, 1270, ooox, 0>2 o, 1457, 1257, 3579, 1479, 2579, ooox, 2>8 o', '6');
-    for (const ov of Object.values(TABLES)) expect(percivalStance(o, tuningOf(ov))!.q).toBeLessThan(0.5);
+    for (const ov of Object.values(TABLES)) expect(percivalStance(o, tuningOf(ov))!.stance).toBe('B');
+    everywhere(o, none('2'));
   });
 
   it('確定的事實剩一個世界：梅林是 8，兩根都帶、帶莫甘娜 5 的隊都不派', () => {
@@ -101,12 +123,12 @@ describe('分得出來：整隊照那個世界', () => {
 
 describe('紅方兩勝的第 4 局（要兩張失敗）：兩根都帶（#602 第 7 點）', () => {
   it('4、7 已經確定是好人，別的隊都明顯比較不穩：派 13478，理由說清楚；位元 8 關著就不會', () => {
-    // 湖：3 家自己湖過 7、4，兩個都說好。
-    const o0 = spot('285931', '102, 201, 392, 450, 582, oox, 6952, 7180, 8125, 9056 123+, oooo, 0>3 o, 0596, 1058, 2961 345+, ooox, 3>4 o', '3');
+    // 湖：3 家自己湖過 7、4，兩個都說好。原本的紀錄 8 在 582 失敗之後又派 5、2 都在的 8125，鐵邏輯（#704）讀成鐵紅、不能派，所以那一次改成 8137。
+    const o0 = spot('285931', '102, 201, 392, 450, 582, oox, 6952, 7180, 8137, 9056 123+, oooo, 0>3 o, 0596, 1058, 2961 345+, ooox, 3>4 o', '3');
     const id = (n: number): string => o0.allPlayerIds[n - 1];
     const o: PlayerObservation = { ...o0, lakeHistory: [{ ...o0.lakeHistory![0], holderId: id(3), targetId: id(7) }, o0.lakeHistory![1]], myLakeResults: [{ ...o0.myLakeResults![0], round: 2, targetId: id(7) }, o0.myLakeResults![0]] };
-    // 機器人桌的讀法認為 23478 也差不多穩（不到 0.85 才算明顯），所以不用兩根都帶。
-    everywhere(o, (t, n) => expect(t, n).toBe(n === 'bot' ? '23478' : '13478'));
+    // 機器人桌的讀法認為 34678 也差不多穩（不到 0.85 才算明顯），所以不用兩根都帶。
+    everywhere(o, (t, n) => expect(t, n).toBe(n === 'bot' ? '34678' : '13478'));
     const p = percivalFlowPick(tuningOf(TABLES.human), o)!;
     expect(percivalFlowPlain(o, p).plain).toMatch(/要兩張失敗才失敗；兩根拇指裡只有莫甘娜是紅.*兩根都帶也過得了/);
     const off = sent(o, { ...TABLES.human, percivalStance: 7 });

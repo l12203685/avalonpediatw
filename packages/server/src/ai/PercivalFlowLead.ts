@@ -928,8 +928,13 @@ export function percivalFlowPick(
     rbrScored.length = 0;
   }
   // 照抄拇指派過、還沒成功的那一整隊（分不出來時，把他換成我的那一隊也算）：有別的隊就不派。紅方兩勝時只看穩不穩。
+  // 分不出來、或強制局時，隊上已經帶了那根拇指就不算照抄：帶了就看得出這隊信他，要派他那個世界裡最好的一整隊——為了不一樣而換一個人，
+  // 換上來的常常是另一個世界的好人，變成兩個世界各拿一半（wiki-176 範例 1：信 7 梅可以派 7 自己的 5670，3670 不在任何一個世界的名單上）。
   const finiteRaw = scored.filter((s) => Number.isFinite(s.score));
-  const listed = (s: PercivalScored): string | null => ((byWorse || stWorld) && !redTwo ? thumbListOf(obs, s.team, byWorse) : null);
+  const listed = (s: PercivalScored): string | null => {
+    if (!(byWorse || stWorld) || redTwo || (s.kind !== 'smooth' && (byWorse || forced))) return null;
+    return thumbListOf(obs, s.team, byWorse);
+  };
   const unlisted = finiteRaw.filter((s) => listed(s) === null);
   const finiteAll = unlisted.length > 0 ? unlisted : finiteRaw;
   if (finiteAll.length === 0) return null;

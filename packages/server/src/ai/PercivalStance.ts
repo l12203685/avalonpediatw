@@ -18,7 +18,7 @@ import type { PlayerObservation } from './types';
 
 /** `percivalStance` 的位元：分不出來時照比較差的那個世界挑、兩根都不帶。 */
 export const STANCE_NONE = 1;
-/** 分得出來時整隊照那個世界挑；不照抄拇指派過、還沒成功的那一整隊。 */
+/** 分得出來時整隊照那個世界挑；不照抄拇指派過、還沒成功的那一整隊（強制局派了就出，只看乾淨，帶著他時不限）。 */
 export const STANCE_WORLD = 2;
 /** 第 1、2 局的非強制提議也照站邊（沒有這一位時只有第 1、2 局的強制局、第 3 局以後）。預設關：同種子 4004 局自我對打的三藍明顯變差。 */
 export const STANCE_EARLY = 4;

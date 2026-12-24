@@ -113,7 +113,7 @@ export interface LaterLeader {
 }
 
 export interface TailFirstRead {
-  /** 派西站哪一邊（`percivalStance`；沒開、不是派西 = 沒有）：分不出來才算「還分不出來的拇指」。 */
+  /** 派西站哪一邊（`percivalStance`；沒開、不是派西 = 沒有）：分不出來才算「還分不出來的拇指」；有這一項時 2:2 尾家可信的保尾照「組合有疑慮」（`onTeam`）。 */
   stance?: PercivalStance['stance'];
   /** 這一局幾張失敗才會失敗。 */
   need: number;
@@ -294,7 +294,10 @@ function onTeam(obs: PlayerObservation, r: TailFirstRead, style: TailFirstStyle)
   if (r.go >= TAIL_FIRST.clear) return { vote: true, why: 'normalOn' };
   if (gain < Math.min(bar, TAIL_FIRST.edgeKey) || (r.key && gain < bar)) {
     // 「等下去」只算尾家照現在的紀錄會派的那一隊；他看到這一輪的黑球還能換人，所以信得過他、信不過這隊時不拿那一隊當理由放行。
-    const doubtful = r.go * TAIL_FIRST.times <= r.best;
+    // 派西站了邊（`percivalStance`，#678）：這隊多半會失敗、又不接近他叫得出來最乾淨的隊，就是「組合有疑慮」（wiki-207 2:2「組合有疑慮、5-5 隊長可信：用內黑把任務留給他」），
+    // 不用差到一倍——他自己的讀法讓兩邊一起變好，倍數會縮小。忠臣的票照舊。
+    const unsure = r.stance !== undefined && trusted(r, tail) && r.go < TAIL_FIRST.good && r.go < TAIL_FIRST.near * r.best;
+    const doubtful = unsure || r.go * TAIL_FIRST.times <= r.best;
     if (r.key && tail.id !== obs.myPlayerId && doubtful) {
       if (trusted(r, tail)) return { vote: false, why: 'trustTail' };
       // 這隊幾乎一定失敗、失敗就結束：尾家只要不比平均可疑，也留給他，不照正常票送掉。
