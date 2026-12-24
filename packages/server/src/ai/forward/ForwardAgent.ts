@@ -1024,7 +1024,8 @@ export class ForwardAgent implements AvalonAgent {
 
   /**
    * `respondLead`（RespondLead.ts，#678）：第 1、2 局的最後一步。前面每一步一改隊就直接回傳，後面的檢查看不到它，所以在這裡用真的這一次提議
-   * （不是照第 5 次派的那一份）再篩一次。換了隊之後共識層在同一個集合裡再看一次。
+   * （不是照第 5 次派的那一份）再篩一次。換了隊之後共識層在同一個集合裡再看一次，
+   * 也守同一個下限：不換成髒很多的隊，也不拿掉證明整隊都是好人的隊。
    */
   private respondLast(obs: PlayerObservation, d: ForwardDecision, gate: (team: readonly string[]) => boolean): ForwardDecision {
     if (d.action.type !== 'team_select' || !respondApplies(this.baseline.tuning, obs)) return d;
@@ -1035,8 +1036,8 @@ export class ForwardAgent implements AvalonAgent {
     if (r.why === null) return d;
     let action = r.action;
     const set = r.set;
-    if (set && action.type === 'team_select') {
-      const ok = (team: readonly string[]): boolean => allowed(team) && set.ok(team) && set.pref(team) >= set.maxPref;
+    if (set && action.type === 'team_select' && !set.proven(action.teamIds)) {
+      const ok = (team: readonly string[]): boolean => allowed(team) && set.ok(team) && !set.low(team) && set.pref(team) >= set.maxPref;
       const cs = consensusTeamRB(this.baseline.tuning, obs, action, ok);
       if (cs.type === 'team_select' && ok(cs.teamIds)) action = cs;
     }

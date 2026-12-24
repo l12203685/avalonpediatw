@@ -644,6 +644,7 @@ const RESPOND_TXT: Readonly<Record<string, string>> = {
   carried: '換掉這一局已經被三個隊長帶過、不帶他也一樣說得通的人',
   core: '留著自己出過、成功的那一隊，只換加進來的人',
   support: '加人時先加支持過成功的隊的人',
+  clean: '改派一樣回應得了上家、但是比較乾淨的隊',
   stance: '先對下一家和下一局的尾家表態（再沒過就是強制局）',
 };
 
