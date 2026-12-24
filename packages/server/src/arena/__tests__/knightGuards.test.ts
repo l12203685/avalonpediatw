@@ -17,9 +17,6 @@ import {
 } from '../knightAgent';
 import { RESIDUAL_VERSION, ResidualPolicy, type RankedTeam } from '../residual';
 
-/** 這裡只看這幾道護欄自己擋不擋；「風格只在差不多穩的隊裡挑」先關掉（假的局面、假的名次），那一層的測試在 styleGuard.test.ts。 */
-const GUARDS_ONLY = { ...DEFAULT_AGENT_TUNING, styleNearEqual: 0 };
-
 const IDS = Array.from({ length: 10 }, (_, i) => `P${i + 1}`);
 const COPY = ['P2', 'P3', 'P4'];
 const OTHER = ['P1', 'P5', 'P6'];
@@ -39,7 +36,7 @@ function obs(over: Partial<PlayerObservation> = {}): PlayerObservation {
 
 /** 一個照給定順序排隊／挑湖的殘差層（其他決定照引擎）。 */
 function stubPolicy(teams: string[][], lake?: string): KnightPolicy {
-  const base = new ResidualPolicy({ version: RESIDUAL_VERSION }, GUARDS_ONLY);
+  const base = new ResidualPolicy({ version: RESIDUAL_VERSION }, DEFAULT_AGENT_TUNING);
   const rank = (engineTeam: readonly string[], top = 3): RankedTeam[] =>
     [...teams, [...engineTeam]].slice(0, top).map((team) => ({ team: [...team], p: 1 / top }));
   return Object.assign(Object.create(base) as KnightPolicy, {
@@ -50,8 +47,8 @@ function stubPolicy(teams: string[][], lake?: string): KnightPolicy {
   });
 }
 
-function knight(id: string, policy: KnightPolicy, tuning: Partial<typeof GUARDS_ONLY> = {}): KnightAgent {
-  const k = new KnightAgent(id, { ...GUARDS_ONLY, ...tuning }, { version: RESIDUAL_VERSION });
+function knight(id: string, policy: KnightPolicy, tuning: Partial<typeof DEFAULT_AGENT_TUNING> = {}): KnightAgent {
+  const k = new KnightAgent(id, { ...DEFAULT_AGENT_TUNING, ...tuning }, { version: RESIDUAL_VERSION });
   (k as unknown as { residualPolicy: KnightPolicy }).residualPolicy = policy;
   return k;
 }
@@ -87,8 +84,8 @@ describe('第 1 局第 1 次提議的禁派組合 — residualTeam、心情（Is
   const FIRST = { failCount: 0, voteHistory: [] };
   const BAN = ['P1', 'P2', 'P3']; // 123
   const engine = ['P1', 'P7', 'P8'];
-  const on = { ...GUARDS_ONLY, rules488: 2 };
-  const off = { ...GUARDS_ONLY, rules488: 0 };
+  const on = { ...DEFAULT_AGENT_TUNING, rules488: 2 };
+  const off = { ...DEFAULT_AGENT_TUNING, rules488: 0 };
 
   it('skips a banned combo for the next residual team (blue and red seats); off = the residual top pick', () => {
     const red = { myTeam: 'evil' as const, myRole: 'assassin' as PlayerObservation['myRole'], knownEvils: ['P9'] };
@@ -185,8 +182,8 @@ describe('藍方聽牌時只有自己證得出來的外白 — residualBlueVote�
   };
   // 2026-12-24 `evidenceOnce`（#678）開著時，10 人那一格同座位的忠臣自己就會贊成（Realism91.test 有驗），前提不成立；這裡驗的是位元 1，照原本的讀法。
   const EACH = { evidenceOnce: 0 };
-  const engineVote = (o: PlayerObservation, rules488: number, style: Partial<typeof GUARDS_ONLY> = {}): boolean =>
-    act(new HeuristicAgent(o.myPlayerId, undefined, undefined, { ...GUARDS_ONLY, ...EACH, ...style, rules488 }), o);
+  const engineVote = (o: PlayerObservation, rules488: number, style: Partial<typeof DEFAULT_AGENT_TUNING> = {}): boolean =>
+    act(new HeuristicAgent(o.myPlayerId, undefined, undefined, { ...DEFAULT_AGENT_TUNING, ...EACH, ...style, rules488 }), o);
   /** `layer`：沒有心情（殘差層）、溫度高的心情（`moodAct` 的票）、改用簡單判斷（`shallowAction`，簡單判斷也照 `wants`）。 */
   const knightVote = (o: PlayerObservation, rules488: number, layer: 'residual' | 'mood' | 'shallow', wants: (o: PlayerObservation) => boolean): boolean => {
     const k = knight(o.myPlayerId, voting(wants), { ...EACH, rules488 });
@@ -202,15 +199,15 @@ describe('藍方聽牌時只有自己證得出來的外白 — residualBlueVote�
 
   it('a knight whose style is to vote on what he sees (merlinNormalVote 0) votes as the loyal in this cell too; bit 1 off = the approve goes out', () => {
     for (const o of [five('merlin'), ten]) {
-      expect(engineVote(o, GUARDS_ONLY.rules488, { merlinNormalVote: 0 })).toBe(false);
-      expect(engineVote(o, GUARDS_ONLY.rules488 & ~1, { merlinNormalVote: 0 })).toBe(true);
+      expect(engineVote(o, DEFAULT_AGENT_TUNING.rules488, { merlinNormalVote: 0 })).toBe(false);
+      expect(engineVote(o, DEFAULT_AGENT_TUNING.rules488 & ~1, { merlinNormalVote: 0 })).toBe(true);
     }
   });
 
   for (const layer of ['residual', 'mood', 'shallow'] as const) {
     it.each([['5p 2:0', five('merlin')], ['10p R4 2:1', ten]] as const)(`KnightAgent.act (${layer}), %s: a layer that approves on what only Merlin sees: bit 1 on = still a reject, off = the approve goes out`, (_name, o) => {
-      expect(GUARDS_ONLY.rules488 & 1).toBe(1);
-      for (const [rules488, approve] of [[GUARDS_ONLY.rules488, false], [1, false], [GUARDS_ONLY.rules488 & ~1, true], [0, true]] as const) {
+      expect(DEFAULT_AGENT_TUNING.rules488 & 1).toBe(1);
+      for (const [rules488, approve] of [[DEFAULT_AGENT_TUNING.rules488, false], [1, false], [DEFAULT_AGENT_TUNING.rules488 & ~1, true], [0, true]] as const) {
         expect(engineVote(o, rules488), `engine, rules488=${rules488}`).toBe(approve);
         expect(knightVote(o, rules488, layer, PRIVATE), `knight, rules488=${rules488}`).toBe(approve);
       }
@@ -218,8 +215,8 @@ describe('藍方聽牌時只有自己證得出來的外白 — residualBlueVote�
 
     it(`KnightAgent.act (${layer}): a knight who approves as the loyal of the seat too votes the same as Merlin (a lone reject would mark him as well)`, () => {
       for (const o of [five('loyal'), five('merlin')]) {
-        expect(engineVote(o, GUARDS_ONLY.rules488)).toBe(false);
-        expect(knightVote(o, GUARDS_ONLY.rules488, layer, ANYONE)).toBe(true);
+        expect(engineVote(o, DEFAULT_AGENT_TUNING.rules488)).toBe(false);
+        expect(knightVote(o, DEFAULT_AGENT_TUNING.rules488, layer, ANYONE)).toBe(true);
       }
     });
   }
@@ -228,24 +225,24 @@ describe('藍方聽牌時只有自己證得出來的外白 — residualBlueVote�
 describe('照抄護欄 — residualTeam', () => {
   it('skips the copy and takes the next residual team (blue and red seats)', () => {
     const engine = ['P1', 'P7', 'P8'];
-    expect(residualTeam(stubPolicy([COPY, OTHER]), GUARDS_ONLY, obs(), engine)).toEqual(OTHER);
+    expect(residualTeam(stubPolicy([COPY, OTHER]), DEFAULT_AGENT_TUNING, obs(), engine)).toEqual(OTHER);
     const red = obs({ myTeam: 'evil', myRole: 'assassin' as PlayerObservation['myRole'], knownEvils: ['P9'] });
-    expect(residualTeam(stubPolicy([COPY, OTHER]), GUARDS_ONLY, red, engine)).toEqual(OTHER);
+    expect(residualTeam(stubPolicy([COPY, OTHER]), DEFAULT_AGENT_TUNING, red, engine)).toEqual(OTHER);
   });
 
   it('keeps the copy when the engine already copied, and keeps the residual top pick when it is not a copy', () => {
-    expect(key(residualTeam(stubPolicy([COPY, OTHER]), GUARDS_ONLY, obs(), ['P3', 'P2', 'P4']))).toBe(key(COPY));
-    expect(residualTeam(stubPolicy([OTHER, COPY]), GUARDS_ONLY, obs(), ['P1', 'P7', 'P8'])).toEqual(OTHER);
+    expect(key(residualTeam(stubPolicy([COPY, OTHER]), DEFAULT_AGENT_TUNING, obs(), ['P3', 'P2', 'P4']))).toBe(key(COPY));
+    expect(residualTeam(stubPolicy([OTHER, COPY]), DEFAULT_AGENT_TUNING, obs(), ['P1', 'P7', 'P8'])).toEqual(OTHER);
   });
 
   it('falls back to the engine team when only copies are offered', () => {
-    expect(residualTeam(stubPolicy([COPY, COPY, COPY, COPY, COPY]), GUARDS_ONLY, obs(), ['P1', 'P7', 'P8'])).toEqual(['P1', 'P7', 'P8']);
+    expect(residualTeam(stubPolicy([COPY, COPY, COPY, COPY, COPY]), DEFAULT_AGENT_TUNING, obs(), ['P1', 'P7', 'P8'])).toEqual(['P1', 'P7', 'P8']);
   });
 
   it('KnightAgent.act never turns a non-copy engine team into the copy', () => {
     const o = obs();
     const seed = 'knight-copy-guard';
-    const engine = new HeuristicAgent('P1', undefined, undefined, { ...GUARDS_ONLY });
+    const engine = new HeuristicAgent('P1', undefined, undefined, { ...DEFAULT_AGENT_TUNING });
     engine.onGameStart(o);
     const e = withSeededRandom(seed, () => engine.act(o));
     expect(e.type === 'team_select' && key(e.teamIds) !== key(COPY)).toBe(true);
@@ -280,7 +277,7 @@ describe('湖護欄 — publicly certain targets, regardless of showBadRules', (
       const me = o.myPlayerId;
       const valid = IDS.filter((id) => id !== me && !(o.lakeHistory ?? []).some((l) => l.holderId === id));
       const seed = `knight-lake-guard-${sbr}`;
-      const engine = new HeuristicAgent(me, undefined, undefined, { ...GUARDS_ONLY, showBadRules: sbr });
+      const engine = new HeuristicAgent(me, undefined, undefined, { ...DEFAULT_AGENT_TUNING, showBadRules: sbr });
       engine.onGameStart(o);
       const t = withSeededRandom(seed, () => engine.pickLakeTarget(o, valid));
       expect(observerLakeBreach(o, me, 'P1')).toBe('OBS-LG');
