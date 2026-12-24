@@ -71,7 +71,7 @@ function nextRoundView(obs: PlayerObservation): PlayerObservation {
   const ids = obs.allPlayerIds;
   const went = [...obs.voteHistory].reverse().find((v) => v.approved);
   const lead = went ? ids.indexOf(went.leader) : -1;
-  return { ...obs, currentRound: obs.questResults.length + 1, failCount: 0, proposedTeam: [], currentLeader: lead < 0 ? obs.currentLeader : ids[(lead + 1) % ids.length], gamePhase: 'team_select' };
+  return { ...obs, currentRound: obs.questResults.length + 1, failCount: 0, proposedTeam: [], currentLeader: lead < 0 ? obs.currentLeader : ids[(lead + 1) % ids.length], gamePhase: 'team_select', atLake: undefined };
 }
 
 function pictureOf(tuning: Readonly<Partial<AgentTuning>>, view: PlayerObservation): Picture | null {

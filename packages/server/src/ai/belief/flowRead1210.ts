@@ -120,11 +120,11 @@ export interface FlowReadCfg {
 
 /**
  * 這個座位現在是在挑隊，不是在湖。湖沒有自己的階段：正式對局、真人重播給湖的觀察也寫 `team_select`（自我對打寫 `team_vote`），
- * 分得出來的是任務紀錄——湖在這一局的任務之後、`currentRound` 還沒進到下一局，所以這一局的任務已經在 `questHistory` 裡。
- * 不看 `currentLeader`：共用後驗的觀察沒有這一欄（`obsContentOf(obs, false)`），拿湖的人也可能就是隊長。
+ * 所以看建觀察的人標的 `atLake`。不看 `currentLeader`：共用後驗的觀察沒有這一欄（`obsContentOf(obs, false)`），拿湖的人也可能就是隊長。
+ * 也不看「這一局的任務已經在 `questHistory` 裡」：共識層逐步重看紀錄的視角（SpectrumMachine `prefixOf`）也長那樣，會改到真的挑隊。
  */
 export function pickingTeam(obs: PlayerObservation): boolean {
-  return obs.gamePhase === 'team_select' && !(obs.questHistory ?? []).some((q) => q.round === obs.currentRound);
+  return obs.gamePhase === 'team_select' && obs.atLake !== true;
 }
 
 /** 這個決定兩部分各要不要讀（藍方忠臣／派西、10 人局、各自的階段；梅林、紅方、公開忠臣視角都不動）。 */
