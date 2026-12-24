@@ -106,8 +106,10 @@ describe('分不出來：兩根都不帶（第 1、2 局一般提議要開位元
     }
   });
 
-  it('1-5 強制局：478 是拇指 4 的隊，不派 578；先比不帶拇指的隊', () => {
-    everywhere(spot('391054', '128, 246, 379, 478', '5'), (t, n) => { expect(t).not.toBe('578'); none('49')(t, n); });
+  it('1-5 強制局（478 是拇指 4 的隊）：先比不帶拇指的隊；一律不照抄時不派 578，預設因為換的隊差太多照派 578', () => {
+    const o = spot('391054', '128, 246, 379, 478', '5');
+    everywhere(o, (t, n) => { expect(t).not.toBe('578'); none('49')(t, n); }, { percivalForcedCopy: 0 });
+    everywhere(o, (t, n) => { expect(t, n).toBe('578'); none('49')(t, n); });
   });
 
   it('出過任務成功的隊可以照帶：578 開藍後派 5678、125 開藍後派 1259', () => {
@@ -367,6 +369,87 @@ describe('理由', () => {
     }
   });
 
+  describe('第 1 局強制局還分不出來（`percivalForcedCopy`）：不照抄要換成的隊差太多才照派', () => {
+    const KEEP_BAN = { percivalForcedCopy: 0 };
+    const whole = (t: ReturnType<typeof told>, team: readonly string[]): number => t.p.scoreOf(team)!.whole;
+
+    it.each([
+      ['468352', '148, 128, 369, 147', '5', '158', '145', '2家自己派過的隊把他換成自己'],
+      ['280451', '139, 128, 389, 478', '5', '359', '569', '1家自己派過的隊把他換成自己'],
+      ['387451', '170, 246, 390, 468', '5', '570', '590', '1家自己派過的隊把他換成自己'],
+    ])('照派：%s %s，派西 %s 派 %s，不換成 %s', (roles, rec, seat, team, other, whose) => {
+      for (const [n, ov] of Object.entries(TABLES)) for (const k of [0, 1, 2]) {
+        const o = renamed(spot(roles, rec, seat), k);
+        const t = told(o, ov);
+        expect([t.team, digits(o, t.p.copyKept!.instead), t.p.copied], n).toEqual([team, other, null]);
+        expect(whole(t, t.p.copyKept!.instead)).toBeLessThan(0.85 * whole(t, t.p.team));
+        // 後面的步驟（`teamFloor`）認得這一隊可以派，別的照抄隊照舊不行；整個流程送出的也是這隊。
+        expect(t.p.copyOf(t.p.team)).toBeNull();
+        expect(sent(o, ov), n).toBe(team);
+        for (const x of [t.plain, t.rule]) {
+          expect(x, n).toContain(`這隊是拇指${whose}，本來不照抄，不過強制局派了就出，換成`);
+          expect(x, n).toContain('比較不穩，所以照派，不代表相信他');
+          expect(x, n).not.toMatch(/不派|照抄等於/);
+        }
+        expect(t.plain).not.toMatch(BAD);
+        // 關著 = 一律不照抄。
+        const off = told(o, { ...ov, ...KEEP_BAN });
+        expect([off.team, digits(o, off.p.copied!.team), off.p.copyKept], n).toEqual([other, team, null]);
+      }
+    });
+
+    it.each([
+      [['human', 'practice'], '846953', '138, 237, 137, 240', '125', '250'],
+      [['human', 'practice'], '321950', '147, 237, 139, 478', '359', '357'],
+      [['bot'], '438152', '126, 259, 134, 140', '159', '145'],
+    ] as const)('照舊不照抄（換的隊差不多穩）：%s %s %s 派 %s、不派 %s', (tables, roles, rec, team, copy) => {
+      for (const n of tables) for (const k of [0, 1, 2]) {
+        const o = renamed(spot(roles, rec, '5'), k);
+        const t = told(o, TABLES[n]);
+        expect([t.team, digits(o, t.p.copied!.team), t.p.copyKept], n).toEqual([team, copy, null]);
+        expect(whole(t, t.p.team)).toBeGreaterThanOrEqual(0.85 * whole(t, t.p.copied!.team));
+        expect(t.p.copyOf(t.p.copied!.team)).not.toBeNull();
+        expect(t.plain).toContain('照抄等於相信他');
+      }
+    });
+
+    it('已經站了邊：開不開都一樣', () => {
+      for (const [roles, rec] of [['468352', '148, 128, 369, 147'], ['280451', '139, 128, 389, 478'], ['387451', '170, 246, 390, 468']] as const) {
+        const o = spot(roles, rec, '5');
+        for (const [n, ov] of Object.entries(TABLES)) {
+          const side = { ...ov, percivalStanceTau: 0.5 };
+          const t = told(o, side);
+          expect(t.p.stance!.stance, n).not.toBe('none');
+          expect(t.p.copyKept).toBeNull();
+          expect([t.team, t.plain]).toEqual((({ team, plain }) => [team, plain])(told(o, { ...side, ...KEEP_BAN })));
+        }
+      }
+    });
+
+    it('第 1 局的一般提議、第 2 局的強制局：換的隊差再多也照舊不照抄', () => {
+      let wide = 0;
+      for (const [roles, rec, seat] of [
+        ['837245', '126, 247, 370', '4'], ['569407', '169, 128, 367, 245, 259, oox, 2346, 2347, 2589, 2679', '0'], ['541206', '124, 267, 359, 148, 458, oox, 1368, 2457, 1248, 2379', '0'],
+      ] as const) {
+        const o = spot(roles, rec, seat);
+        for (const [n, ov] of Object.entries(TABLES)) {
+          const t = told(o, { ...ov, ...EARLY });
+          expect(t.p.copyKept, n).toBeNull();
+          expect([t.team, t.plain]).toEqual((({ team, plain }) => [team, plain])(told(o, { ...ov, ...EARLY, ...KEEP_BAN })));
+          if (t.p.copied && whole(t, t.p.team) < 0.85 * whole(t, t.p.copied.team)) wide++;
+        }
+      }
+      expect(wide).toBeGreaterThanOrEqual(3);
+    });
+
+    it('開關的值', () => {
+      expect(DEFAULT_AGENT_TUNING.percivalForcedCopy).toBe(0.85);
+      expect(parseTuningFlag('percivalForcedCopy')).toEqual({ percivalForcedCopy: 0.85 });
+      expect(parseTuningFlag('percivalForcedCopy=0')).toEqual(KEEP_BAN);
+      expect(() => parseTuningFlag('percivalForcedCopy=2')).toThrow();
+    });
+  });
+
   it('只剩一個世界、分不出來的局：不照抄改到答案時一樣要說', () => {
     let certain = 0;
     let none = 0;
@@ -376,7 +459,8 @@ describe('理由', () => {
       ['437908', '147, 258, 346 125+, oox, 4579, 4579, 1256 480+, oooo, 0>3 x, 4579, 1260, 4790', '0'],
     ] as const) {
       const o = spot(roles, rec, seat);
-      for (const [n, ov] of Object.entries(TABLES)) {
+      for (const [n, table] of Object.entries(TABLES)) {
+        const ov = { ...table, percivalForcedCopy: 0 }; // 一律不照抄：第 1 局的強制局才會換（預設見上一組）
         const t = told(o, ov);
         const free = percivalFlowPick(tuningOf(ov), o, { copies: true })!;
         expect(t.p.copied === null, n).toBe(digits(o, free.team) === t.team);

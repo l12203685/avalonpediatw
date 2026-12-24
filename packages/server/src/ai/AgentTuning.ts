@@ -2057,7 +2057,7 @@ export interface AgentTuning extends ConsensusTuningRB {
   percivalFlowLate: number;
   /**
    * 派西的站邊（`PercivalStance.ts`；#678，百科〈派西維爾〉wiki-176〈思考 SOP〉）：每次派隊先決定「A 是梅林／B 是梅林／還分不出來」，再照那個決定挑整隊。
-   * 位元：1 = 分不出來時照兩個世界裡比較差的那個挑、兩根都不帶，也不派「把拇指換成自己」的他那一隊（非帶一根不可時，派他那個世界最好的一整隊，他派過的也算）；2 = 分得出來時整隊照那個世界挑（強制局也是），
+   * 位元：1 = 分不出來時照兩個世界裡比較差的那個挑、兩根都不帶，也不派「把拇指換成自己」的他那一隊（第 1 局的強制局有例外：`percivalForcedCopy`；非帶一根不可時，派他那個世界最好的一整隊，他派過的也算）；2 = 分得出來時整隊照那個世界挑（強制局也是），
    * 不照抄拇指派過、還沒成功的那一整隊（強制局帶著他時不限）；4 = 第 1、2 局的非強制提議也照這樣（沒有這一位時只有第 1、2 局的強制局、第 3 局以後）；
    * 8 = 紅方兩勝：要兩張失敗、沒有別的隊差不多穩時可以兩根都帶，2:2 的強制局只比乾不乾淨（#602）；
    * 16 = 第 4 局 1:2 的規則（`r4MatchPoint`）不套到梅林、派西模仿的公開忠臣視角（#599）。不分位元，有開就算：2:2 信不過這隊、信得過尾家時內黑留給他（`TailFirstVote.ts`）。0 = 關；預設 27（4 關著：自我對打有變差的跡象，等站長裁，見 `docs/ai/PERCIVAL_CALIBRATION.md`）。
@@ -2065,6 +2065,11 @@ export interface AgentTuning extends ConsensusTuningRB {
   percivalStance: number;
   /** `percivalStance`：沒有可以比較的動作時，比較重的那邊到多少才算分得出來。真人牌譜 .60–.70 之間猜對率都是六成五、.70 以上才往上走；預設 0.65。 */
   percivalStanceTau: number;
+  /**
+   * 第 1 局的強制局、派西還分不出誰是梅林時，不照抄拇指那一隊的條件：換的隊整體乾淨至少要有那一隊的幾倍；不到就照派那一隊。
+   * 其他時候（站了邊、一般提議、第 2 局起）一律不照抄。0 = 關（一律不照抄）；預設 0.85。
+   */
+  percivalForcedCopy: number;
   /**
    * 派西在每個拇指世界裡讀其他人的派隊和外白（`belief/flowRead1210.ts` `PERCIVAL_LEADER_TERMS`；#591、#604 第 4 項、#692 第 3 項）：忠臣視角同一份讀法乘這個比例，
    * 含第 3 局以後的洗尾、保尾。只在每個世界裡面重分配，誰是梅林的份量不變。0 = 關；預設 0.5。
@@ -2691,6 +2696,7 @@ export const AGENT_TUNING_KEYS: readonly AgentTuningKey[] = [
   'percivalFlowLate',
   'percivalStance',
   'percivalStanceTau',
+  'percivalForcedCopy',
   'percivalLeaderReads',
   'percivalWorldRead',
   'merlinLoyalView',
@@ -3161,6 +3167,7 @@ export const LEGACY_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   percivalFlowLate: 0,
   percivalStance: 0,
   percivalStanceTau: 0,
+  percivalForcedCopy: 0,
   percivalLeaderReads: 0,
   percivalWorldRead: 0,
   merlinLoyalView: 0,
@@ -3805,6 +3812,7 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   percivalFlowLate: 31, // 派西兩個世界挑隊延伸到第 3～5 局（wiki-176 思考 SOP；紅方兩勝照 wiki-207 一只看開不開藍、第 4 局最多一個不確定的人）＋第 3 局起不看後驗有沒有被改到（8）＋派梅林照 θ 代價（16）；#590
   percivalStance: 27, // 派西先決定信哪一根拇指、或還分不出來，再挑整隊；#678
   percivalStanceTau: 0.65,
+  percivalForcedCopy: 0.85,
   percivalLeaderReads: 0.5,
   percivalWorldRead: 7,
   beliefLeadBlend: 0.5,
@@ -4267,6 +4275,7 @@ export const AGENT_TUNING_ENV: Readonly<Record<AgentTuningKey, string>> = Object
   percivalFlowLate: 'AVALON_TUNING_PERCIVAL_FLOW_LATE',
   percivalStance: 'AVALON_TUNING_PERCIVAL_STANCE',
   percivalStanceTau: 'AVALON_TUNING_PERCIVAL_STANCE_TAU',
+  percivalForcedCopy: 'AVALON_TUNING_PERCIVAL_FORCED_COPY',
   percivalLeaderReads: 'AVALON_TUNING_PERCIVAL_LEADER_READS',
   percivalWorldRead: 'AVALON_TUNING_PERCIVAL_WORLD_READ',
   merlinLoyalView: 'AVALON_TUNING_MERLIN_LOYAL_VIEW',
@@ -5055,8 +5064,8 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     if (!Number.isInteger(value) || value < 0 || value > max) throw new Error(`${name} needs an integer 0–${max} (bits, see AgentTuning.ts), got "${raw}"`);
     return { [name]: value } as Partial<AgentTuning>;
   }
-  if (name === 'percivalStanceTau' || name === 'percivalLeaderReads') {
-    const [lo, bare] = name === 'percivalStanceTau' ? [0.5, 0.65] : [0, 0.5];
+  if (name === 'percivalStanceTau' || name === 'percivalLeaderReads' || name === 'percivalForcedCopy') {
+    const [lo, bare] = name === 'percivalStanceTau' ? [0.5, 0.65] : [0, name === 'percivalForcedCopy' ? 0.85 : 0.5];
     const value = raw === undefined ? bare : Number(raw);
     if (!Number.isFinite(value) || value < lo || value > 1) throw new Error(`${name} needs a number in [${lo}, 1], got "${raw}"`);
     return { [name]: value } as Partial<AgentTuning>;
