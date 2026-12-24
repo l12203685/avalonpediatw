@@ -343,7 +343,7 @@ describe('AgentTuning — flags', () => {
       'redStackRatio=0.8',
       'redVouchConsistent',
       'respondLead=47', // 2026-12-24 #678（LOYAL_VIEW.md §22）
-      'respondLeadOff=7',
+      'respondLeadOff=135',
       'retroWhite91=2.5',
       'returnLake',
       'rule3PostLakeOnly',

@@ -1,6 +1,6 @@
 /**
  * `respondLead`（RespondLead.ts，#678）：第 1、2 局先判斷上家是誰，再決定延伸、尊重、修正還是反對。
- * 預設關掉其中三條（`respondLeadOff=7`）；這裡十條全開（0）來驗每一條，預設另外驗。
+ * 預設關掉其中四條（`respondLeadOff=135`）；這裡十條全開（0）來驗每一條，預設另外驗。
  * 走完整的路徑（HeuristicAgent.act）：機器人桌、真人桌、練習房三張表，座位名字換過幾輪也要成立。局面只拿來驗收，程式裡沒有寫死任何一題。
  */
 import { describe, expect, it, vi } from 'vitest';
@@ -15,7 +15,8 @@ import { teamsWithMe } from './LoyalInterval';
 import { merlinSeatLoyalObs } from './MerlinLoyalBase';
 import { bayesOptionsOf, bayesTeamClean, shareOwnViewOffsets } from './belief/BayesBelief';
 import { percivalFlowPick, percivalFlowPlain } from './PercivalFlowLead';
-import { RESPOND_BAND, RULES_ALL, RULE_CARRIED, RULE_CORE, RULE_FLOOR, RULE_IDENTICAL, RULE_IDENTITY, RULE_REJECTED, RULE_STANCE, RULE_SUPPORT, RULE_SWAP, RULE_UNNAMED, respondApplies, respondLeadTeam, respondOwnsCopy, respondRead, respondSet, respondStands } from './RespondLead';
+import { provenReds } from './ProvenRed';
+import { RESPOND_BAND, RULES_ALL, RULE_CARRIED, RULE_CORE, RULE_FLOOR, RULE_IDENTICAL, RULE_IDENTITY, RULE_REJECTED, RULE_STANCE, RULE_SUPPORT, RULE_SWAP, RULE_UNNAMED, respondApplies, respondKeeps, respondLeadTeam, respondOwnsCopy, respondRead, respondSet, respondStands } from './RespondLead';
 import { buildScenario, observationOf } from './scenarios/scenarioSuite';
 import type { PlayerObservation } from './types';
 
@@ -358,6 +359,53 @@ describe('預設（完整路徑）', () => {
     const { obs } = observe({ roles: '580214', record: ['158', '125', '123', '234', '580', 'oxx', '5680'], seat: '7' });
     expect(respondStands(obs, ['5', '8', '0', '7'].map((c) => obs.allPlayerIds[(Number(c) + 9) % 10]))).toBe(false);
   });
+  it('自己就在成功的 259 上、關著時留著整隊：開著可以換加進來的人，不拆 259（對下一家和尾家表態也一樣）', () => {
+    const s: Spot = { roles: '573462', record: ['135', '129 48+', '139 6+', '149 5+', '259', 'ooo', '2670', '2567 6-', '2890'], seat: '9' };
+    let same = 0;
+    for (const [table, t] of Object.entries(PRESET)) for (const seed of SEEDS) {
+      if (shares(send(s, { ...t, respondLead: 0 }, NAMES[0], seed), '259') !== 3) continue;
+      same++;
+      for (const respondLeadOff of [DEFAULT_AGENT_TUNING.respondLeadOff, 7, 0]) expect(shares(send(s, { ...t, respondLeadOff }, NAMES[0], seed), '259'), `${table} ${seed} ${respondLeadOff}`).toBe(3);
+    }
+    expect(same).toBeGreaterThan(0);
+  });
+  it('自己在成功的隊上：每一條單獨開，最後一步換出來的隊都留著整隊；證明是紅的人在隊上就不保', () => {
+    const s: Spot = { roles: '573462', record: ['135', '129 48+', '139 6+', '149 5+', '259', 'ooo', '2670', '2567 6-', '2890'], seat: '9' };
+    const { obs } = observe(s);
+    const seats = (x: string): string[] => [...x].map((ch) => obs.allPlayerIds[(Number(ch) + 9) % 10]);
+    let moved = 0;
+    for (const t of Object.values(PRESET)) for (const rule of [0, 1, 2, 4, 8, 16, 32, 64, 128, 256, 512].map((x) => (x === 0 ? 0 : RULES_ALL & ~x))) for (const add of '1346780') {
+      const action = { type: 'team_select' as const, teamIds: seats(`259${add}`) };
+      const r = respondLeadTeam({ ...t, respondLeadOff: rule }, obs, action, () => true).action;
+      if (r.type !== 'team_select') throw new Error(r.type);
+      if (r !== action) moved++;
+      expect(shares(digits(obs, r.teamIds), '259'), `${rule} ${add}`).toBe(3);
+    }
+    expect(moved).toBeGreaterThan(0); // 加進來的人照樣可以換
+    expect(respondKeeps(obs, seats('2590'), seats('1269'))).toBe(false);
+    expect(respondKeeps(obs, seats('2590'), seats('2569'))).toBe(true);
+    expect(respondKeeps(obs, seats('1269'), seats('1267'))).toBe(true); // 原本就沒有留著整隊
+    // 自己湖過 2、看到紅的：不保。
+    const red = { ...obs, lakeHistory: [{ round: 1, holderId: obs.myPlayerId, targetId: seats('2')[0], declaredClaim: 'evil' }], myLakeResults: [{ round: 1, targetId: seats('2')[0], result: 'evil' }] } as PlayerObservation;
+    expect(provenReds(red)).toEqual(seats('2'));
+    expect(respondKeeps(red, seats('2590'), seats('1269'))).toBe(true);
+  });
+  it('g 預設關：上家的隊員反對他，不會因為這樣連反對的人一起不帶（1、6 反對 8 派的 1689 之後，不因此拿掉 1690）', () => {
+    const s: Spot = { roles: '487210', record: ['147 7-', '268', '369 9-', '248', '458', 'oox', '6790', '3670', '1689 16-'], seat: '9' };
+    for (const t of Object.values(PRESET)) {
+      const { obs } = observe(s);
+      expect(respondRead(t, obs).some((r) => r.rejected)).toBe(false);
+      expect(respondRead({ ...t, respondLeadOff: 7 }, obs).at(-1)!.rejected).toBe(true);
+      const teams = teamsWithMe(t, obs, 4);
+      const t1690 = teams.find((x) => digits(obs, x) === '1690')!;
+      // 6 這一局三個隊長都帶過，有的桌「不帶第四次」自己就會拿掉 1690，所以只看 g。
+      expect(respondSet({ ...t, respondLeadOff: RULES_ALL & ~RULE_REJECTED }, obs, teams)!.why(t1690)).toBe('oppose');
+      const now = respondSet(t, obs, teams)!;
+      for (const x of teams) expect(now.why(x)).not.toBe('oppose');
+    }
+    expect(send(s, { ...PRESET.真人桌, respondLeadOff: 7 })).toBe('1790');
+    expect(send(s, PRESET.真人桌)).toBe('1789');
+  });
   it('強制局補的全員贊成不算支持：456 強制出、成功之後忠臣 6 加派過 345 的 3，不加沒支持過的 9', () => {
     const forced: Spot = { roles: '238719', record: ['170', '289', '345', '469', '456', 'ooo'], seat: '6' };
     const { obs } = observe(forced);
@@ -397,11 +445,11 @@ describe('預設（完整路徑）', () => {
       }
     }
   });
-  it('上家被自己的隊員反對（g）：派西的理由說的是這件事，不是「沒有回應到前面隊長派的人」', () => {
+  it('g 打開時（respondLeadOff=7），上家被自己的隊員反對：派西的理由說的是這件事，不是「沒有回應到前面隊長派的人」', () => {
     const s: Spot = { roles: '219836', record: ['127 27-', '127 17-'], seat: '3' };
     let said = 0;
     for (const t of Object.values(PRESET)) for (const seed of SEEDS) {
-      const r = told(s, t, seed);
+      const r = told(s, { ...t, respondLeadOff: 7 }, seed);
       expect(r.mismatch).toBe(false);
       expect(r.plain).not.toContain('沒有回應到前面隊長派的人');
       if (/照讀法本來會選/.test(r.plain)) { said++; expect(r.plain).toMatch(/2家派的1、2、7家，隊上有兩個人以上反對，2家讀起來像紅方，不帶他/); }
@@ -445,9 +493,9 @@ describe('範圍', () => {
     expect(respondApplies(bot, { ...obs, publicLoyalView: true })).toBe(false);
     expect(respondApplies(bot, { ...obs, myRole: 'assassin', myTeam: 'evil', seatTeam: 'evil' } as PlayerObservation)).toBe(false);
   });
-  it('預設：不重派、不只換隊長、照身分回應這三條不拿掉隊；不帶第四次照樣拿掉', () => {
+  it('預設：不重派、不只換隊長、照身分回應、隊員反對的隊長這四條不拿掉隊；不帶第四次照樣拿掉', () => {
     const { respondLead, respondLeadOff } = DEFAULT_AGENT_TUNING;
-    expect([respondLead, respondLeadOff]).toEqual([47, RULE_IDENTICAL | RULE_SWAP | RULE_IDENTITY]);
+    expect([respondLead, respondLeadOff]).toEqual([47, RULE_IDENTICAL | RULE_SWAP | RULE_IDENTITY | RULE_REJECTED]);
     const whysOf = (s: Spot): Set<string | null> => {
       const { obs } = observe(s);
       const teams = teamsWithMe(TABLES.機器人桌, obs, obs.currentRound === 1 ? 3 : 4);

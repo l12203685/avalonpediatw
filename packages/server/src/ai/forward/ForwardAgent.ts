@@ -51,7 +51,7 @@
  *   flag in the reasoning trace.
  */
 
-import { markRespondTeam, respondApplies, respondLeadTeam, respondMerlinSwap, respondOwnsCopy, respondSeatWhy, respondStep } from '../RespondLead';
+import { markRespondTeam, respondApplies, respondKeeps, respondLeadTeam, respondMerlinSwap, respondOwnsCopy, respondSeatWhy, respondStep } from '../RespondLead';
 import { provenRedBar, provenRedStats } from '../ProvenRed';
 import { merlinDoomedRedCover } from '../MerlinCover';
 import { mordredHideR1Card, redCleanApproveVote, redHideEarlyCard, redHideR1Card, redHideReuseCard } from '../RedRound2';
@@ -1035,8 +1035,10 @@ export class ForwardAgent implements AvalonAgent {
     if (r.why === null) return d;
     let action = r.action;
     const set = r.set;
+    const from = d.action.teamIds;
     if (set && action.type === 'team_select' && !set.proven(action.teamIds)) {
-      const ok = (team: readonly string[]): boolean => allowed(team) && set.ok(team) && !set.low(team) && !set.dup(team) && set.pref(team) >= set.maxPref;
+      const pref = set.pref(action.teamIds);
+      const ok = (team: readonly string[]): boolean => allowed(team) && set.ok(team) && !set.low(team) && !set.dup(team) && set.pref(team) >= pref && respondKeeps(obs, from, team);
       const cs = consensusTeamRB(this.baseline.tuning, obs, action, ok);
       if (cs.type === 'team_select' && ok(cs.teamIds)) action = cs;
     }
