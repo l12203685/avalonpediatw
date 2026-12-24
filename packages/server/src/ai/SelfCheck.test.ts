@@ -15,7 +15,7 @@ import { teamsWithMe } from './LoyalInterval';
 import { safeChance } from './R4MatchPoint';
 import { answerScenario, observationOf } from './scenarios/scenarioSuite';
 import { digits, ids, NAMES, ON_TEAM, randomSpot, renamed, renameId, rng, spot, TABLES, type BuiltScenario } from './scenarios/testSpots';
-import { nearlyEqual, nearRatio, publicClean, recordView, relationTo, seatReasons, selfCheckSwap, selfCheckTeam, type SelfCheckKey } from './SelfCheck';
+import { nearlyEqual, nearRatio, publicClean, recordView, relationTo, seatReasons, selfCheckSwap, selfCheckTeam, type SelfCheckKey, type SelfCheckSwap } from './SelfCheck';
 import { publicView93 } from './Round93';
 import { provenBlue, roundStake, teamFloorSwap } from './TeamFloor';
 import type { AgentAction, PlayerObservation } from './types';
@@ -151,7 +151,56 @@ function anyNear(obs: PlayerObservation, tuning: AgentTuning, seed: number): str
   return near[Math.floor(rng(seed)() * near.length)] ?? [];
 }
 
+/** 這一局自己在隊上投過反對的隊。 */
+const turnedDown = (obs: PlayerObservation, team: readonly string[]): boolean => obs.voteHistory.some((v) => v.round === obs.currentRound && v.leader !== obs.myPlayerId && v.votes[obs.myPlayerId] === false && v.team.includes(obs.myPlayerId) && same(v.team, team));
+/** 預設開著的三種理由，照紀錄重算一次是真的；換的人數也在上限裡。 */
+function ownReasonsHold(obs: PlayerObservation, tuning: AgentTuning, from: readonly string[], s: SelfCheckSwap, label: string): void {
+  if (s.key === 'ownNo') expect([turnedDown(obs, from), turnedDown(obs, s.to)], label).toEqual([true, false]);
+  if (s.key === 'ownList') {
+    const room = (t: readonly string[]): number => new Set([...vouched(obs), ...t]).size;
+    expect(room(from), label).toBeGreaterThan(6);
+    expect(room(s.to), label).toBeLessThanOrEqual(6);
+  }
+  if (s.key === 'publicBlue') expect(mean(seenBy(obs, tuning, s.to).values()), label).toBeGreaterThan(mean(seenBy(obs, tuning, from).values()));
+  expect(s.to.filter((id) => !from.includes(id)).length, label).toBeLessThanOrEqual(turnedDown(obs, from) ? 2 : 1);
+}
+
 describe('隨機的合法局面', () => {
+  it('預設開著的三種理由（自己反對過、放不下四個壞人、公開紀錄更說得通）都遇得到，照紀錄重算都是真的', () => {
+    const seen: Partial<Record<SelfCheckKey, number>> = {};
+    let states = 0;
+    for (let seed = 1; states < 200 && seed < 9000; seed++) {
+      const b = randomSpot(seed * 104729, seed % 3 === 0, 2 + (seed % 2));
+      if (!b) continue;
+      states++;
+      // 自己多投一些異常票：沒過的隊，在隊上反對、在隊外贊成（沒過半的還是沒過半）；贊成過的人停在六個以內，再多一個就放不下四個壞人。
+      const rand = rng(seed * 7919);
+      const keep = [0, 0.4][states % 2];
+      const raw = observationOf(b);
+      const me = raw.myPlayerId;
+      const liked = vouched(raw);
+      const obs = { ...raw, voteHistory: raw.voteHistory.map((v) => {
+        const outside = !v.team.includes(me);
+        if (v.approved || v.leader === me || v.attempt >= 5 || rand() < keep || (outside && new Set([...liked, ...v.team]).size > 6)) return v;
+        if (outside && raw.questResults[v.round - 1] !== 'fail') v.team.forEach((id) => liked.add(id));
+        return { ...v, votes: { ...v.votes, [me]: outside } };
+      }) };
+      const tuning = TABLES[NAMES[states % 3]];
+      // 差不多穩裡比較不穩的先試：比較有得換。
+      const safe = new Map(nearlyEqual(obs, tuning, teamsWithMe(tuning, obs, ON_TEAM[obs.currentRound - 1])).map((t) => [t, safeChance(obs, t, roundStake(obs).need, bayesOptionsOf(tuning)) ?? 0]));
+      const near = [...safe.keys()].sort((x, y) => safe.get(x)! - safe.get(y)!);
+      const froms = [...obs.voteHistory.map((v) => v.team).filter((t) => turnedDown(obs, t)), ...near.filter((t) => new Set([...vouched(obs), ...t]).size > 6).slice(0, 8), ...near.slice(0, 4)];
+      for (const from of froms) {
+        const s = selfCheckSwap(tuning, obs, from);
+        if (!s) continue;
+        seen[s.key] = (seen[s.key] ?? 0) + 1;
+        ownReasonsHold(obs, tuning, from, s, `seed ${seed}`);
+      }
+    }
+    expect(states).toBe(200);
+    for (const k of ['ownNo', 'ownList', 'publicBlue'] as const) expect(seen[k] ?? 0, JSON.stringify(seen)).toBeGreaterThanOrEqual(3);
+  }, SLOW * 2);
+
   it.each([false, true])('換上的隊一定在差不多穩的範圍裡，不帶一定的紅、不改拇指、不看名字，下限也不會換回去；理由都是真的（派西 = %s）', (percival) => {
     const kinds = new Set<SelfCheckKey>();
     // 派西照世界派到底（#710）以後，這一步比較少有得換：多看一些局面。
@@ -178,17 +227,8 @@ describe('隨機的合法局面', () => {
       const rejected = need === 1 && obs.failCount < 4 ? (obs.voteHistory ?? []).filter((v) => v.round === obs.currentRound).map((v) => v.team) : [];
       const open = teamsWithMe(tuning, obs, from.length).filter((t) => !rejected.some((r) => same(r, t)) && thumbs.every((x) => t.includes(x) === from.includes(x)));
       expect(p(s.to), `seed ${seed}`).toBeGreaterThanOrEqual(nearRatio(obs) * Math.max(...open.map(p)) - 1e-9);
-      const own = (t: readonly string[]): boolean => obs.voteHistory.some((v) => v.round === obs.currentRound && v.leader !== obs.myPlayerId && v.votes[obs.myPlayerId] === false && v.team.includes(obs.myPlayerId) && same(v.team, t));
-      if (s.key === 'ownNo') expect([own(from), own(s.to)], `seed ${seed}`).toEqual([true, false]);
-      if (s.key === 'ownList') {
-        const room = (t: readonly string[]): number => new Set([...vouched(obs), ...t]).size;
-        expect(room(from), `seed ${seed}`).toBeGreaterThan(6);
-        expect(room(s.to), `seed ${seed}`).toBeLessThanOrEqual(6);
-      }
-      if (s.key === 'publicBlue') expect(mean(seenBy(obs, tuning, s.to).values()), `seed ${seed}`).toBeGreaterThan(mean(seenBy(obs, tuning, from).values()));
-      // 自己反對過的隊可以換兩個人、可以稍微不穩；紅方已兩勝就不能比較不穩。
-      expect(s.to.filter((id) => !from.includes(id)).length, `seed ${seed}`).toBeLessThanOrEqual(own(from) ? 2 : 1);
-      if (!own(from) || obs.questResults.filter((r) => r === 'fail').length >= 2) {
+      ownReasonsHold(obs, tuning, from, s, `seed ${seed}`);
+      if (!turnedDown(obs, from) || obs.questResults.filter((r) => r === 'fail').length >= 2) {
         expect(p(s.to), `seed ${seed}`).toBeGreaterThanOrEqual(p(from) - 1e-9);
       }
       const reds = (t: readonly string[]): number => t.reduce((x, id) => x + (id === obs.myPlayerId ? 0 : red.get(id) ?? 0), 0);
