@@ -12,7 +12,7 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 import { explainEvidenceSteps, explainTeamProposal, explainTeamVote, r1SpreadTxt, voteEvidence, type DecisionExplanation } from '../ai/explain';
-import { BayesEvidence, eventZh, involves, listEvents, stripEvent } from '../ai/explainEvidence';
+import { BayesEvidence, certaintyDrivers, driversSuffice, eventZh, involves, listEvents, stripEvent } from '../ai/explainEvidence';
 import { onTeamRedsRead } from '../ai/BlueRound33';
 import { bayesOptionsOf, bayesTeamRedsBelow } from '../ai/belief/BayesBelief';
 import { buildCertainty } from '../ai/belief/Certainty';
@@ -211,6 +211,42 @@ describe('白話：證據要對得上這一票實際讀的東西', () => {
     // 投贊成：不拿「這隊一定有紅」當贊成的證據。
     const yes = voteEvidence(o, team, true, path, ev, DEFAULT_AGENT_TUNING).join('\n');
     expect(yes).not.toMatch(/一定有紅|不只靠一件事|不是單靠哪一件事/);
+  });
+
+  it('推得出一定有紅、少了哪一件都不行：需要的事全部列出來才標【邏輯】；還要靠別的事時不列一半', () => {
+    // 1家（忠臣）湖 4家 是好人，4家 湖 5家 說是好人：第 1 局 245 的那張失敗只能是 2家——任務和兩次湖都要。
+    const at = (id: string, leader: string, team: string[], round: number): PlayerObservation['voteHistory'][number] => ({ round, attempt: 1, leader, team, approved: true, votes: votes([...team, id]) }) as PlayerObservation['voteHistory'][number];
+    const lakes = [{ round: 2, holderId: 's1', targetId: 's4', declaredClaim: 'good' }, { round: 3, holderId: 's4', targetId: 's5', declaredClaim: 'good' }] as PlayerObservation['lakeHistory'];
+    const base = {
+      currentRound: 4, failCount: 1, lakeHistory: lakes, myLakeResults: [{ round: 2, targetId: 's4', camp: 'good', result: 'good' }] as unknown as PlayerObservation['myLakeResults'],
+      proposedTeam: ['s2', 's4', 's5', 's7', 's8'],
+    };
+    const three = obs({
+      ...base, questResults: ['fail', 'success', 'success'],
+      voteHistory: [at('s8', 's2', ['s2', 's4', 's5'], 1), at('s9', 's3', ['s1', 's3', 's6', 's7'], 2), at('s9', 's7', ['s1', 's3', 's6', 's7'], 3)],
+      questHistory: [{ round: 1, team: ['s2', 's4', 's5'], result: 'fail', failCount: 1 }, { round: 2, team: ['s1', 's3', 's6', 's7'], result: 'success', failCount: 0 }, { round: 3, team: ['s1', 's3', 's6', 's7'], result: 'success', failCount: 0 }],
+    } as Partial<PlayerObservation>);
+    const team = three.proposedTeam!;
+    const by = certaintyDrivers({ ...three, proposedTeam: ['s2', 's7'] } as PlayerObservation, ['s2', 's7'], 1)!;
+    expect(by.map((e) => e.kind)).toEqual(['quest', 'lake', 'lake']);
+    expect(driversSuffice(three, ['s2', 's7'], 1, by)).toBe(true);
+    expect(driversSuffice(three, ['s2', 's7'], 1, by.slice(0, 2))).toBe(false);
+    const real = BayesEvidence.of(three, DEFAULT_AGENT_TUNING)!;
+    const quiet = Object.assign(Object.create(real) as BayesEvidence, { teamDriver: () => null, teamRedsAtLeast: () => 1, provenTeam: () => 'red' });
+    const path = 'good Bayesian vote criteria (alt)';
+    const said = voteEvidence(three, ['s2', 's7'], false, path, quiet, DEFAULT_AGENT_TUNING).join('');
+    for (const e of by) expect(said).toContain(eventZh(three, e).replace(/【邏輯】$/, ''));
+    expect(said).toMatch(/^照.*推得出這隊一定有紅：.*【邏輯】$/);
+    expect(team).toHaveLength(5);
+    // 第 2 局 1245 也失敗一張：1家 的湖還是少不了，另外兩件事任一件都行 → 清單不完整，不列。
+    const either = obs({ ...three, questResults: ['fail', 'fail', 'success'], lakeHistory: [lakes![0], lakes![1]],
+      questHistory: [{ round: 1, team: ['s2', 's4', 's1'], result: 'fail', failCount: 1 }, { round: 2, team: ['s1', 's2', 's4', 's5'], result: 'fail', failCount: 1 }, three.questHistory[2]] } as Partial<PlayerObservation>);
+    const some = certaintyDrivers(either, ['s2', 's7'], 1)!;
+    expect(some.map((e) => e.kind)).toEqual(['lake']);
+    expect(driversSuffice(either, ['s2', 's7'], 1, some)).toBe(false);
+    const vague = voteEvidence(either, ['s2', 's7'], false, path, quiet, DEFAULT_AGENT_TUNING).join('');
+    expect(vague).toContain('一定有紅（不只靠一件事）【邏輯】');
+    expect(vague).not.toContain('湖');
   });
 
   it('第 4 局要兩個紅、後驗裡湊不到兩個紅（沒有「最可能是誰」）但找得到推動的那件事：照樣引用，不整段丟掉', () => {
