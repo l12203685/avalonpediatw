@@ -15,6 +15,7 @@
  *   g 隊上兩個以上的人反對自己這一隊 → 那個隊長當成像紅方。
  * 派西自己坐在成功的隊上時（忠臣本來就幾乎都留）：合的隊裡有留得住整隊、又差不多乾淨的，就只在那幾隊裡挑——「不照派」拿掉的是那個加的人，不是成功的隊。
  * a 永遠不放寬；其他的在沒有合理的隊時照 d → b、c 放寬。e、f 只在差不多乾淨的隊裡排先後。
+ * 忠臣派「成功的隊＋自己」（站長 11/03）：哪一條都不換掉，除非隊上有證明是紅的人。a 關著時照派可以留著，但是這裡換出來的隊不會是新的照派。
  * 合的隊也要差不多乾淨：不到最乾淨的合格隊 .8 倍就換；換完再過共識層也只能落在這裡面。已經證明整隊都是好人的隊，哪一條都不拿掉。
  */
 import { AVALON_CONFIG } from '@avalon/shared';
@@ -96,10 +97,15 @@ export interface RespondSet {
   low: Allowed;
   /** 證明整隊都是好人。 */
   proven: Allowed;
-  best: Cand;
+  /** 要換的話換成哪一隊（不會是新的照派；沒有差不多乾淨的 = null，不換）。 */
+  best: Cand | null;
   maxPref: number;
-  /** 先後是照 e 還是 f 分出來的。 */
-  prefWhy: 'support' | 'stance' | null;
+  /** 忠臣派「成功的隊＋自己」、隊上沒有證明是紅的人：哪一條都不換。 */
+  stands: Allowed;
+  /** 照派：和這一局派過的隊一樣，或只是把隊長換成自己（成功的隊加自己、證明全好的隊不算）。a 關著時也不拿來當換的隊。 */
+  dup: Allowed;
+  /** 合的隊要不要因為先後換掉：真的差在 e 還是 f（不用換 = null）。 */
+  outranked: (team: readonly string[]) => 'support' | 'stance' | null;
 }
 
 export const respondStats = { seen: 0, changed: 0, relaxed: 0, none: 0 };
@@ -190,6 +196,15 @@ function succeededTeams(obs: PlayerObservation): string[][] {
   return (obs.questHistory ?? []).filter((q) => q.round < round && !missionFailed(q)).map((q) => [...q.team]);
 }
 
+/** 忠臣派「成功的隊＋自己」（自己不在那一隊上）、隊上沒有證明是紅的人：這個開關的哪一條都不換掉（站長 11/03）。 */
+export function respondStands(obs: PlayerObservation, team: readonly string[]): boolean {
+  const me = obs.myPlayerId;
+  if (obs.myRole !== 'loyal' || !team.includes(me)) return false;
+  if (!succeededTeams(obs).some((c) => !c.includes(me) && c.length === team.length - 1 && c.every((id) => team.includes(id)))) return false;
+  const reds = new Set(provenReds(obs));
+  return !team.some((id) => reds.has(id));
+}
+
 /** 他的隊把座位圈切成幾個區間；`id` 在哪一個區間（隊上的人 = null）。 */
 function regionOf(obs: PlayerObservation, team: readonly string[], id: string): number | null {
   const n = obs.allPlayerIds.length;
@@ -234,13 +249,16 @@ function answerWhy(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservatio
   return null;
 }
 
-/** e：支持過這個成功的隊 = 自己當隊長帶過其中兩個以上，或不在隊上還投了贊成。 */
+/**
+ * e：支持過這個成功的隊 = 自己當隊長帶過其中兩個以上，或不在隊上還投了贊成。
+ * 強制局（第 5 次）沒有投票，紀錄上是補的全員贊成，不算；「成功的隊＋自己」誰不在隊上都會這樣派，看不出支持，也不算。
+ */
 function supportersOf(obs: PlayerObservation, core: readonly string[]): Set<string> {
   const out = new Set<string>();
   const ck = key(core);
   for (const v of obs.voteHistory ?? []) {
-    if (!core.includes(v.leader) && v.team.filter((id) => core.includes(id)).length >= 2) out.add(v.leader);
-    if (key(v.team) === ck) for (const id of obs.allPlayerIds) if (!core.includes(id) && v.votes?.[id] === true) out.add(id);
+    if (!core.includes(v.leader) && v.team.filter((id) => core.includes(id)).length >= 2 && key(v.team) !== key([...core, v.leader])) out.add(v.leader);
+    if (v.attempt < 5 && key(v.team) === ck) for (const id of obs.allPlayerIds) if (!core.includes(id) && v.votes?.[id] === true) out.add(id);
   }
   return out;
 }
@@ -278,8 +296,10 @@ export function respondSet(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerOb
   const others = earlier.filter((v) => v.leader !== me);
   const swapFrom = obs.myRole === 'percival' ? others.slice(-1) : others;
   const [same, swap] = [hasRule(tuning, RULE_IDENTICAL), hasRule(tuning, RULE_SWAP)];
-  const copied = (team: readonly string[]): boolean => !coreAndMe(team)
-    && ((same && used.has(key(team))) || (swap && swapFrom.some((v) => isExactCopy93(team, me, v))));
+  const again = (team: readonly string[], repeats: boolean, from: readonly VoteRecord[]): boolean => !coreAndMe(team)
+    && ((repeats && used.has(key(team))) || from.some((v) => isExactCopy93(team, me, v)));
+  const copied = (team: readonly string[]): boolean => again(team, same, swap ? swapFrom : []);
+  const stands = (team: readonly string[]): boolean => coreAndMe(team) && respondStands(obs, team);
   const cands: Cand[] = teams.map((t) => {
     const mi = missionInfo92(round, post.worlds, post.wts, t.reduce((m, id) => m | post.bitOf(id), 0));
     const ev = missionInfo92(round, evidence.worlds, evidence.wts, t.reduce((m, id) => m | evidence.bitOf(id), 0));
@@ -287,6 +307,8 @@ export function respondSet(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerOb
   });
   const good = new Set([me, ...certaintyFor(obs).certGood('L1*')]);
   const proven = (team: readonly string[]): boolean => team.every((id) => good.has(id));
+  // 這裡換出來的隊更嚴：前面每一隊都比（派西也是），a 關著也一樣。
+  const dup = (team: readonly string[]): boolean => again(team, true, others) && !proven(team);
   const free = cands.filter((c) => !copied(c.team) || proven(c.team));
   if (free.length === 0) { respondStats.none++; return null; }
   const top = Math.max(...free.map((c) => c.evid));
@@ -300,7 +322,7 @@ export function respondSet(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerOb
   // b、c：帶得出去的人（過了閘門、沒有照派、沒有被 d 擋下的隊裡出現過）。
   const reachable = new Set(free.filter((c) => !c.team.some((id) => carried.has(id))).flatMap((c) => c.team));
   const whyAt = (level: number) => (team: readonly string[]): RespondWhy | null => {
-    if (proven(team)) return null;
+    if (proven(team) || stands(team)) return null;
     if (copied(team)) return 'copy';
     if (level >= 2) return null;
     if (level < 1 && team.some((id) => carried.has(id))) return 'carried';
@@ -308,7 +330,7 @@ export function respondSet(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerOb
   };
   let level: 0 | 1 | 2 = 2;
   for (const l of [0, 1] as const) {
-    const set = free.filter((c) => whyAt(l)(c.team) === null);
+    const set = free.filter((c) => !dup(c.team) && whyAt(l)(c.team) === null); // 要有換得過去的隊
     if (set.length > 0 && Math.max(...set.map((c) => c.evid)) >= RESPOND_BAND * top) { level = l; break; }
   }
   if (level > 0) respondStats.relaxed++;
@@ -341,16 +363,23 @@ export function respondSet(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerOb
   const topOk = Math.max(...set.map((c) => c.clean));
   const band = set.filter((c) => c.clean >= RESPOND_BAND * topOk - 1e-12);
   const low = (team: readonly string[]): boolean => missionInfo92(round, post.worlds, post.wts, team.reduce((m, id) => m | post.bitOf(id), 0)).clean < RESPOND_BAND * topOk - 1e-12;
-  const maxPref = Math.max(...band.map((c) => c.pref));
+  const swaps = band.filter((c) => !dup(c.team));
+  const maxPref = Math.max(...swaps.map((c) => c.pref));
   const lam = tuning.infoValue92 ?? 0;
   const score = (c: Cand): number => c.clean + lam * c.eig;
   const tie = (c: Cand): number => hash01(`${me}|${round}|${obs.failCount ?? 0}|${c.k}|respond`);
-  const best = band.filter((c) => c.pref === maxPref).reduce((a, b) => {
+  const best = swaps.filter((c) => c.pref === maxPref).reduce<Cand | null>((a, b) => {
+    if (!a) return b;
     const d = score(b) - score(a);
     return d > 1e-9 || (Math.abs(d) <= 1e-9 && tie(b) < tie(a)) ? b : a;
-  });
-  const prefWhy = maxPref > Math.min(...band.map((c) => c.pref)) ? (support(best.team) > 0 ? 'support' : 'stance') : null;
-  return { reads, level, ok: (t) => why(t) === null, why, pref, band: new Set(band.map((c) => c.k)), low, proven, best, maxPref, prefWhy };
+  }, null);
+  const outranked = (team: readonly string[]): 'support' | 'stance' | null => {
+    if (!best || stands(team) || proven(team) || pref(team) >= maxPref) return null;
+    // e 只管「成功的隊再加誰」：原本的隊沒有帶著整支成功的隊時，不為了支持者換過去。
+    if (support(best.team) > 0 && !holds(team)) return null;
+    return support(best.team) > support(team) ? 'support' : 'stance';
+  };
+  return { reads, level, ok: (t) => why(t) === null, why, pref, band: new Set(band.map((c) => c.k)), low, proven, best, maxPref, stands, dup, outranked };
 }
 
 /** 坐在梅林位置的忠臣（`seat`）為什麼不派這些隊裡的哪一隊；沒有開、或一隊都沒有拿掉 = null（梅林照舊）。 */
@@ -366,14 +395,22 @@ function gatedTeams(tuning: Readonly<AgentTuning>, obs: PlayerObservation, size:
   return combos(obs.allPlayerIds.filter((id) => id !== me && !barred.has(id)), size - 1).map((fill) => [me, ...fill]).filter(allowed);
 }
 
-/** 後面的步驟（資訊量）用的關卡：原本的閘門，再加「合、而且差不多乾淨」（下限那一位關著時只看合不合）。不適用時就是原本的閘門。 */
-export function respondAllowed(tuning: Readonly<AgentTuning>, obs: PlayerObservation, size: number, allowed: Allowed): Allowed {
-  if (!respondApplies(tuning, obs) || !hasContext(obs)) return allowed;
-  let set: RespondSet | null | undefined;
-  return (team) => {
-    if (set === undefined) set = respondSet(tuning, obs, gatedTeams(tuning, obs, size, allowed));
-    return allowed(team) && (!set || (hasRule(tuning, RULE_FLOOR) ? set.band.has(key(team)) : set.ok(team)));
-  };
+/**
+ * 後面的步驟（資訊量，`pick`）：照原本的閘門挑的隊合、而且差不多乾淨就用它（下限那一位關著時只看合不合）；不合才在合的隊裡重挑，不換成新的照派。
+ * 忠臣原本派的是「成功的隊＋自己」就留著。不適用時就是原本的那一步。
+ */
+export function respondStep(tuning: Readonly<AgentTuning>, obs: PlayerObservation, action: AgentAction, allowed: Allowed, pick: (gate: Allowed) => AgentAction): AgentAction {
+  const raw = pick(allowed);
+  if (raw === action || raw.type !== 'team_select' || action.type !== 'team_select' || !respondApplies(tuning, obs) || !hasContext(obs)) return raw;
+  const set = respondSet(tuning, obs, gatedTeams(tuning, obs, action.teamIds.length, allowed));
+  if (!set) return raw;
+  const fits = (team: readonly string[]): boolean => set.stands(team) || (hasRule(tuning, RULE_FLOOR) ? set.band.has(key(team)) : set.ok(team));
+  if (fits(raw.teamIds)) return raw;
+  if (set.stands(action.teamIds)) return action;
+  const next = pick((team) => allowed(team) && fits(team) && !set.dup(team));
+  // 沒有可以換的就留著原本的隊；原本的隊是照派、而資訊量本來會離開它時，不因為這裡擋住就留在照派上。
+  if (next !== action || !set.dup(action.teamIds) || set.dup(raw.teamIds)) return next;
+  return set.best ? { type: 'team_select', teamIds: set.best.team } : raw;
 }
 
 /** 區間判斷法、派西的候選要不要篩（位元 4）。 */
@@ -384,19 +421,49 @@ export function respondPools(tuning: Readonly<Partial<AgentTuning>>, obs: Player
 /**
  * 區間判斷法、派西的候選：留下合的；全部不合時照舊。`why` = 沒留下的是哪一條（沒有在篩 = null）。
  * 兩個方法都不是只看整體乾不乾淨（派西先選世界、忠臣先選比較重的那條路），所以 `pick`（不篩時挑的隊）合就照舊；不合才換，
- * 而且只在合的隊裡差不多乾淨的那些裡換——換隊是這裡造成的，不能換成髒很多的。
+ * 而且只在合的隊裡差不多乾淨的那些裡換——換隊是這裡造成的，不能換成髒很多的，也不換成新的照派。
+ * `out` = `pick` 為什麼換掉（沒有換 = null；理由寫這個）。`fresh`：手上的隊是這個開關換出來的，`pick` 是照派也換掉。
  */
-export function respondPool<T>(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, items: T[], teamOf: (x: T) => readonly string[], pick: readonly string[] | null = null): { items: T[]; why: RespondSet['why'] | null } {
-  const all = { items, why: null };
+export function respondPool<T>(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, items: T[], teamOf: (x: T) => readonly string[], pick: readonly string[] | null = null, fresh = false): { items: T[]; out: RespondOut | null; dup: Allowed } {
+  const all = { items, out: null, dup: (): boolean => false };
   if (!respondPools(tuning, obs)) return all;
   const set = respondSet(tuning, obs, items.map(teamOf));
   if (!set) return all;
-  const keep = pick !== null && set.ok(pick);
-  if (keep && obs.myRole !== 'loyal') return all;
-  const ok = items.filter((x) => set.ok(teamOf(x)) && (keep || set.band.has(key(teamOf(x)))));
-  // e、f：差不多乾淨的隊裡先後排得出來時，只留排在前面的。
-  const first = set.prefWhy && obs.myRole === 'loyal' ? ok.filter((x) => set.band.has(key(teamOf(x))) && (set.pref(teamOf(x)) === set.maxPref || set.proven(teamOf(x)))) : ok;
-  return ok.length === 0 ? all : { items: first.length > 0 ? first : ok, why: set.why };
+  // e、f 只排忠臣的先後。
+  const why = pick === null ? null : set.why(pick) ?? (fresh && set.dup(pick) ? 'copy' : null) ?? (obs.myRole === 'loyal' ? set.outranked(pick) : null);
+  if (pick !== null && why === null) return all;
+  const ok = items.filter((x) => set.band.has(key(teamOf(x))) && !set.dup(teamOf(x)));
+  const first = obs.myRole === 'loyal' ? ok.filter((x) => set.pref(teamOf(x)) === set.maxPref || set.proven(teamOf(x))) : ok;
+  if (ok.length === 0) return all;
+  return { items: first.length > 0 ? first : ok, out: pick && why ? { team: [...pick], why, prev: set.reads[set.reads.length - 1] ?? null } : null, dup: set.dup };
+}
+
+/** 最後一步換出來的隊（記陣列本身）：後面的區間判斷法不把它再換成照派。 */
+const replaced = new WeakSet<readonly string[]>();
+export function markRespondTeam(team: readonly string[]): void { replaced.add(team); }
+export function isRespondTeam(team: readonly string[]): boolean { return replaced.has(team); }
+
+/** 照讀法本來會派、這裡換掉的隊：哪一隊、哪一條、上家是誰。 */
+export interface RespondOut { team: string[]; why: RespondWhy; prev: RespondLeaderRead | null }
+
+/** `RespondOut` 的白話（派西、忠臣共用）；沒有換 = 空字串。 */
+export function respondOutText(obs: PlayerObservation, r: RespondOut | null | undefined): string {
+  if (!r) return '';
+  const digits = (ids: readonly string[]): string => ids.map((id) => obs.allPlayerIds.indexOf(id) + 1).sort((x, y) => x - y).map((n) => n % 10).join('、');
+  const him = r.prev ? `${digits([r.prev.leader])}家` : '上家';
+  const TXT: Partial<Record<RespondWhy, string>> = {
+    copy: '這一局有人派過、還沒成功，不重派，也不只是把隊長換成自己',
+    core: '會拆掉自己出過、成功的那一隊，所以不派',
+    carried: '帶了這一局已經被三個隊長帶過的人，所以不派',
+    oppose: `${r.prev?.rejected ? `${him}派的${digits(r.prev.team)}家，隊上有兩個人以上反對，` : ''}${him}讀起來像紅方，不帶他，他帶的人也只留站得住的，所以不派`,
+    extend: `${him}讀起來是好人，只留他的人、沒有加新的人，所以不派`,
+    respect: `還看不出${him}是誰，他的人不全留，所以不派`,
+    span: `從${him}跳過的同一個區間拿了兩個人，所以不派`,
+    unnamed: '全是這一局沒人提過的人，前面的隊長又不是每個都像紅方，所以不派',
+    support: '成功的隊再加人，先加支持過那一隊的人，所以不派',
+    stance: '再沒過就是強制局，先對下一家和下一局的尾家表態，所以不派',
+  };
+  return `照讀法本來會選${digits(r.team)}家；${TXT[r.why] ?? '沒有回應到前面隊長派的人，所以不派'}`;
 }
 
 /** `loyalFlowPick`、`loyalR2View` 的「完全反向」：這個開關開著時由 b、c 決定可不可以反對，這裡不擋。b 關著時只有 g 認出來的上家不擋。 */
@@ -473,10 +540,9 @@ export function respondLeadTeam(tuning: Readonly<AgentTuning>, obs: PlayerObserv
   const set = respondSet(tuning, obs, gatedTeams(tuning, obs, size, allowed));
   if (!set) return same;
   respondStats.seen++;
-  if (set.proven(action.teamIds)) return same;
-  const why = set.why(action.teamIds) ?? (hasRule(tuning, RULE_FLOOR) && set.low(action.teamIds) ? 'clean' : null) ?? (set.prefWhy && set.pref(action.teamIds) < set.maxPref
-    && (set.prefWhy !== 'support' || succeededTeams(obs).some((c) => c.every((id) => action.teamIds.includes(id)))) ? set.prefWhy : null);
-  if (why === null || set.best.k === key(action.teamIds)) return same;
+  if (set.proven(action.teamIds) || set.stands(action.teamIds)) return same;
+  const why = set.why(action.teamIds) ?? (hasRule(tuning, RULE_FLOOR) && set.low(action.teamIds) ? 'clean' : null) ?? set.outranked(action.teamIds);
+  if (why === null || !set.best || set.best.k === key(action.teamIds)) return same;
   respondStats.changed++;
   return { action: { type: 'team_select', teamIds: set.best.team }, why, set };
 }

@@ -50,7 +50,7 @@
  *   - 紅藍紅的第 4 局（`wcRbrR4WC` 開）：不整隊照派第 2 局的隊（同篇【經驗】；忠臣隊長的 `r4KeepGuard` 同一條）。
  * 其他時候回傳原本的動作。最後一步仍是 `enforceIronRules`。
  */
-import { respondPool, respondPools, type RespondWhy } from './RespondLead';
+import { respondOutText, respondPool, respondPools, type RespondOut } from './RespondLead';
 import { AVALON_CONFIG } from '@avalon/shared';
 import type { AgentTuning } from './AgentTuning';
 import type { AgentAction, PlayerObservation } from './types';
@@ -542,7 +542,7 @@ export interface PercivalFlowPick {
   /** C6：沒有這道關卡時會選的隊，因為只看公開資訊派不出來而不派（沒有 = null）。 */
   gatedOut: PercivalPublicBlock | null;
   /** `respondLead`：照同一條路線本來會選的隊，因為回應上家的規則（`why`）沒有留在候選裡（沒有 = null）。 */
-  respondOut: { team: string[]; why: RespondWhy } | null;
+  respondOut: RespondOut | null;
   /** C6：任意一隊只看公開資訊派不出來的原因（派得出來、C6 沒開、這隊只看開不開藍 = null）；`percivalThumbSeatCheck` 用。 */
   publicBlock: (team: readonly string[]) => PercivalPublicBlock | null;
   /** 派梅林的代價 θ（[thumbs[0], thumbs[1]]；公開確定層認定那根鐵藍、或這個決定只看開不開藍 = 1）。 */
@@ -963,7 +963,7 @@ export function percivalFlowPick(
   const asked = gate(base);
   // 第 1、2 局：只在回應上家說得通的隊裡挑（`respondLead`，RespondLead.ts）。
   const unanswered = opts.respond !== false && respondPools(tuning, obs) ? percivalFlowPick(tuning, obs, { params: opts.params, respond: false }) : null;
-  const { items: finite, why: respondWhy } = unanswered ? respondPool(tuning, obs, asked, (s) => s.team, unanswered.team) : { items: asked, why: null };
+  const { items: finite, out: respondOut } = unanswered ? respondPool(tuning, obs, asked, (s) => s.team, unanswered.team) : { items: asked, out: null };
   // 分不出誰是梅林時挑隊的範圍：兩根都不帶的隊，沒有才是全部。
   const noThumb = (list: PercivalScored[]): PercivalScored[] => { const sm = list.filter((s) => s.kind === 'smooth'); return sm.length > 0 ? sm : list; };
   const best: Partial<Record<PercivalTeamKind, PercivalScored>> = {};
@@ -1245,9 +1245,6 @@ export function percivalFlowPick(
     const blk = blockOf(topAll.team);
     if (blk && better(topAll, robustFor ?? avoidedFor ?? explainedFor ?? chosen)) gatedOut = blk;
   }
-  // 回應上家說明用：不篩時會選的隊，因為哪一條沒有留在候選裡。
-  const outWhy = respondWhy && unanswered ? respondWhy(unanswered.team) : null;
-  const respondOut: PercivalFlowPick['respondOut'] = outWhy ? { team: unanswered!.team, why: outWhy } : null;
   const rbrTop = rbrScored.filter((s) => Number.isFinite(s.score))
     .map((s) => (committed !== null ? { ...s, score: inWorld(s, committed) } : s))
     .reduce<PercivalScored | null>((m, s) => (!m || better(s, m) ? s : m), null);
@@ -1536,16 +1533,6 @@ function gateText(obs: PlayerObservation, g: PercivalPublicBlock | null, where: 
     return `${head}；但這隊帶了出過失敗的${teamDigits(obs, b.mission)}裡的${seatsText(obs, b.took)}，等於鐵咬${seatsText(obs, b.left)}——坐在它這個位置的忠臣只看公開資訊咬不到${seatsText(obs, b.left)}，別的忠臣不會信這隊，所以不派`;
   }
   return `${head}；但只看公開資訊的忠臣派不出這隊，別的忠臣不會信，所以不派`;
-}
-
-/** `respondLead` 的說明：照讀法最好的隊為什麼不在候選裡。 */
-function respondOutText(obs: PlayerObservation, r: PercivalFlowPick['respondOut']): string {
-  if (!r) return '';
-  const why = r.why === 'copy' ? '這一局有人派過、還沒成功，不重派，也不只是把隊長換成自己'
-    : r.why === 'core' ? '會拆掉自己出過、成功的那一隊，所以不派'
-      : r.why === 'carried' ? '帶了這一局已經被三個隊長帶過的人，所以不派'
-        : '沒有回應到前面隊長派的人，所以不派';
-  return `照讀法本來會選${seatsText(obs, r.team)}；${why}`;
 }
 
 /**

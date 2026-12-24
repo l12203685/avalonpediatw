@@ -15,7 +15,7 @@ import { teamsWithMe } from './LoyalInterval';
 import { merlinSeatLoyalObs } from './MerlinLoyalBase';
 import { bayesOptionsOf, bayesTeamClean, shareOwnViewOffsets } from './belief/BayesBelief';
 import { percivalFlowPick, percivalFlowPlain } from './PercivalFlowLead';
-import { RESPOND_BAND, RULES_ALL, RULE_CARRIED, RULE_CORE, RULE_FLOOR, RULE_IDENTICAL, RULE_IDENTITY, RULE_REJECTED, RULE_STANCE, RULE_SUPPORT, RULE_SWAP, RULE_UNNAMED, respondApplies, respondLeadTeam, respondOwnsCopy, respondRead, respondSet } from './RespondLead';
+import { RESPOND_BAND, RULES_ALL, RULE_CARRIED, RULE_CORE, RULE_FLOOR, RULE_IDENTICAL, RULE_IDENTITY, RULE_REJECTED, RULE_STANCE, RULE_SUPPORT, RULE_SWAP, RULE_UNNAMED, respondApplies, respondLeadTeam, respondOwnsCopy, respondRead, respondSet, respondStands } from './RespondLead';
 import { buildScenario, observationOf } from './scenarios/scenarioSuite';
 import type { PlayerObservation } from './types';
 
@@ -120,13 +120,11 @@ describe('第 1、2 局對上家的回應（完整路徑）', () => {
   it('578 成功之後 7 加人：加派過 157 的 1，不加派了反邊的人', () => {
     every({ roles: '234906', record: ['157', '246', '390', '460', '578', 'ooo', '5678'], seat: '7' }, (t, w) => { expect(t, w).toBe('1578'); });
   });
-  it('578 成功之後 7 加人：不加沒支持過這一隊的 2，加自己 5678 裡沒有的支持者（位元 8）', () => {
-    const s: Spot = { roles: '234906', record: ['139', '246', '390', '460', '578 1+', 'ooo', '5678'], seat: '7' };
-    every(s, (t, w) => { expect(t, w).not.toBe('2578'); });
-    // 對照：沒有位元 8 會加 2。照 `evidenceOnce`、`leaderReads` 之前的讀法看（新的讀法裡 2 本來就比較紅，關掉也不加他）。
-    const before = { ...TABLES.機器人桌, evidenceOnce: 0, leaderReads: 0 };
-    expect(send(s, { ...before, respondLead: 47 - 8 })).toBe('2578');
-    expect(send(s, before)).not.toBe('2578');
+  it('450 第 4 次就過了、2、3、9 投贊成；成功之後 5 加人：加 3，不加沒支持過的 1（位元 8）', () => {
+    // 有投票的才算支持：強制局的贊成是補的（下面「預設」那一組）。
+    const s: Spot = { roles: '678901', record: ['179', '235', '380', '450 239+', 'ooo'], seat: '5' };
+    every(s, (t, w) => { expect(t, w).toMatch(/45/); expect(shares(t, '239'), `${w} ${t}`).toBe(1); });
+    for (const t of Object.values(TABLES)) expect(send(s, { ...t, respondLead: 47 - 8 })).toBe('1450');
   });
   it('第 4 次提議對下一家 5 和尾家 0 表態：不兩個一起帶（位元 32）', () => {
     const s: Spot = { roles: '890651', record: ['168', '123', '345'], seat: '4' };
@@ -232,7 +230,7 @@ describe('合規則的隊也要差不多乾淨（最乾淨的合格隊的 .8 倍
         expect(r.why).toBe('clean');
         expect(r.action.type === 'team_select' && r.set!.band.has([...r.action.teamIds].sort().join(','))).toBe(true);
       }
-      const keep = { type: 'team_select' as const, teamIds: set.best.team };
+      const keep = { type: 'team_select' as const, teamIds: set.best!.team };
       expect(respondLeadTeam(t, obs, keep, gate).action).toBe(keep);
     }
   });
@@ -306,6 +304,126 @@ describe('1-1：把其他座位切成差不多大的區間（位元 16，預設�
       const ends = (xs: string[]): number => xs.filter((x) => /[50]/.test(x)).length;
       expect(ends(on)).toBeLessThan(ends(off));
     }
+  });
+});
+
+/** 正式的預設（`respondLead`、`respondLeadOff` 都不改），三張桌。 */
+const PRESET: Record<string, AgentTuning> = {
+  機器人桌: { ...DEFAULT_AGENT_TUNING } as AgentTuning,
+  真人桌: { ...DEFAULT_AGENT_TUNING, ...overridesForTable('avgHuman') } as AgentTuning,
+  練習房: { ...DEFAULT_AGENT_TUNING, ...overridesForTable('avgHuman', { practice: true }) } as AgentTuning,
+};
+const SEEDS = ['s0', 's1', 's2'];
+/** 正式路徑派的隊，和站內顯示的理由。 */
+function told(s: Spot, t: AgentTuning, seed = 's0'): { team: string; plain: string; summary: string; mismatch: boolean } {
+  const { obs, start } = observe(s);
+  const agent = new HeuristicAgent(obs.myPlayerId, undefined, undefined, t);
+  agent.onGameStart(start);
+  const real = withSeededRandom(seed, () => agent.act(obs));
+  if (real.type !== 'team_select') throw new Error(real.type);
+  const snap = structuredClone(obs);
+  shareOwnViewOffsets(obs, snap);
+  const r = withSeededRandom('replay', () => replayRule(snap, agent, real, { forwardActive: true }))!;
+  return { team: digits(obs, real.teamIds), plain: r.plain ?? '', summary: r.summary ?? '', mismatch: r.mismatch };
+}
+
+describe('預設（完整路徑）', () => {
+  // 刺娜德奧派梅。三題都是忠臣 9 不在成功的隊上。
+  const CORE_AND_ME: [string, Spot][] = [
+    ['580', { roles: '538214', record: ['158 0+', '125 5-', '123 6+', '234 2-0+', '580', 'ooo', '5680', '5678', '1578'], seat: '9' }],
+    ['350', { roles: '162704', record: ['159 4+', '129', '139', '345 780+', '350', 'ooo', '3560 7+', '1670 2+', '6780 7-'], seat: '9' }],
+    ['560', { roles: '423760', record: ['180 9+', '120', '390 90-', '460 1+', '560', 'ooo', '5690 5-', '2567 1+', '2568 2-0+'], seat: '9' }],
+  ];
+  it.each(CORE_AND_ME)('成功的 %s ＋自己：關著時會派的，開著也派（站長 11/03）', (core, s) => {
+    let same = 0;
+    for (const [table, t] of Object.entries(PRESET)) for (const seed of SEEDS) {
+      const off = send(s, { ...t, respondLead: 0 }, NAMES[0], seed);
+      if (off.length !== 4 || shares(off, core) !== 3) continue;
+      same++;
+      for (const respondLeadOff of [DEFAULT_AGENT_TUNING.respondLeadOff, 0]) expect(send(s, { ...t, respondLeadOff }, NAMES[0], seed), `${table} ${seed} ${respondLeadOff}`).toBe(off);
+    }
+    expect(same).toBeGreaterThan(0);
+  });
+  it('成功的隊＋自己：每一條單獨開、最後一步都不換；沒有成功過的隊不保', () => {
+    for (const [core, s] of CORE_AND_ME) for (const t of Object.values(PRESET)) {
+      const { obs } = observe(s);
+      const teamIds = [...core, '9'].map((c) => obs.allPlayerIds[(Number(c) + 9) % 10]);
+      expect(respondStands(obs, teamIds)).toBe(true);
+      const action = { type: 'team_select' as const, teamIds };
+      for (const rule of [0, 1, 2, 4, 8, 16, 32, 64, 128, 256, 512].map((x) => (x === 0 ? 0 : RULES_ALL & ~x))) {
+        expect(respondLeadTeam({ ...t, respondLeadOff: rule }, obs, action, () => true).action, `${core} ${rule}`).toBe(action);
+      }
+    }
+    // 不是成功的隊就不保。
+    const { obs } = observe({ roles: '580214', record: ['158', '125', '123', '234', '580', 'oxx', '5680'], seat: '7' });
+    expect(respondStands(obs, ['5', '8', '0', '7'].map((c) => obs.allPlayerIds[(Number(c) + 9) % 10]))).toBe(false);
+  });
+  it('強制局補的全員贊成不算支持：456 強制出、成功之後忠臣 6 加派過 345 的 3，不加沒支持過的 9', () => {
+    const forced: Spot = { roles: '238719', record: ['170', '289', '345', '469', '456', 'ooo'], seat: '6' };
+    const { obs } = observe(forced);
+    const id = (c: string): string => obs.allPlayerIds[(Number(c) + 9) % 10];
+    const only = { ...PRESET.機器人桌, respondLeadOff: RULES_ALL & ~RULE_SUPPORT };
+    const set = respondSet(only, obs, teamsWithMe(only, obs, 4))!;
+    for (const c of ['1', '2', '7', '8', '9', '0']) expect(set.pref(['4', '5', '6', c].map(id)), c).toBe(0);
+    for (const t of Object.values(PRESET)) for (const seed of SEEDS) expect(send(forced, t, NAMES[0], seed)).not.toMatch(/45.*9/);
+  });
+  it('「成功的隊＋自己」看不出支持：579 成功、6 派 5679 之後，6 不算支持者；自己的隊帶別人、還帶著兩個以上的才算', () => {
+    const pref = (s: Spot, team: string): number => {
+      const { obs } = observe(s);
+      const only = { ...PRESET.機器人桌, respondLeadOff: RULES_ALL & ~RULE_SUPPORT };
+      return respondSet(only, obs, teamsWithMe(only, obs, 4))!.pref([...team].map((c) => obs.allPlayerIds[(Number(c) + 9) % 10]));
+    };
+    expect(pref({ roles: '248360', record: ['147', '267', '349', '149', '579', 'ooo', '5679'], seat: '7' }, '5679')).toBe(0);
+    // 對照：1 派過 157，帶著 578 裡的兩個。
+    expect(pref({ roles: '234906', record: ['157', '246', '390', '460', '578', 'ooo', '5678'], seat: '7' }, '1578')).toBe(1);
+  });
+  it('換出來的隊不會是新的照派：128 之後派西 2 不從別的隊換成 128', () => {
+    for (const roles of ['348970', '348760', '459671', '358760']) for (const [table, t] of Object.entries(PRESET)) for (const seed of SEEDS) {
+      const s: Spot = { roles, record: ['128'], seat: '2' };
+      const off = send(s, { ...t, respondLead: 0 }, NAMES[0], seed);
+      const on = send(s, t, NAMES[0], seed);
+      if (off !== '128') expect(on, `${table} ${roles} ${off}`).not.toBe('128');
+    }
+  });
+  it('換的隊、排先後都不拿照派來用（每一隊當原本的隊問一次）', () => {
+    const spots: Spot[] = [T26a, T15a, T15c, T15e, { roles: '890651', record: ['168', '123', '345'], seat: '4' }, { roles: '348970', record: ['128'], seat: '2' }];
+    for (const s of spots) for (const t of Object.values(PRESET)) {
+      const { obs } = observe(s);
+      const teams = teamsWithMe(t, obs, obs.currentRound === 1 ? 3 : 4);
+      const set = respondSet(t, obs, teams)!;
+      for (const teamIds of teams) {
+        const r = respondLeadTeam(t, obs, { type: 'team_select', teamIds }, () => true);
+        if (r.why !== null && r.action.type === 'team_select') expect(set.dup(r.action.teamIds)).toBe(false);
+      }
+    }
+  });
+  it('上家被自己的隊員反對（g）：派西的理由說的是這件事，不是「沒有回應到前面隊長派的人」', () => {
+    const s: Spot = { roles: '219836', record: ['127 27-', '127 17-'], seat: '3' };
+    let said = 0;
+    for (const t of Object.values(PRESET)) for (const seed of SEEDS) {
+      const r = told(s, t, seed);
+      expect(r.mismatch).toBe(false);
+      expect(r.plain).not.toContain('沒有回應到前面隊長派的人');
+      if (/照讀法本來會選/.test(r.plain)) { said++; expect(r.plain).toMatch(/2家派的1、2、7家，隊上有兩個人以上反對，2家讀起來像紅方，不帶他/); }
+    }
+    expect(said).toBeGreaterThan(0);
+  });
+  it('理由說的是真的差在哪裡：原本的隊和換的隊一樣有支持者時，說的是表態', () => {
+    let [support, stance] = [0, 0];
+    const spots: Spot[] = CORE_AND_ME.map(([, s]) => s).concat([{ roles: '890651', record: ['168', '123', '345'], seat: '4' }, { roles: '234906', record: ['139', '246', '390', '460', '578', 'ooo', '5678'], seat: '7' },
+      { roles: '234906', record: ['157', '246', '390', '460', '578', 'ooo', '5678'], seat: '7' }]);
+    for (const s of spots) for (const t of Object.values(PRESET)) {
+      const { obs } = observe(s);
+      const teams = teamsWithMe(t, obs, obs.currentRound === 1 ? 3 : 4);
+      const [set, e, f] = [t.respondLeadOff!, RULES_ALL & ~RULE_SUPPORT, RULES_ALL & ~RULE_STANCE].map((respondLeadOff) => respondSet({ ...t, respondLeadOff }, obs, teams)!);
+      for (const x of teams) {
+        const why = set.outranked(x);
+        if (why === 'support') { support++; expect(e.pref(set.best!.team)).toBeGreaterThan(e.pref(x)); }
+        if (why === 'stance') { stance++; expect(f.pref(set.best!.team)).toBeGreaterThan(f.pref(x)); }
+      }
+    }
+    expect(support).toBeGreaterThan(0);
+    expect(stance).toBeGreaterThan(0);
   });
 });
 

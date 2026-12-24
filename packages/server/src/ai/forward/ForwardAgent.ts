@@ -51,7 +51,7 @@
  *   flag in the reasoning trace.
  */
 
-import { respondAllowed, respondApplies, respondLeadTeam, respondMerlinSwap, respondOwnsCopy, respondSeatWhy } from '../RespondLead';
+import { markRespondTeam, respondApplies, respondLeadTeam, respondMerlinSwap, respondOwnsCopy, respondSeatWhy, respondStep } from '../RespondLead';
 import { provenRedBar, provenRedStats } from '../ProvenRed';
 import { merlinDoomedRedCover } from '../MerlinCover';
 import { mordredHideR1Card, redCleanApproveVote, redHideEarlyCard, redHideR1Card, redHideReuseCard } from '../RedRound2';
@@ -981,7 +981,7 @@ export class ForwardAgent implements AvalonAgent {
           // 兩個開關在裡面碰不到，所以在這裡用真的這一次再看一次（同樣的關卡；關著時回傳同一個動作）。
           const allowed = (team: readonly string[]): boolean => this.repairGateOk39(obs, team)
             && !lakeBar.some((id) => team.includes(id)) && (!plan39 || percivalThumbPlanAllows(plan39, obs, team)) && r1p1ComboOk(obs, team);
-          let act = infoTeam92(this.baseline.tuning, obs, alt.action, respondAllowed(this.baseline.tuning, obs, alt.action.teamIds.length, allowed));
+          let act = respondStep(this.baseline.tuning, obs, alt.action, allowed, (gate) => infoTeam92(this.baseline.tuning, obs, alt.action, gate));
           if (act === alt.action && !respondOwnsCopy(this.baseline.tuning, obs)) act = exactCopyTeam93(this.baseline.tuning, obs, alt.action, allowed);
           let summary = act === alt.action ? `${alt.reasoningTrace.summary} → picked as if it goes (round 56)` : `${alt.reasoningTrace.summary} → picked as if it goes (round 56) → re-read on the real proposal (rounds 92/93)`;
           // Round 94 `r12Mix94`: the as-if-forced pick reads failCount 4, so the R1 1-2 / 1-3 choice is applied here with the real record.
@@ -1038,10 +1038,11 @@ export class ForwardAgent implements AvalonAgent {
     let action = r.action;
     const set = r.set;
     if (set && action.type === 'team_select' && !set.proven(action.teamIds)) {
-      const ok = (team: readonly string[]): boolean => allowed(team) && set.ok(team) && !set.low(team) && set.pref(team) >= set.maxPref;
+      const ok = (team: readonly string[]): boolean => allowed(team) && set.ok(team) && !set.low(team) && !set.dup(team) && set.pref(team) >= set.maxPref;
       const cs = consensusTeamRB(this.baseline.tuning, obs, action, ok);
       if (cs.type === 'team_select' && ok(cs.teamIds)) action = cs;
     }
+    if (action.type === 'team_select') markRespondTeam(action.teamIds);
     return { ...d, action, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → answers the leaders before him: ${r.why} (respondLead)` } };
   }
 
@@ -1187,8 +1188,10 @@ export class ForwardAgent implements AvalonAgent {
       // points leans to polarizing / smoothing teams (off: unchanged). The same gates as above.
       if (d.action.type === 'team_select') {
         // 站長裁定 2026-12-02 開成預設時補上：第 1 局第 1 次提議的固定座位組合禁令（Edward 2026-04-24／05-06「無腦組合」）也要守。
-        const it = infoTeam92(this.baseline.tuning, obs, d.action, respondAllowed(this.baseline.tuning, obs, d.action.teamIds.length, (team) => this.repairGateOk39(obs, team)
-          && !lakeBar.some((id) => team.includes(id)) && (!plan39 || percivalThumbPlanAllows(plan39, obs, team)) && r1p1ComboOk(obs, team)));
+        const picked = d.action;
+        const it = respondStep(this.baseline.tuning, obs, picked, (team) => this.repairGateOk39(obs, team)
+          && !lakeBar.some((id) => team.includes(id)) && (!plan39 || percivalThumbPlanAllows(plan39, obs, team)) && r1p1ComboOk(obs, team),
+        (gate) => infoTeam92(this.baseline.tuning, obs, picked, gate));
         if (it !== d.action) return { ...d, action: it, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → a team chosen for what its result will tell (round 92)` } };
       }
       // Round 93 `ironBite93` / `redSpread93` (Round93.ts; practice feedback 12/2「鐵咬 機器人當成很正常」「紅方大家想的都一樣」): a team that keeps all but one

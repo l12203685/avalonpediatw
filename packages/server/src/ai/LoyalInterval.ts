@@ -11,7 +11,7 @@
  *
  * 不走：沒有可以分的群組（沒有錨點、或每一種切法都有一邊份量太輕）、強制局、紅方兩勝或好人兩勝的局（wiki-207，和派西一樣）、第 1 局；投票第 1、2 局也不走（沒有異常票）。
  */
-import { respondPool, respondPools } from './RespondLead';
+import { isRespondTeam, respondOutText, respondPool, respondPools, respondStands, type RespondOut } from './RespondLead';
 import { AVALON_CONFIG } from '@avalon/shared';
 import type { AgentTuning } from './AgentTuning';
 import type { AgentAction, PlayerObservation } from './types';
@@ -52,6 +52,10 @@ export interface LoyalIntervalPick {
   result: IntervalPickResult<IntervalCandidate>;
   /** 容錯的例外（`LOYAL_INTERVAL_BOLD`）：派的隊只在 `bold.side` 那條路上不乾淨（`certain` = 那條路上一定有壞人）。 */
   bold?: { side: 'low' | 'high'; certain: boolean };
+  /** 第 1、2 局：照這個方法本來會挑、因為回應前面的隊長換掉的隊（說明用）。 */
+  respondOut?: RespondOut;
+  /** 有 `respondOut` 時：不回應的話這個方法挑的，和哪些隊是照派。 */
+  unanswered?: { free: LoyalIntervalPick; dup: (team: readonly string[]) => boolean };
 }
 
 /**
@@ -134,8 +138,8 @@ export function teamsWithMe(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerO
   return out;
 }
 
-/** 區間判斷法挑的隊（沒有可以分的群組 = null）。 */
-export function loyalIntervalPick(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation): LoyalIntervalPick | null {
+/** 區間判斷法挑的隊（沒有可以分的群組 = null）。`current` = 前面的流程挑的隊。 */
+export function loyalIntervalPick(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, current: readonly string[] | null = null): LoyalIntervalPick | null {
   const round = obs.currentRound ?? 1;
   const size = AVALON_CONFIG[obs.playerCount]?.questTeams[round - 1] ?? 0;
   const need = AVALON_CONFIG[obs.playerCount]?.questFailsRequired[round - 1] ?? 1;
@@ -149,7 +153,9 @@ export function loyalIntervalPick(tuning: Readonly<Partial<AgentTuning>>, obs: P
   const order = (t: readonly string[]): string => t.map((id) => obs.allPlayerIds.indexOf(id)).sort((a, b) => a - b).map((n) => String.fromCharCode(65 + n)).join('');
   // 第 1、2 局：只在回應上家說得通的隊裡挑（`respondLead`，RespondLead.ts）——區間判斷法不把照派找回來。
   const free = respondPools(tuning, obs) ? pickAmong(view, teams, order) : null;
-  return pickAmong(view, respondPool(tuning, obs, teams, (t) => t, free?.team ?? null).items, order);
+  const pool = respondPool(tuning, obs, teams, (t) => t, free?.team ?? null, current !== null && isRespondTeam(current));
+  const p = pickAmong(view, pool.items, order);
+  return p && free && pool.out ? { ...p, respondOut: pool.out, unanswered: { free, dup: pool.dup } } : p;
 }
 
 /** 從這些隊裡照方法挑（含容錯的例外）。 */
@@ -184,11 +190,13 @@ export function loyalIntervalTeam(
 ): AgentAction {
   if (action.type !== 'team_select' || !loyalIntervalApplies(tuning, obs)) return action;
   const record = opts.record !== false;
-  const p = loyalIntervalPick(tuning, obs);
+  const p = loyalIntervalPick(tuning, obs, action.teamIds);
   if (!p) return action;
   if (record) loyalIntervalStats.decisions += 1;
   const same = p.team.length === action.teamIds.length && p.team.every((id) => action.teamIds.includes(id));
   if (same) return action;
+  // 回應上家換掉的是這個方法挑的隊：不換的話本來就會留著原本的隊時照留；忠臣的「成功的隊＋自己」也留。
+  if (p.unanswered && (respondStands(obs, action.teamIds) || loyalIntervalKeeps(p.unanswered.free, action.teamIds))) return action;
   // 練習房的拆車（`r1Split85`，Round85.ts；百科回報 #RNJ9B5DRC）：前面的流程已經因為第 1 局的隊整隊坐在開紅的任務上而拆開時，
   // 區間判斷法不把整個第 1 局的隊找回來（關著或不在範圍內：照舊）。
   if (r1Split85Applies(tuning as Readonly<AgentTuning>, obs)) {
@@ -202,7 +210,7 @@ export function loyalIntervalTeam(
   // 平滑：方法只在原本的隊說不通時才改。2026-12-16 真人重播：一律換成方法的隊，忠臣派隊顯著變差）。
   // 第 3 局 1:1，方法挑的就是剛成功的那一隊：照派（站長 11/03），不因為原本的隊也說得通就留著一支更動過的隊（`teamFloor` 位元 8；#656）。
   const resend = ((tuning.teamFloor ?? 0) & 8) !== 0 && obs.currentRound === 3 && isGoodReuseExact(tuning as Readonly<AgentTuning>, obs, p.team);
-  if (!resend && loyalIntervalKeeps(p, action.teamIds)) {
+  if (!resend && loyalIntervalKeeps(p, action.teamIds) && !p.unanswered?.dup(action.teamIds)) {
     if (record) loyalIntervalStats.kept += 1;
     return action;
   }
@@ -223,6 +231,7 @@ export function loyalIntervalKeeps(p: LoyalIntervalPick, team: readonly string[]
 
 /** 白話（覆盤的寫法：錨點、區間、光譜、不變量；不寫機率）。 */
 export function loyalIntervalPlain(obs: PlayerObservation, p: LoyalIntervalPick): string {
+  if (p.respondOut) return `${loyalIntervalPlain(obs, { ...p, respondOut: undefined, unanswered: undefined })}；${respondOutText(obs, p.respondOut)}`;
   if (p.bold && p.view.primary) {
     // 容錯的例外：先寫錨點、區間、光譜、不變量，再寫為什麼不派守住兩條路的隊。
     const g = p.view.primary.group;
