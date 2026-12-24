@@ -424,9 +424,9 @@ export function respondPools(tuning: Readonly<Partial<AgentTuning>>, obs: Player
  * 而且只在合的隊裡差不多乾淨的那些裡換——換隊是這裡造成的，不能換成髒很多的，也不換成新的照派。
  * `out` = `pick` 為什麼換掉（沒有換 = null；理由寫這個）。`fresh`：手上的隊是這個開關換出來的，`pick` 是照派也換掉。
  */
-export function respondPool<T>(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, items: T[], teamOf: (x: T) => readonly string[], pick: readonly string[] | null = null, fresh = false): { items: T[]; out: RespondOut | null; dup: Allowed } {
+export function respondPool<T>(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, items: T[], teamOf: (x: T) => readonly string[], pick: readonly string[] | null = null, fresh = false, on = true): { items: T[]; out: RespondOut | null; dup: Allowed } {
   const all = { items, out: null, dup: (): boolean => false };
-  if (!respondPools(tuning, obs)) return all;
+  if (!on || !respondPools(tuning, obs)) return all;
   const set = respondSet(tuning, obs, items.map(teamOf));
   if (!set) return all;
   // e、f 只排忠臣的先後。

@@ -10,6 +10,7 @@
  *   - 湖：紅方持湖者的宣告 P(宣告 | 目標陣營)；好人持湖者說實話已經在 L1 的世界裡。
  * 自己的動作不算（自己知道自己為什麼這樣做）。每個動作用的是那個世界裡當時的身分，事件依時間逐一累加（資訊流）。
  */
+import { AVALON_CONFIG } from '@avalon/shared';
 import { NEIHEI_DIFF_98, neiHeiDiffs98 } from './neiHeiRepeat98';
 import { readTuning97 } from '../info/read97';
 import type { PlayerObservation } from '../types';
@@ -46,10 +47,10 @@ import { ml90Applies, ml90Cfg, ml90Weights, type Ml90Cfg } from '../Round90';
 import { bite96, biteLog96 } from './bite96';
 import { contraOnce, EVIDENCE, sourceWeights, voteReadLogs, voteReads, voteWeight, type VoteRead } from './voteReads';
 // 2026-12-10 派西校正（`flowRead1210`、`percivalMerlinInfo`）：純計算，不讀這個檔案。
-import { flowLogs1210, flowReadApplies, flowReadParts, merlinInfoApplies1210, percivalMerlinInfo1210, type FlowReadCfg } from './flowRead1210';
+import { flowLogs1210, flowReadApplies, flowReadParts, merlinInfoApplies1210, percivalMerlinInfo1210, percivalWorldApplies, percivalWorldWeights, MERLIN_INFO_1210, PERCIVAL_THUMB_WHITE, type FlowReadCfg, type PercivalWorldCfg } from './flowRead1210';
 // 2026-12-11 忠臣視角的資訊流（`loyalFlowView`）：純計算；隊長合理度用 `Round50.proposalReads50` 的 d。
 import { LEADER_READS_CALIBRATE, leaderReadAdjust, leaderReadItems } from './leaderReads';
-import { loyalFlowItems, loyalFlowLogs, loyalFlowOwnViewApplies, percivalConsistencyItems, percivalLeaderVision, loyalFlowViewApplies, percivalReadsOnlyApplies, PERCIVAL_SELF_TERMS, LOYAL_FLOW_READS_1215, LOYAL_FLOW_ACT_DEDUPE, LOYAL_FLOW_RED_OPPOSE, loyalFlowStrengthsOf, LOYAL_FLOW_TERMS, type LoyalFlowItem, type LoyalFlowStrengths, type LoyalFlowViewCfg } from './loyalFlowView';
+import { loyalFlowItems, loyalFlowLogs, loyalFlowOwnViewApplies, percivalConsistencyItems, percivalLeaderVision, loyalFlowViewApplies, percivalReadsOnlyApplies, PERCIVAL_SELF_TERMS, LOYAL_FLOW_READS_1215, LOYAL_FLOW_ACT_DEDUPE, LOYAL_FLOW_RED_OPPOSE, loyalFlowStrengthsOf, LOYAL_FLOW_TERMS, LOYAL_FLOW_VIEW_ONCE, type LoyalFlowItem, type LoyalFlowStrengths, type LoyalFlowViewCfg } from './loyalFlowView';
 import { proposalReads50 } from '../Round50';
 import { obsContentOf, publicRecordOf, type ObsContent, type PublicRecord } from '../sharedObs';
 
@@ -655,6 +656,10 @@ export interface BayesOptions {
    * 每個世界乘上 exp(Σ 強度 × 特徵)，每一次提議當成對前面提議的回應來讀。Absent = off.
    */
   loyalFlow?: LoyalFlowViewCfg;
+  /** `percivalLeaderReads`／`percivalWorldRead` 位元 2：派西在每個拇指世界裡讀其他人（`flowRead1210.ts` `percivalWorldWeights`）。Absent = off. */
+  percivalWorld?: PercivalWorldCfg;
+  /** `percivalWorldRead` 位元 4：隊長視角（`viewpoint53`）對「誰是梅林」的份量只算一半（和沒有它時的份量取中間，`thumbSplitWeights`）；沒有它的那一份照提議表讀，所以要記住它蓋掉的次方。Absent = off. */
+  thumbOnce?: { proposalTemper?: number; leadProposalTemper?: number };
 }
 
 /** Near-impossible event under the strict-Merlin model. */
@@ -844,7 +849,42 @@ function under(opts: Readonly<BayesOptions>, layer: string, patch: Partial<Bayes
   return o;
 }
 
+/**
+ * 兩根拇指誰是梅林的份量取 `base` 和 `split` 的中間（幾何平均）、每個世界裡面用 `base` 的。隊長視角（`viewpoint53`）單獨用會把份量乘成幾乎確定，
+ * 拇指坐了兩次失敗的任務還翻不過來；拇指自己的派隊派西的梅林資訊（`percivalMerlinInfo1210`）也讀過，同一個動作兩邊各算一半，不算兩次。
+ * 派隊是任務之前的事：拇指每坐一次失敗的任務，中間點再往 `split` 移四分之一，坐了兩次就全用 `split`。
+ * 真人牌譜的比較見 `docs/ai/PERCIVAL_CALIBRATION.md`。
+ */
+function thumbSplitWeights(obs: PlayerObservation, base: Posterior, split: Posterior): Posterior {
+  const [a, b] = (obs.knownWizards ?? []).map(base.bitOf);
+  const side = (w: number): 0 | 1 | 2 => ((w & a) === 0 && (w & b) !== 0 ? 0 : (w & b) === 0 && (w & a) !== 0 ? 1 : 2);
+  const [now, want] = [[0, 0, 0], [0, 0, 0]];
+  base.worlds.forEach((w, i) => { now[side(w)] += base.wts[i]; });
+  split.worlds.forEach((w, i) => { want[side(w)] += split.wts[i]; });
+  if (!(now[0] > 0 && now[1] > 0 && want[0] > 0 && want[1] > 0)) return base;
+  const both = now[0] + now[1];
+  const failed = (id: string): number => (obs.questHistory ?? []).filter((q) => (q.failCount ?? 0) > 0 && q.team.includes(id)).length;
+  const m = Math.min(1, 0.5 + 0.25 * Math.max(...(obs.knownWizards ?? []).map(failed)));
+  const mid = [0, 1].map((k) => (want[k] / (want[0] + want[1])) ** m * (now[k] / both) ** (1 - m));
+  const f = [0, 1].map((k) => ((mid[k] / (mid[0] + mid[1])) * both) / now[k]);
+  return { ...base, wts: base.wts.map((x, i) => { const k = side(base.worlds[i]); return k === 2 ? x : x * f[k]; }) };
+}
+
 function layeredPosterior(obs: PlayerObservation, opts: Readonly<BayesOptions>): Posterior {
+  if (opts.thumbOnce) {
+    const base = posterior(obs, under(opts, 'thumbOnce', { thumbOnce: undefined }));
+    if (base.worlds.length === 0 || obs.myRole !== 'percival' || obs.publicLoyalView === true || new Set(obs.knownWizards ?? []).size !== 2) return base;
+    return thumbSplitWeights(obs, base, posterior(obs, under(opts, 'thumbSplit', { thumbOnce: undefined, percivalWorld: undefined, viewpoint53: undefined, ...opts.thumbOnce })));
+  }
+  // 派西：其他讀法（含 `evidenceOnce`）都算完之後，在兩個拇指世界裡各自讀其他人（兩個世界各佔多少不變；關著：這一段不跑）。
+  if (opts.percivalWorld) {
+    const inner = under(opts, 'percivalWorld', { percivalWorld: undefined });
+    const base = posterior(obs, inner);
+    if (base.worlds.length === 0 || !percivalWorldApplies(obs)) return base;
+    const two = (round: number): boolean => (AVALON_CONFIG[obs.allPlayerIds.length]?.questFailsRequired[round - 1] ?? 1) >= 2;
+    const wts = percivalWorldWeights(obs, base, opts.percivalWorld, LOYAL_FLOW_VIEW_ONCE, two, (want) => baseActLogs(obs, base, inner, want), opts.evidenceOnce);
+    return wts === null ? base : { ...base, wts };
+  }
   // `evidenceOnce` 位元 2、4、32（voteReads.ts）：黑白球、鐵咬的讀法，在所有讀法之上（底下的層只剩位元 1、8、16 的打折）。
   if (((opts.evidenceOnce ?? 0) & EVIDENCE_LAYER) !== 0 && !opts.evidenceBase && evidenceSeat(obs)) {
     return evidencePosterior(obs, posterior(obs, under(opts, 'evidence', { evidenceBase: true })), opts);
@@ -981,7 +1021,7 @@ function flowReadPosterior(obs: PlayerObservation, base: Posterior, cfg: FlowRea
     }
   }
   if (parts.merlinInfo && percival && merlinInfoApplies1210(obs)) {
-    const mi = percivalMerlinInfo1210(obs, base.worlds, wts, base.bitOf);
+    const mi = percivalMerlinInfo1210(obs, base.worlds, wts, base.bitOf, cfg.acts ? { ...MERLIN_INFO_1210, oneMordred: true, white: PERCIVAL_THUMB_WHITE } : MERLIN_INFO_1210);
     if (mi) {
       const tot = mi.wts.reduce((a, b) => a + b, 0);
       if (tot > 0 && Number.isFinite(tot)) wts = mi.wts.map((x) => x / tot);
@@ -1192,7 +1232,9 @@ export function loyalFlowReweight(
 /** 2026-12-10：這個決定的後驗有沒有被 `flowRead1210`／`percivalMerlinInfo` 真的改到（`PercivalFlowLead.ts` 只在有改到時換隊）。 */
 export function flowReadFired(obs: PlayerObservation, opts: Readonly<BayesOptions>): boolean {
   if (!opts.flowRead || !flowReadApplies(opts.flowRead, obs)) return false;
-  return posterior(obs, opts) !== posterior(obs, { ...opts, flowRead: undefined });
+  // 蓋在上面的幾層（`thumbOnce`、`percivalWorld`、`evidenceOnce`）只要有作用就回傳新的後驗，留著比會永遠算「改到」；`flowReadPosterior` 沒改到時回傳底下那一份本身。
+  const layer = under(opts, 'flowReadTop', { thumbOnce: undefined, percivalWorld: undefined, evidenceBase: true });
+  return posterior(obs, layer) !== posterior(obs, under(layer, 'flowRead', { flowRead: undefined }));
 }
 
 /**
@@ -1844,7 +1886,7 @@ function recalibOf(t: Readonly<Partial<AgentTuning>>): Pick<BayesOptions, 'recal
  * bit 2 = it replaces the proposal tables (proposal powers → 0); bit 4 = the forced fifth proposals are not read by it; bit 8 = q, r × 0.5.
  * Round 53b `viewpointPow53`: a power (0, 1] on the whole viewpoint term (the proposals are not independent statements; same idea as `beliefTemper`); 0 / 1 = none.
  */
-function withViewpoint53(o: BayesOptions, x: number, pow = 0, cover: { mix: number; round: number } | null = null): BayesOptions {
+function withViewpoint53(o: BayesOptions, x: number, pow = 0, cover: { mix: number; round: number } | null = null, thumbOnce = false): BayesOptions {
   if ((x & 1) === 0) return o;
   // Round 77 `merlinCover77`: the R1–R2 non-forced proposals Merlin sends as a loyal are read with the loyal's q (`Viewpoint53.viewpointLog53`).
   const cover77 = cover && cover.mix < 1 ? { cover: { share: 1 - cover.mix, rounds: cover.round === 0 ? 3 : cover.round } } : {};
@@ -1853,6 +1895,7 @@ function withViewpoint53(o: BayesOptions, x: number, pow = 0, cover: { mix: numb
     out.proposalTemper = 1e-9;
     if (out.leadProposalTemper !== undefined) out.leadProposalTemper = 1e-9;
   }
+  if (thumbOnce) out.thumbOnce = { proposalTemper: o.proposalTemper, leadProposalTemper: o.leadProposalTemper };
   return out;
 }
 
@@ -1887,6 +1930,7 @@ export function bayesOptionsOf(tuning: Readonly<Partial<AgentTuning>>): Readonly
 function makeBayesOptions(t0: Readonly<Partial<AgentTuning>>): BayesOptions {
   // Round 97 `entropyCore97` bit 1 (info/read97.ts): the calibrated reading on top of this tuning (off: the same object).
   const t = readTuning97(t0);
+  const worldRead = Math.round(t.percivalWorldRead ?? 0);
   return withViewpoint53({
     thumbRoles: t.bayesThumbRoles === true,
     strictMerlin: t.percivalThumbLogic === true,
@@ -1908,9 +1952,9 @@ function makeBayesOptions(t0: Readonly<Partial<AgentTuning>>): BayesOptions {
     // Level 0 of the recursive reader never reads the pending proposal (round 39 review): its voter views (`infl/flow.ts`
     // `seatViewObs`) carry no `seatTeam`, so the blue-only gate would pass for every voter, red seats' readings included, and the
     // recursive vote model was fitted on level-0 features without it.
-    ...((t.beliefRecursive ?? 0) > 0 ? { recursive: t.beliefRecursive, recursiveLevel0: bayesOptionsOf({ ...t, beliefRecursive: 0, beliefLeadRecursive: 0, ownView: 0, ownViewKeep: 0, beliefPendingProposal: false, beliefLakeCal40: 0, beliefLakeIso41: 0, beliefLakePick45: 0, beliefRecalib: 0, beliefConventionTremble: 0, loyalRationality50: 0, lakePickSuspicion50: 0, viewpoint53: 0, blueVoteTemper57: 0, worldDM89: 0, mlBelief90: 0, r1HideBelief92: 0, flowRead1210: 0, percivalMerlinInfo: 0, loyalFlowView: 0 }), ...(t.beliefRecursiveNoLead === true ? { recursiveNoLead: true } : {}), ...((t.beliefRecursiveLeadScope ?? 0) > 0 ? { recursiveLeadScope: t.beliefRecursiveLeadScope } : {}) } : {}),
+    ...((t.beliefRecursive ?? 0) > 0 ? { recursive: t.beliefRecursive, recursiveLevel0: bayesOptionsOf({ ...t, beliefRecursive: 0, beliefLeadRecursive: 0, ownView: 0, ownViewKeep: 0, beliefPendingProposal: false, percivalWorldRead: 0, percivalLeaderReads: 0, beliefLakeCal40: 0, beliefLakeIso41: 0, beliefLakePick45: 0, beliefRecalib: 0, beliefConventionTremble: 0, loyalRationality50: 0, lakePickSuspicion50: 0, viewpoint53: 0, blueVoteTemper57: 0, worldDM89: 0, mlBelief90: 0, r1HideBelief92: 0, flowRead1210: 0, percivalMerlinInfo: 0, loyalFlowView: 0 }), ...(t.beliefRecursiveNoLead === true ? { recursiveNoLead: true } : {}), ...((t.beliefRecursiveLeadScope ?? 0) > 0 ? { recursiveLeadScope: t.beliefRecursiveLeadScope } : {}) } : {}),
     ...((t.beliefRecursive ?? 0) <= 0 && (t.beliefLeadRecursive ?? 0) > 0
-      ? { leadRecursive: t.beliefLeadRecursive, recursiveLevel0: bayesOptionsOf({ ...t, beliefRecursive: 0, beliefLeadRecursive: 0, ownView: 0, ownViewKeep: 0, beliefPendingProposal: false, beliefLakeCal40: 0, beliefLakeIso41: 0, beliefLakePick45: 0, beliefRecalib: 0, beliefConventionTremble: 0, loyalRationality50: 0, lakePickSuspicion50: 0, viewpoint53: 0, blueVoteTemper57: 0, worldDM89: 0, mlBelief90: 0, r1HideBelief92: 0, flowRead1210: 0, percivalMerlinInfo: 0, loyalFlowView: 0 }), ...((t.beliefRecursiveLeadScope ?? 0) > 0 ? { recursiveLeadScope: t.beliefRecursiveLeadScope } : {}), ...((t.beliefLeadBlend ?? 0) > 0 ? { leadBlend: t.beliefLeadBlend } : {}) } : {}),
+      ? { leadRecursive: t.beliefLeadRecursive, recursiveLevel0: bayesOptionsOf({ ...t, beliefRecursive: 0, beliefLeadRecursive: 0, ownView: 0, ownViewKeep: 0, beliefPendingProposal: false, percivalWorldRead: 0, percivalLeaderReads: 0, beliefLakeCal40: 0, beliefLakeIso41: 0, beliefLakePick45: 0, beliefRecalib: 0, beliefConventionTremble: 0, loyalRationality50: 0, lakePickSuspicion50: 0, viewpoint53: 0, blueVoteTemper57: 0, worldDM89: 0, mlBelief90: 0, r1HideBelief92: 0, flowRead1210: 0, percivalMerlinInfo: 0, loyalFlowView: 0 }), ...((t.beliefRecursiveLeadScope ?? 0) > 0 ? { recursiveLeadScope: t.beliefRecursiveLeadScope } : {}), ...((t.beliefLeadBlend ?? 0) > 0 ? { leadBlend: t.beliefLeadBlend } : {}) } : {}),
     ...temperOf(t.beliefTemper ?? 0),
     ...leadTemperOf(t.beliefLeadTemper ?? 0),
     ...((t.ownView ?? 0) > 0 || (t.ownViewKeep ?? 0) > 0 ? { ownView: { sigma: t.ownView ?? 0, keep: t.ownViewKeep ?? 0, scope: Math.max(1, t.ownViewScope ?? 0), maxRound: t.ownViewRounds ?? 0, ...(ownViewMaxRound(t) !== (t.ownViewRounds ?? 0) ? { loyalMaxRound: ownViewMaxRound(t) } : {}) } } : {}),
@@ -1938,13 +1982,16 @@ function makeBayesOptions(t0: Readonly<Partial<AgentTuning>>): BayesOptions {
     ...((t.recursiveRead92 ?? 0) > 0 ? { recursiveRead92: t.recursiveRead92 } : {}),
     ...((t.r1HideBelief92 ?? 0) > 0 ? { r1HideBelief92: t.r1HideBelief92 } : {}),
     ...(ml90Cfg(t) ? { ml90: ml90Cfg(t) } : {}),
-    // 2026-12-10 `flowRead1210`（位元 = 資訊流各項的階段：1 挑隊、2 投票）／`percivalMerlinInfo`（自己的階段：挑隊；2026-12-11 審查 #1 拆開）。
+    // 2026-12-10 `flowRead1210`（位元 = 資訊流各項的階段：1 挑隊、2 投票）／`percivalMerlinInfo`（自己的階段：只有挑隊；2026-12-11 審查 #1 拆開）。
+    // `percivalWorldRead` 位元 1（`acts`）只改讀法、不加階段：投票也讀時，派西第 3 局改投贊成的隊 74% 有紅（#710）。
     ...((t.flowRead1210 ?? 0) > 0 || (t.percivalMerlinInfo ?? 0) > 0
-      ? { flowRead: { termPhases: Math.max(0, Math.round(t.flowRead1210 ?? 0)), merlinPhases: (t.percivalMerlinInfo ?? 0) > 0 ? 1 : 0 } } : {}),
+      ? { flowRead: { termPhases: Math.max(0, Math.round(t.flowRead1210 ?? 0)), merlinPhases: (t.percivalMerlinInfo ?? 0) > 0 ? 1 : 0, ...(worldRead & 1 ? { acts: true } : {}) } } : {}),
+    // 2026-12-24 派西的兩個拇指世界（#678）：`percivalWorldRead`（位元 1 拇指自己的動作、2 忠臣做不到的派隊、4 隊長視角不重複讀拇指）、`percivalLeaderReads`（其他人的派隊、外白讀幾成）。
+    ...((worldRead & 2) !== 0 || (t.percivalLeaderReads ?? 0) > 0 ? { percivalWorld: { leader: Math.max(0, t.percivalLeaderReads ?? 0), impossible: (worldRead & 2) !== 0 } } : {}),
     // 2026-12-11 `loyalFlowView`（位元：1 挑隊、2 投票、4 派西也讀；8 = ownView 照舊每局都讀；16 = 2026-12-15 Edward Spot 3 的讀法；32 = 同一個動作只算最強的讀法（2026-12-16）；讀第 1–2 局，忠臣的第 3–5 局看 `loyalFlowLate`）。
     // 派西的區間判斷法（`percivalFlowLead` 位元 32）開著時加階段位元 64（`LOYAL_FLOW_RED_OPPOSE`：多讀 redOppose）。
     ...(Math.round(t.loyalFlowView ?? 0) & 3 ? { loyalFlow: { phases: (Math.round(t.loyalFlowView ?? 0) & 55) | ((Math.round(t.percivalFlowLead ?? 0) & 32) !== 0 ? LOYAL_FLOW_RED_OPPOSE : 0), maxRound: 2, ...(Math.round(t.loyalFlowLate ?? 0) & 7 ? { late: Math.round(t.loyalFlowLate ?? 0) & 7 } : {}), ...(leaderReadBits(t) ? { leader: leaderReadBits(t) } : {}) } } : {}),
-  }, t.viewpoint53 ?? 0, t.viewpointPow53 ?? 0, t.merlinLoyalStyle === true ? merlinCoverMix77(t) : null);
+  }, t.viewpoint53 ?? 0, t.viewpointPow53 ?? 0, t.merlinLoyalStyle === true ? merlinCoverMix77(t) : null, (worldRead & 4) !== 0 && (t.percivalMerlinInfo ?? 0) > 0);
 }
 
 /**

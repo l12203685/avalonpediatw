@@ -30,6 +30,8 @@ import { currentLakeHolder } from './BlueRound47';
 import { LOYAL_FLOW_OPPOSE_TERMS, LOYAL_FLOW_VIEW, loyalFlowItems, percivalLeaderVision } from './belief/loyalFlowView';
 import { proposalReads50 } from './Round50';
 import type { PlayerObservation, VoteRecord } from './types';
+import { PERCIVAL_STANCE_OFF } from './PercivalStance';
+
 
 vi.setConfig({ testTimeout: 240_000 });
 
@@ -69,7 +71,7 @@ const PRACTICE = overridesForTable('avgHuman', { practice: true }) as Partial<Ag
  * 2026-12-16 第七輪起預設是 `loyalFlowView` = 51（同一個動作只算一次）、`percivalFlowLead` = 63（區間判斷法）。這個檔案記的是第六輪的機制和答案，
  * 所以固定在第六輪的設定（19／31）；第七輪的答案見 `IntervalView.test.ts`、`docs/ai/PERCIVAL_CALIBRATION.md` 第七輪。
  */
-const R6: Partial<AgentTuning> = { loyalFlowView: 19, percivalFlowLead: 31 };
+const R6: Partial<AgentTuning> = { loyalFlowView: 19, percivalFlowLead: 31, ...PERCIVAL_STANCE_OFF };
 const SETTINGS: [string, Partial<AgentTuning> | undefined][] = [['default', R6], ['practice', { ...PRACTICE, ...R6 }]];
 const SPOT2 = ['137', '249', '359', '479'];
 const SPOT3 = ['126 0+', '249', '135 8+', '378 149+', 'oox'];
@@ -78,13 +80,13 @@ const SPOT3 = ['126 0+', '249', '135 8+', '378 149+', 'oox'];
  * 新的預設（`loyalFlowView` = 19：2026-12-15 的讀法；派西不讀整個忠臣視角〔位元 4 關〕，只讀拇指世界的一致性和「別人怎麼對待我」的幾項）見 `PercivalSpot3Bayes.test.ts`。下面用 Spot 3 當「極化」挑隊與說明文字的
  * 固定局面的測試，改用 2026-12-15 之前的設定（`loyalFlowView` = 3：派西不讀忠臣視角，那時 Spot 3 是 1235 極化），測的是挑隊／說明的機制，不是 Spot 3 的答案。
  */
-const PRE1215: Partial<AgentTuning> = { loyalFlowView: 3, percivalFlowLead: 1 };
+const PRE1215: Partial<AgentTuning> = { loyalFlowView: 3, percivalFlowLead: 1, ...PERCIVAL_STANCE_OFF };
 const T_PRE1215: AgentTuning = { ...DEFAULT_AGENT_TUNING, ...PRE1215 };
 /**
  * 2026-12-15 第六輪（Edward「只會有兩種世界 3梅 or 6梅」）之後預設 `percivalFlowLead` = 31（先選一個世界、忠臣視角的可派性、公開資訊說得通、容錯）。
  * 這個檔案測的是 2026-12-11 兩個世界加權挑隊的機制（位元 1，選世界那幾個位元關著時照舊），所以固定在位元 1；新預設見 `PercivalSpot3Bayes.test.ts`、`PercivalWorldCommit.test.ts`。
  */
-const T1: AgentTuning = { ...DEFAULT_AGENT_TUNING, loyalFlowView: 19, percivalFlowLead: 1 };
+const T1: AgentTuning = { ...DEFAULT_AGENT_TUNING, loyalFlowView: 19, percivalFlowLead: 1, ...PERCIVAL_STANCE_OFF };
 const ch = (id: string): string => (id === 'P10' ? '0' : id.slice(1));
 const seatsOf = (team: readonly string[]): string => `${team.map((id) => Number(id.slice(1))).sort((x, y) => x - y).map((n) => (n === 10 ? 0 : n)).join('、')}家`;
 
@@ -95,7 +97,7 @@ function scenario(roles: string, record: string[]): PlayerObservation {
 }
 
 function tuningOf(ov: Partial<AgentTuning> | undefined, extra: Partial<AgentTuning> = {}): AgentTuning {
-  return (new HeuristicAgent('P5', undefined, undefined, { ...(ov ?? {}), ...extra }) as unknown as { tuning: AgentTuning }).tuning;
+  return (new HeuristicAgent('P5', undefined, undefined, { ...PERCIVAL_STANCE_OFF, ...(ov ?? {}), ...extra }) as unknown as { tuning: AgentTuning }).tuning;
 }
 
 /** 每個座位的 P(紅)：程式的後驗。 */
@@ -130,7 +132,7 @@ function teamsOf(obs: PlayerObservation, ov: Partial<AgentTuning> | undefined, s
   const out = new Map<string, number>();
   for (let i = 0; i < seeds; i++) {
     const a = withSeededRandom(`flow1210-${i}`, () => {
-      const agent = new HeuristicAgent(obs.myPlayerId, undefined, undefined, { ...(ov ?? {}), ...extra });
+      const agent = new HeuristicAgent(obs.myPlayerId, undefined, undefined, { ...PERCIVAL_STANCE_OFF, ...(ov ?? {}), ...extra });
       agent.onGameStart(obs);
       return agent.act(obs);
     });
@@ -166,12 +168,15 @@ describe('switches', () => {
   });
 
   it('bayesOptionsOf: the option follows the switches; the recursive reader level 0 never reads it', () => {
-    expect(bayesOptionsOf(DEFAULT_AGENT_TUNING).flowRead).toEqual({ termPhases: 1, merlinPhases: 1 });
+    // `percivalWorldRead` 位元 1（#678，預設開）：派西挑隊時讀拇指自己的動作；開著、關著都只在挑隊讀，投票不讀（#710）。
+    expect(bayesOptionsOf(DEFAULT_AGENT_TUNING).flowRead).toEqual({ termPhases: 1, merlinPhases: 1, acts: true });
+    const D0 = { ...DEFAULT_AGENT_TUNING, percivalWorldRead: 0 };
+    expect(bayesOptionsOf(D0).flowRead).toEqual({ termPhases: 1, merlinPhases: 1 });
     expect(bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, flowRead1210: 0, percivalMerlinInfo: 0 }).flowRead).toBeUndefined();
-    expect(bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, flowRead1210: 0 }).flowRead).toEqual({ termPhases: 0, merlinPhases: 1 });
+    expect(bayesOptionsOf({ ...D0, flowRead1210: 0 }).flowRead).toEqual({ termPhases: 0, merlinPhases: 1 });
     // 審查 #1：資訊流的階段不帶著梅林資訊走（梅林資訊永遠只在挑隊）。
-    expect(bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, flowRead1210: 2 }).flowRead).toEqual({ termPhases: 2, merlinPhases: 1 });
-    expect(bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, flowRead1210: 3, percivalMerlinInfo: 0 }).flowRead).toEqual({ termPhases: 3, merlinPhases: 0 });
+    expect(bayesOptionsOf({ ...D0, flowRead1210: 2 }).flowRead).toEqual({ termPhases: 2, merlinPhases: 1 });
+    expect(bayesOptionsOf({ ...D0, flowRead1210: 3, percivalMerlinInfo: 0 }).flowRead).toEqual({ termPhases: 3, merlinPhases: 0 });
     const o = bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, beliefRecursive: 1 });
     expect(o.recursiveLevel0?.flowRead).toBeUndefined();
   });
@@ -195,10 +200,11 @@ describe('switches', () => {
     const o = obsOf([rec(1, 1, 1, [1, 3, 7])], { myRole: 'percival', knownWizards: ['P2', 'P9'] });
     const vote = { ...o, gamePhase: 'team_vote' as const };
     // flowRead1210 = 2（只有投票）：梅林資訊還是在挑隊讀、投票不讀。
-    const c2 = bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, flowRead1210: 2 }).flowRead!;
+    const D0 = { ...DEFAULT_AGENT_TUNING, percivalWorldRead: 0 };
+    const c2 = bayesOptionsOf({ ...D0, flowRead1210: 2 }).flowRead!;
     expect(flowReadParts(c2, o)).toEqual({ terms: false, merlinInfo: true });
     expect(flowReadParts(c2, vote)).toEqual({ terms: true, merlinInfo: false });
-    const c3 = bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, flowRead1210: 3 }).flowRead!;
+    const c3 = bayesOptionsOf({ ...D0, flowRead1210: 3 }).flowRead!;
     expect(flowReadParts(c3, vote)).toEqual({ terms: true, merlinInfo: false });
     // 資訊流強度全 0：flowRead1210 1／2／3 的後驗逐字一樣（只剩梅林資訊，而它不跟著資訊流的階段）。
     const s3 = { ...scenario('764953', SPOT3), currentLeader: 'P5' };
@@ -536,7 +542,7 @@ describe('percivalFlowLead: gate and the two worlds (Edward 2026-12-11)', () => 
     const s2 = { ...scenario('324059', SPOT2), currentLeader: 'P5' };
     const p2 = withSeededRandom('pick', () => percivalFlowPick(T1, s2))!;
     expect(p2.worlds.forced).toBe(true);
-    const r2 = p2.score / bayesTeamClean(s2, p2.team, bayesOptionsOf(DEFAULT_AGENT_TUNING))!;
+    const r2 = p2.score / bayesTeamClean(s2, p2.team, bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, ...PERCIVAL_STANCE_OFF }))!;
     const k2 = Math.log(r2) / Math.log(PERCIVAL_FLOW_VOUCH);
     const k2l = Math.log(r2 / PERCIVAL_FLOW_LAKE) / Math.log(PERCIVAL_FLOW_VOUCH);
     expect(Math.min(Math.abs(k2 - Math.round(k2)), Math.abs(k2l - Math.round(k2l)))).toBeLessThan(1e-6);
@@ -725,14 +731,16 @@ describe('percivalFlowLead: review fixes (round 1, carried over)', () => {
 
   it('review #8: the explanation replay leaves the diagnostic counters alone', () => {
     const obs = scenario('324059', SPOT2);
-    const agent = new HeuristicAgent(obs.myPlayerId);
-    agent.onGameStart(obs);
-    const real = withSeededRandom('ex', () => agent.act(obs));
-    const before = { ...percivalFlowLeadStats };
-    const r = withSeededRandom('different', () => replayRule(obs, agent, real, { forwardActive: true }))!;
-    expect(r.rule.startsWith('派西照兩個世界挑隊')).toBe(true);
-    expect(r.mismatch).toBe(false);
-    expect({ ...percivalFlowLeadStats }).toEqual(before);
+    for (const [ov, says] of [[{}, '派西照站的那個世界派強制局'], [PERCIVAL_STANCE_OFF, '派西照兩個世界挑隊']] as const) {
+      const agent = new HeuristicAgent(obs.myPlayerId, undefined, undefined, ov);
+      agent.onGameStart(obs);
+      const real = withSeededRandom('ex', () => agent.act(obs));
+      const before = { ...percivalFlowLeadStats };
+      const r = withSeededRandom('different', () => replayRule(obs, agent, real, { forwardActive: true }))!;
+      expect(r.rule).toContain(says);
+      expect(r.mismatch).toBe(false);
+      expect({ ...percivalFlowLeadStats }).toEqual(before);
+    }
   });
 
   it('review #9: malformed thumbs → no pick (no throw)', () => {
@@ -761,7 +769,7 @@ describe('percivalFlowLead: review fixes (round 1, carried over)', () => {
 describe('explain: the two-worlds pick is described in plain logic, not reported as a mismatch', () => {
   it('Spot 2: the explanation names the two worlds, the common info and polarized vs smooth; no numbers, no English', () => {
     const obs = scenario('324059', SPOT2);
-    const agent = new HeuristicAgent(obs.myPlayerId);
+    const agent = new HeuristicAgent(obs.myPlayerId, undefined, undefined, PERCIVAL_STANCE_OFF);
     agent.onGameStart(obs);
     const real = withSeededRandom('ex', () => agent.act(obs));
     const r = withSeededRandom('ex', () => replayRule(obs, agent, real, { forwardActive: true }))!;
@@ -1036,7 +1044,7 @@ describe('percivalFlowLead: Codex review', () => {
     expect(p.worlds.forced).toBe(true);
     for (const x of ['P6', 'P7', 'P8', 'P10']) {
       const sc = p.scoreOf(['P5', 'P9', x])!;
-      expect(sc.whole).toBeCloseTo(bayesTeamClean(obs, sc.team, bayesOptionsOf(DEFAULT_AGENT_TUNING))!, 12);
+      expect(sc.whole).toBeCloseTo(bayesTeamClean(obs, sc.team, bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, ...PERCIVAL_STANCE_OFF }))!, 12);
     }
     const w = (x: string): number => p.scoreOf(['P5', 'P9', x])!.whole;
     // recorded：後驗裡 6、8、0 一樣（對稱），7 略低；Edward「7 ＞ 6／8 ＞ 0」靠 1 派過 137（vouch）。拿掉 vouch 就是 6／8／0 三選一，不是 579。

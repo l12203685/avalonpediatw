@@ -5,6 +5,7 @@ import { DM89_FIT, dm89Applies, dm89Cfg, dm89RedLakeEvil } from './Round89';
 import { bayesOptionsOf, bayesRedShare } from './belief/BayesBelief';
 import { tuningForOpponent } from './humanProfile';
 import { Q1, Q2, q1PassR53 as q1Pass, q2Pass } from '../../scripts/acceptRound53';
+import { PERCIVAL_STANCE_OFF } from './PercivalStance';
 
 const ids = Array.from({ length: 10 }, (_, i) => `P${i + 1}`);
 const votes = (yes: readonly string[]): Record<string, boolean> => Object.fromEntries(ids.filter((id) => id !== 'P1').map((id) => [id, yes.includes(id)]));
@@ -86,17 +87,19 @@ describe('round 89 worldDM89 (roadmap Phase B: the joint (W, D, M) layer)', () =
   });
 
   it('acceptance Q1 / Q2 (round 53): recorded — Q1 still fails; Percival with the layer moves the thumbs toward 1 = Merlin and flips 8 above 1 (Q2 still fails on seat 0)', () => {
-    const base = bayesOptionsOf(T());
-    expect(q1Pass(bayesRedShare(Q1(), bayesOptionsOf(T({ worldDM89: 1, worldDM89Scope: 1 }))))).toBe(false);
+    // 站邊那一組（#678）會再動拇指的份量；這裡記的是它之前的兩層。
+    const before = (o: Partial<AgentTuning> = {}): AgentTuning => T({ ...PERCIVAL_STANCE_OFF, ...o });
+    const base = bayesOptionsOf(before());
+    expect(q1Pass(bayesRedShare(Q1(), bayesOptionsOf(before({ worldDM89: 1, worldDM89Scope: 1 }))))).toBe(false);
     const m0 = bayesRedShare(Q2(), base);
-    const m1 = bayesRedShare(Q2(), bayesOptionsOf(T({ worldDM89: 1, worldDM89Scope: 1 })));
-    const mu = bayesRedShare(Q2(), bayesOptionsOf(T({ worldDM89: 1, worldDM89Scope: 17 })));
+    const m1 = bayesRedShare(Q2(), bayesOptionsOf(before({ worldDM89: 1, worldDM89Scope: 1 })));
+    const mu = bayesRedShare(Q2(), bayesOptionsOf(before({ worldDM89: 1, worldDM89Scope: 17 })));
     const gap = (m: Map<string, number>): number => m.get('P8')! - m.get('P1')!;
     expect(gap(m1)).toBeGreaterThan(gap(m0));
     expect(q2Pass(mu)).toBe(false);
     // 2026-12-11 派西的梅林資訊（percivalMerlinInfo，預設開）：審查 #2 改成每一次提議各自對「沒資訊的基準」之後，往站長的答案（1 是梅林）推：
     // P(1 紅) 0.653 → 0.617（第一版是 0.703，往反方向）；worldDM89 打折／不打折都把 8 翻到 1 上面（Q2 的姆指部分成立；0 還不在前 4，Q2 仍不過）。
-    const noInfo = (o: Partial<AgentTuning>): Map<string, number> => bayesRedShare(Q2(), bayesOptionsOf(T({ percivalMerlinInfo: 0, ...o })));
+    const noInfo = (o: Partial<AgentTuning>): Map<string, number> => bayesRedShare(Q2(), bayesOptionsOf(before({ percivalMerlinInfo: 0, ...o })));
     expect(m0.get('P1')!).toBeLessThan(noInfo({}).get('P1')!);
     expect(gap(mu)).toBeGreaterThan(gap(noInfo({ worldDM89: 1, worldDM89Scope: 17 })));
     expect(gap(mu)).toBeGreaterThan(0);
