@@ -332,6 +332,25 @@ describe('同一條路徑、理由對得上', () => {
     expect(plainTeamFloor(obs, w)).not.toContain('差不多穩');
   }, SLOW);
 
+  it('照派成功的隊、自己不在上面：只差一點不說「明顯危險」，差到平常的下限才說；派的隊不看這個', () => {
+    const kinds: string[] = [];
+    for (const id of ['V03a 忠臣 5，強制局', 'V03b 忠臣 5，強制局']) for (const t of NAMES) {
+      const s = SPOTS.find((x) => x.id === id)!;
+      const b = spot(s.roles, s.record, s.seat);
+      const obs = observationOf(b);
+      const w = teamFloorSwap(TABLES[t], obs, ids('1230'))!;
+      const [from, to] = [chance(b, t, '1230'), chance(b, t, digits(w.to.map(seatOfId)))];
+      const low = from < FLOOR_KEY * to - 1e-9;
+      const plain = plainTeamFloor(obs, w);
+      kinds.push(`${id.slice(0, 4)} ${t} ${digits(w.to.map(seatOfId))} ${low ? 'low' : 'near'}`);
+      expect(w.why).toBe('floor');
+      expect(plain.includes('明顯危險'), plain).toBe(low);
+      expect(plain.includes('差不多穩'), plain).toBe(!low);
+      expect(plain).not.toMatch(/拇指|機會|機率|幾成|姆指|我|%|％/);
+    }
+    expect(kinds).toEqual(['V03a bot 1350 near', 'V03a human 1250 near', 'V03a practice 1250 near', 'V03b bot 1350 low', 'V03b human 1250 low', 'V03b practice 1250 low']);
+  }, SLOW);
+
   it('模擬瓦讀牌、題庫和房間裡的騎士同一個種子答一樣的隊', () => {
     for (const s of [SPOTS[0], SPOTS[2], SPOTS[9]]) {
       const b = spot(s.roles, s.record, s.seat);
