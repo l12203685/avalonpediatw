@@ -377,8 +377,7 @@ describe('理由', () => {
       ['437908', '147, 258, 346 125+, oox, 4579, 4579, 1256 480+, oooo, 0>3 x, 4579, 1260, 4790', '0'],
     ] as const) {
       const o = spot(roles, rec, seat);
-      // 機器人桌開 `missionRole56`（#678）之後本來就派 0256，不必拿掉 1260；關著的那一列才會先想派 1260，驗拿掉時說的話。
-      for (const [n, ov] of [...Object.entries(TABLES), ['bot，missionRole56 關', { missionRole56: 0 }] as const]) {
+      for (const [n, ov] of Object.entries(TABLES)) {
         const t = told(o, ov);
         const free = percivalFlowPick(tuningOf(ov), o, { copies: true })!;
         expect(t.p.copied === null, n).toBe(digits(o, free.team) === t.team);

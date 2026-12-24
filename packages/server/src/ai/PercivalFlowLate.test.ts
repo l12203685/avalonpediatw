@@ -30,6 +30,8 @@ const IDS = Array.from({ length: 10 }, (_, i) => `P${i + 1}`);
 /** 第 3–5 局的位元全開（`percivalFlowLate` = 7）；位元 8、16（不看後驗有沒有被改到、θ 代價）在 `PercivalThetaLate.test.ts`。 */
 const T = (over: Partial<AgentTuning> = {}): AgentTuning => ({ ...DEFAULT_AGENT_TUNING, percivalFlowLate: 7, ...over });
 const OFF = T({ percivalFlowLate: 0 });
+/** 幾個合成的局面是照「鐵讀法還沒進後驗」、五格還會超過四紅（`ironReadBelief`、`missionRole56`、`ironRuler`，#678）的讀法搭的：驗的是派西怎麼挑、理由怎麼說，不是哪一隊最乾淨。 */
+const READ0: Partial<AgentTuning> = { ironRuler: 0, ironReadBelief: 0, missionRole56: 0 };
 const v = (r: number, a: number, leader: string, team: string[], approved = false) => ({
   round: r, attempt: a, leader, team, approved, votes: Object.fromEntries(IDS.map((id) => [id, team.includes(id)])),
 });
@@ -145,8 +147,8 @@ describe('percivalFlowLate: the flag', () => {
       [['fail', 'success', 'success'], ['P1', 'P2'], 'P1', '兩根拇指裡1家比較像莫甘娜'],
     ] as [Q[], [string, string], string, string][]) {
       const o = obsQ(q, 'P3', thumbs);
-      const old = run(o, T({ percivalFlowLate: 1 }));
-      const now = run(o, DEFAULT_AGENT_TUNING);
+      const old = run(o, T({ percivalFlowLate: 1, ...READ0 }));
+      const now = run(o, { ...DEFAULT_AGENT_TUNING, ...READ0 });
       expect(old.team).toContain(out);
       expect(now.team).not.toContain(out);
       expect(now.team.filter((id) => !old.team.includes(id))).toHaveLength(1);
@@ -195,7 +197,7 @@ describe('R4 1:2 (red two wins, two fails needed): only whether this mission suc
 
   it('when a team as steady as the steadiest is sent instead, the text says why: its people are cleaner, or it does without the thumb', () => {
     // 兩個局面照「一份證據只算一次」（`evidenceOnce`，#678）之前的後驗搭的：要驗的是理由和換的原因對得上，不是哪一隊最穩。
-    const X = T({ evidenceOnce: 0 });
+    const X = T({ evidenceOnce: 0, ...READ0 });
     const opts = bayesOptionsOf(X);
     // 一樣穩、隊上的人比較乾淨。
     const a = obsQ(RBR, 'P2', ['P1', 'P7']);
@@ -220,7 +222,7 @@ describe('R4 1:2 (red two wins, two fails needed): only whether this mission suc
   it('a thumb may ride when that is the steadiest team (Merlin hiding does not matter if this mission fails)', () => {
     // 閘門改成連坐只算偏紅之後，拇指 1、8 有更穩而且不帶拇指的隊了；4、8 這一組還是帶一根最穩。
     const o = obsQ(RBR, 'P3', ['P4', 'P8']);
-    const p = percivalFlowPick(T(), o)!;
+    const p = percivalFlowPick(T(READ0), o)!;
     expect(p.kind).not.toBe('smooth');
     expect(p.team.includes('P4') && p.team.includes('P8')).toBe(false);
   });
@@ -228,10 +230,11 @@ describe('R4 1:2 (red two wins, two fails needed): only whether this mission suc
   it('the whole agent: the R4 1:2 team is the flow pick, and steadier than the old path', () => {
     // 閘門改成連坐只算偏紅之後，舊的路也派得到比較穩的隊（拇指 2、7：0.61 → 0.86），差距變小；5、9 這一組還差 0.1 以上。
     const o = obsQ(RBR, 'P3', ['P5', 'P9']);
-    const opts = bayesOptionsOf(T());
-    const now = new HeuristicAgent('P3', undefined, undefined, T()).act(o);
-    const old = new HeuristicAgent('P3', undefined, undefined, { ...OFF, teamFloor: 0 }).act(o);
-    expect(teamOf(now)).toEqual(sorted(percivalFlowPick(T(), o)!.team));
+    const X = T(READ0);
+    const opts = bayesOptionsOf(X);
+    const now = new HeuristicAgent('P3', undefined, undefined, X).act(o);
+    const old = new HeuristicAgent('P3', undefined, undefined, { ...OFF, ...READ0, teamFloor: 0 }).act(o);
+    expect(teamOf(now)).toEqual(sorted(percivalFlowPick(X, o)!.team));
     expect(bayesTeamRedsBelow(o, teamOf(now), 2, opts)!).toBeGreaterThan(bayesTeamRedsBelow(o, teamOf(old), 2, opts)! + 0.1);
   });
 
@@ -482,7 +485,7 @@ describe('#602：第 3 局的說明文字（關鍵局同分、強制局、只剩
   it('第 3 局 1:1 的強制局（3-5）帶拇指時：只說「強制局不分世界、不偏信」，不寫「兩根同色」、不寫「偏壞的是沒有人」', () => {
     for (const [thumbs, sent] of [[['P1', 'P8'], '8家'], [['P4', 'P9'], '9家']] as [[string, string], string][]) {
       const o = obsQ(['fail', 'success'], 'P3', thumbs, { failCount: 4 });
-      const p = percivalFlowPick(T(), o)!;
+      const p = percivalFlowPick(T(READ0), o)!;
       expect(p.worlds.forced).toBe(true);
       expect(p.kind).toBe('polarB');
       const t = percivalFlowPlain(o, p);

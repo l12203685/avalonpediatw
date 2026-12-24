@@ -66,8 +66,8 @@ const RECORDS: { roles: string; record: string; seat: string }[] = [
 ];
 
 describe('開關', () => {
-  it('預設 3、5、0；舊表都是 0；鐵讀法沒有位元 2', () => {
-    expect([DEFAULT_AGENT_TUNING.ironRuler, DEFAULT_AGENT_TUNING.ironReadBelief, DEFAULT_AGENT_TUNING.leanVoteR12, DEFAULT_AGENT_TUNING.missionRole56]).toEqual([11, 5, 0, 1]);
+  it('預設 11、5、0；舊表都是 0；鐵讀法沒有位元 2', () => {
+    expect([DEFAULT_AGENT_TUNING.ironRuler, DEFAULT_AGENT_TUNING.ironReadBelief, DEFAULT_AGENT_TUNING.leanVoteR12]).toEqual([11, 5, 0]);
     expect([LEGACY_AGENT_TUNING.ironRuler, LEGACY_AGENT_TUNING.ironReadBelief, LEGACY_AGENT_TUNING.leanVoteR12]).toEqual([0, 0, 0]);
     expect(parseTuningFlag('ironRuler')).toEqual({ ironRuler: 11 });
     expect(parseTuningFlag('ironReadBelief')).toEqual({ ironReadBelief: 5 });

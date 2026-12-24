@@ -3595,7 +3595,7 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   viewpoint53: 3, // round 53b V3P, adopted by the site owner 2026-11-20 (勝率優先; confirmed on the current defaults in round 56b)
   missionJoint56: 0,
   goLike56: 0,
-  missionRole56: 1, // 第 56 回合；2026-12-24 機器人桌也開（#678；真人桌第 57 回合就開了）
+  missionRole56: 0,
   viewpointPow53: 0.5, // round 53b V3P (with viewpoint53=3)
   blueVoteTemper57: 0, // round 57: human-table profiles only (humanProfile.ts)
   merlinPublicThumb58: 0.7, // round 58 P7, ON for bot tables by the site owner's 2026-11-23 ruling (human-table profiles set it back to 0)

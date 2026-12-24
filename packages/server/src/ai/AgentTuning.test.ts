@@ -296,7 +296,6 @@ describe('AgentTuning — flags', () => {
       'merlinReuseExact',
       'merlinReuseNorm=3',
       'merlinWithinLoyalRB=0.05', // 2026-12-16 梅林忠臣視角（PERCIVAL_CALIBRATION.md）
-      'missionRole56=1', // 任務牌分有沒有奧伯倫：機器人桌也開（#678）
       'mordredHideR1',
       'mordredSoloApprove=1',
       'mpTailWhite=1',
