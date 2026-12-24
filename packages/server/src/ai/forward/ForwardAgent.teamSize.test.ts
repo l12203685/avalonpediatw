@@ -59,7 +59,8 @@ function crashObservation(knownEvils: string[]): PlayerObservation {
       vr(1, 3, 'P3', ['P3', 'P5'], false),
       vr(1, 4, 'P1', ['P1', 'P3'], false),
       vr(1, 5, 'P4', ['P4', 'P5'], true),
-      vr(2, 1, 'P5', ['P5', 'P4', 'P2'], true),
+      // 五人局三個人的隊：不在隊上的好人知道裡面一定有紅，不會贊成（鐵邏輯閘門會把外白讀成紅），所以只有隊上三票。
+      { ...vr(2, 1, 'P5', ['P5', 'P4', 'P2'], true), votes: { P1: false, P2: true, P3: false, P4: true, P5: true } },
       vr(3, 1, 'P2', ['P2', 'P1'], false),
       vr(3, 2, 'P3', ['P3', 'P1'], false),
       vr(3, 3, 'P1', ['P1', 'P2'], false),

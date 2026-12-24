@@ -41,7 +41,7 @@ import { AHEAD_LABEL, machineStats, SOURCE_LABEL, spectrumMachine, type MachineS
 import { classOf, ruleVector, teamViolates } from '../src/ai/consensus/ConsensusTeam';
 import { strongPool, type RatingRow } from '../src/ai/infl/strongCohort';
 import { ironProviderRB, setIronProviderRB, verdictsFromIronRead, type IronReadLike } from '../src/ai/consensus/ironInterface';
-import { ironRead } from '../src/ai/IronRead';
+import { ironRead, viewerOptions } from '../src/ai/IronRead';
 
 const argv = process.argv.slice(2);
 const arg = (name: string): string | undefined => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : undefined; };
@@ -521,7 +521,7 @@ async function plugIron(): Promise<void> {
 function partIronCompare(out: string): void {
   const ext = ironProviderRB();
   if (!ext) throw new Error('--part ironcompare needs a module (not --internal)');
-  if (!ironModule) ironModule = (h): IronReadLike => ironRead(h, { lean: true, knownGood: h.myTeam === 'good' ? [h.myPlayerId] : [] });
+  if (!ironModule) ironModule = (h): IronReadLike => ironRead(h, viewerOptions(h));
   const t = tuning();
   const opts = bayesOptionsOf(t);
   const optsKey = describeAgentTuning(t);
@@ -552,8 +552,8 @@ function partIronCompare(out: string): void {
     // 讀法清單（每一條當成事實的讀法一次；V-OVER 是閘門）
     const raw = ironModule!(pub);
     for (const r of raw.violations) {
-      if (r.status !== 'applied' && r.status !== 'lean' && r.rule !== 'V-OVER') continue;
-      const k = r.rule === 'V-OVER' ? 'V-OVER' : r.rule === 'R-CHAIN' ? 'R-CHAIN' : r.cascade ? '連坐讀' : '直接讀';
+      if (r.status !== 'applied' && r.status !== 'lean' && r.status !== 'yield' && r.rule !== 'V-OVER') continue;
+      const k = r.rule === 'V-OVER' ? 'V-OVER' : r.status === 'yield' ? '讓位' : r.rule === 'R-CHAIN' ? 'R-CHAIN' : r.cascade ? '連坐讀' : r.status === 'lean' ? '隊內白' : '直接讀';
       inc(byRead, k, isRed(r.seat));
     }
     for (const s of m.seats.values()) {
@@ -596,7 +596,7 @@ function partThreeRed(out: string): void {
     const leanSeats = [...new Set(r.violations.filter((v) => v.status === 'lean').map((v) => v.seat))];
     for (const v of r.violations) {
       if (v.status !== 'lean') continue;
-      const k = v.rule === 'R-CHAIN' && !v.cascade ? 'R-CHAIN' : '連坐讀';
+      const k = v.cascade ? '連坐讀' : v.rule === 'R-CHAIN' ? 'R-CHAIN' : '隊內白';
       const c = byRule[k] ?? (byRule[k] = { n: 0, red: 0 }); c.n++; if (isRed(v.seat)) c.red++;
     }
     flip.voided += r.violations.filter((v) => v.status === 'disputed').length;
