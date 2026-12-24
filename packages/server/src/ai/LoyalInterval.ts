@@ -25,7 +25,7 @@ import { AVALON_CONFIG } from '@avalon/shared';
 import type { AgentTuning } from './AgentTuning';
 import type { AgentAction, PlayerObservation } from './types';
 import { bayesOptionsOf, bayesWorlds } from './belief/BayesBelief';
-import { cleanUnderLikely, INTERVAL_PATH, INTERVAL_SAFE_CLEAN, intervalBoundText, intervalPick, intervalPlain, intervalSeats, intervalSideText, intervalView, type IntervalBranches, type IntervalCandidate, type IntervalPickResult, type IntervalPosterior, type IntervalView } from './belief/intervalView';
+import { cleanUnderLikely, INTERVAL_FAR, INTERVAL_PATH, INTERVAL_SAFE_CLEAN, INTERVAL_TIE_TOL, intervalBoundText, intervalPick, intervalPlain, intervalSeats, intervalSideText, intervalView, type IntervalBranches, type IntervalCandidate, type IntervalPickResult, type IntervalPosterior, type IntervalView } from './belief/intervalView';
 import { keepOwnTeamApprove488 } from './GoodLeadConsistent';
 import { isGoodReuseExact } from './GoodReuseExact';
 import { ironTeamBreach } from './IronGate';
@@ -67,7 +67,7 @@ export const LOYAL_INTERVAL_VOTE_FAR = 0.5;
  * （Edward〈平滑〉：好人決策要平滑容錯、忠臣視角說得通；拆掉成功的隊、帶更可疑的人反而說不通）。
  * 2026-12-17 自對戰：只照「守住兩條路」挑，忠臣在第 2 局第 1 局成功之後只有 7 成留著成功的三個人、帶紅的比例 65%（關掉方法時 56%）。
  */
-export const LOYAL_INTERVAL_BOLD = 1.5;
+export const LOYAL_INTERVAL_BOLD = INTERVAL_FAR;
 
 export interface LoyalIntervalPick {
   team: string[];
@@ -76,6 +76,12 @@ export interface LoyalIntervalPick {
   /** 容錯的例外（`LOYAL_INTERVAL_BOLD`）：派的隊只在 `bold.side` 那條路上不乾淨（`certain` = 那條路上一定有壞人）。 */
   bold?: { side: 'low' | 'high'; certain: boolean };
   post: IntervalPosterior;
+  /** 強制局、有一方兩勝、第 5 局（位元 32 才會走到）。 */
+  late: boolean;
+  /** 不能派的隊，而能派的隊也差不多穩：替分不出的一對選邊（位元 16）；第 1 局照抄前面隊長的隊、或整隊反過來（位元 8）。 */
+  barred: (team: readonly string[]) => boolean;
+  /** 因為分不出、兩個都不帶的那幾對（沒有 = 空）。 */
+  pairs: string[][];
 }
 
 /** 這一步真的把隊換掉的原因（決定的當下記的，說明照它寫）。 */
@@ -140,11 +146,8 @@ function loyalIntervalState(obs: PlayerObservation, bits = 0): boolean {
   if (round < 2 && (bits & LOYAL_INTERVAL_ROUND1) === 0) return false;
   if ((obs.failCount ?? 0) >= 4 && !late) return false;
   if (late) return true;
-  const done = obs.questResults ?? [];
-  const wins = done.filter((r) => r === 'success').length;
-  const fails = done.filter((r) => r === 'fail').length;
   // 好人兩勝（藏梅林放第一）、紅方兩勝（只看開不開藍）照舊：wiki-207，派西也一樣不走。
-  return wins < 2 && fails < 2;
+  return !someTwoWins(obs);
 }
 
 /** 所有帶自己的隊（不帶確定紅、不違反鐵邏輯）；`withMe` = false：所有隊（投票時比「我會派的隊」用，隊長的隊不一定有我）。 */
@@ -189,12 +192,24 @@ function placeHash(obs: PlayerObservation, team: readonly string[]): number {
   return h;
 }
 
-/** 新位元開著時多守的：這一局被否決過的隊不再派一次（強制局不在此限）；紅藍紅、紅方兩勝的第 4 局照 `r4KeepGuard`。 */
+/** 有一方兩勝。 */
+function someTwoWins(obs: PlayerObservation): boolean {
+  const done = obs.questResults ?? [];
+  return done.filter((r) => r === 'success').length >= 2 || done.filter((r) => r === 'fail').length >= 2;
+}
+
+/** 湖說壞人的那一對（說的人、被說的人）：一定有一個壞人，公開資訊分不出是誰（wiki-57〈無奈區間〉）。有自己、或有人已經證明是紅的不算。 */
+function lakePairs(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation): string[][] {
+  const bar = provenRedBar(tuning, obs);
+  return (obs.lakeHistory ?? []).filter((l) => l.declaredClaim === 'evil').map((l) => [l.holderId, l.targetId])
+    .filter((p) => !p.includes(obs.myPlayerId) && !p.some((id) => bar.includes(id)));
+}
+
+/** 新位元開著時多守的：紅藍紅、紅方兩勝的第 4 局照 `r4KeepGuard`。 */
 function pickGuard(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, sent: readonly string[] | null): (t: readonly string[]) => boolean {
   if ((bitsOf(tuning) & NEW_BITS) === 0) return () => true;
-  const said = (obs.failCount ?? 0) >= 4 ? [] : (obs.voteHistory ?? []).filter((v) => v.round === (obs.currentRound ?? 1)).map((v) => v.team);
   const keep = sent ? r4KeepGuard(tuning as Readonly<AgentTuning>, obs, sent, bayesOptionsOf(tuning), 0) : null;
-  return (t) => !said.some((x) => sameTeam(x, t)) && (keep === null || keep(t));
+  return (t) => keep === null || keep(t);
 }
 
 /** 區間判斷法挑的隊（沒有可以分的群組 = null）。`sent`：前面步驟的隊（第 4 局的規則拿它比）。 */
@@ -212,30 +227,41 @@ export function loyalIntervalPick(tuning: Readonly<Partial<AgentTuning>>, obs: P
   const branches: IntervalBranches = { anchors: (bits & LOYAL_INTERVAL_ANCHORS) !== 0, leaders: (bits & LOYAL_INTERVAL_ROUND1) !== 0, sources: (bits & LOYAL_INTERVAL_FOUR) !== 0 };
   const view = intervalView(post, obs, { teams, need, branches });
   if (!view.primary) return null;
-  // 第 1 局回應那位隊長：至少留他或他隊上的一個人，不整隊反過來（照抄的隊上面已經擋掉）。
+  // 第 1 局回應那位隊長：至少留他或他隊上的一個人，不整隊反過來。
   const g = view.primary.group;
   const answers = (t: readonly string[]): boolean => g.kind !== 'leader' || t.some((id) => id !== obs.myPlayerId && (id === g.leader || g.team.includes(id)));
   const seatOrder = (t: readonly string[]): string => t.map((id) => obs.allPlayerIds.indexOf(id)).sort((a, b) => a - b).map((n) => String.fromCharCode(65 + n)).join('');
   // 同分時不用亂數：新位元開著照相對位置打散，關著照舊（座位序）。
   const order = (bits & NEW_BITS) !== 0 ? (t: readonly string[]): string => `${String(placeHash(obs, t)).padStart(10, '0')}${seatOrder(t)}` : seatOrder;
-  const cands: IntervalCandidate[] = teams.filter(answers).map((team) => ({ team, byPath: view.cleanIn(team) }));
-  const result = intervalPick(view, cands, (a, b) => order(a.team) < order(b.team), { safe: view.safe, ownTeams: (bits & LOYAL_INTERVAL_EVEN) !== 0 });
+  // 分不出的一對留著「兩個裡一個」：不選邊的隊差不多穩時，不為了選邊帶其中一個（也不把已經定下來的區間翻掉去湊）。
+  const pairs = (bits & LOYAL_INTERVAL_FOUR) !== 0 ? lakePairs(tuning, obs) : [];
+  const takes = (t: readonly string[]): boolean => pairs.some((q) => q.some((id) => t.includes(id)));
+  const bestOf = (ts: readonly (readonly string[])[]): number => Math.max(0, ...ts.map((t) => intervalOverallClean(view, t)));
+  const apart = pairs.length > 0 && bestOf(teams.filter((t) => !takes(t))) >= bestOf(teams) * (1 - INTERVAL_TIE_TOL) - 1e-12;
+  const copied = g.kind === 'leader' ? (obs.voteHistory ?? []).filter((v) => v.round === 1).map((v) => v.team) : [];
+  const fresh = (t: readonly string[]): boolean => answers(t) && !copied.some((x) => sameTeam(x, t));
+  const all = g.kind === 'leader' ? teamsWithMe(tuning, obs, size) : teams;
+  const reply = g.kind === 'leader' && bestOf(all.filter(fresh)) >= bestOf(all) * (1 - INTERVAL_TIE_TOL) - 1e-12;
+  const barred = (t: readonly string[]): boolean => (apart && takes(t)) || (reply && !fresh(t));
+  const late = round >= 5 || (obs.failCount ?? 0) >= 4 || someTwoWins(obs);
+  const cands: IntervalCandidate[] = teams.filter((t) => !barred(t)).map((team) => ({ team, byPath: view.cleanIn(team) }));
+  const result = intervalPick(view, cands, (a, b) => order(a.team) < order(b.team), { safe: view.safe, ownTeams: (bits & LOYAL_INTERVAL_EVEN) !== 0, late });
   if (!result) return null;
   // 容錯的例外（`LOYAL_INTERVAL_BOLD`）：方法挑的隊守住兩條路時，找只在一條路上沒守住（一定或幾乎一定有壞人）、兩條路一起看可靠得多的隊。
   // 方法挑的隊自己沒守住（沒有守得住的隊）時不用例外：那時沒有「守住兩條路的隊」可以比。
-  if (!view.safe(result.pick.team)) return { team: [...result.pick.team], view, result, post };
+  if (!view.safe(result.pick.team)) return { team: [...result.pick.team], view, result, post, late, barred, pairs: apart ? pairs : [] };
   // 和投票同一個基準：守得住兩條路的隊裡兩條路一起看最可靠的那一隊（不只方法挑的那一隊）。
-  const floor = bestSafeOverall(view, cands.map((c) => c.team)) * LOYAL_INTERVAL_BOLD - 1e-12;
+  const floor = bestSafeOverall(view, cands.map((c) => c.team)) * (late ? 1 : LOYAL_INTERVAL_BOLD) - 1e-12;
   let bold: { c: IntervalCandidate; e: number; b: { side: 'low' | 'high'; certain: boolean } } | null = null;
   for (const c of cands) {
     const b = intervalBoldSide(view, c.team);
     if (!b) continue;
     const e = intervalOverallClean(view, c.team);
-    if (e < floor) continue;
+    if (e < floor || (late && e <= intervalOverallClean(view, result.pick.team) + 1e-12)) continue;
     if (!bold || e > bold.e + 1e-12 || (Math.abs(e - bold.e) <= 1e-12 && order(c.team) < order(bold.c.team))) bold = { c, e, b };
   }
-  if (bold) return { team: [...bold.c.team], view, result, bold: bold.b, post };
-  return { team: [...result.pick.team], view, result, post };
+  if (bold) return { team: [...bold.c.team], view, result, bold: bold.b, post, late, barred, pairs: apart ? pairs : [] };
+  return { team: [...result.pick.team], view, result, post, late, barred, pairs: apart ? pairs : [] };
 }
 
 /** 送出前最後檢查（位元 16）：`team` 在最說得通的幾組四壞裡每一組都有壞人時，換成有一組整隊全好、最可能過的隊。不用換 = null。 */
@@ -319,12 +345,14 @@ export function loyalIntervalSwapPlain(obs: PlayerObservation, s: LoyalIntervalS
 
 /** 原本的隊照區間判斷法說得通：守住不變量，而且在走的那條路上的乾淨 ≥ (1 − `LOYAL_INTERVAL_VOTE_NEAR`) × 方法挑的隊。 */
 export function loyalIntervalKeeps(p: LoyalIntervalPick, team: readonly string[]): boolean {
-  if (team.length !== p.team.length) return false;
+  if (team.length !== p.team.length || p.barred(team)) return false;
   // 容錯的例外：原本的隊不帶要避開的人、兩條路一起看和方法挑的隊差不多乾淨 → 留著。
   if (p.bold) return (p.view.safe(team) || intervalBoldSide(p.view, team) !== null) && intervalOverallClean(p.view, team) >= intervalOverallClean(p.view, p.team) * (1 - LOYAL_INTERVAL_VOTE_NEAR) - 1e-12;
   if (!p.view.safe(team)) return false;
+  // 分岔點是某幾家的身分（k = 0），或這一局輸不起（`p.late`）：換上的隊兩條路合起來沒有比較穩，就不為了走到底而換。
+  if ((p.late || p.view.primary?.group.k === 0) && intervalOverallClean(p.view, team) >= intervalOverallClean(p.view, p.team) - 1e-12) return true;
   // 兩條路差不多可能：方法比的是兩條路合起來，原本的隊也照同一個數比。
-  if (p.result.because === 'even') return intervalOverallClean(p.view, team) >= intervalOverallClean(p.view, p.team) * (1 - LOYAL_INTERVAL_VOTE_NEAR) - 1e-12;
+  if (p.result.because !== 'same' && p.result.because !== 'likely') return intervalOverallClean(p.view, team) >= intervalOverallClean(p.view, p.team) * (1 - LOYAL_INTERVAL_VOTE_NEAR) - 1e-12;
   const j = p.result.side === 'low' ? 0 : 1;
   const best = p.view.cleanIn(p.team)[j];
   return p.view.cleanIn(team)[j] >= best * (1 - LOYAL_INTERVAL_VOTE_NEAR) - 1e-12;
@@ -338,16 +366,21 @@ export function loyalIntervalPlain(obs: PlayerObservation, p: LoyalIntervalPick)
     const extra = p.result.pick.team.filter((id) => !p.team.includes(id));
     const why = extra.length > 0 ? `要帶${intervalSeats(obs, extra)}` : '';
     return `忠臣照區間判斷：${intervalPlain(obs, p.view, null, null)}。守住兩條路的隊是${intervalSeats(obs, p.result.pick.team)}${why ? `，${why}` : ''}；`
-      + `${intervalSeats(obs, p.team)}只有在${intervalSideText(obs, g, p.bold.side)}時${p.bold.certain ? '一定' : '幾乎一定'}有壞人，兩條路一起看比守得住兩條路的隊可靠得多，派${intervalSeats(obs, p.team)}`;
+      + `${intervalSeats(obs, p.team)}只有在${intervalSideText(obs, g, p.bold.side)}時${p.bold.certain ? '一定' : '幾乎一定'}有壞人，兩條路一起看比守得住兩條路的隊可靠${p.late ? '，這一局輸不起' : '得多'}，派${intervalSeats(obs, p.team)}`;
   }
-  return `忠臣照區間判斷：${intervalPlain(obs, p.view, p.result, p.team)}${fourRedsText(obs, p)}`;
+  return `忠臣照區間判斷：${intervalPlain(obs, p.view, p.result, p.team)}${pairsText(obs, p)}${fourRedsText(obs, p)}`;
 }
+
+/** 分不出的一對。 */
+const pairsText = (obs: PlayerObservation, p: LoyalIntervalPick): string => p.pairs.map((q) => `。${intervalSeats(obs, q)}一定有一個壞人、分不出是誰，兩個都先不帶`).join('');
 
 /** 走的那條路四個壞人放在哪裡（只有位元 16 以後的分岔點才寫：一塊一塊數，加起來四個）。 */
 function fourRedsText(obs: PlayerObservation, p: LoyalIntervalPick): string {
   const kind = p.view.primary?.group.kind;
   if (kind === undefined || kind === 'anchor' || kind === 'white' || kind === 'team') return '';
   const { parts } = p.view.branchReds(p.result.side);
+  // 只有一塊（第 1 局還沒有任何任務）等於沒說。
+  if (parts.length < 3) return '';
   const has = parts.filter((x) => x.reds > 0).map((x) => `${intervalSeats(obs, x.seats)}${['', '一', '兩', '三', '四'][x.reds]}個`);
   return has.length > 0 ? `。這條路上四個壞人最說得通的放法：${has.join('、')}` : '';
 }

@@ -423,6 +423,8 @@ function intervalViewCore(
   const safe = (team: readonly string[]): boolean => {
     if (!clear(team)) return false;
     const c = cleanIn(team);
+    // 分岔點是「這幾家是不是好人」（k = 0）：帶他的隊在另一條路上本來就一定有壞人，那不是極化，是照這條路走到底；只要有一條路上還可能乾淨。
+    if (P.g.k === 0) return (liveLo && c[0] >= INTERVAL_SAFE_CLEAN) || (liveHi && c[1] >= INTERVAL_SAFE_CLEAN);
     return (!liveLo || c[0] >= INTERVAL_SAFE_CLEAN) && (!liveHi || c[1] >= INTERVAL_SAFE_CLEAN);
   };
   const branchReds = (side: 'low' | 'high'): BranchReds => redsOf(post, side === 'low' ? P.lo : P.hi, P.g.members, anchors, ids, me, prob);
@@ -596,8 +598,9 @@ export interface IntervalPickResult<T extends IntervalCandidate> {
   side: 'low' | 'high';
   /** 兩條路各自提出的隊（每條路上最好、而且每條路都不差的隊；那條路份量不夠 = null）。 */
   proposals: [T | null, T | null];
-  /** 'likely' = 照比較重的那條路；'same' = 兩條路提同一隊；'even' = 兩條路差不多可能，在兩條路自己的隊裡挑兩條路合起來比較穩的。 */
-  because: 'likely' | 'same' | 'even';
+  /** 'likely' = 照比較重的那條路；'same' = 兩條路提同一隊；'even' = 兩條路差不多可能，而且比較輕的那條路的隊兩條路合起來明顯比較穩 → 派它；
+   *  'far' = 走的那條路比較可能，但比較輕的那條路的隊兩條路合起來穩得多（`INTERVAL_FAR`；分岔點是身分時）；'late' = 這一局輸不起，派兩條路合起來比較穩的。 */
+  because: 'likely' | 'same' | 'even' | 'far' | 'late';
   /** 那條路的隊、再因為容錯／光譜／公開紀錄換掉之前的隊（沒換 = null）。 */
   from: T | null;
   /** 換隊的原因（說明用）。 */
@@ -608,6 +611,8 @@ export interface IntervalPickResult<T extends IntervalCandidate> {
 export const INTERVAL_TIE_TOL = 0.15;
 /** S8：容錯（最差那條路的分數）至少要多這麼多才換（和 C7 一樣）。 */
 export const INTERVAL_ROBUST_GAIN = 0.05;
+/** 一支隊兩條路合起來看要比照方法挑的隊穩這麼多倍，才不照比較重的那條路（忠臣 `LOYAL_INTERVAL_BOLD`、分岔點是身分時都用它）。 */
+export const INTERVAL_FAR = 1.5;
 /** S8：光譜只在分數差 2% 以內時決定。 */
 export const INTERVAL_SPECTRUM_TOL = 0.02;
 
@@ -625,7 +630,7 @@ export function intervalPick<T extends IntervalCandidate>(
   pool: readonly T[],
   better: (a: T, b: T) => boolean,
   /** `ownTeams`：兩條路差不多可能時只在兩條路自己的隊裡挑，不為了容錯換成第三支（兩條路的人湊成的隊）。 */
-  opts: { support?: (team: readonly string[]) => number; safe?: (team: readonly string[]) => boolean; ownTeams?: boolean } = {},
+  opts: { support?: (team: readonly string[]) => number; safe?: (team: readonly string[]) => boolean; ownTeams?: boolean; late?: boolean } = {},
 ): IntervalPickResult<T> | null {
   if (pool.length === 0 || !view.primary) return null;
   const wl = view.primary.low.weight;
@@ -650,14 +655,16 @@ export function intervalPick<T extends IntervalCandidate>(
   }
   const likely = wh > wl ? 1 : 0;
   const [p0, p1] = proposals;
-  const even = opts.ownTeams === true && p0 !== null && p1 !== null && p0 !== p1 && Math.max(wl, wh) < INTERVAL_PATH;
-  // 差不多可能：比兩支隊兩條路合起來多穩；一樣穩看比較差的那條路，再一樣才照比較重的那條路。
+  // 差不多可能：比兩支隊兩條路合起來多穩；差在 `INTERVAL_TIE_TOL` 以內算一樣穩，照比較重的那條路。一條路比較可能就照它走到底，
+  // 只有分岔點是「這幾家是不是好人」、另一支隊兩條路合起來穩得多時例外；輸不起的局（`late`）只看哪一支比較穩。
+  const [flipWhy, times]: ['late' | 'even' | 'far', number] = opts.late ? ['late', 1]
+    : Math.max(wl, wh) < INTERVAL_PATH ? ['even', opts.ownTeams ? 1 / (1 - INTERVAL_TIE_TOL) : Infinity]
+      : ['far', view.primary.group?.k === 0 ? INTERVAL_FAR : Infinity];
   const other = proposals[1 - likely];
   const mine = proposals[likely];
-  const flip = even && other !== null && mine !== null
-    && (avg(other) > avg(mine) + 1e-9 || (Math.abs(avg(other) - avg(mine)) <= 1e-9 && worst(other) > worst(mine) + 1e-9));
+  const flip = other !== null && mine !== null && other !== mine && avg(other) > avg(mine) * times + 1e-9;
   const side = !mine || flip ? 1 - likely : likely;
-  const because: IntervalPickResult<T>['because'] = p0 && p1 && p0 === p1 ? 'same' : even ? 'even' : 'likely';
+  const because: IntervalPickResult<T>['because'] = p0 && p1 && p0 === p1 ? 'same' : flip ? flipWhy : 'likely';
   const top = proposals[side]!;
   const cmp = onPath(side);
   let pick = top;
@@ -770,7 +777,7 @@ export function intervalPlain(
     : g.kind === 'white'
       ? `${intervalSeats(obs, g.members)}一起外白${g.round}-${g.attempt}的${digits(obs, g.team)}`
       : `${seat1(obs, g.leader)}派過${g.round}-${g.attempt}的${digits(obs, g.team)}`;
-  parts.push(`區間：${tie}，照${g.k > 0 ? `${intervalSeats(obs, g.members)}有幾壞` : `${intervalSideText(obs, g, 'low')}還是${intervalSideText(obs, g, 'high').replace(intervalSeats(obs, g.members), '')}`}分兩條路`);
+  parts.push(`區間：${tie}，照${g.k > 0 ? `${intervalSeats(obs, g.members)}有幾壞` : `${intervalSideText(obs, g, 'low')}還是${intervalSideText(obs, g, 'high').replace(intervalSeats(obs, g.members), '').replace(/^是/, '')}`}分兩條路`);
   const leanTxt = (iv: Interval): string => {
     const flips = view.flips.map((x) => x.seat);
     // 翻轉的人兩條路都寫（份量重的那條路離整體近，`leans` 不一定有他）。
@@ -812,7 +819,8 @@ export function intervalPlain(
       : once !== null && w >= INTERVAL_PATH && once < INTERVAL_PATH
         ? `${sideTxt}這條路比較重，但有一部分份量是同一個動作被讀了好幾次${dupTxt}；每個動作只算一次時，兩條路差不多可能`
         : w >= INTERVAL_PATH ? `${sideTxt}這條路比較可能` : `兩條路差不多可能，${sideTxt}這條路稍微重一點`;
-    if (pick.because === 'even') parts.push(`兩條路差不多可能：${intervalSeats(obs, (pick.from ?? pick.pick).team)}兩條路合起來看比較穩`);
+    const flipHead = pick.because === 'even' ? '兩條路差不多可能' : pick.because === 'late' ? '這一局輸不起，不管哪條路比較可能' : pick.because === 'far' ? `${intervalSideText(obs, g, pick.side === 'low' ? 'high' : 'low')}這條路比較可能，但那條路的隊也不穩` : '';
+    if (flipHead) parts.push(`${flipHead}：${intervalSeats(obs, (pick.from ?? pick.pick).team)}兩條路合起來看比較穩`);
     else if (pick.because !== 'same') parts.push(`${likelyTxt}，照這條路走`);
     const from = pick.from;
     const head = `派${intervalSeats(obs, from ? from.team : team)}`;

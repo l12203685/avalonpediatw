@@ -66,8 +66,8 @@ const mk = (team: string[], score: number, kind: PercivalScored['kind'] = 'smoot
   ({ team, kind, clean: [0, 0], whole: 0, bonus: 1, score, fromCommon });
 
 describe('switch: percivalFlowLead bits (sixth round)', () => {
-  it('default 63 = on 1 ＋ commit 2 ＋ approvability 4 ＋ public tie-break 8 ＋ fault-tolerant 16 ＋ interval method 32 (2026-12-16; sixth round was 31); loyalFlowView bit 4 stays off', () => {
-    expect(DEFAULT_AGENT_TUNING.percivalFlowLead).toBe(1 | PERCIVAL_FLOW_COMMIT | PERCIVAL_FLOW_GATE | PERCIVAL_FLOW_EXPLAIN | PERCIVAL_FLOW_ROBUST | 32);
+  it('default 127 = on 1 ＋ commit 2 ＋ approvability 4 ＋ public tie-break 8 ＋ fault-tolerant 16 ＋ interval method 32 ＋ newer branch points 64 (2026-12-16; sixth round was 31); loyalFlowView bit 4 stays off', () => {
+    expect(DEFAULT_AGENT_TUNING.percivalFlowLead).toBe(1 | PERCIVAL_FLOW_COMMIT | PERCIVAL_FLOW_GATE | PERCIVAL_FLOW_EXPLAIN | PERCIVAL_FLOW_ROBUST | 32 | 64);
     expect(DEFAULT_AGENT_TUNING.loyalFlowView & 4).toBe(0);
   });
 });

@@ -451,11 +451,14 @@ describe('exactPick53 3：實際路徑與網站的「為什麼」', () => {
   });
   it('第 3 局 1:1、區間判斷法再換（照派的 1、3、7、8 精確挑隊留著 → 區間判斷法 0、1、7、8；1 和 3 差不多乾淨，1 只換掉 6 = 鐵咬之後 1 那一隊略好）：「為什麼」說是區間判斷法', () => {
     const o = R3_REPLACED();
+    // 2026-12-24 起預設（127）覺得兩隊一樣穩、不換；換隊的說明釘在位元 1、2。
+    const T3 = { ...D(), loyalInterval: 3 };
     const resend = { type: 'team_select' as const, teamIds: ['P1', 'P3', 'P7', 'P8'] };
-    const exact = exactPick53Team(D(), o, resend);
+    const exact = exactPick53Team(T3, o, resend);
     expect(exact).toBe(resend);
-    expect(seats((loyalIntervalTeam(D(), o, exact, { record: false }) as { teamIds: string[] }).teamIds)).toBe('0178');
-    const { real, agent } = run(o, D(), 'r53-repl');
+    expect(seats((loyalIntervalTeam(D(), o, exact, { record: false }) as { teamIds: string[] }).teamIds)).toBe('1378');
+    expect(seats((loyalIntervalTeam(T3, o, exact, { record: false }) as { teamIds: string[] }).teamIds)).toBe('0178');
+    const { real, agent } = run(o, T3, 'r53-repl');
     expect(seats((real as { teamIds: string[] }).teamIds)).toBe('0178');
     const why = replayRule(o, agent, real, { forwardActive: true });
     expect(why?.mismatch).toBe(false);
