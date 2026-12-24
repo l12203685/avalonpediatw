@@ -19,6 +19,7 @@ import { answerScenario, buildScenario, observationOf, seatChar, type BuiltScena
 import type { AgentAction, PlayerObservation } from './types';
 
 const SLOW = 180_000;
+const FLOOR_KEY = 0.85;
 const TABLES: Record<string, AgentTuning> = {
   bot: DEFAULT_AGENT_TUNING,
   human: { ...DEFAULT_AGENT_TUNING, ...overridesForTable('avgHuman') },
@@ -30,6 +31,11 @@ const NAMES = Object.keys(TABLES);
 const spot = (roles: string, record: string, seat?: string): BuiltScenario => buildScenario({
   id: 'floor', cls: 'floor', title: '', source: '', roles, record: record.split(',').map((x) => x.trim()), ask: { kind: 'team', ...(seat ? { seat } : {}) }, expect: [],
 } as ScenarioFixture);
+/** 真人牌譜：派西前面挑的隊帶著還分不清的拇指，換掉它不是因為明顯危險（真人桌）。 */
+const PERCIVAL_THUMB = [
+  { id: '3-2', roles: '570123', record: '126, 260, 368, 459, 589, ooo, 1269, 2378, 4589, 3589, 5890, ooox, 0>4 o, 1259' },
+  { id: '3-3', roles: '182039', record: '168, 235, 370, 460, 456, ooo, 1456, 4567, 1478, 1456 29+ 4-, 4560, ooox, 0>4 o, 1456 45-, 2359' },
+];
 const digits = (seats: readonly number[]): string => [...seats].sort((a, b) => a - b).map(seatChar).join('');
 const ids = (team: string): string[] => [...team].map((c) => seatId(c === '0' ? 10 : Number(c)));
 const sent = (b: BuiltScenario, table: string, over: Partial<AgentTuning> = {}): string => digits(answerScenario(b, { ...TABLES[table], ...over }, '').team!);
@@ -76,6 +82,15 @@ describe('百科與牌譜的局面', () => {
   it('wiki-207 八：345 和 3450 都過了，忠臣 1 在一般的 3-1 照派 3450（站長 11/03）', () => {
     const b = spot('672984', '147, 258, 369, 470, 345, ooo, 3456, 3457, 3458, 3459, 3450, oooo, 0>4 o', '1');
     for (const t of NAMES) expect(sent(b, t)).toBe('3450');
+  }, SLOW);
+
+  it('練習房的拆車比例只管一般提議：第 5 局第 1 局的隊沒帶滿時，一樣守 0.85（真人牌譜）', () => {
+    const b1 = spot('941360', '147, 269, 367, 469 2+, 567, ooo, 5678 1+, 1567 6-, 3567 148+, ooox, 0>2 o, 2569 6-, 2560, 1368 6-, 4560 2+, 3568, ooox, 2>9 x, 14568 56-, 25678 78-, 25678 0+ 8-, 25678 0+, ooooo, 9>3 o', '8');
+    const b2 = spot('201658', '147 6+, 238, 348, 478, 357, ooo, 1467, 1467, 3578 7-, 3579, 3570, ooox, 0>6 o, 1357 2+ 7-, 1357 2+ 37-, 1367, 1467 30+, ooxx, 6>9 o, 23578 4+ 8-, 23689 238-, 23578 4+ 8-, 34589 3-, 23589, oooox, 9>2 x, 35690 3569-, 13589 20+ 359-, 12578 1578-', '3');
+    expect(sent(b1, 'practice')).toBe('25678');
+    const team = sent(b2, 'practice');
+    expect(team).not.toBe('34589');
+    expect(chance(b2, 'practice', team)).toBeGreaterThanOrEqual(FLOOR_KEY * chance(b2, 'practice', '35789'));
   }, SLOW);
 
   it('第 1、2 局的一般提議不歸這裡管；強制局才管', () => {
@@ -281,6 +296,35 @@ describe('隨機的合法局面', () => {
 });
 
 describe('同一條路徑、理由對得上', () => {
+  it('派西：只有會過的機會真的低到下限才說「明顯危險」；差的只是拇指的代價時說拇指', () => {
+    const kinds = new Set<string>();
+    for (const s of [...PERCIVAL_THUMB, ...SPOTS.filter((x) => x.roles && x.id.includes('派西'))]) {
+      const b = spot(s.roles, s.record, 'seat' in s ? s.seat : undefined);
+      const obs = observationOf(b);
+      expect(obs.myRole, s.id).toBe('percival');
+      const stake = roundStake(obs);
+      const floor = !stake.key ? 0.8 : 0.9;
+      const others = obs.allPlayerIds.filter((id) => id !== obs.myPlayerId);
+      const size = ON_TEAM[obs.currentRound - 1];
+      const thumbs = obs.knownWizards ?? [];
+      // 帶一根拇指的每一種隊當作前面步驟挑的隊。
+      const rest = others.filter((id) => !thumbs.includes(id));
+      const froms = thumbs.flatMap((x) => rest.flatMap((_, i) => [[obs.myPlayerId, x, ...[...rest.slice(i), ...rest.slice(0, i)].slice(0, size - 2)]]));
+      for (const from of [ids(sent(b, 'human', { teamFloor: 0 })), ...froms]) {
+        const w = teamFloorSwap(TABLES.human, obs, from);
+        if (w?.why !== 'floor') continue;
+        const p = (t: readonly string[]): number => safeChance(obs, t, stake.need, bayesOptionsOf(TABLES.human)) ?? 0;
+        const low = p(from) < floor * p(w.to) - 1e-9;
+        const plain = plainTeamFloor(obs, w);
+        kinds.add(low ? 'low' : 'thumb');
+        expect(plain.includes('明顯危險'), `${s.id} ${plain}`).toBe(low);
+        if (!low) { expect(plain).toContain('差不多穩'); expect(plain).toContain('梅林比較藏得住'); }
+        expect(plain).not.toMatch(/機會|機率|幾成|姆指|我|%|％/);
+      }
+    }
+    expect([...kinds].sort()).toEqual(['low', 'thumb']);
+  }, SLOW);
+
   it('模擬瓦讀牌、題庫和房間裡的騎士同一個種子答一樣的隊', () => {
     for (const s of [SPOTS[0], SPOTS[2], SPOTS[9]]) {
       const b = spot(s.roles, s.record, s.seat);

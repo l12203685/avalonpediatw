@@ -220,6 +220,9 @@ export function buildSlashCommands(): Array<Pick<SlashCommandBuilder, 'toJSON'>>
       .setDescription('模擬瓦：公布角色、對答案 / Reveal roles')
       .addStringOption((o) =>
         o.setName(SIM_OPTIONS.KNIGHT).setDescription('選填：看哪一位 AI騎士 會派什麼，例如 ED、藿藿（不填 = 百科）/ Optional: which knight').setRequired(false).setMaxLength(30)
+      )
+      .addStringOption((o) =>
+        o.setName(SIM_OPTIONS.ID).setDescription('選填：題號，例如 K7Q2M 3-5；私訊機器人時不用先開題 / Optional: exercise id').setRequired(false).setMaxLength(20)
       ),
 
     new SlashCommandBuilder()

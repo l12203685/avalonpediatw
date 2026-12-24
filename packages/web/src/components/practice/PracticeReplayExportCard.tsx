@@ -38,37 +38,12 @@ import { seatOf } from '../../utils/seatDisplay';
 import { seatChar } from '../../utils/recordAdapters';
 import { RecordSheet } from '../records/RecordSheet';
 import { RecordTextBlock } from '../records/RecordTextLine';
+import { copyTextToClipboard } from '../../utils/clipboard';
 
 interface Props {
   room: Room;
   currentPlayerId: string;
   seats?: ReadonlyArray<PracticeSeatInfo>;
-}
-
-async function copyTextToClipboard(text: string): Promise<boolean> {
-  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-    try {
-      await navigator.clipboard.writeText(text);
-      return true;
-    } catch {
-      // Fallback below when Clipboard API is blocked (e.g. non-secure context)
-    }
-  }
-  if (typeof document === 'undefined') return false;
-  try {
-    const textarea = document.createElement('textarea');
-    textarea.value = text;
-    textarea.setAttribute('readonly', '');
-    textarea.style.position = 'fixed';
-    textarea.style.opacity = '0';
-    document.body.appendChild(textarea);
-    textarea.select();
-    const ok = document.execCommand('copy');
-    document.body.removeChild(textarea);
-    return ok;
-  } catch {
-    return false;
-  }
 }
 
 function downloadTextFile(filename: string, content: string): boolean {

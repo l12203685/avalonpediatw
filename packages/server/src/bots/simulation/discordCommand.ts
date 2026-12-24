@@ -15,7 +15,7 @@ import { AttachmentBuilder, ChatInputCommandInteraction, MessageFlags } from 'di
 import { COMMANDS, SIM_OPTIONS } from '../discord/config';
 import { DEFAULT_KNIGHT_ID } from '../../arena/knights';
 import { describeError } from '../media/bytes';
-import { clipWhy as whyOf, parseBranchWord, parseExerciseRef, parseInterval, parseProposeArgs, parseRoleChoice, playerNameToken, refCommand, type BranchFails, type SimCommand } from './commands';
+import { clipWhy as whyOf, parseBranchWord, parseExerciseRef, parseInterval, parseProposeArgs, parseRoleChoice, playerNameToken, refCommand, revealByExercise, type BranchFails, type SimCommand } from './commands';
 import { SIM_CONFIG, simReplyIsPublic } from './config';
 import { getDailyQuiz, getSimEngine } from './index';
 import { resolveSimKnight } from './knightChoice';
@@ -114,6 +114,13 @@ export function simCommandFromInteraction(interaction: Pick<ChatInputCommandInte
     case COMMANDS.SIM_REVEAL: {
       // 站長 2026-11-27：騎士:藿藿 → 看那一位 AI騎士 會派什麼（同 LINE 的 /公布 藿藿）。
       const word = (opts.getString(SIM_OPTIONS.KNIGHT, false) ?? '').trim();
+      // 站長 2026-12-24：題號:K7Q2M 3-5 → 同 LINE 的 /公布 K7Q2M 3-5（回覆只有本人看得到時不用先開題）。
+      const idRaw = (opts.getString(SIM_OPTIONS.ID, false) ?? '').trim();
+      if (idRaw) {
+        const ref = parseExerciseRef(idRaw);
+        if (!ref || 'problem' in ref) return { kind: 'usage', command: 'reveal', problem: ref ? ref.problem : '題號長得像 K7Q2M 或 K7Q2M 3-5。' };
+        return revealByExercise(word ? `${idRaw} ${word}` : idRaw) ?? { kind: 'usage', command: 'reveal' };
+      }
       if (!word) return { kind: 'reveal' };
       const id = resolveSimKnight(word);
       if (!id) return { kind: 'usage', command: 'reveal', problem: '不認得這位 AI騎士。' };

@@ -501,7 +501,9 @@ describe('help and co-answering (2026-10-22, first real players)', () => {
     // 2026-11-27：多了湖中題（/模擬 湖、/湖）。
     // 2026-12-09：多了 2-5＋湖 一行（2026-12-14 起寫成 /派 2390 成功湖3 一張湖2 兩張湖5）。
     // 2026-12-09：多了玩家題（/模擬 派西 HAO）一行。
-    expect(SIM_HELP_TEXT.length).toBeLessThanOrEqual(1360);
+    // 2026-12-24：多了私訊直接 /公布 題號 一行。
+    expect(SIM_HELP_TEXT.length).toBeLessThanOrEqual(1390);
+    expect(SIM_HELP_TEXT).toContain('/公布 K7Q2M 3-5');
     for (const cmd of ['/分析', '/模擬 1-5～4-5', '/模擬 5局', '/模擬 刺殺', '/刺 3', '/模擬 今天', '術語：', '牌譜：']) expect(SIM_HELP_TEXT).toContain(cmd);
   });
 
@@ -518,7 +520,8 @@ describe('help and co-answering (2026-10-22, first real players)', () => {
     for (const lineOnly of ['/解答', '/模擬 題 ', '/派 469　', '/模擬 說明　']) expect(discord).not.toContain(lineOnly);
     // 2026-11-21：多了題號的「局號 位置」寫法和公開頻道作答只回給自己的說明。
     // 2026-11-27：多了湖中題和 /公布 騎士。
-    expect(discord.length).toBeLessThanOrEqual(1430);
+    // 2026-12-24：多了 /公布 題號。
+    expect(discord.length).toBeLessThanOrEqual(1450);
   });
 
   it('a member without an exercise answers the newest open one in a group; marked 代答, names nobody; the owner is told on start only', async () => {
@@ -915,6 +918,62 @@ describe('/公布 題號 and re-opening the same exercise (group, 2026-12-01)', 
       expect(text).toContain('作答（1 位）');
       expect(e.activeSessions()).toBe(0);
     }
+  });
+
+  it('1:1, nothing open: /公布 <id> publishes that game directly, with or without the position (Edward 2026-12-24)', async () => {
+    const DM: SimRequest = { platform: 'line', chatId: 'U-dm', userId: 'U-dm' };
+    const e = engine();
+    // 跟先開題再 /公布 看到的一樣
+    await say(e, '/模擬 題 W0000-4', DM);
+    const opened = await say(e, '/公布', DM);
+    for (const form of ['/公布 W0000-4', '/公布 W0000 4家', '/公布 題號:W0000-4', '/解答 w0000-4']) {
+      expect(await say(e, form, DM)).toBe(opened);
+      expect(e.activeSessions()).toBe(0);
+    }
+    // 只寫局號：同一局（位置 = 那一局最值得想的地方）
+    const byGame = (await say(e, '/公布 W0000', DM)) ?? '';
+    expect(byGame).toMatch(/^【W0000-\S+ 公布】配置/);
+    expect(byGame.split('\n')[1]).toBe((opened ?? '').split('\n')[1]);
+    // 刺殺題：沒作答就沒有「你沒有刺」那一行
+    expect(await say(e, '/公布 W0000 刺殺', DM)).not.toContain('沒有刺');
+    expect(await say(e, '/公布 ZZZZZ-4', DM)).toContain('找不到這個題號');
+    expect(e.activeSessions()).toBe(0);
+  });
+
+  it('1:1 with another exercise open: the asked game is published, the open one and its answers stay', async () => {
+    const DM: SimRequest = { platform: 'line', chatId: 'U-dm', userId: 'U-dm' };
+    const other = BANK.games[1].id;
+    const e = engine();
+    await say(e, '/模擬 題 W0000-4', DM);
+    await say(e, '/派 469', DM);
+    const text = (await say(e, `/公布 ${other}`, DM)) ?? '';
+    expect(text).toContain(`【${other}-`);
+    expect(text.split('\n').at(-1)).toBe('（你開著的 W0000-4 還在進行中）');
+    expect(e.activeSessions()).toBe(1);
+    // 原本那題還能分析、公布
+    expect(await say(e, '/分析', DM)).toContain('W0000-4');
+    expect(await say(e, '/公布', DM)).toContain('【W0000-4 公布】');
+    expect(e.activeSessions()).toBe(0);
+  });
+
+  it('1:1, another spot of the same game: that spot is published, the open one stays', async () => {
+    const DM: SimRequest = { platform: 'line', chatId: 'U-dm', userId: 'U-dm' };
+    const e = engine();
+    await say(e, '/模擬 題 W0000-4', DM);
+    const text = (await say(e, '/公布 W0000-A', DM)) ?? '';
+    expect(text).toContain('【W0000-A 公布】');
+    expect(text.split('\n').at(-1)).toBe('（你開著的 W0000-4 還在進行中）');
+    expect(e.activeSessions()).toBe(1);
+    // 問的就是開著的那題 → 照舊公布、結束
+    expect(await say(e, '/公布 W0000-4', DM)).toContain('【W0000-4 公布】');
+    expect(e.activeSessions()).toBe(0);
+  });
+
+  it('group, nothing open: /公布 <id> gives nothing away and says how to see it', async () => {
+    const e = engine();
+    const text = await say(e, '/公布 W0000-4', G('u1'));
+    expect(text).toBe('群組裡要先打 /模擬 題號 開題才能 /公布（不暴雷）。只想自己看答案：私訊機器人打 /公布 題號');
+    expect(e.activeSessions()).toBe(0);
   });
 
   it('/公布 with another game code keeps the exercise open and says which one is open', async () => {

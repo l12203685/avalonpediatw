@@ -6,6 +6,7 @@
  * 一個帳號一天一次；存檔合併留第一次的答案、只留 3 天、寫入衝突會重讀合併；POST /answer 的登入、題號、座位檢查；
  * /me 給我今天、昨天的答案，昨天的附真人那一步；作答也寫進「模擬瓦作答紀錄」（來源 web、雜湊帳號）；網站的解析與作答區的純函式。
  * #572／#569：/me 隔一陣子重讀存檔（別台剛收的答案）；登入權杖過期先請他登入；伺服器還在讀就補讀；今天那一題的連結。
+ * 2026-12-24 答完就能看答案：/reveal 只給今天已經答過的那個帳號真人那一步和任務結果；角色、刺殺有沒有刺中不給；隔天接同一局時不會破梗；「複製到群組」的字 LINE 讀得懂。
  * #674：重讀不打斷作答（畫面上的題目、我的答案留著，讀到新的才換）；/me 先用記憶體回答；有精簡牌譜就不送牌譜頁連結。
  */
 import { readFileSync } from 'node:fs';
@@ -19,11 +20,14 @@ import {
   type WebAnswersBackend, type WebAnswersSnapshot,
 } from '../bots/dailyQuestion/webAnswers';
 import type { DailyQuestion, DailyQuestionLoad, YesterdayLoad } from '../bots/dailyQuestion/commands';
-import { TEAM_SIZES, isRed } from '../bots/simulation/scenario';
+import { TEAM_SIZES, eventIndexOfProposal, isRed, publicEvents } from '../bots/simulation/scenario';
+import { compactEventLines } from '../bots/simulation/replies';
+import { parseSimCommand } from '../bots/simulation/commands';
+import { continuationOf } from '../bots/threads/plan';
 import type { SimChoiceRow } from '../bots/simulation/session';
 import type { Role } from '@avalon/shared';
-import { fetchMyDailyAnswers, parseDailyQuizBoard, parseMyDailyAnswers, threadsStillLoading } from '../../../web/src/services/dailyQuiz';
-import { addMyAnswers, canSend, dailyAnswerView, dailyQuizLinks, keepShownQuiz, myAnswerKey, sameSeats, seatsText, toggleSeat } from '../../../web/src/utils/dailyAnswer';
+import { fetchEarlyAnswer, fetchMyDailyAnswers, parseDailyQuizBoard, parseMyDailyAnswers, threadsStillLoading } from '../../../web/src/services/dailyQuiz';
+import { addMyAnswers, canSend, dailyAnswerView, dailyQuizLinks, groupQuizCommand, keepShownQuiz, myAnswerKey, sameSeats, seatsText, toggleSeat } from '../../../web/src/utils/dailyAnswer';
 import { parseRecordText } from '../../../web/src/utils/recordParse';
 import { fixtureBankWithMid } from './fixtures/simGames';
 
@@ -62,6 +66,37 @@ describe('questionDetailOf: what the site draws for today\'s question', () => {
     for (const s of d.choices) expect(isRed(GAME.seatRoles[s - 1] as Role)).toBe(false);
     expect(d.choices).toHaveLength(GAME.seatRoles.filter((r) => !isRed(r as Role)).length);
     expect(d.real).toEqual(GAME.assassinTargetSeat ? [GAME.assassinTargetSeat] : []);
+  });
+
+  it('realResult: the mission cards everyone at the table saw, no good/evil count; an assassin question has none (hit or miss = who Merlin is)', () => {
+    GAME.proposals.forEach((p, i) => {
+      const { realResult } = questionDetailOf(GAME, { proposal: i, seat: p.leaderSeat });
+      const q = GAME.quests.find((x) => x.round === p.round);
+      if (!p.wentOnMission) expect(realResult).toBe('沒有出發');
+      else if (q) expect(realResult).toBe(`${'o'.repeat(q.successCount)}${'x'.repeat(q.failCount)} 任務${q.failed ? '失敗' : '成功'}`);
+      expect(realResult).not.toMatch(/好|壞|紅|藍/);
+    });
+    expect(questionDetailOf(GAME, { proposal: null, seat: ASSASSIN_SEAT }).realResult).toBeNull();
+  });
+
+  it('seeing today\'s answer early never spoils tomorrow\'s question on the same game: its record already shows this team and its result', () => {
+    let checked = 0;
+    for (const game of BANK.games) {
+      // 週三 1-5 → 週四 3-5、週五 2-5 → 週六 4-5
+      for (const [from, to] of [[1, 3], [2, 4]]) {
+        const first = continuationOf(game, from);
+        const next = continuationOf(game, to);
+        if (!first || !next) continue;
+        checked += 1;
+        const events = publicEvents(game);
+        const at = eventIndexOfProposal(events, first.proposal as number);
+        const tomorrow = questionDetailOf(game, next);
+        const own = compactEventLines(events.slice(0, at + 2), next.seat, game).filter((l) => !compactEventLines(events.slice(0, at), next.seat, game).includes(l));
+        expect(own.length).toBeGreaterThan(0);
+        for (const line of own) expect(tomorrow.events).toContain(line);
+      }
+    }
+    expect(checked).toBeGreaterThan(0);
   });
 
   it('validAnswerSeats: exactly `pick` distinct seats from `choices`, sorted', () => {
@@ -409,6 +444,67 @@ describe('/api/daily-quiz answering on the site', () => {
     expect(parseMyDailyAnswers({ ok: true, ...after })?.today?.answer).toEqual({ seats, at: 77 });
   });
 
+  it('/reveal: only an account that already answered today gets the real move and the mission result; nobody else does', async () => {
+    const { url, store } = await start();
+    const reveal = (u: string | null, id: string = question.exerciseId): Promise<Response> => fetch(`${url}/reveal?exerciseId=${encodeURIComponent(id)}`, {
+      headers: { 'X-Forwarded-For': `10.1.0.${(ip += 1)}`, ...(u ? { Authorization: `Bearer ${u}` } : {}) },
+    });
+    const seats = Array.from({ length: detail.pick }, (_, i) => i + 1);
+    // 沒登入、訪客、還沒作答：都拿不到，回應裡也沒有答案
+    for (const [who, status, code] of [[null, 401, 'unauthorized'], ['guest-token', 401, 'unauthorized'], ['u:alice', 403, 'not-answered']] as const) {
+      const r = await reveal(who);
+      expect(r.status).toBe(status);
+      const body = (await r.json()) as Record<string, unknown>;
+      expect(body.code).toBe(code);
+      expect(body).not.toHaveProperty('real');
+      expect(body).not.toHaveProperty('result');
+    }
+    expect((await post(url, { exerciseId: question.exerciseId, seats })).status).toBe(200);
+    const ok = await reveal('u:alice');
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get('cache-control')).toBe('no-store');
+    // 只有這幾樣：沒有角色、幾好幾壞、牌譜連結
+    expect(await ok.json()).toEqual({ ok: true, exerciseId: question.exerciseId, real: detail.real, result: detail.realResult });
+    // 別的帳號、舊的題號照樣不行；看過之後不能再答一次
+    expect((await reveal('u:bob')).status).toBe(403);
+    expect((await reveal('u:alice', 'W0001-A')).status).toBe(409);
+    expect((await post(url, { exerciseId: question.exerciseId, seats: detail.real })).status).toBe(409);
+    expect(store.get(question.date, question.exerciseId, webAnswerKey('alice'))?.seats).toEqual(seats);
+    // 昨天答過不算
+    store.submit('2026-12-13', 'W0001-A', webAnswerKey('carol'), [5]);
+    expect((await reveal('u:carol')).status).toBe(403);
+    // 不用登入的 GET / 和 /me 都不帶今天的答案
+    for (const [path, headers] of [['', {}], ['/me', { Authorization: 'Bearer u:alice' }]] as const) {
+      const today = ((await (await fetch(`${url}${path}`, { headers })).json()) as { today?: unknown; threads?: { today: unknown } });
+      expect(JSON.stringify(path ? today.today : today.threads?.today)).not.toMatch(/"real|"result/);
+    }
+    expect((await fetch(`${(await start({ today: { kind: 'loading' } })).url}/reveal?exerciseId=x`, { headers: { Authorization: 'Bearer u:alice' } })).status).toBe(503);
+  });
+
+  it('/reveal re-reads the saved answers before saying no (answered on the other server); never read → 503', async () => {
+    const backend = fakeBackend();
+    const { url } = await start({ store: new DailyWebAnswers(backend, { now: () => 1_000 }) });
+    const reveal = (u: string): Promise<Response> => fetch(`${u}/reveal?exerciseId=${question.exerciseId}`, { headers: { 'X-Forwarded-For': `10.2.0.${(ip += 1)}`, Authorization: 'Bearer u:alice' } });
+    expect((await reveal(url)).status).toBe(403);
+    const other = new DailyWebAnswers(backend, { now: () => 500 });
+    await other.ready();
+    other.submit('2026-12-14', question.exerciseId, webAnswerKey('alice'), [1, 2, 3]);
+    await other.flush();
+    expect((await reveal(url)).status).toBe(200);
+    const broken = fakeBackend();
+    broken.failReads = 5;
+    expect((await reveal((await start({ store: new DailyWebAnswers(broken) })).url)).status).toBe(503);
+  });
+
+  it('/reveal on an assassin question: who was stabbed, not whether it hit', async () => {
+    const d = questionDetailOf(GAME, { proposal: null, seat: ASSASSIN_SEAT });
+    const q: DailyQuestion = { ...question, exerciseId: 'W0000-A', seat: ASSASSIN_SEAT, role: 'assassin', assassin: true, detail: d };
+    const { url } = await start({ today: { kind: 'found', question: q } });
+    expect((await post(url, { exerciseId: 'W0000-A', seats: [d.choices[0]] })).status).toBe(200);
+    const r = await fetch(`${url}/reveal?exerciseId=W0000-A`, { headers: { 'X-Forwarded-For': `10.3.0.${(ip += 1)}`, Authorization: 'Bearer u:alice' } });
+    expect(await r.json()).toEqual({ ok: true, exerciseId: 'W0000-A', real: d.real, result: null });
+  });
+
   it('/me answers from memory; the saved answers are re-read in the background when the last read is over 30 s old (#572, #674)', async () => {
     const backend = fakeBackend();
     let gate: Promise<void> = Promise.resolve();
@@ -505,6 +601,32 @@ describe('web: parsers and the answer box helpers', () => {
     expect(dailyAnswerView('email:1', { exerciseId: 'X', answer: null }, 'X')).toBe('open');
     expect(dailyAnswerView('email:1', { exerciseId: 'X', answer: { seats: [1] } }, 'X')).toBe('answered');
     expect(dailyAnswerView('email:1', { exerciseId: 'OLD', answer: { seats: [1] } }, 'X')).toBe('open');
+  });
+
+  it('fetchEarlyAnswer: ok / login / stale / error; an answer for another question is not shown', async () => {
+    const reply = (status: number, body: unknown): void => { vi.stubGlobal('fetch', async () => new Response(JSON.stringify(body), { status })); };
+    try {
+      reply(200, { ok: true, exerciseId: 'X-1-5', real: [1, 3, 10], result: 'oox 任務失敗' });
+      expect(await fetchEarlyAnswer('t', 'X-1-5')).toEqual({ kind: 'ok', answer: { real: [1, 3, 10], result: 'oox 任務失敗' } });
+      expect(await fetchEarlyAnswer('t', 'Y-1-5')).toEqual({ kind: 'error' });
+      reply(200, { ok: true, exerciseId: 'X-A', real: [3], result: null });
+      expect(await fetchEarlyAnswer('t', 'X-A')).toEqual({ kind: 'ok', answer: { real: [3], result: null } });
+      for (const [status, kind] of [[401, 'login'], [409, 'stale'], [403, 'error'], [503, 'error']] as const) {
+        reply(status, { ok: false });
+        expect(await fetchEarlyAnswer('t', 'X-A')).toEqual({ kind });
+      }
+      vi.stubGlobal('fetch', async () => { throw new Error('offline'); });
+      expect(await fetchEarlyAnswer('t', 'X-A')).toEqual({ kind: 'error' });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('「複製到群組」: LINE opens that exact question from the copied text', () => {
+    for (const id of ['K7Q2M-3-5', 'K7Q2M-1-4', 'K7Q2M-A']) {
+      expect(groupQuizCommand(id)).toBe(`/模擬 題號:${id}`);
+      expect(parseSimCommand(groupQuizCommand(id))).toEqual({ kind: 'start', exerciseId: id });
+    }
   });
 
   it('/me 401 (login token expired) → \'login\', so the answer box asks to log in first; other failures → null (#572)', async () => {
