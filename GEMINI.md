@@ -1,9 +1,10 @@
 # GEMINI.md — AvalonPediaTW Project Agent Entry
 
-> 2026-11-16; tri-agent collaboration **adopted** (drafted by ChatGPT, reviewed by Claude, confirmed by Edward). Merges are cross-merges: your PRs are merged by Claude after CI passes.
+> 2026-11-16; tri-agent collaboration **adopted** (drafted by ChatGPT, reviewed by Claude, confirmed by Edward). Your PRs are merged by Claude after CI passes; see the operating model §5.0.
 
 ## Before any task
 
+0. Read the three one-page principles: [Product](docs/PRODUCT.md), [Design](docs/DESIGN.md), [Security](docs/SECURITY.md).
 1. Read [Gemini Onboarding Prompt](docs/ai/GEMINI_ONBOARDING_PROMPT.md) in full.
 2. Read [Three-AI Collaboration Operating Model](docs/ai/AI_COLLABORATION_OPERATING_MODEL.md) in full.
 3. Read [Project Context](PROJECT_CONTEXT.md), [AI Optimization Loop](docs/ai/optimization_loop.md), [Wiki SOP Map](docs/ai/wiki_sop_map.md), and relevant existing Issues and PRs.

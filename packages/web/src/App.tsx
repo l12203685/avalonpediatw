@@ -21,6 +21,7 @@ import { hasSiteNav, lastSitePage } from './utils/siteNav';
 import StreamsPage from './pages/StreamsPage';
 import RecordsPage from './pages/RecordsPage';
 import IdClaimPage from './pages/IdClaimPage';
+import RecordDrawPage from './pages/RecordDrawPage';
 import PracticePage from './pages/PracticePage';
 import AiGamesPage from './pages/AiGamesPage';
 import ReportsPage from './pages/ReportsPage';
@@ -70,6 +71,8 @@ function stateOfLink(link: StatsLink | null): GameState | null {
       return 'analysis';
     case 'claim':
       return 'idClaim';
+    case 'recordDraw':
+      return 'recordDraw';
     case 'practice':
       return 'practice';
     case 'aiGames':
@@ -137,6 +140,7 @@ function App(): JSX.Element {
       const store = useGameStore.getState();
       if (link.kind === 'player') store.openPlayerStats(link.name);
       else if (link.kind === 'claim') store.setGameState('idClaim');
+      else if (link.kind === 'recordDraw') store.setGameState('recordDraw');
       else if (link.kind === 'practice') {
         store.setGameState('practice');
         // #my-practice（=<局號>.<碼>）：打開「我的練習局」（那一局）。連結用完就從網址列拿掉（讀取碼不留在網址上）。
@@ -170,7 +174,8 @@ function App(): JSX.Element {
       // #records=<id> likewise while that game is open (RecordsPage)
       // #ai-games=<id> 同上（AiGamesPage 讀它、關閉時清掉）；#wiki=<id> 同上（WikiContent 讀它、關閉時清掉）
       // #concepts（=<id>）同上（觀念卡檢視讀它、換回心智圖／列表時清掉）
-      if (link.kind === 'study' || link.kind === 'concepts' || (link.kind === 'records' && link.id) || (link.kind === 'aiGames' && link.id) || (link.kind === 'wiki' && link.id)) return;
+      // #draw（=<牌譜>）由 RecordDrawPage 讀、離開時清掉
+      if (link.kind === 'study' || link.kind === 'concepts' || link.kind === 'recordDraw' || (link.kind === 'records' && link.id) || (link.kind === 'aiGames' && link.id) || (link.kind === 'wiki' && link.id)) return;
       // #stats?f=… (a shared filter) stays too: the filter bar keeps it in sync with the filter
       if (link.kind === 'stats' && (link.filter || link.preset || link.cuts)) {
         applySharedFilter(link);
@@ -611,6 +616,7 @@ function App(): JSX.Element {
           {shownState === 'streams' && <StreamsPage />}
           {shownState === 'records' && <RecordsPage />}
           {shownState === 'idClaim' && <IdClaimPage />}
+          {shownState === 'recordDraw' && <RecordDrawPage />}
           {shownState === 'practice' && <PracticePage />}
           {shownState === 'aiGames' && <AiGamesPage />}
           {shownState === 'reports' && <ReportsPage />}
