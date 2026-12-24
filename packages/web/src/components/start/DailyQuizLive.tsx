@@ -250,7 +250,8 @@ function TodayCard({ q, children }: { q: ThreadsQuizToday; children?: JSX.Elemen
           ))}
         </div>
       )}
-      <CopyToGroup key={q.exerciseId} exerciseId={q.exerciseId} />
+      {/* key 加字首：children（作答區）的 key 也是題號，同一層兩個一樣的 key 會讓按鈕越畫越多 */}
+      <CopyToGroup key={`copy-${q.exerciseId}`} exerciseId={q.exerciseId} />
       {children}
     </article>
   );
