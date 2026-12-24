@@ -1,6 +1,6 @@
 /**
  * `respondLead`（RespondLead.ts，#678）：第 1、2 局先判斷上家是誰，再決定延伸、尊重、修正還是反對。
- * 預設三張桌都關（44），這裡打開（47）來驗。
+ * 預設關掉其中三條（`respondLeadOff=7`）；這裡十條全開（0）來驗每一條，預設另外驗。
  * 走完整的路徑（HeuristicAgent.act）：機器人桌、真人桌、練習房三張表，座位名字換過幾輪也要成立。局面只拿來驗收，程式裡沒有寫死任何一題。
  */
 import { describe, expect, it, vi } from 'vitest';
@@ -22,9 +22,9 @@ import type { PlayerObservation } from './types';
 vi.setConfig({ testTimeout: 240_000 });
 
 const TABLES: Record<string, AgentTuning> = {
-  機器人桌: { ...DEFAULT_AGENT_TUNING, respondLead: 47 } as AgentTuning,
-  真人桌: { ...DEFAULT_AGENT_TUNING, ...overridesForTable('avgHuman'), respondLead: 47 } as AgentTuning,
-  練習房: { ...DEFAULT_AGENT_TUNING, ...overridesForTable('avgHuman', { practice: true }), respondLead: 47 } as AgentTuning,
+  機器人桌: { ...DEFAULT_AGENT_TUNING, respondLead: 47, respondLeadOff: 0 } as AgentTuning,
+  真人桌: { ...DEFAULT_AGENT_TUNING, ...overridesForTable('avgHuman'), respondLead: 47, respondLeadOff: 0 } as AgentTuning,
+  練習房: { ...DEFAULT_AGENT_TUNING, ...overridesForTable('avgHuman', { practice: true }), respondLead: 47, respondLeadOff: 0 } as AgentTuning,
 };
 /** 座位名字的排列：第 i 家叫什麼（只換名字，座位、牌、票都一樣）。 */
 const NAMES = ['1234567890', '7305918264', '4826159703'];
@@ -317,7 +317,7 @@ describe('範圍', () => {
     expect(respondApplies({ ...bot, respondLead: 0 }, obs)).toBe(false);
     for (const t of Object.values(TABLES)) {
       expect(respondApplies(t, obs)).toBe(true);
-      expect(respondApplies({ ...t, respondLead: DEFAULT_AGENT_TUNING.respondLead }, obs)).toBe(false); // 預設：每張桌都關
+      expect(respondApplies({ ...t, respondLead: DEFAULT_AGENT_TUNING.respondLead, respondLeadOff: DEFAULT_AGENT_TUNING.respondLeadOff }, obs)).toBe(true); // 預設：每張桌都開
     }
     expect(respondApplies({ ...bot, respondLead: 2 }, obs)).toBe(false);
     expect(respondApplies({ ...TABLES.真人桌, respondLead: 2 }, obs)).toBe(true);
@@ -327,10 +327,17 @@ describe('範圍', () => {
     expect(respondApplies(bot, { ...obs, publicLoyalView: true })).toBe(false);
     expect(respondApplies(bot, { ...obs, myRole: 'assassin', myTeam: 'evil', seatTeam: 'evil' } as PlayerObservation)).toBe(false);
   });
-  it('預設（44）派的隊跟整個關掉（0）一樣', () => {
-    for (const s of [T26a, T15a, T15c, T15e, { roles: '314928', record: ['125'], seat: '2' }]) for (const t of Object.values(TABLES)) {
-      expect(send(s, { ...t, respondLead: DEFAULT_AGENT_TUNING.respondLead })).toBe(send(s, { ...t, respondLead: 0 }));
-    }
+  it('預設：不重派、不只換隊長、照身分回應這三條不拿掉隊；不帶第四次照樣拿掉', () => {
+    const { respondLead, respondLeadOff } = DEFAULT_AGENT_TUNING;
+    expect([respondLead, respondLeadOff]).toEqual([47, RULE_IDENTICAL | RULE_SWAP | RULE_IDENTITY]);
+    const whysOf = (s: Spot): Set<string | null> => {
+      const { obs } = observe(s);
+      const teams = teamsWithMe(TABLES.機器人桌, obs, obs.currentRound === 1 ? 3 : 4);
+      const set = respondSet({ ...DEFAULT_AGENT_TUNING }, obs, teams)!;
+      return new Set(teams.map((x) => set.why(x)));
+    };
+    for (const s of [T26a, T15a, T15c, T15e]) for (const w of whysOf(s)) expect([null, 'unnamed', 'carried']).toContain(w);
+    expect([...whysOf(T15e)]).toContain('carried');
   });
   it('強制局和第 3 局派的隊跟關著時一樣', () => {
     const spots: Spot[] = [
@@ -341,7 +348,7 @@ describe('範圍', () => {
   });
   it('開關解析', () => {
     expect(parseTuningFlag('respondLead')).toEqual({ respondLead: 47 });
-    expect(DEFAULT_AGENT_TUNING.respondLead).toBe(44);
+    expect(DEFAULT_AGENT_TUNING.respondLead).toBe(47);
     expect(parseTuningFlag('respondLead=5')).toEqual({ respondLead: 5 });
     expect(() => parseTuningFlag('respondLead=64')).toThrow();
   });
@@ -442,9 +449,8 @@ describe('每一條規則各自的位元（respondLeadOff 關掉其他的）', (
     expect([on(0), on(RULES_ALL & ~RULE_SWAP), on(RULE_SWAP), on(RULES_ALL & ~RULE_IDENTITY)]).toEqual([true, true, false, false]);
     expect(respondOwnsCopy({ ...TABLES.機器人桌, respondLead: 0 }, obs)).toBe(false);
   });
-  it('全部關 = 整個沒開；預設 = 一條都不關', () => {
-    expect(DEFAULT_AGENT_TUNING.respondLeadOff).toBe(0);
-    expect(parseTuningFlag('respondLeadOff=5')).toEqual({ respondLeadOff: 5 });
+  it('全部關 = 整個沒開', () => {
+        expect(parseTuningFlag('respondLeadOff=5')).toEqual({ respondLeadOff: 5 });
     expect(() => parseTuningFlag('respondLeadOff=1024')).toThrow();
     for (const t of Object.values(TABLES)) for (const s of [T26a, T15a, T15c]) {
       expect(respondApplies({ ...t, respondLeadOff: NONE }, observe(s).obs)).toBe(false);
