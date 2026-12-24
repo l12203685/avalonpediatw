@@ -2264,8 +2264,8 @@ export interface AgentTuning extends ConsensusTuningRB {
    */
   teamFloor: number;
   /**
-   * 2026-12-25 紅方兩勝時，自己證明一定會過的隊不能在後面的步驟弄丟（`KeepProven.ts`；百科 wiki-207），10 人局。位元：1 = 忠臣、派西、梅林手上有證明的隊就派它
-   * （第 4 局 = 確定最多一個紅；梅林先派坐在他位置的忠臣會派的那支，AI騎士 模仿那一層也不能換掉）；2 = 梅林的隊帶著看得到的紅、過不了鐵邏輯時，先換成一個都不帶的。0 = 關。
+   * 2026-12-25 紅方兩勝時，自己證明一定會過的隊不能在後面的步驟弄丟（`KeepProven.ts`；百科 wiki-207），10 人局。1 = 忠臣、派西、梅林手上有證明的隊就派它
+   * （第 4 局 = 確定最多一個紅；梅林先派坐在他位置的忠臣會派的那支，AI騎士 模仿那一層也不能換掉）；0 = 關。
    */
   keepProvenTeam: number;
 }
@@ -3845,7 +3845,7 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   // 百科的大原則先用（站長 12/16）；第 3 局在隊上（位元 4）量到反效果，先關。
   tailFirstVote: 3,
   teamFloor: 15, // 最後送出的隊不能比自己算得最穩的隊差太多（#678；百科 wiki-207「這時派票求的是最穩」；站長 12/16 大原則先用）
-  keepProvenTeam: 3, // 紅方兩勝，證明一定會過的隊不換掉；梅林過不了鐵邏輯的隊換成不帶看得到的紅的（百科 wiki-207「任務 > 隱藏」）
+  keepProvenTeam: 1, // 紅方兩勝，證明一定會過的隊不換掉（百科 wiki-207「任務 > 隱藏」）
 });
 
 /** 環境變數名稱（值：數字開關用數字，布林開關用 1/0/true/false）。 */
@@ -5678,8 +5678,8 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     return { teamFloor: value };
   }
   if (name === 'keepProvenTeam') {
-    const value = raw === undefined ? 3 : /^\d$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
-    if (!Number.isInteger(value) || value > 3) throw new Error(`keepProvenTeam needs 0–3 (bits: 1 = proven teams with two red wins, 2 = Merlin's iron-gate repair without a seen red), got "${raw}"`);
+    const value = raw === undefined ? 1 : /^[01]$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
+    if (!Number.isInteger(value)) throw new Error(`keepProvenTeam needs 0 or 1, got "${raw}"`);
     return { keepProvenTeam: value };
   }
   if (name === 'tailFirstVote') {

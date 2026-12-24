@@ -258,7 +258,7 @@ describe('AgentTuning — flags', () => {
       'goodVouchFollowUp',
       'humanQuestCardRules',
       'infoValue92=0.3',
-      'keepProvenTeam=3', // 紅方兩勝，證明一定會過的隊不換掉（百科 wiki-207）
+      'keepProvenTeam=1', // 紅方兩勝，證明一定會過的隊不換掉（百科 wiki-207）
       'knightCopyAny95=1',
       'knightExactCopy95=1',
       'knightRideGuard94=1',

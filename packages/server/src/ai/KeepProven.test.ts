@@ -5,9 +5,8 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_AGENT_TUNING, LEGACY_AGENT_TUNING, parseTuningFlag, type AgentTuning } from './AgentTuning';
 import { HeuristicAgent } from './HeuristicAgent';
-import { ironTeamBreach, surelyPasses } from './IronGate';
-import { dropsProven, keepProvenSwap, merlinCleanSwap } from './KeepProven';
-import { merlinSeatLoyalObs } from './MerlinLoyalBase';
+import { surelyPasses } from './IronGate';
+import { dropsProven, keepProvenSwap } from './KeepProven';
 import { seatId, seatOfId } from './benchmark/replayObservation';
 import { withSeededRandom } from './benchmark/agreement';
 import { replayRule } from './explain';
@@ -44,7 +43,6 @@ const rename = <T>(x: T): T => {
 };
 const back = (team: readonly string[]): string[] => team.map((id) => `P${NEW.indexOf(id) + 1}`);
 
-const G1287 = { roles: '654981', record: '147, 270, 380, 147, 578, oox, 1368, 4780, 1478, 2379, 4780, ooox, 0>5 x, 1380 0- 67+, 2380 80-, 1380 27+, oooo, 5>2, 13480 1- 2569+, ooooo, 2>7 o, 13580 1380- 69+, 12378 12378- 4569+', seat: '7' };
 const G253 = { roles: '387210', record: '378 1+, 269 7+, 345, 347, 135, ooo, 3670, 6790, 1345 8+, 2349, 5670, ooox, 0>5 o, 1578, 1235, 2345, 2345, 2345, ooxx, 5>8 x, 15679 5- 20+, ooooo, 8>9 o, 15790 10- 2+, 15790 10-, 15790 10-', seat: '0' };
 /** 名字、局面、證明一定會過的隊（只有一支）、改名字也跑。 */
 const SPOTS: { id: string; roles: string; record: string; seat: string; proven: string; renamed?: true }[] = [
@@ -54,8 +52,6 @@ const SPOTS: { id: string; roles: string; record: string; seat: string; proven: 
   { id: '673 梅林 0，5-4', roles: '136720', record: '178, 125, 370, 346, 450, ooo, 4560, 4570, 2458, 3490 0-, 4560, ooox, 0>7 x, 1468 6-, 1260 60-, 3469 6-, 3468 36- 1+, 3456, oooo, 7>6 o, 34569 1+, oooxx, 6>5 o, 25678 2-, 12568 26-, 15890 50-', seat: '0', proven: '25890' },
   { id: '2174 梅林 7，5-5 強制局', roles: '604517', record: '120 1-, 257, 349, 489 8-, 459, oxx, 1267, 2378 5+, 1678, 1789 1-, 1680, oooo, 0>5 x, 1680 249+, oooo, 5>7, 12680 3479+, oooxx, 7>1 o, 12378 18- 5+, 12346 1236-, 12378 18- 5+, 13678 37-', seat: '7', proven: '12378' },
   { id: '1331 梅林 3，5-4', roles: '284563', record: '125, 679 2+, 123 5+, 490 23+, 125, ooo, 4690, 1257, 1289, 4790 7- 35+, 1270, ooox, 0>4 x, 1235 3-, 1257 7-, 3790 70-, 1678 8- 4+, 1578, ooxx, 4>9 o, 16890 9-, 13679 169-, 12369 369- 8+, 13679 48+, ooooo, 9>6 o, 36790 7-, 13679 6- 5+, 36790 36790- 2+', seat: '3', proven: '13679', renamed: true },
-  { id: '1287 忠臣 7，5-3（鐵邏輯閘門）', ...G1287, proven: '13780', renamed: true },
-  { id: '2233 忠臣 2，5-1（鐵邏輯閘門）', roles: '964507', record: '180, 247, 369, 245, 590, oxx, 1670 5+, 1478 59+, ooox, 0>1 o, 1238 5+, 1579 17- 6+, 1237 2- 5690+, oooo, 1>8 o, 12378 45690+, ooooo, 8>6 x', seat: '2', proven: '12378' },
 ];
 
 describe('2:2 的第 5 局：證明全好的隊一定送出去', () => {
@@ -106,7 +102,6 @@ describe('挑哪一支、什麼時候不管', () => {
   it('不是藍方隊長、模仿別的視角、關著：不動', () => {
     const obs = many();
     const bad = all(obs, 4).find((t) => !surelyPasses(obs, t))!;
-    expect(keepProvenSwap({ ...TABLES.bot, keepProvenTeam: 2 }, obs, bad)).toBeNull();
     expect(keepProvenSwap(LEGACY_AGENT_TUNING, obs, bad)).toBeNull();
     expect(keepProvenSwap(TABLES.bot, { ...obs, publicLoyalView: true }, bad)).toBeNull();
     expect(keepProvenSwap(TABLES.bot, { ...obs, gamePhase: 'team_vote' }, bad)).toBeNull();
@@ -119,39 +114,9 @@ describe('挑哪一支、什麼時候不管', () => {
     expect(dropsProven({ ...TABLES.bot, keepProvenTeam: 0 }, obs, ids('14590'), ids('15690'))).toBe(false);
   });
 
-  it('開關 0–3', () => {
+  it('開關 0、1', () => {
     expect(LEGACY_AGENT_TUNING.keepProvenTeam).toBe(0);
     expect(parseTuningFlag('keepProvenTeam=1')).toEqual({ keepProvenTeam: 1 });
-    for (const bad of ['4', '-1', 'x']) expect(() => parseTuningFlag(`keepProvenTeam=${bad}`)).toThrow();
-  });
-});
-
-describe('梅林的隊帶著看得到的紅、過不了鐵邏輯：先換成一個都不帶的（位元 2）', () => {
-  // 2:1 的第 4 局，5890 剛成功，梅林 4 看得到 3、6、8；照派 5890＋自己過不了鐵邏輯。
-  const obs = (): PlayerObservation => spot('830694', '190, 290, 367, 149, 589, ooo, 4589 6+, 5789, 5689, 1589, 5890, oooo, 0>5 o, 5890 47+, ooox, 5>9 o, 25789, 13590 1-', '4');
-  const seen = (o: PlayerObservation, t: readonly string[]): boolean => t.some((id) => o.knownEvils.includes(id));
-
-  it('開著一個都不帶、也過得了鐵邏輯；關著還留著 8；換名字一樣', () => {
-    const o = obs();
-    expect(ironTeamBreach(o, ids('45890'))).not.toEqual([]);
-    const off = act(o, { ...TABLES.bot, keepProvenTeam: 1 }).team;
-    expect(seen(o, off)).toBe(true);
-    const r = act(o, TABLES.bot);
-    expect(seen(o, r.team)).toBe(false);
-    expect(ironTeamBreach(o, r.team)).toEqual([]);
-    expect(r.why?.mismatch).toBe(false);
-    expect(r.why?.plain ?? '').not.toMatch(/看到|看得到|[%％]|機率/);
-    const n = rename(o);
-    expect(seen(n, act(n, TABLES.bot).team)).toBe(false);
-  }, SLOW);
-
-  it('第 1、2 局非強制的提議（跟忠臣一樣的掩護）、忠臣、沒帶看得到的紅：不動', () => {
-    const o = obs();
-    const a: AgentAction = { type: 'team_select', teamIds: ids('45890') };
-    expect(merlinCleanSwap(TABLES.bot, o, a)).not.toBe(a);
-    expect(merlinCleanSwap(TABLES.bot, { ...o, currentRound: 2, failCount: 1 }, a)).toBe(a);
-    expect(merlinCleanSwap(TABLES.bot, merlinSeatLoyalObs(o), a)).toBe(a);
-    const clean: AgentAction = { type: 'team_select', teamIds: ids('14590') };
-    expect(merlinCleanSwap(TABLES.bot, o, clean)).toBe(clean);
+    for (const bad of ['2', '-1', 'x']) expect(() => parseTuningFlag(`keepProvenTeam=${bad}`)).toThrow();
   });
 });

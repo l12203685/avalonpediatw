@@ -641,7 +641,7 @@ function explainTeamFloor(obs: PlayerObservation, tuning: AgentTuning, engine: A
 
 /** 紅方兩勝，最外面一步換回自己證明一定會過的隊（`keepProvenTeam`，KeepProven.ts）時的理由；沒換 = null。梅林只說公開的理由，不說他證明了什麼。 */
 function explainKeepProven(obs: PlayerObservation, tuning: AgentTuning, engine: AgentAction, real: AgentAction, fa: ForwardAgent): ReplayResult | null {
-  if (engine.type !== 'team_select' || !((tuning.keepProvenTeam ?? 0) & 1) || (obs.questResults ?? []).filter((r) => r === 'fail').length < 2) return null;
+  if (engine.type !== 'team_select' || !((tuning.keepProvenTeam ?? 0) > 0) || (obs.questResults ?? []).filter((r) => r === 'fail').length < 2) return null;
   const merlin = obs.myRole === 'merlin';
   const base = merlin ? engine : teamFloor(tuning, obs, lakePlanTeam(tuning, obs, teamAfterRoleSteps(obs, tuning, engine)));
   const loyal = merlin ? fa.loyalSeatTeam(obs) : null;

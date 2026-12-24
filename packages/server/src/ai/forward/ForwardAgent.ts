@@ -71,7 +71,6 @@ import { goodReuseExactTeam } from '../GoodReuseExact';
 import { enforceObserverRules, observerTeamBreach, observerVoteBreach } from '../ObserverRules';
 import { IRON_TRACE, enforceIronRules, ironTeamBreach } from '../IronGate';
 import { ironViewNow } from '../IronRead';
-import { merlinCleanSwap } from '../KeepProven';
 import { nearTieTeam91, saveTimeRedLead91, saveTimeVote91, saveTimeWithheld91 } from '../Realism91';
 import { infoTeam92 } from '../Round92';
 import { exactCopyTeam93, ironBiteTeam93, redSpreadTeam93 } from '../Round93';
@@ -885,7 +884,6 @@ export class ForwardAgent implements AvalonAgent {
     // 鐵邏輯（IronGate.ts／IronRead.ts，站長 2026-12-05）：第三方讀自己的主觀視角也要成立。沒有開關（INV-IR-LOCK）。
     a = respondMerlinSwap(this.baseline.tuning, obs, a);
     const preIron = a;
-    a = merlinCleanSwap(this.baseline.tuning, obs, a);
     a = enforceIronRules(obs, a);
     const ironChanged = a !== preIron;
     this.preIronAction = preIron;
@@ -1077,15 +1075,15 @@ export class ForwardAgent implements AvalonAgent {
     return exactPick53Applies(this.baseline.tuning, merlinSeatLoyalObs(obs), { type: 'team_select', teamIds: [...mb.team] }) ? mb.team : null;
   }
 
-  /**
-   * Round 64 G4 (`Round64.ts`): the team the bot's own loyal policy would send from `view` (another seat, public record only) —
-   * a fresh agent so this agent's per-decision state is untouched, under its own seeded random so this decision's draws do not move.
-   */
   /** The team a loyal in Merlin's seat would send (`keepProvenTeam`; explain.ts replays the same call). */
   loyalSeatTeam(obs: PlayerObservation): string[] | null {
     return this.forecastTeam64(merlinSeatLoyalObs(obs));
   }
 
+  /**
+   * Round 64 G4 (`Round64.ts`): the team the bot's own loyal policy would send from `view` (another seat, public record only) —
+   * a fresh agent so this agent's per-decision state is untouched, under its own seeded random so this decision's draws do not move.
+   */
   private forecastTeam64(view: PlayerObservation, tuning: Readonly<AgentTuning> = this.baseline.tuning): string[] | null {
     const original = Math.random;
     let s = 0x9e3779b9;
