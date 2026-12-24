@@ -50,6 +50,8 @@ describe('/模擬', () => {
     ['/模擬 題 K7Q2M-4', { kind: 'start', exerciseId: 'K7Q2M-4' }],
     ['/模擬 題 k7q2m-4', { kind: 'start', exerciseId: 'K7Q2M-4' }],
     ['/模擬 題號 K7Q2M-0', { kind: 'start', exerciseId: 'K7Q2M-0' }],
+    ['/模擬 題號:K7Q2M-3-5', { kind: 'start', exerciseId: 'K7Q2M-3-5' }],
+    ['/模擬 題號：K7Q2M 3-5', { kind: 'start', exerciseId: 'K7Q2M-3-5' }],
     ['/模擬 K7Q2M-4', { kind: 'start', exerciseId: 'K7Q2M-4' }],
     ['/模擬 題 KIQ2O-4', { kind: 'start', exerciseId: 'K1Q20-4' }],
     // 2026-11-21（玩家回饋）：短寫的角色名。

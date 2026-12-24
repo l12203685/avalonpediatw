@@ -7,7 +7,7 @@
  *   /模擬                 隨機一題（第 1 局 2～5 家，任何角色）
  *   /模擬 派西 2          指定角色／座位（順序不拘，也可以只給其中一個；紅、藍 = 隨機紅方／藍方角色）
  *   /模擬 題 K7Q2M-4      指定題號（整群可以做同一題）；2026-11-21 起 `K7Q2M 3-5`、`K7Q2M 4家`、`K7Q2M 刺殺`、
- *                         只打局號 `K7Q2M` 也可以（「題」可以省略），見 parseExerciseRef
+ *                         只打局號 `K7Q2M` 也可以（「題」可以省略；`題號:K7Q2M-4` 也收），見 parseExerciseRef
  *   /派 469               作答（0 = 0 家；`4 6 9`、`4,6,9`、`4 6 10` 都可以）
  *   /區間 789=2 460=1     區間（選填；百科寫法 `7 8 9 *2 4 6 0 *1`、`12=1-2`、`3=紅`、`3 壞`、`5=好`、
  *                         `1 5 9 *1+` 也可以；各組可以重疊，跟百科「1 2 *1-2」「2 3 7 *2」一樣）
@@ -20,6 +20,7 @@
  *   /模擬 今天            照 Threads 的每週主題出題（2026-11-16）
  *   /區間                 （不帶內容）百科AI 怎麼讀這個局面：各家紅機率、最可能的紅方、百科AI 會派的隊（Edward 2026-11-17）
  *   /公布（/解答）  /結束
+ *   /公布 K7Q2M、/公布 K7Q2M-3-5   1 對 1：不用先開題，直接看那一局的答案（2026-12-24）；群組裡照舊要先開題
  *   （/下一步 2026-11-17 拿掉：打了只回一行說明）
  *   /模擬 說明            全部指令，每個一行白話（/模擬 幫助、/模擬 指令、/模擬 ? 也可以；2026-10-22）
  *
@@ -85,8 +86,11 @@ export type SimCommand =
   /** 拿掉的指令（/下一步）：回一行說明。 */
   | { kind: 'removed'; command: string }
   /** `knightId`：/公布 藿藿 這類，看那一位 AI騎士 會派什麼（名冊 id；沒有 = 預設 AI騎士_百科）。 */
-  /** `gameId`：/公布 2JQTY-3-5 這類帶題號的（2026-12-01 群組）：只公布那一局的題目，現在這題不是那一局就講明。 */
-  | { kind: 'reveal'; knightId?: string; gameId?: string }
+  /**
+   * `gameId`：/公布 2JQTY-3-5 這類帶題號的（2026-12-01 群組）：只公布那一局的題目，現在這題不是那一局就講明。
+   * `exerciseId`：題號有寫位置時的正式題號。只有打的人自己看得到回覆時（1 對 1），沒開題也直接公布這一局（站長 2026-12-24，session.ts revealDirect）。
+   */
+  | { kind: 'reveal'; knightId?: string; gameId?: string; exerciseId?: string }
   | { kind: 'end' }
   /** /模擬 說明：全部指令的白話說明。 */
   | { kind: 'help' }
@@ -527,7 +531,8 @@ function parseStartArgs(rest: string): SimCommand | null {
   const t = rest.normalize('NFKC').trim();
   if (!t) return { kind: 'start' };
   if (HELP_WORDS.has(t.toLowerCase())) return { kind: 'help' };
-  const byId = /^(?:題號?|题号?|#)\s*(.+)$/su.exec(t);
+  // `題號:K7Q2M-3-5`（Discord 選項的寫法）也收：首頁每日一題「複製到群組」複製的就是這一種，LINE、Discord 用同一段字。
+  const byId = /^(?:題號?|题号?|#)\s*:?\s*(.+)$/su.exec(t);
   if (byId) return refCommand(parseExerciseRef(byId[1]));
   // 不加「題」也可以：開頭是局號（裡面有英文字母，免得跟座位數字混在一起）或完整的舊題號。
   if (normalizeExerciseId(t) || /^(?=[0-9]*[A-Za-z])[0-9A-Za-z]{5,8}(?:$|[-\s])/u.test(t)) {
@@ -661,19 +666,21 @@ export function parseSimCommand(text: string): SimCommand | null {
 
 /**
  * `/公布 2JQTY-3-5`、`/公布 2JQTY 3-5`、`/公布 2JQTY`、`/公布 2JQTY 藿藿`：題號（可以接位置）＋可選的 AI騎士 名字。
- * 開頭不像題號 → null（照舊當騎士名字或聊天）。
+ * 前面的「題號:」「題」可有可無（跟 /模擬 一樣）。開頭不像題號 → null（照舊當騎士名字或聊天）。Discord 的 /公布 題號: 也用這個。
  */
-function revealByExercise(word: string): SimCommand | null {
-  const tokens = word.split(/\s+/u).filter(Boolean);
+export function revealByExercise(word: string): SimCommand | null {
+  const tokens = word.normalize('NFKC').replace(/^\s*(?:題號?|题号?|#)\s*:?\s*/u, '').split(/\s+/u).filter(Boolean);
   const first = tokens[0] ?? '';
   const code = normalizeExerciseId(first)?.split('-')[0] ?? normalizeGameCode(first);
   if (!code) return null;
   const restAt = tokens[1] !== undefined && spotSuffix(tokens[1]) !== null ? 2 : 1;
+  const ref = parseExerciseRef(tokens.slice(0, restAt).join(' '));
+  const spot = ref && 'exerciseId' in ref ? { exerciseId: ref.exerciseId } : {};
   const knightWord = tokens.slice(restAt).join(' ');
-  if (!knightWord) return { kind: 'reveal', gameId: code };
+  if (!knightWord) return { kind: 'reveal', gameId: code, ...spot };
   const knight = resolveSimKnight(knightWord);
   if (!knight) return { kind: 'usage', command: 'reveal', problem: '不認得這位 AI騎士。' };
-  return knight === DEFAULT_KNIGHT_ID ? { kind: 'reveal', gameId: code } : { kind: 'reveal', gameId: code, knightId: knight };
+  return { kind: 'reveal', gameId: code, ...spot, ...(knight === DEFAULT_KNIGHT_ID ? {} : { knightId: knight }) };
 }
 
 /** 是不是模擬指令（含看不懂的 /派西 2 這種）：意見計數、聊天匯出跳過它。 */

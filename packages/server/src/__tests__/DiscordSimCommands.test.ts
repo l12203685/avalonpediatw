@@ -203,6 +203,11 @@ describe('options → command', () => {
     expect(m(COMMANDS.SIM, { [SIM_OPTIONS.ID]: 'W0001' })).toEqual({ kind: 'start', gameId: 'W0001' });
     expect(m(COMMANDS.SIM, { [SIM_OPTIONS.ID]: '???' })).toMatchObject({ kind: 'usage', command: 'start' });
     expect(m(COMMANDS.SIM_REVEAL)).toEqual({ kind: 'reveal' });
+    // 2026-12-24：/公布 題號:（同 LINE 的 /公布 K7Q2M 3-5）
+    expect(m(COMMANDS.SIM_REVEAL, { [SIM_OPTIONS.ID]: 'K7Q2M 3-5' })).toEqual({ kind: 'reveal', gameId: 'K7Q2M', exerciseId: 'K7Q2M-3-5' });
+    expect(m(COMMANDS.SIM_REVEAL, { [SIM_OPTIONS.ID]: 'k7q2m' })).toEqual({ kind: 'reveal', gameId: 'K7Q2M' });
+    expect(m(COMMANDS.SIM_REVEAL, { [SIM_OPTIONS.ID]: 'K7Q2M', [SIM_OPTIONS.KNIGHT]: 'ED' })).toEqual({ kind: 'reveal', gameId: 'K7Q2M', knightId: 'knight-ed-01' });
+    expect(m(COMMANDS.SIM_REVEAL, { [SIM_OPTIONS.ID]: '不是題號' })).toMatchObject({ kind: 'usage', command: 'reveal' });
     expect(m(COMMANDS.SIM_END)).toEqual({ kind: 'end' });
   });
 });

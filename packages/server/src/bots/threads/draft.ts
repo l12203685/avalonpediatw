@@ -373,6 +373,12 @@ function missionWords(game: SimGame, round: number): string {
   return `${'o'.repeat(q.successCount)}${'x'.repeat(q.failCount)} 任務${q.failed ? '失敗' : '成功'}`;
 }
 
+/** 這一次派票的結果（桌上大家都看得到的那一部分）：`oox 任務失敗`、`沒有出發`。不含幾好幾壞和角色。 */
+export function proposalResult(game: SimGame, proposal: number): string {
+  const p = game.proposals[proposal];
+  return p.wentOnMission ? missionWords(game, p.round) : '沒有出發';
+}
+
 function realDecisionLine(pv: PickView, withTruth: boolean): string {
   const p = pv.game.proposals[pv.pick.proposal as number];
   const role: Role = pv.game.seatRoles[p.leaderSeat - 1];
@@ -381,7 +387,7 @@ function realDecisionLine(pv: PickView, withTruth: boolean): string {
   const letter = realLetter(choicesFor(pv));
   let line = `真人（${who}）派 ${letter ? `${letter} ` : ''}${teamDigits(p.teamSeats)}`;
   if (withTruth) line += `：${teamGoodBad(pv.game, p.teamSeats)}`;
-  line += p.wentOnMission ? `，${missionWords(pv.game, p.round)}` : '，沒有出發';
+  line += `，${proposalResult(pv.game, pv.pick.proposal as number)}`;
   return line;
 }
 
