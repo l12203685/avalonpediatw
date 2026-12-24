@@ -133,9 +133,9 @@ describe('r2InnerBlack66', () => {
       return a.type === 'team_vote' ? a.vote : null;
     };
     expect(decide(resolveAgentTuning({}))).toBe(true);
-    // 站長 12/08「第 1、2 局不能有異常票」（#678 `leanVoteR12`，預設開）：機率高不是第 2 局內黑的理由，這一步讓開。
-    expect(decide(resolveAgentTuning({ r2InnerBlack66: 0.01, r2InnerBlack66Roles: 1 }))).toBe(true);
-    expect(decide(resolveAgentTuning({ r2InnerBlack66: 0.01, r2InnerBlack66Roles: 1, leanVoteR12: 0 }))).toBe(false);
+    // 站長 12/08「第 1、2 局不能有異常票」（#678 `leanVoteR12`，預設關）打開時：機率高不是第 2 局內黑的理由，這一步讓開。
+    expect(decide(resolveAgentTuning({ r2InnerBlack66: 0.01, r2InnerBlack66Roles: 1, leanVoteR12: 1 }))).toBe(true);
+    expect(decide(resolveAgentTuning({ r2InnerBlack66: 0.01, r2InnerBlack66Roles: 1 }))).toBe(false);
     expect(decide(resolveAgentTuning({ r2InnerBlack66: 0.01 }))).toBe(true);
   });
 });

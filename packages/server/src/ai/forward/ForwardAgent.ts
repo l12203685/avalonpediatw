@@ -1654,7 +1654,7 @@ export class ForwardAgent implements AvalonAgent {
     // Round 66 `r2InnerBlack66` (Round66.ts): R2, non-forced, on the team (not the leader) — a loyal whose own reading puts P(a red on the team)
     // ≥ θ inner-blacks; Percival / Merlin only where the public loyal view of this seat would (D3 staged release, owner 2026-11-04). A reject
     // needs no vote gate. Off (θ = 0) the path is unchanged.
-    // `leanVoteR12` (#678, owner 12/08「第 1、2 局不能有異常票」): a reading is no reason for an inner black in R1–R2; the certain reds are the iron rules' business.
+    // `leanVoteR12` (#678, default off; owner 12/08「第 1、2 局不能有異常票」): a reading is no reason for an inner black in R1–R2; the certain reds are the iron rules' business.
     if ((this.baseline.tuning.leanVoteR12 ?? 0) === 0 && r2InnerBlack66(this.baseline.tuning, obs)) {
       return this.ruleDecision(obs, { type: 'team_vote', vote: false }, 'R2: on the team, my reading puts a red on it (inner black; round 66)');
     }

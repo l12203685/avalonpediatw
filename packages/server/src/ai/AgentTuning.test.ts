@@ -269,7 +269,6 @@ describe('AgentTuning — flags', () => {
       'leaderOppVote51Delta=0.05',
       'leaderSelfApprove',
       'leaderSelfApproveOffTeam',
-      'leanVoteR12=1', // 第 1、2 局在隊上只有鐵紅才反對（#678；站長 12/08）
       'loyalFlowLate=7',
       'loyalFlowPick=2',
       'loyalFlowView=51',

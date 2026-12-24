@@ -738,9 +738,6 @@ describe('白話理由第二批（#596、#600）', () => {
   });
 
   it('共識層把贊成改成反對的票：說是哪幾位像紅方、或漏了哪位好人，不說「理由不適用」', () => {
-    // 這一題是第 2 局、自己在隊上：2026-12-24 `leanVoteR12`（#678，站長 12/08「第 1、2 局不能有異常票」）之後只有鐵紅才反對，理由另外一句（下一題）；
-    // 第 3 局起用的這幾句照關著的時候驗。
-    const old = { leanVoteR12: 0 };
     const red = '隊上比較像紅方的是 9家（假設是好人，派的隊或投的票就說不通），所以反對';
     const cases = [
       ['loyal', {}, 'ironRed', 's9', ['s3', 's1', 's4', 's9'], `最後再照公開紀錄檢查一次：${red}`],
@@ -751,7 +748,7 @@ describe('白話理由第二批（#596、#600）', () => {
       setIronProviderRB(() => [{ id, state, reason: '測試' }]);
       try {
         const o = obs({ ...(over as Partial<PlayerObservation>), proposedTeam: [...team] });
-        const agent = agentFor('s1', old);
+        const agent = agentFor('s1');
         expect(agent.act(o), `${role} ${state}`).toEqual({ type: 'team_vote', vote: false });
         const ex = explainTeamVote(explainSnapshot(o, agent)!, false, agent);
         expectPlain(ex);
@@ -759,7 +756,7 @@ describe('白話理由第二批（#596、#600）', () => {
         expect(ex.plain!.choice).not.toMatch(/所以不列|照正常票|少了這件事/);
         expect(ex.rule).toContain('共識層投票');
         // 模仿真人的騎士最後投了贊成、又沒留下當時的決定：認得出是換掉的，不拿共識層之前的贊成理由來說。
-        const swapped = explainTeamVote(o, true, Object.assign(agentFor('s1', old), { residualPolicy: {} })).plain!.choice;
+        const swapped = explainTeamVote(o, true, Object.assign(agentFor('s1'), { residualPolicy: {} })).plain!.choice;
         expect(swapped).toMatch(/^這(?:手是模仿那位真人玩家的習慣【經驗】|步有抽籤的成分)：它投贊成.*所以不列/);
       } finally {
         setIronProviderRB(undefined);
@@ -767,7 +764,7 @@ describe('白話理由第二批（#596、#600）', () => {
     }
   });
 
-  it('第 2 局在隊上：只有確定是紅方的人在隊上才反對，理由說的就是他；偏紅、漏了好人都不反對', () => {
+  it('第 2 局在隊上（`leanVoteR12` 打開時，#678）：只有確定是紅方的人在隊上才反對，理由說的就是他；偏紅、漏了好人都不反對', () => {
     const said = '第 1、2 局在隊上，只有隊上有確定是紅方的人才反對，這一隊有 9家（假設是好人，派的隊或投的票就說不通）';
     for (const [over, state, id, team, vote] of [
       [{}, 'ironRed', 's9', ['s3', 's1', 's4', 's9'], false],
@@ -778,7 +775,7 @@ describe('白話理由第二批（#596、#600）', () => {
       setIronProviderRB(() => [{ id, state, reason: '測試' }]);
       try {
         const o = obs({ ...(over as Partial<PlayerObservation>), proposedTeam: [...team] });
-        const agent = agentFor('s1');
+        const agent = agentFor('s1', { leanVoteR12: 1 });
         expect(agent.act(o), state).toEqual({ type: 'team_vote', vote });
         if (vote) continue;
         const ex = explainTeamVote(explainSnapshot(o, agent)!, false, agent);

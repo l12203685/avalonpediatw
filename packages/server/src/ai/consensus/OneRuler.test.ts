@@ -66,13 +66,13 @@ const RECORDS: { roles: string; record: string; seat: string }[] = [
 ];
 
 describe('開關', () => {
-  it('預設 3、5、1；舊表都是 0；鐵讀法沒有位元 2', () => {
-    expect([DEFAULT_AGENT_TUNING.ironRuler, DEFAULT_AGENT_TUNING.ironReadBelief, DEFAULT_AGENT_TUNING.leanVoteR12, DEFAULT_AGENT_TUNING.missionRole56]).toEqual([3, 5, 1, 1]);
+  it('預設 3、5、0；舊表都是 0；鐵讀法沒有位元 2', () => {
+    expect([DEFAULT_AGENT_TUNING.ironRuler, DEFAULT_AGENT_TUNING.ironReadBelief, DEFAULT_AGENT_TUNING.leanVoteR12, DEFAULT_AGENT_TUNING.missionRole56]).toEqual([3, 5, 0, 1]);
     expect([LEGACY_AGENT_TUNING.ironRuler, LEGACY_AGENT_TUNING.ironReadBelief, LEGACY_AGENT_TUNING.leanVoteR12]).toEqual([0, 0, 0]);
     expect(parseTuningFlag('ironRuler')).toEqual({ ironRuler: 3 });
     expect(parseTuningFlag('ironReadBelief')).toEqual({ ironReadBelief: 5 });
     expect(parseTuningFlag('ironReadBelief=4')).toEqual({ ironReadBelief: 4 });
-    expect(parseTuningFlag('leanVoteR12=0')).toEqual({ leanVoteR12: 0 });
+    expect(parseTuningFlag('leanVoteR12')).toEqual({ leanVoteR12: 1 });
     for (const bad of ['ironRuler=4', 'ironRuler=1.5', 'ironReadBelief=2', 'ironReadBelief=7', 'leanVoteR12=2', 'leanVoteR12=x']) expect(() => parseTuningFlag(bad)).toThrow();
   });
 });
@@ -200,26 +200,27 @@ describe('`ironReadBelief`：鐵讀法進後驗，同一個動作只付一次', 
   });
 });
 
-describe('`leanVoteR12`：第 1、2 局在隊上，只有鐵紅才反對（站長 12/08「第 1、2 局不能有異常票」）', () => {
+describe('`leanVoteR12`：第 1、2 局在隊上，只有鐵紅才反對（站長 12/08「第 1、2 局不能有異常票」；預設關）', () => {
+  const V = (t: string): AgentTuning => ({ ...TABLES[t], leanVoteR12: 1 });
   const vote = (seat: string, team: string): ScenarioAsk => ({ kind: 'vote', seat, team });
   const LEAN = spot('517863', '123, 234, 345, 456, 158, oxx', vote('2', '1267'));
   it('158 兩張失敗，6 派 1267：忠臣 2 看 1 只是偏紅 → 贊成；關著時會反對', () => {
     const obs = observationOf(LEAN);
     expect(machineOf(DEFAULT_AGENT_TUNING, obs, 'loyal').seats.get(id('1'))!.bin).toBe('leanRed');
-    for (const t of NAMES) expect(ballot(LEAN, TABLES[t]), t).toBe(true);
-    expect(ballot(LEAN, { ...DEFAULT_AGENT_TUNING, leanVoteR12: 0 })).toBe(false);
+    for (const t of NAMES) expect(ballot(LEAN, V(t)), t).toBe(true);
+    expect(ballot(LEAN, DEFAULT_AGENT_TUNING)).toBe(false);
   }, SLOW);
 
   it('670 一張失敗，6 派 6890：忠臣 0 在隊上 → 贊成', () => {
-    for (const t of NAMES) expect(ballot(spot('712345', '123, 234, 345, 456, 670, oox', vote('0', '6890')), TABLES[t]), t).toBe(true);
+    for (const t of NAMES) expect(ballot(spot('712345', '123, 234, 345, 456, 670, oox', vote('0', '6890')), V(t)), t).toBe(true);
   }, SLOW);
 
   it('隊上有一定是紅的人（123 三張失敗的 1）：在隊上照舊反對；不在隊上照舊反對', () => {
     const sure = spot('123478', '145, 256, 367, 478, 123, xxx', vote('5', '1256'));
     expect(earlyOnTeamViolates(machineOf(DEFAULT_AGENT_TUNING, observationOf(sure), 'loyal'), ids('1256'), id('5'))).toBe(true);
     for (const t of NAMES) {
-      expect(ballot(sure, TABLES[t]), t).toBe(false);
-      expect(ballot(spot('517863', '123, 234, 345, 456, 158, oxx', vote('4', '1267')), TABLES[t]), t).toBe(false);
+      expect(ballot(sure, V(t)), t).toBe(false);
+      expect(ballot(spot('517863', '123, 234, 345, 456, 158, oxx', vote('4', '1267')), V(t)), t).toBe(false);
     }
   }, SLOW);
 
@@ -230,7 +231,7 @@ describe('`leanVoteR12`：第 1、2 局在隊上，只有鐵紅才反對（站�
     const merlin = spot('518732', R, vote('2', '1267'));
     expect(observationOf(percival).myRole).toBe('percival');
     expect(observationOf(merlin).myRole).toBe('merlin');
-    for (const t of NAMES) { expect(ballot(percival, TABLES[t]), `派西 ${t}`).toBe(true); expect(ballot(merlin, TABLES[t]), `梅林 ${t}`).toBe(true); }
+    for (const t of NAMES) { expect(ballot(percival, V(t)), `派西 ${t}`).toBe(true); expect(ballot(merlin, V(t)), `梅林 ${t}`).toBe(true); }
   }, SLOW);
 
   it('第 3 局起不變：偏紅的人在隊上照 `teamViolates`', () => {
@@ -271,9 +272,9 @@ describe('白話理由和真的走的那一步一樣', () => {
     spot('574836', `${O6C}, 1269`, { kind: 'vote', seat: '2', team: '1260' }),
   ];
   it.each(NAMES)('%s：重播對得上，理由沒有機率的話', (t) => {
-    for (const b of SPOTS) {
+    for (const leanVoteR12 of [0, 1]) for (const b of SPOTS) {
       const obs = observationOf(b);
-      const { agent, action } = act(obs, TABLES[t]);
+      const { agent, action } = act(obs, { ...TABLES[t], leanVoteR12 });
       const r = replayRule(obs, agent, action);
       const label = `${t} ${JSON.stringify(action)} ${r?.rule}`;
       expect(r?.mismatch, label).toBe(false);
@@ -283,7 +284,7 @@ describe('白話理由和真的走的那一步一樣', () => {
 
   it('第 2 局隊上有鐵紅：說的是確定的那個人，不提偏紅', () => {
     const obs = observationOf(spot('123478', '145, 256, 367, 478, 123, xxx', { kind: 'vote', seat: '5', team: '1256' }));
-    const { agent, action } = act(obs, DEFAULT_AGENT_TUNING);
+    const { agent, action } = act(obs, { ...DEFAULT_AGENT_TUNING, leanVoteR12: 1 });
     expect(action).toMatchObject({ type: 'team_vote', vote: false });
     expect(replayRule(obs, agent, action)?.plain ?? '').not.toContain('比較像紅方的是');
   }, SLOW);

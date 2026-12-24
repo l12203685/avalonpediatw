@@ -13,7 +13,7 @@
  *   都不行就不動並記下來（`ruleBlocked`）。
  * 投票（`consensusVoteRB`）：隊上有鐵紅或偏紅 → 反對；有鐵藍沒被放、隊上卻有可以換掉的非鐵藍隊員（隊長除外）→ 反對。
  *   例外（見 `consensusActRB`）：尾家外白成立（站長 2026-12-10「尾家外白優先」）；自己派、自己也在上面的隊（`rules488` 位元 4，自派自黑）；
- *   第 1、2 局派西維爾在隊上、同座位忠臣的格子不反對（`rules488` 位元 8）；第 1、2 局好人在隊上時只有鐵紅算數（`leanVoteR12`，`earlyOnTeamViolates`）。
+ *   第 1、2 局派西維爾在隊上、同座位忠臣的格子不反對（`rules488` 位元 8）；第 1、2 局好人在隊上時只有鐵紅算數（`leanVoteR12`，預設關，`earlyOnTeamViolates`）。
  *   其他情況照引擎原本的票（規則只會強迫反對，不會強迫贊成）。強制局沒有投票。第 4 次提議一樣照規則（否決之後是下一家的強制局）。
  * 湖（`consensusLakeRB`）：站長 12/05 裁定（轉述）：「鐵藍必選」只用在派票，湖中照好人資訊最大化。五格的必選、排除都不套；
  *   引擎原本的湖（`goodLakeInfoMax`，預設開）就是資訊最大化，照它。只有它挑到五格裡的鐵藍或鐵紅（湖了沒有資訊）時才換：
@@ -258,7 +258,7 @@ export function consensusSwapLabel(tuning: Readonly<AgentTuning>, obs: PlayerObs
 }
 
 /**
- * 第 1、2 局好人在隊上的票（`leanVoteR12`；站長 12/08「第 1、2 局不能有異常票」）：在隊上投反對是異常票，只有自己這個視角推得一定是紅的人（鐵紅）在隊上才投，
+ * 第 1、2 局好人在隊上的票（`leanVoteR12`，預設關；站長 12/08「第 1、2 局不能有異常票」）：在隊上投反對是異常票，只有自己這個視角推得一定是紅的人（鐵紅）在隊上才投，
  * 偏紅、「鐵藍沒帶滿」都不是理由。不在隊上本來就是投反對，第 3 局起照 `teamViolates`。
  */
 export function earlyOnTeamViolates(m: MachineState, team: readonly string[], me: string): boolean {
