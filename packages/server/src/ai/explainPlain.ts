@@ -26,6 +26,7 @@ import { r4MatchPointNow } from './R4MatchPoint';
 import { leaderAhead, tailLeaderOf } from './GoodVoteAlt';
 import { failsNeeded, leadsLaterThisRound } from './BlueRound38';
 import type { TeamFloorSwap } from './TeamFloor';
+import type { SeatReason, SelfCheckSwap } from './SelfCheck';
 
 /** 一步決策的白話理由（三段都是完整的句子）。 */
 export interface PlainReason {
@@ -885,6 +886,36 @@ export function plainTeamFloor(obs: PlayerObservation, s: TeamFloorSwap): string
     return `把任務結果、派隊、投票一起看，${to} 和原本想的 ${from} 差不多穩，${off.length > 0 ? `不用帶${s.thumbCost === 'unsure' ? '還分不清的' : ''}拇指 ${plainSeats(obs, off)}` : '拇指的風險比較小'}，梅林比較藏得住，所以改派 ${to}${missions ? `：${missions}` : ''}`;
   }
   return `${fear}。把任務結果、派隊、投票一起看，原本想的 ${from} 比 ${to} 明顯危險，所以改派 ${to}${missions ? `：${missions}` : ''}${thumb.length > 0 ? `；拇指 ${plainSeats(obs, thumb)} ${s.stake.fear === 'oneRed' ? '也帶上，這一局先求過任務，再想怎麼藏梅林' : '已經確定是好人，可以帶'}` : ''}`;
+}
+
+/** 一個人為什麼可以在隊上：公開紀錄說得出來的那件事。 */
+function plainSeatReason(obs: PlayerObservation, id: string, r: SeatReason): string {
+  const who = plainSeat(obs, id);
+  switch (r.kind) {
+    case 'mission': return `${who} 上過第 ${r.round} 局全藍的任務`;
+    case 'lake': return `${who} 被${r.by === obs.myPlayerId ? '它自己' : ` ${plainSeat(obs, r.by)}`}湖過說是好人`;
+    case 'carried': return `${who} 被比較像好人的 ${plainSeat(obs, r.by)} 派過`;
+    case 'supports': return `${who} 自己派過或在隊外贊成過 ${plainSeats(obs, r.with)}`;
+  }
+}
+
+/** 送出前坐到外面再看一次，在差不多穩的隊裡換了一隊（`selfCheck`，SelfCheck.ts）：說分出先後的那一件事。 */
+export function plainSelfCheck(obs: PlayerObservation, s: SelfCheckSwap): string {
+  const [from, to] = [plainSeats(obs, s.from), plainSeats(obs, s.to)];
+  const near = `${to} 和原本想的 ${from} 差不多穩`;
+  const who = plainSeats(obs, s.who);
+  switch (s.key) {
+    case 'ownNo': return `${from} 它自己在這一局坐在上面還投過反對，中間沒有新的任務或湖，再派一次說不通，所以改派 ${to}`;
+    case 'ownList': return `${near}；派 ${from} 的話，它派過、在隊外贊成過的人加起來就放不下四個壞人，所以改派 ${to}`;
+    case 'publicBlue': return `好人已經兩勝，派的隊要大家照公開紀錄也推得出來。${near}，只看公開紀錄更說得通，所以改派 ${to}`;
+    case 'reason': return `${near}；旁邊的人看 ${from}，說不出為什麼有 ${who}。${s.reasons.length > 0 ? `換成${s.reasons.map(({ id, reason }) => plainSeatReason(obs, id, reason)).join('、')}，` : ''}所以改派 ${to}`;
+    case 'relation': return `${near}；上一隊是 ${plainSeats(obs, s.prev)}，${{ extend: `${to} 是照著它往下派`, correct: `${to} 只換掉一部分、新放一個人`, oppose: `上一位隊長明顯偏壞，${to} 一個都不留` }[s.relation!]}，大家看得出它怎麼回應`;
+    case 'outside': return `${near}；坐在下一位隊長的位置只看公開紀錄，${who ? `${who} 比較像壞人` : `${from} 比較像有壞人`}，所以改派 ${to}`;
+    case 'reds': return `${near}；把隊上每個人分開看，${to} 可疑的人比較少。派過壞人的隊長，刺客不會當成梅林，所以好人派得乾淨也是在幫梅林擋`;
+    case 'apart': return `${near}；現在最說得通的兩種看法，派 ${to} 萬一失敗，就知道是哪一種錯了`;
+    case 'later': return `${near}；${who} 之後本來就輪到當尾家派隊，不用急著現在派，先看別人，所以改派 ${to}`;
+    case 'split': return `第 1 局成功的隊還沒證明全好。換掉 ${plainSeat(obs, s.who[0])}、放 ${plainSeat(obs, s.who[1])}，和 ${from} 差不多穩，放上的人也沒有比較可疑；好人偶爾這樣拆，梅林拆隊時才不會被認出來`;
+  }
 }
 
 /** 紅方派隊／投票：隊上有沒有它認得的隊友；規則那一句（`said`）已經說了有沒有的，只補是誰、不再說一次（'' = 不用補）。 */

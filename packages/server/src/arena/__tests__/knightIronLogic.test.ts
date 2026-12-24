@@ -40,7 +40,7 @@ function fppns(): { obs: PlayerObservation; game: ReturnType<typeof loadSimBank>
 function adversarial(base: KnightPolicy, bad: readonly string[][]): KnightPolicy {
   return Object.assign(Object.create(base) as KnightPolicy, {
     rankTeams: (o: PlayerObservation, engineTeam: readonly string[], top = 3): RankedTeam[] =>
-      [...bad, ...base.rankTeams(o, engineTeam, top).map((r) => r.team)].slice(0, top).map((team) => ({ team: [...team], p: 1 / top })),
+      [...bad, ...(bad.length >= 5 ? [] : base.rankTeams(o, engineTeam, top).map((r) => r.team))].slice(0, top).map((team) => ({ team: [...team], p: 1 / top })),
     team: (_o: PlayerObservation, engineTeam: readonly string[]) => [...(bad[0] ?? engineTeam)],
   });
 }

@@ -342,7 +342,9 @@ describe('AgentTuning — flags', () => {
       'rule3PostLakeOnly',
       'rules488=47', // Issue #488：5、6 人局與 10 人局的站長規則
       'saveTime91=1', // 第 91 回合（像真人）
+      'selfCheck=15', // 送出前坐到外面再看一次（#678；百科 wiki-27、24、222、207）
       'showBadRules=1',
+      'styleNearEqual=1', // 騎士的風格只能在差不多好的選項裡挑（#595、#678）
       'tailClean52=2',
       'tailFirstVote=3', // 投票先看尾家（#678；百科 wiki-206、207、148）
       'tailRedNoVouch45=0.5',

@@ -57,7 +57,8 @@ describe('createKnightAgent (live games)', () => {
       obs({ myRole: 'loyal' as PlayerObservation['myRole'], gamePhase: 'team_vote', currentLeader: 'P3', proposedTeam: ['P3', 'P4', 'P5'] }),
     ];
     for (const o of spots) {
-      const tuning = resolveProfileTuning(profile, 'loyal', 'good');
+      // 模仿層自己的輸出要一樣；之後那道「風格只在差不多穩的隊裡挑」另外測（styleGuard.test.ts）。
+      const tuning = { ...resolveProfileTuning(profile, 'loyal', 'good'), styleNearEqual: 0 };
       const engine = new HeuristicAgent('P1', undefined, undefined, tuning);
       engine.onGameStart(o);
       const seed = `knight-agent-parity|${o.gamePhase}`;

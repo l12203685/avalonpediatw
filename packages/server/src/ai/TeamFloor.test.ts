@@ -13,31 +13,18 @@ import { buildReplayObservation, seatId, seatOfId } from './benchmark/replayObse
 import { withSeededRandom } from './benchmark/agreement';
 import { explainSnapshot, replayRule } from './explain';
 import { plainTeamFloor } from './explainPlain';
-import { overridesForTable } from './humanProfile';
 import { defaultBot } from '../bots/simulation/aiRead';
-import { answerScenario, buildScenario, observationOf, seatChar, type BuiltScenario, type ScenarioFixture } from './scenarios/scenarioSuite';
+import { answerScenario, observationOf, seatChar, type BuiltScenario } from './scenarios/scenarioSuite';
+import { digits, ids, NAMES, ON_TEAM, randomSpot, renamed, renameId, rng, spot, TABLES } from './scenarios/testSpots';
 import type { AgentAction, PlayerObservation } from './types';
 
 const SLOW = 180_000;
 const FLOOR_KEY = 0.85;
-const TABLES: Record<string, AgentTuning> = {
-  bot: DEFAULT_AGENT_TUNING,
-  human: { ...DEFAULT_AGENT_TUNING, ...overridesForTable('avgHuman') },
-  practice: { ...DEFAULT_AGENT_TUNING, ...overridesForTable('avgHuman', { practice: true }) },
-};
-const NAMES = Object.keys(TABLES);
-
-/** 牌譜寫法 → 問某一家這時候派哪一隊（`roles` = 刺娜德奧派梅）。 */
-const spot = (roles: string, record: string, seat?: string): BuiltScenario => buildScenario({
-  id: 'floor', cls: 'floor', title: '', source: '', roles, record: record.split(',').map((x) => x.trim()), ask: { kind: 'team', ...(seat ? { seat } : {}) }, expect: [],
-} as ScenarioFixture);
 /** 真人牌譜：派西前面挑的隊帶著還分不清的拇指，換掉它不是因為明顯危險（真人桌）。 */
 const PERCIVAL_THUMB = [
   { id: '3-2', roles: '570123', record: '126, 260, 368, 459, 589, ooo, 1269, 2378, 4589, 3589, 5890, ooox, 0>4 o, 1259' },
   { id: '3-3', roles: '182039', record: '168, 235, 370, 460, 456, ooo, 1456, 4567, 1478, 1456 29+ 4-, 4560, ooox, 0>4 o, 1456 45-, 2359' },
 ];
-const digits = (seats: readonly number[]): string => [...seats].sort((a, b) => a - b).map(seatChar).join('');
-const ids = (team: string): string[] => [...team].map((c) => seatId(c === '0' ? 10 : Number(c)));
 const sent = (b: BuiltScenario, table: string, over: Partial<AgentTuning> = {}): string => digits(answerScenario(b, { ...TABLES[table], ...over }, '').team!);
 const chance = (b: BuiltScenario, table: string, team: string): number => {
   const obs = observationOf(b);
@@ -216,48 +203,6 @@ describe('開關', () => {
     expect(teamFloor(TABLES.human, obs, vote)).toBe(vote);
   }, SLOW);
 });
-
-/** 固定種子的亂數（只給測試產生局面用）。 */
-const rng = (seed: number) => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-const ON_TEAM = [3, 4, 4, 5, 5];
-const CH = '0123456789';
-
-/** 隨機的合法局面：亂派隊、亂投異常票，任務照身分開（紅可能藏），打到第 3 局以後的某一次提議。 */
-function randomSpot(seed: number, percival: boolean): BuiltScenario | null {
-  const rand = rng(seed);
-  const pick = (from: string, n: number): string => { const left = [...from]; let out = ''; while (out.length < n) out += left.splice(Math.floor(rand() * left.length), 1)[0]; return out; };
-  let roles = pick(CH, 6);
-  const evil = roles.slice(0, 4);
-  const stopRound = 3 + Math.floor(rand() * 3);
-  const rows: string[] = [];
-  let red = 0; let blue = 0; let leader = 1;
-  for (let round = 1; round <= stopRound; round++) {
-    const tries = 1 + Math.floor(rand() * 5);
-    const last = round === stopRound;
-    for (let k = 1; k <= (last ? tries - 1 : tries); k++) {
-      const me = CH[leader % 10];
-      const team = me + pick(CH.replace(me, ''), ON_TEAM[round - 1] - 1);
-      rows.push(k === tries ? team : `${team} ${pick(team, 1)}-`);
-      leader++;
-      if (k !== tries) continue;
-      const fails = [...team].filter((c) => evil.includes(c) && rand() < 0.75).length;
-      rows.push('o'.repeat(team.length - fails) + 'x'.repeat(fails));
-      if (fails >= (round === 4 ? 2 : 1)) red++; else blue++;
-    }
-    if (red >= 3 || blue >= 3) return null;
-  }
-  const seat = CH[leader % 10];
-  if (evil.includes(seat)) return null;
-  // 派西、梅林是誰不影響前面的紀錄（任務只看紅方）：派西的題讓隊長當派西。
-  const rest = [...CH].filter((c) => !evil.includes(c) && c !== seat);
-  roles = evil + (percival ? seat + rest[0] : rest[0] + rest[1]);
-  try { return spot(roles, rows.join(','), seat); } catch { return null; }
-}
-
-/** 換名字：字串順序、名字裡的號碼都和位置無關，位置不變。 */
-const SHUFFLE = [7, 3, 10, 5, 1, 9, 2, 8, 4, 6];
-const renameId = (id: string): string => seatId(SHUFFLE[seatOfId(id) - 1]);
-const renamed = (obs: PlayerObservation): PlayerObservation => JSON.parse(JSON.stringify(obs).replace(/"(P\d+)"/g, (_, id: string) => `"${renameId(id)}"`)) as PlayerObservation;
 
 describe('隨機的合法局面', () => {
   it.each([false, true])('不讓會過的機會變低、不亂帶拇指、每次一樣、不看名字（派西 = %s）', (percival) => {

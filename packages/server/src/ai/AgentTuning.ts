@@ -2242,6 +2242,14 @@ export interface AgentTuning extends ConsensusTuningRB {
    * 8 = 自己確定全好的隊一定派（紅方兩勝的第 4 局：確定最多一個紅的隊也算）、忠臣強制局差不多穩時照帶過我的隊、照派成功的隊在關鍵時和把自己放進去的隊比，第 3 局 1:1 區間判斷法挑的是剛成功的那隊時照派。0 = 關。
    */
   teamFloor: number;
+  /**
+   * 2026-12-24 派隊送出前坐到外面再看一次（`SelfCheck.ts`；#678，百科 wiki-27、wiki-24、wiki-222、wiki-207）：忠臣、派西當隊長、10 人局，在 `teamFloor` 前一步，
+   * 只在差不多穩（最穩那隊的九成，紅方已兩勝九成五）的隊裡換。位元：1 = 依序比公開理由、怎麼回應上一支隊、旁觀的人怎麼看、紅的期望人數、失敗分得出什麼、之後的尾家；
+   * 2 = 忠臣第 2 局的一般提議，有理由時把第 1 局的藍隊換掉一個人；4 = 自己反對過的隊不再派、背書過的人放得下四個壞人；8 = 好人已兩勝時先派公開紀錄說得通的隊。0 = 關。
+   */
+  selfCheck: number;
+  /** 2026-12-24 騎士的風格只能在差不多好的選項裡挑（`arena/knightAgent.ts`；#595、#678）：1 = 隊只從差不多穩的裡面挑、票只在接近門檻時改、湖只換差不多有用的人。0 = 關。 */
+  styleNearEqual: number;
 }
 
 export type AgentTuningKey = keyof AgentTuning;
@@ -2711,6 +2719,8 @@ export const AGENT_TUNING_KEYS: readonly AgentTuningKey[] = [
   'lakeValue',
   'tailFirstVote',
   'teamFloor',
+  'selfCheck',
+  'styleNearEqual',
 ];
 
 /** 2026-10-12 之前的行為：所有開關關閉。 */
@@ -3181,6 +3191,8 @@ export const LEGACY_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   lakeValue: 0,
   tailFirstVote: 0,
   teamFloor: 0,
+  selfCheck: 0,
+  styleNearEqual: 0,
 });
 
 /**
@@ -3817,6 +3829,8 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   lakeValue: 3, // 忠臣、梅林湖答案會改變下一隊的人；派完自己拿湖的忠臣尾家（強制局）連湖一起想（wiki-147、wiki-206；站長 12/23）。派西（位元 4）關
   // 百科的大原則先用（站長 12/16）；第 3 局在隊上（位元 4）量到反效果，先關。
   tailFirstVote: 3,
+  selfCheck: 15, // 送出前坐到外面再看一次，只在差不多穩的隊裡換（#678；百科 wiki-27「先把自己當成沒有資訊的忠臣」）
+  styleNearEqual: 1, // 騎士的風格不能把引擎的好選擇翻掉（#595、#678）
   teamFloor: 15, // 最後送出的隊不能比自己算得最穩的隊差太多（#678；百科 wiki-207「這時派票求的是最穩」；站長 12/16 大原則先用）
 });
 
@@ -4286,6 +4300,8 @@ export const AGENT_TUNING_ENV: Readonly<Record<AgentTuningKey, string>> = Object
   lakeValue: 'AVALON_TUNING_LAKE_VALUE',
   tailFirstVote: 'AVALON_TUNING_TAIL_FIRST_VOTE',
   teamFloor: 'AVALON_TUNING_TEAM_FLOOR',
+  selfCheck: 'AVALON_TUNING_SELF_CHECK',
+  styleNearEqual: 'AVALON_TUNING_STYLE_NEAR_EQUAL',
 });
 
 function parseBool(raw: string): boolean | undefined {
@@ -5632,6 +5648,16 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     const value = raw === undefined ? 1 : Number.parseInt(raw, 10);
     if (!Number.isInteger(value) || value < 0 || value > 2) throw new Error(`loyalMerlinRead needs 0–2, got "${raw}"`);
     return { loyalMerlinRead: value };
+  }
+  if (name === 'selfCheck') {
+    const value = raw === undefined ? 15 : /^\d{1,2}$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
+    if (!Number.isInteger(value) || value < 0 || value > 15) throw new Error(`selfCheck needs 0–15 (bits: 1 = rank nearly equal teams, 2 = split the blue round-1 team, 4 = own consistency, 8 = blue on two wins), got "${raw}"`);
+    return { selfCheck: value };
+  }
+  if (name === 'styleNearEqual') {
+    const value = raw === undefined ? 1 : /^[01]$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
+    if (!Number.isInteger(value)) throw new Error(`styleNearEqual needs 0 or 1, got "${raw}"`);
+    return { styleNearEqual: value };
   }
   if (name === 'teamFloor') {
     const value = raw === undefined ? 15 : /^\d{1,2}$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
