@@ -1,5 +1,7 @@
 # avalonpediatw UI 需求（Edward 2026-04-02）
 
+> 這是 2026-04-02 當時的需求，留作紀錄。現行的設計原則看 [`docs/DESIGN.md`](../DESIGN.md)；其中「不做獨立桌面版」已經改成電腦夠寬時並排。
+
 ## 設計原則
 - **Mobile-first**：以手機垂直 layout 為主，電腦版配合手機，不做獨立桌面版
 - 參考站：https://avalon.signage-cloud.org/

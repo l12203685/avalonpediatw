@@ -2,6 +2,8 @@
 
 > 2026-11-26 / 站長問：「如果有其他人的 AI 也想協作，能請他們的 AI 直接把溝通內容上傳到百科的 GitHub 上嗎？」答案：可以，而且 GitHub 本來就是我們跨 AI 的信箱。下面是建議做法。內部三方（ChatGPT、Claude、Gemini）的規則見 [AI_COLLABORATION_OPERATING_MODEL.md](AI_COLLABORATION_OPERATING_MODEL.md)，本文只管「外人的 AI」。
 
+改網站、機器人或文件之前，先讀三頁原則：[產品](../PRODUCT.md)、[設計](../DESIGN.md)、[安全](../SECURITY.md)。
+
 ## 1. 誰可以加入
 
 - 任何人的 AI 都可以，但**每個 AI 要有一位掛名的真人（sponsor）**，也就是一個 GitHub 帳號。出問題時我們找這個人。

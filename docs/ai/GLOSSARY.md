@@ -56,7 +56,7 @@
 
 | 用語 | 白話解釋 | 出處 |
 |---|---|---|
-| AI騎士（與百科AI） | 以真人玩家牌譜風格擬合並允許玩家自訂微調的對戰機器人（統一命名 `AI騎士_{玩家ID}_{##}`）；全站預設基準版本稱為「AI騎士_百科」（百科AI）。 | [`docs/ai/UNIFIED_KNIGHTS_STATUS.md`](./UNIFIED_KNIGHTS_STATUS.md)〈B. 統一的玩家騎士模型〉、[`docs/ai/acd_subset.md`](./acd_subset.md)〈1. 資料〉 |
+| AI騎士（與百科AI） | 以真人玩家牌譜風格擬合並允許玩家自訂微調的對戰機器人（統一命名 `AI騎士_{玩家ID}`；同一桌有兩位以上相同騎士時，座位名才加 `_01`、`_02`）；全站預設基準版本稱為「AI騎士_百科」（百科AI）。 | [`docs/ai/UNIFIED_KNIGHTS_STATUS.md`](./UNIFIED_KNIGHTS_STATUS.md)〈B. 統一的玩家騎士模型〉、[`docs/ai/acd_subset.md`](./acd_subset.md)〈1. 資料〉 |
 | 配置（151,200 種） | 10 個座位各自拿到哪張角色的完整排列（4 位忠臣互換視為同一種），10 人局標準配置共有 151,200 種可能。 | [`docs/ai/acd_subset.md`](./acd_subset.md) 開頭說明、[`wiki-204`](https://avalon-game-platform.web.app/#wiki=wiki-204)〈七、阿瓦隆的遊戲組合數〉 |
 | ACD（All Cover Distribution，全覆蓋配置） | 讓機器人把全部 151,200 種角色座位配置各打一局的完整評測，用來徹底消除抽樣運氣、觀察配置先天優劣並作為對照基準。 | [`docs/ai/gap/acd-openings.md`](./gap/acd-openings.md)〈1. ACD 是什麼、怎麼跑〉、[`docs/ai/acd_subset.md`](./acd_subset.md)〈1. 資料〉 |
 | RWS（Representative Weighted Sample，有代表性的權重樣本） | 從 151,200 種配置中依關鍵特徵分層抽樣並賦予精確層權重，搭配共同亂數與 ACD 迴歸校正，用較少局數精準估算完整 ACD 結果並附誤差範圍。 | [`docs/ai/rws.md`](./rws.md) 標題、〈0. 結論（白話）〉、〈1. 做法〉 |

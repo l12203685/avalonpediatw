@@ -2,6 +2,8 @@
 
 感謝你為 Avalon 項目做出貢獻! 請遵循以下指南以確保順利的協作。
 
+動手前先讀三頁原則：[產品](docs/PRODUCT.md)、[設計](docs/DESIGN.md)、[安全](docs/SECURITY.md)。跟這份說法不同時，以那三頁為準。
+
 ---
 
 ## 📖 行為準則
@@ -72,14 +74,14 @@ Closes #42
 ```bash
 # 確保最新
 git fetch origin
-git rebase origin/claude/avalon-game-platform-0hDJ1
+git rebase origin/main
 
 # 推送分支
 git push -u origin feature/your-feature
 
 # 在 GitHub 建立 PR
 # 填寫 PR 模板
-# 等待審查 (最多 24 小時)
+# 等待審查
 ```
 
 **PR 模板**:
@@ -211,7 +213,6 @@ pnpm dev
 1. README.md (如果是公共功能)
 2. docs/*.md (詳細說明)
 3. JSDoc 評論 (代碼文檔)
-4. CHANGELOG.md (改動日誌)
 ```
 
 **Example JSDoc**:
@@ -275,20 +276,7 @@ export function submitVote(
 
 ## 🚀 發布流程
 
-1. **版本號**更新 (Semantic Versioning):
-   - Major: 破壞性改動 (1.0.0 → 2.0.0)
-   - Minor: 新功能 (1.0.0 → 1.1.0)
-   - Patch: bug 修復 (1.0.0 → 1.0.1)
-
-2. **更新 CHANGELOG.md**
-
-3. **建立 Git Tag**:
-   ```bash
-   git tag -a v1.0.0 -m "Release v1.0.0"
-   git push origin v1.0.0
-   ```
-
-4. **建立 GitHub Release**
+合併進 `main` 就會自動部署，不另外打版本號、不發 Release。要標版本時用日期時間，不用 1.2.3 這種版號。部署與還原見 [`.github/README.md`](.github/README.md)。
 
 ---
 
@@ -297,7 +285,6 @@ export function submitVote(
 ### 資源
 
 - **問題?** → GitHub Issues
-- **快速問題?** → Slack #dev
 - **文檔?** → 查看 TEAM_GUIDE.md
 - **卡住了?** → 尋求同伴幫助
 
