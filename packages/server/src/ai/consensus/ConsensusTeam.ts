@@ -48,6 +48,7 @@ import { r4KeepGuard } from '../R4MatchPoint';
 import { R4_MATCH_POINT_EPS } from '../GoodRound5';
 import { keepOwnTeamApprove488 } from '../GoodLeadConsistent';
 import { isGoodReuseExact } from '../GoodReuseExact';
+import { roundStake } from '../TeamFloor';
 
 type Allowed = (team: readonly string[]) => boolean;
 type Kind = 'loyal' | 'percival' | 'merlin' | 'red';
@@ -205,7 +206,8 @@ export function consensusTeamRB(tuning: Readonly<AgentTuning>, obs: PlayerObserv
     const fits = vecCmp(vecOf(m, action.teamIds, me), rv) === 0;
     // 超前未定的人（`ironRuler` 位元 2）：照規則的隊裡一個都沒有就不用再比。
     const ahead = (t: readonly string[]): number => unverifiedOn(m, t, me);
-    if (fits && ahead(action.teamIds) === 0) return action;
+    // 梅林不照這個先後換：一樣穩的時候換了什麼都沒多，只會和坐在他位置的忠臣派的不一樣（Edward 2026-12-17「跟忠臣派的一樣」）。
+    if (fits && (kind === 'merlin' || ahead(action.teamIds) === 0)) return action;
     if (kind === 'merlin' && loyalTeam && key(loyalTeam) === k0 && vecCmp(tiersOf(m, action.teamIds, me), rv.map((c) => Math.floor(c / 2))) === 0) return action;
     // 第 3 局起，忠臣照派上一局成功的隊（含「成功的隊＋自己」；站長 11/03），每一格的人數也照規則：同一格裡「超前未定的人排後面」只是先後，不拿來拆它（`teamFloor` 位元 8）。
     if (kind === 'loyal' && round >= 3 && ((tuning.teamFloor ?? 0) & 8) !== 0 && isGoodReuseExact(tuning, obs, action.teamIds)
@@ -217,21 +219,29 @@ export function consensusTeamRB(tuning: Readonly<AgentTuning>, obs: PlayerObserv
     const opt = all.filter((t) => vecCmp(vecOf(m, t, me), rv) === 0 && iron(t) && hard(t) && (!r4 || r4(t)));
     if (opt.length === 0) { if (!fits) consensusStats.ruleBlocked++; return action; }
     const pref = opt.filter((t) => allowed(t));
-    const pool = pref.length > 0 ? pref : opt;
-    let sure: (t: readonly string[]) => number = (t) => (m.post ? 1 - dirtyIn(m.post, t, need) : 0);
+    let pool = pref.length > 0 ? pref : opt;
+    const sure = (t: readonly string[]): number => (m.post ? 1 - dirtyIn(m.post, t, need) : 0);
+    // 派錯沒有下一次的局（`ironRuler` 位元 8）：原本的隊沒有紅格子的人、鐵藍也帶滿了，剩下只差偏藍和中立時，不換成明顯比較不乾淨的隊。
+    // 偏藍是「有來源說他好」，中立可能只是還沒有人說；最後一局要的是最穩的隊（wiki-207）。
+    if (!fits && ((tuning.ironRuler ?? 0) & 8) !== 0 && roundStake(obs).key) {
+      const mine = tiersOf(m, action.teamIds, me);
+      if (mine.every((c) => c <= TIER.neutral) && mine.filter((c) => c === 0).length === rv.filter((c) => c < 2).length) {
+        pool = pool.filter((t) => sure(t) >= sure(action.teamIds) - SAME_CLEAN);
+        if (pool.length === 0) return action;
+      }
+    }
     // 梅林：組成一樣的隊裡挑自己看最乾淨的；其他：和引擎原本的隊重疊最多的
     if (kind === 'merlin') {
       const ow = bayesWorlds(obs, bayesOptionsOf(tuning));
       const own: Post | null = ow.worlds.length > 0 ? { worlds: ow.worlds, wts: ow.wts, bitOf: ow.bitOf } : null;
       const seen = new Set(obs.knownEvils ?? []);
       const clean = (t: readonly string[]): number => (t.some((id) => seen.has(id)) || !own ? 0 : 1 - dirtyIn(own, t, need));
-      sure = clean;
       chosen = fits ? action.teamIds : pickBy(obs, pool, (t) => 10 * clean(t) + overlap(t) * 0.01 + notCopy(t) * 0.001, 'clm');
     } else {
       chosen = fits ? action.teamIds : pickBy(obs, pool, (t) => overlap(t) + 0.5 * notCopy(t) + 0.01 * logClean(m.post, t, need), 'cl');
     }
-    // 一樣穩的隊裡，超前未定的人少的先（位元 2 關著時已經在格子的先後裡排過，`ahead` 都是 0）。
-    if (chosen && ahead(chosen) > 0) {
+    // 一樣穩的隊裡，超前未定的人少的先（位元 2 關著時已經在格子的先後裡排過，`ahead` 都是 0）；梅林不照。
+    if (chosen && kind !== 'merlin' && ahead(chosen) > 0) {
       const from = chosen;
       const same = pool.filter((t) => ahead(t) < ahead(from) && sure(t) >= sure(from) - SAME_CLEAN);
       chosen = pickBy(obs, same, (t) => -10 * ahead(t) + overlap(t) + 0.5 * notCopy(t), 'cls') ?? from;

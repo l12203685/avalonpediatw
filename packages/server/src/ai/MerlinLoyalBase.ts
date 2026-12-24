@@ -27,7 +27,7 @@
  *   3. L 裡沒有這樣的隊：
  *      a. 注定被否決的提議（第 1、2 局非強制、出任務的機率低於一成；位元 2）：派 L 裡剛好帶一根拇指的隊（忠臣的隊優先，再公開最乾淨）——11/20。
  *      b. 會出任務的提議（含強制局）：用能力、改最少：L 裡最好的那隊，只換掉看得到的紅、擋下的人，補公開最乾淨又不鐵咬的人（〈放多少資訊〉「放得少：拆掉一個人」）。
- *      c. 紅方兩勝：只看開不開藍（wiki-207 一）：自己的資訊最乾淨、不帶看得到的紅的隊。
+ *      c. 紅方兩勝：只看開不開藍（wiki-207 一）：自己的資訊最乾淨、不帶看得到的紅的隊；忠臣流程的隊一樣會過時照派它（位元 64）。
  *   位元 16（機器人桌預設開，2026-12-18 起）：注定被否決的提議，一開始就照派忠臣流程在他位置實際會派的那隊——一模一樣，帶幾根拇指都照派，
  *      不走第 0 步、不進第 2 步、第 83／88 回合也不改（Edward 2026-12-17「不是"跟忠臣一樣帶一個姆指" 而是 跟忠臣派的一樣」；
  *      12-17 第一版「最多一根」的上限在第二審查拿掉：忠臣帶兩根以上 11.5%、梅林 1.0%，刺客分得出來）。
@@ -74,6 +74,10 @@ export const MERLIN_BASE_DOOMED_LOYAL = 16;
  * 注定被否決的提議照位元 16；紅方兩勝照 3c。
  */
 export const MERLIN_BASE_FOLLOW_LOYAL = 32;
+/**
+ * 位元 64（#678）：紅方兩勝（3c）時，忠臣流程的隊在梅林眼裡一樣會過任務（差不到一個百分點）→ 照派它。換成別的隊沒有比較容易過，只會和坐在這個位置的忠臣派的不一樣。
+ */
+export const MERLIN_BASE_CRITICAL_LOYAL = 64;
 /** 莫德雷德一層：自己後驗 P(紅) 至少這樣的看不到的人 = 嫌疑人。 */
 export const MERLIN_BASE_SUSPECT = 0.3;
 /** `reasoningTrace.summary` 的標籤（`explainPlain` 的 TEAM_STEPS 照它翻白話；`explain.ts` 照它接白話）。 */
@@ -293,6 +297,10 @@ export function merlinLoyalBasePick(tuning: Readonly<Partial<AgentTuning>>, obs:
     const ownOpts = bayesOptionsOf(tuning);
     const clean = cands.filter((c) => c.thumbs === 0 && c.ok);
     if (clean.length === 0) { merlinLoyalBaseStats.none++; return null; }
+    if ((bits & MERLIN_BASE_CRITICAL_LOYAL) !== 0 && lpCand && clean.some((c) => c.key === lpCand.key)) {
+      const pass = (c: Cand): number => safeChance(obs, c.team, need, ownOpts) ?? 0;
+      if (pass(lpCand) >= Math.max(...clean.map(pass)) - 0.01) return done(lpCand, 'loyal', false, []);
+    }
     const own = new Map(clean.map((c) => [c.key, bayesTeamClean(obs, c.team, ownOpts) ?? 0] as const));
     // 同分（例：第 4 局要兩張失敗、每一支不帶看得到的紅的隊都一定過）時先不鐵咬，再照公開排名。
     clean.sort((a, b) => (Math.abs(own.get(b.key)! - own.get(a.key)!) > EPS ? own.get(b.key)! - own.get(a.key)! : (Number(bites(a)) - Number(bites(b))) || byP(a, b)));

@@ -95,7 +95,7 @@ const noLeak = (txt: string): void => {
 
 describe('on by default (owner 2026-12-16「把梅林預設打開」): bot tables and every human table', () => {
   it('bot default 55 (foundation + doomed thumb + the loyal pipeline\'s team + doomed: the loyal team as is + every proposal: the loyal team when clean to him; owner 2026-12-17), r 0.7; legacy 0', () => {
-    expect(DEFAULT_AGENT_TUNING.merlinLoyalBase).toBe(55);
+    expect(DEFAULT_AGENT_TUNING.merlinLoyalBase).toBe(119);
     expect(DEFAULT_AGENT_TUNING.merlinLoyalBaseR).toBe(0.7);
     expect(LEGACY_AGENT_TUNING.merlinLoyalBase).toBe(0);
     expect(LEGACY_AGENT_TUNING.merlinLoyalBaseR).toBe(0); // 0 = 0.7
@@ -104,20 +104,20 @@ describe('on by default (owner 2026-12-16「把梅林預設打開」): bot table
   it('human tables 45 (foundation + loyal pipeline\'s team + never a seen red + the loyal team when clean to him), r 0.5', () => {
     for (const type of ['weakHuman', 'avgHuman', 'strongHuman'] as const) {
       const t = tuningForOpponent(type, DEFAULT_AGENT_TUNING);
-      expect(t.merlinLoyalBase).toBe(45);
+      expect(t.merlinLoyalBase).toBe(109);
       expect(t.merlinLoyalBaseR).toBe(0.5);
       expect(merlinLoyalBaseApplies(t, scenario(SEES_239, SPOT3))).toBe(true);
     }
-    expect(PRACTICE.merlinLoyalBase).toBe(45);
+    expect(PRACTICE.merlinLoyalBase).toBe(109);
   });
   it('parses', () => {
-    expect(parseTuningFlag('merlinLoyalBase')).toEqual({ merlinLoyalBase: 55 });
+    expect(parseTuningFlag('merlinLoyalBase')).toEqual({ merlinLoyalBase: 119 });
     expect(parseTuningFlag('merlinLoyalBase=13')).toEqual({ merlinLoyalBase: 13 });
     expect(parseTuningFlag('merlinLoyalBaseR=0.5')).toEqual({ merlinLoyalBaseR: 0.5 });
     expect(parseTuningFlag('merlinLoyalBase=23')).toEqual({ merlinLoyalBase: 23 });
     expect(parseTuningFlag('merlinLoyalBase=45')).toEqual({ merlinLoyalBase: 45 });
     expect(parseTuningFlag('merlinLoyalBase=63')).toEqual({ merlinLoyalBase: 63 });
-    expect(() => parseTuningFlag('merlinLoyalBase=64')).toThrow();
+    expect(() => parseTuningFlag('merlinLoyalBase=128')).toThrow();
     expect(() => parseTuningFlag('merlinLoyalBaseR=2')).toThrow();
   });
   it('only Merlin of a good seat, ten-player games (the range of the public loyal view and Percival C6)', () => {

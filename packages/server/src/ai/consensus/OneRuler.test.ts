@@ -67,13 +67,13 @@ const RECORDS: { roles: string; record: string; seat: string }[] = [
 
 describe('開關', () => {
   it('預設 3、5、0；舊表都是 0；鐵讀法沒有位元 2', () => {
-    expect([DEFAULT_AGENT_TUNING.ironRuler, DEFAULT_AGENT_TUNING.ironReadBelief, DEFAULT_AGENT_TUNING.leanVoteR12, DEFAULT_AGENT_TUNING.missionRole56]).toEqual([3, 5, 0, 1]);
+    expect([DEFAULT_AGENT_TUNING.ironRuler, DEFAULT_AGENT_TUNING.ironReadBelief, DEFAULT_AGENT_TUNING.leanVoteR12, DEFAULT_AGENT_TUNING.missionRole56]).toEqual([11, 5, 0, 1]);
     expect([LEGACY_AGENT_TUNING.ironRuler, LEGACY_AGENT_TUNING.ironReadBelief, LEGACY_AGENT_TUNING.leanVoteR12]).toEqual([0, 0, 0]);
-    expect(parseTuningFlag('ironRuler')).toEqual({ ironRuler: 3 });
+    expect(parseTuningFlag('ironRuler')).toEqual({ ironRuler: 11 });
     expect(parseTuningFlag('ironReadBelief')).toEqual({ ironReadBelief: 5 });
     expect(parseTuningFlag('ironReadBelief=4')).toEqual({ ironReadBelief: 4 });
     expect(parseTuningFlag('leanVoteR12')).toEqual({ leanVoteR12: 1 });
-    for (const bad of ['ironRuler=4', 'ironRuler=1.5', 'ironReadBelief=2', 'ironReadBelief=7', 'leanVoteR12=2', 'leanVoteR12=x']) expect(() => parseTuningFlag(bad)).toThrow();
+    for (const bad of ['ironRuler=4', 'ironRuler=12', 'ironRuler=1.5', 'ironReadBelief=2', 'ironReadBelief=7', 'leanVoteR12=2', 'leanVoteR12=x']) expect(() => parseTuningFlag(bad)).toThrow();
   });
 });
 
@@ -167,6 +167,64 @@ describe('`ironRuler` 位元 2：超前未定、說不出是誰的偏紅', () =>
     }
     expect(seen.none).toBeGreaterThan(0);
     expect(seen.fewer).toBeGreaterThan(0);
+  }, SLOW);
+});
+
+describe('洗清、最後一局、梅林照忠臣（棋理審查 #719）', () => {
+  const LAST = { roles: '703126', record: '367 1+, 279 6+, 390, 167 4+ 6-, 256 1347890+, ooo, 2569, 2378 2-, 2568, 2569, 4690 123578+, ooox, 0>4 o, 1467 6-, 2567, 2367 6-, 1367 40+ 67-, 2567 134890+, ooox, 4>1 x, 25679, 25679 1+, ooooo, 1>2 o, 25689, 25689, 46890 4689-' };
+  /** 坐在 `seat` 的忠臣（同一份公開紀錄）。 */
+  const loyalAt = (roles: string, record: string, leader: string, seat = leader): PlayerObservation => {
+    const o = observationOf(spot(roles, record, TEAM(leader)));
+    return { ...o, myPlayerId: id(seat), myRole: 'loyal', myTeam: 'good', seatTeam: 'good', knownEvils: [], knownWizards: undefined };
+  };
+  const teamOf = (obs: PlayerObservation, t: AgentTuning): string => {
+    const { action } = act(obs, t);
+    if (action.type !== 'team_select') throw new Error('expected a team');
+    return action.teamIds.map((x) => obs.allPlayerIds.indexOf(x) + 1).sort((x, y) => x - y).map(seatChar).join('');
+  };
+
+  it('給過錯的方向的人：洗清了只是普通的候選，不替別人撐藍；自己看他比一開始更像紅的，就沒有洗清', () => {
+    let cleared = 0;
+    for (const r of [...RECORDS, { ...LAST, seat: '1' }]) for (const s of '1234567890') {
+      const obs = loyalAt(r.roles, r.record, r.seat, s);
+      const old = machineOf({ ...DEFAULT_AGENT_TUNING, ironRuler: 1 }, obs, 'loyal');
+      for (const x of machineOf(DEFAULT_AGENT_TUNING, obs, 'loyal').seats.values()) {
+        if (old.seats.get(x.id)!.source !== 'wrong' || x.source === 'wrong') continue;
+        cleared++;
+        expect(x.source, `${r.record} ${s} ${x.id}`).toBe('rational');
+        expect(x.pRed).toBeLessThanOrEqual(4 / 9);
+      }
+    }
+    expect(cleared).toBeGreaterThan(0);
+  }, SLOW);
+
+  it('第 5 局 2:2：7 坐過全藍，自己看還是幾乎一定紅 → 方向錯；不為了多一個偏藍把 12689 換成比較不乾淨的 12569', () => {
+    const obs = loyalAt(LAST.roles, LAST.record, '1');
+    const m = machineOf(DEFAULT_AGENT_TUNING, obs, 'loyal');
+    expect(m.seats.get(id('7'))!.pRed).toBeGreaterThan(0.8);
+    expect(m.seats.get(id('7'))!.source).toBe('wrong');
+    const from: AgentAction = { type: 'team_select', teamIds: ids('12689') };
+    expect(consensusTeamRB(DEFAULT_AGENT_TUNING, obs, from, () => true)).toBe(from);
+    expect(consensusTeamRB({ ...DEFAULT_AGENT_TUNING, ironRuler: 3 }, obs, from, () => true)).not.toBe(from);
+    // 隊上有紅格子的人時照舊換掉。
+    const bad: AgentAction = { type: 'team_select', teamIds: ids('12679') };
+    expect(consensusTeamRB(DEFAULT_AGENT_TUNING, obs, bad, () => true)).not.toBe(bad);
+    expect(teamOf(obs, DEFAULT_AGENT_TUNING)).toBe('12689');
+  }, SLOW);
+
+  it('第 5 局強制局，剛成功的 13678 照派，不拿掉自己看最乾淨的 6（N11）', () => {
+    const N11 = '136, 139 2+, 237 1+, 458, 569, ooo, 2569, 2378, 1237 8+, 5690, 1370, ooox, 0>5 o, 1378, 2569, 1378, 4569 1+, 2569, ooox, 5>9 o, 13678 8-, 34678 8-, 13678 24+, ooooo, 9>1 o, 13689 368- 50+, 13689 368- 50+, 12368 268- 50+, 23678 38- 45+';
+    for (const t of ['bot', 'practice']) expect(sent(spot('059167', N11, TEAM('3')), t), t).toBe('13678');
+  }, SLOW);
+
+  it('紅方兩勝的第 4 局：忠臣的隊在梅林眼裡一樣會過，梅林就照派；一樣穩時也不為了少帶沒驗證的人換掉', () => {
+    const record = '137 6+, 237, 369, 450, 589 1234670+, ooo, 5689 5-, 3679 9-, 1589, 2589, 5890 123467+, ooxx, 0>5 o, 1367, 2347 4-, 1367, 3679 24+, ooox, 5>7 o, 13457 0+ 1-, 13467 4-';
+    const merlin = observationOf(spot('206847', record, TEAM('7')));
+    expect(merlin.myRole).toBe('merlin');
+    const loyal = loyalAt('206847', record, '7');
+    expect(teamOf(merlin, DEFAULT_AGENT_TUNING)).toBe('14679');
+    expect(teamOf(loyal, DEFAULT_AGENT_TUNING)).toBe('14679');
+    expect(teamOf(merlin, { ...DEFAULT_AGENT_TUNING, merlinLoyalBase: 55 })).toBe('14579');
   }, SLOW);
 });
 

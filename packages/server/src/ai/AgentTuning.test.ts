@@ -259,7 +259,7 @@ describe('AgentTuning — flags', () => {
       'humanQuestCardRules',
       'infoValue92=0.3',
       'ironReadBelief=5', // 鐵讀法和後驗同一個方向、只付一次（#678；百科 wiki-66、226）
-      'ironRuler=3', // 五格最多四紅、超前未定只分先後（#678；百科 wiki-50、66）
+      'ironRuler=11', // 五格最多四紅、超前未定只分先後（#678；百科 wiki-50、66）
       'knightCopyAny95=1',
       'knightExactCopy95=1',
       'knightRideGuard94=1',
@@ -287,7 +287,7 @@ describe('AgentTuning — flags', () => {
       'merlinFlowFollow=3',
       'merlinGatedThumb83=1',
       'merlinKnownRed54=7',
-      'merlinLoyalBase=55',
+      'merlinLoyalBase=119',
       'merlinLoyalBaseR=0.7',
       'merlinLoyalStyle',
       'merlinNormalVote=1',

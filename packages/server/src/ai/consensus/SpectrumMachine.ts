@@ -197,14 +197,19 @@ export const RULER_EXPOSED = 4;
 
 /** 自己的後驗到這裡以下，「超前未定」和鐵邏輯模組的偏紅都不再算，就是普通的好人候選（`ironRuler` 位元 2；一開始每個人是 4／9）。 */
 export const AHEAD_TRUST_RED = 0.25;
+/** 一開始每個人是紅的份量（九個人裡四個紅）。 */
+const START_RED = 4 / 9;
 
 /**
- * 「洗清」（`ironRuler` 位元 2；wiki-125「能力者的資訊要被驗證」）：坐過零失敗任務，或湖過他的人（自己，或不在紅格子的人）都說他是好人。
- * 只看公開的任務和湖，不看他自己的派隊和票。
+ * 「洗清」（`ironRuler` 位元 2；wiki-125「能力者的資訊要被驗證」）：坐過零失敗任務，或湖過他、信得過的人都說他是好人；而且自己現在看，他不比一開始更像紅的。
+ * 任務成功只代表沒有人出失敗（wiki-24），湖說好只代表他的身分不比持湖的人低（wiki-66）：
+ * 所以持湖的人要是自己，或自己看他像好人（後驗 `AHEAD_TRUST_RED` 以下），只是還沒有紅的理由不夠。
  */
-function clearedBy(obs: PlayerObservation, me: string, prev: ReadonlyMap<string, SeatState>, id: string): boolean {
+function clearedBy(obs: PlayerObservation, me: string, post: Post, prev: ReadonlyMap<string, SeatState>, id: string): boolean {
+  if (redShare(post, id) > START_RED) return false;
+  const trusted = (h: string): boolean => h === me || (!isRedBin(prev.get(h)?.bin ?? 'neutral') && redShare(post, h) <= AHEAD_TRUST_RED);
   if (obs.questHistory.some((q) => (q.failCount ?? 0) === 0 && q.team.includes(id))) return true;
-  const said = (obs.lakeHistory ?? []).filter((l) => l.targetId === id && l.declaredClaim !== 'none' && (l.holderId === me || !isRedBin(prev.get(l.holderId)?.bin ?? 'neutral')));
+  const said = (obs.lakeHistory ?? []).filter((l) => l.targetId === id && l.declaredClaim !== 'none' && trusted(l.holderId));
   return said.length > 0 && said.every((l) => l.declaredClaim === 'good');
 }
 
@@ -235,8 +240,9 @@ function sourceStatesM(obs: PlayerObservation, me: string, post: Post, ability: 
       const pr = redShare(post, l.targetId);
       if ((l.declaredClaim === 'good' && pr >= WRONG_DIRTY_M) || (l.declaredClaim === 'evil' && pr <= 1 - WRONG_DIRTY_M)) wrong = true;
     }
-    const cleared = (ruler & 2) !== 0 && clearedBy(obs, me, prev, id);
-    if (wrong && !cleared) out.set(id, 'wrong');
+    const cleared = (ruler & 2) !== 0 && clearedBy(obs, me, post, prev, id);
+    // 給過錯的方向、後來被洗清：就是普通的好人候選。不再壓著他，也不拿他別次給對的方向替別人撐藍。
+    if (wrong) out.set(id, cleared ? 'rational' : 'wrong');
     else if (right) out.set(id, prev.get(id)?.bin === 'ironBlue' ? 'extend' : 'right');
     else out.set(id, cls !== 'ahead' || cleared || ((ruler & 2) !== 0 && redShare(post, id) <= AHEAD_TRUST_RED) ? 'rational' : 'unverified');
   }
@@ -395,7 +401,7 @@ function store(gameId: string | undefined, c: Map<string, MachineState>, key: st
 
 function initialState(obs: PlayerObservation, ruler: number): MachineState {
   const seats = new Map<string, SeatState>();
-  for (const id of obs.allPlayerIds) if (id !== obs.myPlayerId) seats.set(id, { id, bin: 'neutral', ahead: 'rational', source: 'rational', red: [], blue: [], pRed: 4 / 9, bits: 0, rejected: [] });
+  for (const id of obs.allPlayerIds) if (id !== obs.myPlayerId) seats.set(id, { id, bin: 'neutral', ahead: 'rational', source: 'rational', red: [], blue: [], pRed: START_RED, bits: 0, rejected: [] });
   return { events: 0, seats, history: [], post: null, ability: new Map(), ruler };
 }
 
