@@ -1,6 +1,8 @@
 /**
  * 第 56 回合：任務結果合起來看（`missionJoint56`）、第 1–4 次提議照強制局派（`goLike56`）、任務牌分有沒有奧伯倫（`missionRole56`），都預設關。
  */
+import { respondSet } from './RespondLead';
+import { teamsWithMe } from './LoyalInterval';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_AGENT_TUNING, LEGACY_AGENT_TUNING, parseTuningFlag, type AgentTuning } from './AgentTuning';
 import { bayesOptionsOf, bayesRedShare, bayesTeamClean, MISSION_OBERON_56 } from './belief/BayesBelief';
@@ -106,10 +108,18 @@ describe('round 56: goLike56', () => {
       const r = withSeededRandom('go56', () => a.act(o));
       return r.type === 'team_select' ? [...r.teamIds].sort() : [];
     };
-    const on = act(T({ goLike56: 1 }), obs);
-    const forced = act(T(), goLike56Obs(obs));
-    const usual = act(T(), obs);
+    // 單看這一步：`respondLead`（#678）開著時還會用真的這一次提議再看一次。
+    const alone = { respondLead: 0 };
+    const on = act(T({ goLike56: 1, ...alone }), obs);
+    const forced = act(T(alone), goLike56Obs(obs));
+    const usual = act(T(alone), obs);
     expect([forced.join(), usual.join()]).toContain(on.join());
+    // `respondLead` 開著：最後派的隊回應得了上家、也差不多乾淨（前面挑資訊量的那一步也在同一個集合裡挑，所以不一定是上面那一隊）。
+    const t = T({ goLike56: 1, respondLead: 47 });
+    const set = respondSet(t, obs, teamsWithMe(t, obs, 3))!;
+    const sent = act(t, obs);
+    expect(set.ok(sent)).toBe(true);
+    expect(set.low(sent)).toBe(false);
   });
 });
 

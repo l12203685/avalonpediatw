@@ -364,7 +364,7 @@ describe('#544：理由要說到真的決定這一手的東西、分段算要算
     questHistory: [], proposedTeam: [], lakeHistory: [],
   });
   const spreadAgent = (mode: number): HeuristicAgent => new HeuristicAgent('s3', undefined, undefined, {
-    ...DEFAULT_AGENT_TUNING, loyalR1Spread: mode, loyalFresh43: 0, infoValue92: 0,
+    ...DEFAULT_AGENT_TUNING, loyalR1Spread: mode, loyalFresh43: 0, infoValue92: 0, respondLead: 0,
   });
 
   it('第 1 局不疊人換掉的隊：引用前面的提議，不拿後驗的嫌疑比較來解釋', () => {

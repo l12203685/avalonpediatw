@@ -12,6 +12,7 @@
  * 4 = 只在第 1 局（第 34 回合：第 2 局套用時量尺變差；第 1 局成功之後第 2 局照派成功的隊＝認同第 1 局的隊伍資訊，已經是現行規則）；
  * 5 = 再加第 1 局失敗之後的第 2 局（這一局前面有別人的提議時）。
  */
+import { respondReversed } from './RespondLead';
 import type { AgentAction, PlayerObservation } from './types';
 import type { AgentTuning } from './AgentTuning';
 import { bayesOptionsOf, bayesRoleShares, bayesTeamClean } from './belief/BayesBelief';
@@ -85,7 +86,7 @@ export function loyalWikiPickTeam(
   const pick = (start: number, acc: string[]): void => {
     if (acc.length === size - 1) {
       const team = [me, ...acc];
-      const reversed = seen.size > 0 && acc.every((id) => !seen.has(id));
+      const reversed = respondReversed(tuning, obs, seen.size > 0 && acc.every((id) => !seen.has(id)));
       const same = keys.has([...team].sort().join(','));
       const inPrev = acc.filter((id) => prevTeam.has(id)).length;
       let fits: boolean;
