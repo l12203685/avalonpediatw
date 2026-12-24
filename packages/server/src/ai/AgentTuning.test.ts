@@ -306,7 +306,6 @@ describe('AgentTuning — flags', () => {
       'percivalCertainExclusion',
       'percivalFlowLate=31',
       'percivalFlowLead=63',
-      'percivalForcedCopy=0.85',
       'percivalLeaderReads=0.5',
       'percivalLoyalVote',
       'percivalMerlinInfo=1',

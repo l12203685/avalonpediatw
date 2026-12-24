@@ -106,10 +106,13 @@ describe('分不出來：兩根都不帶（第 1、2 局一般提議要開位元
     }
   });
 
-  it('1-5 強制局（478 是拇指 4 的隊）：先比不帶拇指的隊；一律不照抄時不派 578，預設因為換的隊差太多照派 578', () => {
+  it('1-5 強制局（478 是拇指 4 的隊）：先比不帶拇指的隊；機器人桌不派 578；真人桌、練習房換的隊差太多，照派 578', () => {
     const o = spot('391054', '128, 246, 379, 478', '5');
-    everywhere(o, (t, n) => { expect(t).not.toBe('578'); none('49')(t, n); }, { percivalForcedCopy: 0 });
-    everywhere(o, (t, n) => { expect(t, n).toBe('578'); none('49')(t, n); });
+    everywhere(o, (t, n) => {
+      if (n === 'bot') expect(t).not.toBe('578');
+      else expect(t, n).toBe('578');
+      none('49')(t, n);
+    });
   });
 
   it('出過任務成功的隊可以照帶：578 開藍後派 5678、125 開藍後派 1259', () => {
@@ -377,10 +380,15 @@ describe('理由', () => {
       ['468352', '148, 128, 369, 147', '5', '158', '145', '2家自己派過的隊把他換成自己'],
       ['280451', '139, 128, 389, 478', '5', '359', '569', '1家自己派過的隊把他換成自己'],
       ['387451', '170, 246, 390, 468', '5', '570', '590', '1家自己派過的隊把他換成自己'],
-    ])('照派：%s %s，派西 %s 派 %s，不換成 %s', (roles, rec, seat, team, other, whose) => {
+    ])('真人桌、練習房照派、機器人桌照舊不照抄：%s %s，派西 %s 派 %s，不換成 %s', (roles, rec, seat, team, other, whose) => {
       for (const [n, ov] of Object.entries(TABLES)) for (const k of [0, 1, 2]) {
         const o = renamed(spot(roles, rec, seat), k);
         const t = told(o, ov);
+        if (n === 'bot') {
+          expect([t.team, digits(o, t.p.copied!.team), t.p.copyKept]).toEqual([other, team, null]);
+          expect(sent(o, ov)).not.toBe(team);
+          continue;
+        }
         expect([t.team, digits(o, t.p.copyKept!.instead), t.p.copied], n).toEqual([team, other, null]);
         expect(whole(t, t.p.copyKept!.instead)).toBeLessThan(0.85 * whole(t, t.p.team));
         // 後面的步驟（`teamFloor`）認得這一隊可以派，別的照抄隊照舊不行；整個流程送出的也是這隊。
@@ -443,7 +451,7 @@ describe('理由', () => {
     });
 
     it('開關的值', () => {
-      expect(DEFAULT_AGENT_TUNING.percivalForcedCopy).toBe(0.85);
+      expect(Object.values(TABLES).map((ov) => tuningOf(ov).percivalForcedCopy)).toEqual([0, 0.85, 0.85]);
       expect(parseTuningFlag('percivalForcedCopy')).toEqual({ percivalForcedCopy: 0.85 });
       expect(parseTuningFlag('percivalForcedCopy=0')).toEqual(KEEP_BAN);
       expect(() => parseTuningFlag('percivalForcedCopy=2')).toThrow();
@@ -459,8 +467,7 @@ describe('理由', () => {
       ['437908', '147, 258, 346 125+, oox, 4579, 4579, 1256 480+, oooo, 0>3 x, 4579, 1260, 4790', '0'],
     ] as const) {
       const o = spot(roles, rec, seat);
-      for (const [n, table] of Object.entries(TABLES)) {
-        const ov = { ...table, percivalForcedCopy: 0 }; // 一律不照抄：第 1 局的強制局才會換（預設見上一組）
+      for (const [n, ov] of Object.entries(TABLES)) {
         const t = told(o, ov);
         const free = percivalFlowPick(tuningOf(ov), o, { copies: true })!;
         expect(t.p.copied === null, n).toBe(digits(o, free.team) === t.team);

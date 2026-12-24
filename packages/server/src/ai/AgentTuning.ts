@@ -2067,7 +2067,7 @@ export interface AgentTuning extends ConsensusTuningRB {
   percivalStanceTau: number;
   /**
    * 第 1 局的強制局、派西還分不出誰是梅林時，不照抄拇指那一隊的條件：換的隊整體乾淨至少要有那一隊的幾倍；不到就照派那一隊。
-   * 其他時候（站了邊、一般提議、第 2 局起）一律不照抄。0 = 關（一律不照抄）；預設 0.85。
+   * 其他時候（站了邊、一般提議、第 2 局起）一律不照抄。0 = 關（一律不照抄），預設；真人桌、練習房 0.85（`humanProfile.ts` `HUMAN_READING`）。
    */
   percivalForcedCopy: number;
   /**
@@ -3812,7 +3812,7 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   percivalFlowLate: 31, // 派西兩個世界挑隊延伸到第 3～5 局（wiki-176 思考 SOP；紅方兩勝照 wiki-207 一只看開不開藍、第 4 局最多一個不確定的人）＋第 3 局起不看後驗有沒有被改到（8）＋派梅林照 θ 代價（16）；#590
   percivalStance: 27, // 派西先決定信哪一根拇指、或還分不出來，再挑整隊；#678
   percivalStanceTau: 0.65,
-  percivalForcedCopy: 0.85,
+  percivalForcedCopy: 0, // 真人桌、練習房 0.85（`humanProfile.ts`）
   percivalLeaderReads: 0.5,
   percivalWorldRead: 7,
   beliefLeadBlend: 0.5,
