@@ -119,7 +119,7 @@ export function simCommandFromInteraction(interaction: Pick<ChatInputCommandInte
       if (idRaw) {
         const ref = parseExerciseRef(idRaw);
         if (!ref || 'problem' in ref) return { kind: 'usage', command: 'reveal', problem: ref ? ref.problem : '題號長得像 K7Q2M 或 K7Q2M 3-5。' };
-        return revealByExercise(word ? `${idRaw} ${word}` : idRaw);
+        return revealByExercise(word ? `${idRaw} ${word}` : idRaw) ?? { kind: 'usage', command: 'reveal' };
       }
       if (!word) return { kind: 'reveal' };
       const id = resolveSimKnight(word);

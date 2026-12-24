@@ -1183,14 +1183,16 @@ export class SimEngine {
       return this.reply(usageText(cmd.command, cmd.problem), 'usage', t, now, () => { this.counts.usage += 1; });
     }
     // /公布 題號（站長 2026-12-24「不能直接 /公布 YJFD3 這樣嗎」）：只有自己看得到回覆的地方，不用先開題就公布那一局；
-    // 開著的是別局 → 照樣公布問的那一局，開著的那題不動。群組、公開頻道照舊要先開題（免得暴雷）。
-    if (cmd.kind === 'reveal' && cmd.gameId && !req.shared && session?.gameId !== cmd.gameId) {
+    // 開著的是別題（別局、或同一局的別的位置）→ 照樣公布問的那一題，開著的那題不動。群組、公開頻道照舊要先開題（免得暴雷）。
+    if (cmd.kind === 'reveal' && cmd.gameId && !req.shared
+      && (session?.gameId !== cmd.gameId || (cmd.exerciseId !== undefined && cmd.exerciseId !== session.exerciseId))) {
       return this.revealDirect(cmd, cmd.gameId, req, session, now);
     }
     if (!session) {
       const ended = this.store.endedInfo(ownKey);
+      const needsOpen = cmd.kind === 'reveal' && !!cmd.gameId && !this.store.hasOpenInChat(chatKeyFor(req), now);
       return {
-        text: ended ? endedNoticeText(ended.exerciseId, ended.reason) : cmd.kind === 'reveal' && cmd.gameId ? REVEAL_NEEDS_OPEN_TEXT : this.noSessionText(),
+        text: ended ? endedNoticeText(ended.exerciseId, ended.reason) : needsOpen ? REVEAL_NEEDS_OPEN_TEXT : this.noSessionText(),
         kind: 'no-session',
         commit: (): void => {
           this.counts.noSession += 1;

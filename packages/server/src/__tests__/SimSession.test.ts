@@ -956,6 +956,19 @@ describe('/公布 題號 and re-opening the same exercise (group, 2026-12-01)', 
     expect(e.activeSessions()).toBe(0);
   });
 
+  it('1:1, another spot of the same game: that spot is published, the open one stays', async () => {
+    const DM: SimRequest = { platform: 'line', chatId: 'U-dm', userId: 'U-dm' };
+    const e = engine();
+    await say(e, '/模擬 題 W0000-4', DM);
+    const text = (await say(e, '/公布 W0000-A', DM)) ?? '';
+    expect(text).toContain('【W0000-A 公布】');
+    expect(text.split('\n').at(-1)).toBe('（你開著的 W0000-4 還在進行中）');
+    expect(e.activeSessions()).toBe(1);
+    // 問的就是開著的那題 → 照舊公布、結束
+    expect(await say(e, '/公布 W0000-4', DM)).toContain('【W0000-4 公布】');
+    expect(e.activeSessions()).toBe(0);
+  });
+
   it('group, nothing open: /公布 <id> gives nothing away and says how to see it', async () => {
     const e = engine();
     const text = await say(e, '/公布 W0000-4', G('u1'));

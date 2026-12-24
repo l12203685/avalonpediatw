@@ -670,12 +670,16 @@ export function parseSimCommand(text: string): SimCommand | null {
  */
 export function revealByExercise(word: string): SimCommand | null {
   const tokens = word.normalize('NFKC').replace(/^\s*(?:題號?|题号?|#)\s*:?\s*/u, '').split(/\s+/u).filter(Boolean);
-  const first = tokens[0] ?? '';
-  const code = normalizeExerciseId(first)?.split('-')[0] ?? normalizeGameCode(first);
-  if (!code) return null;
-  const restAt = tokens[1] !== undefined && spotSuffix(tokens[1]) !== null ? 2 : 1;
-  const ref = parseExerciseRef(tokens.slice(0, restAt).join(' '));
-  const spot = ref && 'exerciseId' in ref ? { exerciseId: ref.exerciseId } : {};
+  // 題號可以寫成幾段（`K7Q2M 3-5`、`K7Q2M 4 家`、`K7Q2M-L1`）：從最長的開頭試起，剩下的是騎士名字。
+  let restAt = Math.min(tokens.length, 4);
+  let ref: ExerciseRef | null = null;
+  for (; restAt > 0; restAt -= 1) {
+    ref = parseExerciseRef(tokens.slice(0, restAt).join(' '));
+    if (ref && !('problem' in ref)) break;
+  }
+  if (!ref || 'problem' in ref) return null;
+  const spot = 'exerciseId' in ref ? { exerciseId: ref.exerciseId } : {};
+  const code = 'exerciseId' in ref ? ref.exerciseId.split('-')[0] : ref.gameId;
   const knightWord = tokens.slice(restAt).join(' ');
   if (!knightWord) return { kind: 'reveal', gameId: code, ...spot };
   const knight = resolveSimKnight(knightWord);
