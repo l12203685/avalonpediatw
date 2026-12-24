@@ -155,7 +155,8 @@ describe('投票先看尾家：百科的四種情況', () => {
     expect(tailFirstVote(DEFAULT_AGENT_TUNING, o)).toMatchObject({ vote: false, why: 'trustTail' });
     expect(vote(o)).toBe(false);
     // 讀尾家沒那麼確定的時候（照原本的讀法）。
-    const each = { evidenceOnce: 0 };
+    // `leaderReads: 0`：要「尾家也派不出乾淨的隊」才走到這條理由；`leaderReads` 之後預測尾家（忠臣）派得出乾淨很多的隊，照樣內黑，理由換成等尾家比較好。
+    const each = { evidenceOnce: 0, leaderReads: 0 };
     expect(tailFirstVote({ ...DEFAULT_AGENT_TUNING, ...each }, o)).toMatchObject({ vote: false, why: 'lostNow' });
     expect(vote(o, each)).toBe(false);
     const { choice } = explainTeamVote(o, false, agent(o, each)).plain!;

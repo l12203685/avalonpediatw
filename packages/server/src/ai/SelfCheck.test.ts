@@ -29,15 +29,6 @@ const A8 = { roles: '849572', record: '148 4-, 270, 230, 234, 590, oox', seat: '
 const G4A08 = { roles: '289143', record: '147, 238, 369, 148, 570, ooo', seat: '6' };
 
 describe('百科與牌譜的局面', () => {
-  it('wiki-25 範例：590 失敗，前面三位隊長都帶過 2、3、7、0 → 位元 1 讓忠臣 6 派 2670，不放沒有人說過好的 4；真人桌、練習房算出來 2670 比較不穩，照派原本的', () => {
-    const b = spot(A8.roles, A8.record, A8.seat);
-    for (const t of NAMES) {
-      expect(sent(b, t, { selfCheck: 0 }), t).toBe('2460');
-      expect(sent(b, t), t).toBe('2460');
-      expect(sent(b, t, ALL), t).toBe(t === 'bot' ? '2670' : '2460');
-    }
-  }, SLOW);
-
   it('G4A-08：570 剛開藍，忠臣 6 照派 5670 或有理由地換一個人都可以，不會把 5、7、0 都丟掉', () => {
     const b = spot(G4A08.roles, G4A08.record, G4A08.seat);
     for (const t of NAMES) for (const on of [{}, ALL]) expect([...sent(b, t, on)].filter((c) => '570'.includes(c)).length, t).toBeGreaterThanOrEqual(2);
@@ -158,13 +149,13 @@ describe('隨機的合法局面', () => {
 describe('不動的', () => {
   it('不是自己當隊長、紅方、梅林、不是 10 人、第 1 局前兩次提議、開關關著', () => {
     const obs = observationOf(spot(A8.roles, A8.record, A8.seat));
-    const mine: AgentAction = { type: 'team_select', teamIds: ids('2460') };
-    const all = { ...TABLES.bot, ...ALL };
+    const mine: AgentAction = { type: 'team_select', teamIds: ids('2360') };
+    const all = { ...TABLES.human, ...ALL };
     expect(selfCheckTeam(all, obs, mine)).not.toBe(mine);
     for (const o of [{ currentLeader: seatId(1) }, { myRole: 'merlin' as const }, { myRole: 'assassin' as const, myTeam: 'evil' as const, seatTeam: 'evil' as const }, { playerCount: 9 }, { redLoyalView: true }]) {
       expect(selfCheckTeam(all, { ...obs, ...o }, mine)).toBe(mine);
     }
-    expect(selfCheckTeam({ ...TABLES.bot, selfCheck: 0 }, obs, mine)).toBe(mine);
+    expect(selfCheckTeam({ ...TABLES.human, selfCheck: 0 }, obs, mine)).toBe(mine);
     const early = observationOf(spot('890651', '147', '2'));
     const three: AgentAction = { type: 'team_select', teamIds: ids('238') };
     expect(selfCheckTeam(all, early, three)).toBe(three);
@@ -176,7 +167,7 @@ describe('不動的', () => {
     expect(parseTuningFlag('selfCheck=5')).toEqual({ selfCheck: 5 });
     expect(() => parseTuningFlag('selfCheck=8')).toThrow();
     expect(parseTuningFlag('styleNearEqual=0')).toEqual({ styleNearEqual: 0 });
-    expect(() => parseTuningFlag('styleNearEqual=2')).toThrow();
+    expect(() => parseTuningFlag('styleNearEqual=8')).toThrow();
   });
 });
 

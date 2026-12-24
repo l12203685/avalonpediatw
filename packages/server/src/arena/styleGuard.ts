@@ -27,15 +27,18 @@ import { provenBlue, roundStake } from '../ai/TeamFloor';
 /** 票離門檻多近，才算兩種票差不多。 */
 export const STYLE_VOTE_NEAR = 0.05;
 
+/** `styleNearEqual` 的位元：派隊、投票、湖。 */
+export const STYLE_GUARD = { team: 1, vote: 2, lake: 4 } as const;
+
 const keyOf = (t: readonly string[]): string => [...t].sort().join(',');
 
 /** 這個座位的風格要守這一步嗎。 */
-export const styleGuardOn = (tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation): boolean =>
-  (tuning.styleNearEqual ?? 0) > 0 && (obs.seatTeam ?? obs.myTeam) === 'good' && obs.myTeam === 'good';
+export const styleGuardOn = (tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, bit: number): boolean =>
+  (Math.round(tuning.styleNearEqual ?? 0) & bit) !== 0 && (obs.seatTeam ?? obs.myTeam) === 'good' && obs.myTeam === 'good';
 
 /** 風格可以把引擎的 `engine` 換成哪些隊；不管 = null（照舊）。 */
 export function styleTeamGuard(tuning: Readonly<AgentTuning>, obs: PlayerObservation, engine: readonly string[]): ((team: readonly string[]) => boolean) | null {
-  if (!styleGuardOn(tuning, obs)) return null;
+  if (!styleGuardOn(tuning, obs, STYLE_GUARD.team)) return null;
   const opts = bayesOptionsOf(tuning);
   const stake = roundStake(obs);
   const only = (t: readonly string[]): boolean => keyOf(t) === keyOf(engine);
@@ -56,7 +59,7 @@ export function styleTeamGuard(tuning: Readonly<AgentTuning>, obs: PlayerObserva
 
 /** 引擎的票 `engine` 離門檻夠近，風格可以改嗎。 */
 export function styleVoteOpen(tuning: Readonly<AgentTuning>, obs: PlayerObservation, engine: boolean): boolean {
-  if (!styleGuardOn(tuning, obs)) return true;
+  if (!styleGuardOn(tuning, obs, STYLE_GUARD.vote)) return true;
   const on = (obs.proposedTeam ?? []).includes(obs.myPlayerId);
   if ((obs.failCount ?? 0) >= 4 || obs.currentLeader === obs.myPlayerId) return false;
   // 第 1、2 局沒有門檻可以比：正常票不改成異常票，異常票可以改回正常票。
@@ -84,7 +87,7 @@ function loyalGap(tuning: Readonly<AgentTuning>, view: PlayerObservation, on: bo
 
 /** 風格想把湖從 `engine` 換成 `other`：對下一隊至少差不多有用才換（梅林不湖自己看得到的紅）。 */
 export function styleLakeOpen(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, engine: string, other: string): boolean {
-  if (!styleGuardOn(tuning, obs) || engine === other) return true;
+  if (!styleGuardOn(tuning, obs, STYLE_GUARD.lake) || engine === other) return true;
   if (obs.knownEvils.includes(other) && !obs.knownEvils.includes(engine)) return false;
   const seats = lakeValueChoice(tuning, obs, [engine, other])?.seats;
   const score = (id: string): number => seats?.find((s) => s.id === id)?.score ?? Number.NaN;

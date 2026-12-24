@@ -24,6 +24,8 @@ const FLOOR_KEY = 0.85;
 const PERCIVAL_THUMB = [
   { id: '3-2', roles: '570123', record: '126, 260, 368, 459, 589, ooo, 1269, 2378, 4589, 3589, 5890, ooox, 0>4 o, 1259' },
   { id: '3-3', roles: '182039', record: '168, 235, 370, 460, 456, ooo, 1456, 4567, 1478, 1456 29+ 4-, 4560, ooox, 0>4 o, 1456 45-, 2359' },
+  // 練習房的拆車放寬下限（0.5），兩隊還是差很多（0.27 對 0.44）：不能說「差不多穩」。
+  { id: '3-1 拆車', roles: '062517', record: '148, 278, 678 3+, 457, 245, ooo, 2456, 1378, 5780, 2459, 2450, ooox, 0>7 o' },
 ];
 const sent = (b: BuiltScenario, table: string, over: Partial<AgentTuning> = {}): string => digits(answerScenario(b, { ...TABLES[table], ...over }, '').team!);
 const chance = (b: BuiltScenario, table: string, team: string): number => {
@@ -243,7 +245,7 @@ describe('隨機的合法局面', () => {
 describe('同一條路徑、理由對得上', () => {
   it('派西：只有會過的機會真的低到下限才說「明顯危險」；差的只是拇指的代價時說拇指', () => {
     const kinds = new Set<string>();
-    for (const s of [...PERCIVAL_THUMB, ...SPOTS.filter((x) => x.roles && x.id.includes('派西'))]) {
+    for (const t of NAMES) for (const s of [...PERCIVAL_THUMB, ...SPOTS.filter((x) => x.roles && x.id.includes('派西'))]) {
       const b = spot(s.roles, s.record, 'seat' in s ? s.seat : undefined);
       const obs = observationOf(b);
       expect(obs.myRole, s.id).toBe('percival');
@@ -255,19 +257,24 @@ describe('同一條路徑、理由對得上', () => {
       // 帶一根拇指的每一種隊當作前面步驟挑的隊。
       const rest = others.filter((id) => !thumbs.includes(id));
       const froms = thumbs.flatMap((x) => rest.flatMap((_, i) => [[obs.myPlayerId, x, ...[...rest.slice(i), ...rest.slice(0, i)].slice(0, size - 2)]]));
-      for (const from of [ids(sent(b, 'human', { teamFloor: 0 })), ...froms]) {
-        const w = teamFloorSwap(TABLES.human, obs, from);
+      for (const from of [ids(sent(b, t, { teamFloor: 0 })), ...froms]) {
+        const w = teamFloorSwap(TABLES[t], obs, from);
         if (w?.why !== 'floor') continue;
-        const p = (t: readonly string[]): number => safeChance(obs, t, stake.need, bayesOptionsOf(TABLES.human)) ?? 0;
+        const p = (team: readonly string[]): number => safeChance(obs, team, stake.need, bayesOptionsOf(TABLES[t])) ?? 0;
         const low = p(from) < floor * p(w.to) - 1e-9;
         const plain = plainTeamFloor(obs, w);
-        kinds.add(low ? 'low' : 'thumb');
-        expect(plain.includes('明顯危險'), `${s.id} ${plain}`).toBe(low);
+        kinds.add(`${t} ${low ? 'low' : 'thumb'}`);
+        expect(plain.includes('明顯危險'), `${t} ${s.id} ${plain}`).toBe(low);
         if (!low) { expect(plain).toContain('差不多穩'); expect(plain).toContain('梅林比較藏得住'); }
         expect(plain).not.toMatch(/機會|機率|幾成|姆指|我|%|％/);
       }
     }
-    expect([...kinds].sort()).toEqual(['low', 'thumb']);
+    expect([...kinds].sort()).toEqual(NAMES.flatMap((t) => [`${t} low`, `${t} thumb`]).sort());
+    // 練習房 1 家 1578 → 1245。
+    const obs = observationOf(spot(PERCIVAL_THUMB[2].roles, PERCIVAL_THUMB[2].record));
+    const w = teamFloorSwap(TABLES.practice, obs, ids('1578'))!;
+    expect(digits(w.to.map(seatOfId))).toBe('1245');
+    expect(plainTeamFloor(obs, w)).not.toContain('差不多穩');
   }, SLOW);
 
   it('模擬瓦讀牌、題庫和房間裡的騎士同一個種子答一樣的隊', () => {

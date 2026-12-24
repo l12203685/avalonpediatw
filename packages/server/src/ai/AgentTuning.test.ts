@@ -265,6 +265,7 @@ describe('AgentTuning — flags', () => {
       'lakeValue=3', // 站長 2026-12-23（百科 wiki-147、wiki-206）
       'leaderOppVote51=1',
       'leaderOppVote51Delta=0.05',
+      'leaderReads=127',
       'leaderSelfApprove',
       'leaderSelfApproveOffTeam',
       'loyalFlowLate=7',
@@ -344,7 +345,6 @@ describe('AgentTuning — flags', () => {
       'saveTime91=1', // 第 91 回合（像真人）
       'selfCheck=6', // 送出前再看一次：前後一致、好人兩勝先派公開說得通的隊（#678；百科 wiki-90、207）
       'showBadRules=1',
-      'styleNearEqual=1', // 騎士的風格只能在差不多好的選項裡挑（#595、#678）
       'tailClean52=2',
       'tailFirstVote=3', // 投票先看尾家（#678；百科 wiki-206、207、148）
       'tailRedNoVouch45=0.5',

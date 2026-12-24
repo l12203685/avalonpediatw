@@ -95,7 +95,10 @@ describe('投票', () => {
       expect([0, 2], `seed ${seed}`).toContain(near);
       if (near) open++; else shut++;
       for (const r of roles.slice(1)) {
-        if (near) expect(both(r), `seed ${seed}`).toBe(2);
+        // 派西兩個拇指都在隊上：隊上一定有紅，會失敗的隊不照「差不多」算。
+        const thumbs = r.knownWizards ?? [];
+        const sure = thumbs.length === 2 && thumbs.every((id) => team.includes(id)) && roundStake(v).need === 1;
+        if (near && !sure) expect(both(r), `seed ${seed}`).toBe(2);
         else expect(both(r), `seed ${seed}`).toBeLessThanOrEqual(roundStake(v).key ? 0 : 1);
       }
       if (!near) for (const e of [true, false]) expect(styleVoteOpen(tuning, v, e)).toBe(false);

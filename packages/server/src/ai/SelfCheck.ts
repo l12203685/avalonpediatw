@@ -8,7 +8,7 @@
  * `teamFloor` 也不會把它換回去。依序比，前一項一樣才看下一項；全部一樣就留原本的隊：
  *  0. 自己前後一致（位元 2）：這一局自己在隊上、投過反對的隊不再派；派過、外白過的人加起來要放得下四個壞人（wiki-90、148、206）。
  *  1. 好人已兩勝（位元 4）：只看公開紀錄也說得通的隊先（wiki-207 二、三：派「公開推得出來」的隊，不派像照抄梅林的隊）。
- * 2～6 是位元 1，預設關：自我對打藍方勝變少、梅林更常被刺（數字和局面見 LOYAL_VIEW.md §21）。
+ * 2～6 是位元 1，預設關：自我對打藍方勝變少、梅林更常被刺（數字和局面見 LOYAL_VIEW.md §22）。
  *  2. 隊上每個人都有公開的理由（wiki-71、56）：我讀起來像好人的隊長帶過（或兩位不偏壞的隊長各自帶過）、上過全藍的任務、可信的湖說是好人、支持過隊上其他人。照抄別人的隊只算原本那一位說的。
  *  3. 看得出我怎麼回應上一支隊（wiki-32）：整隊延伸、換一個人、或上一位隊長明顯偏壞時一個都不留。
  *  4. 旁觀的人（下一位隊長，只看公開紀錄）眼裡比較像壞人的人少（wiki-25、27）。
@@ -216,7 +216,7 @@ export function selfCheckSwap(tuning: Readonly<Partial<AgentTuning>>, seen: Play
   const reds = (t: readonly string[]): number => t.reduce((s, id) => s + red(id), 0);
   // 一次只換一個人：換兩個以上的，隊上真的紅變多（同上）。
   const kept = (t: readonly string[]): number => t.filter((id) => sent.includes(id)).length;
-  // 也不能比原本的隊不穩：原本的隊用過很多這個數字看不到的讀法，數字只低一點的隊實際上差很多（量過，見 LOYAL_VIEW.md §21）。自己反對過的隊例外。
+  // 也不能比原本的隊不穩：原本的隊用過很多這個數字看不到的讀法，數字只低一點的隊實際上差很多（量過，見 LOYAL_VIEW.md §22）。自己反對過的隊例外。
   const { need } = roundStake(obs);
   const sentClean = safeChance(obs, sent, need, opts) ?? 0;
   const cands = near.filter((t) => !same(t, sent) && (redo || (kept(t) >= sent.length - 1 && (safeChance(obs, t, need, opts) ?? 0) >= sentClean - 1e-9)) && reds(t) <= reds(sent) + (roundStake(obs).forced ? 1e-9 : REDS_SLACK) && guard.allowed(t) && (!keepWon || holds(t, lastWon)) && (loyal || ((flow!.scoreOf(t)?.score ?? -1) >= nearRatio(obs) * flowBase && (pointsAtThumb(sent) || !pointsAtThumb(t)))));

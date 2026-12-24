@@ -213,7 +213,8 @@ export function teamFloorSwap(tuning: Readonly<Partial<AgentTuning>>, obs: Playe
   const bins = consensusTierGuard(full, obs, sent);
   const to = choose(short.filter((c) => c.worth >= top - SAME), (c) => (bins === null || bins(c.team) ? 1 : 0));
   const s = swap(to, 'floor');
-  return s && mine >= ratio(to.team) * to.p - 1e-9 ? { ...s, thumbCost: thumbs.some((x) => sent.includes(x) && !to.team.includes(x) && !known.includes(x)) ? 'unsure' : 'known' } : s;
+  // 理由說不說「差不多穩」照平常的下限比：拆車、好幾位隊長都留的人放寬的是換不換隊，兩隊差多少還是差多少。
+  return s && mine >= base * to.p - 1e-9 ? { ...s, thumbCost: thumbs.some((x) => sent.includes(x) && !to.team.includes(x) && !known.includes(x)) ? 'unsure' : 'known' } : s;
 }
 
 /** act0 的最後一步。 */
