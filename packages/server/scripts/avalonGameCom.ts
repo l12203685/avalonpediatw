@@ -21,7 +21,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { HeuristicAgent } from '../src/ai/HeuristicAgent';
 import { DEFAULT_KNIGHT_ID, createKnightAgent } from '../src/arena/knights';
-import { PROFILE_OVERRIDES } from '../src/ai/humanProfile';
+import { overridesForExternalSite } from '../src/ai/humanProfile';
 import type { PlayerObservation } from '../src/ai/types';
 import type { AiDecision } from '../src/services/aiGameTrace';
 import {
@@ -223,7 +223,7 @@ class PlaySeat {
   start(g: AgcGame): void {
     this.k = readKnowledgeAgc(g, this.me.id);
     this.lobbyRoles = lobbyRolesOfGame(g);
-    this.agent = createKnightAgent('avalon-game-com', DEFAULT_KNIGHT_ID, this.k.role, this.k.team, PROFILE_OVERRIDES.avgHuman);
+    this.agent = createKnightAgent('avalon-game-com', DEFAULT_KNIGHT_ID, this.k.role, this.k.team, overridesForExternalSite('avgHuman'));
     this.agent.onGameStart(this.obs(g, 'team_select'));
   }
   obs(g: AgcGame, phase: PlayerObservation['gamePhase'], extra: Partial<PlayerObservation> = {}): PlayerObservation {

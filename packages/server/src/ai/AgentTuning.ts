@@ -1724,8 +1724,6 @@ export interface AgentTuning extends ConsensusTuningRB {
   branch92: number;
   /** 第 92 回合 `branch92Rule`：0 每個分支點；1 只在第 2 局；2 只在第 1 局；3 第 1 局失敗後的第 2 局 τ、成功後 −τ。 */
   branch92Rule: number;
-  /** 第 92 回合 `tablePlan92` = δ（站長 12/01「沒有大局觀 很像各玩各的」）：忠臣／派西隊長第 1–3 局第 1–4 次提議，模擬接下來到第 5 次的隊長公開視角的隊，在乾淨機率 ≥ δ × 原本的隊裡挑整局合起來看過最多座位的。 */
-  tablePlan92: number;
   /** 第 92 回合 `redPlan92`（位元；紅方大局觀，站長 12/01「紅方也要有大局觀」「紅方湖中也要考慮下一湖交給誰」）：1 = 紅方持湖把下一個持湖者算進去（照兩邊都強的真人比例交給隊友，其他照公開視角的忠臣挑）。 站長裁定 2026-12-02（#301 選 C）：預設 1，真人桌、機器人桌都開（取代 10/13「盡量湖隊友」；和 `redLakeDisguise50` 任一個成立就照忠臣挑）。 */
   redPlan92: number;
   /** 第 93 回合 `ironBite93`（位元；練習局回饋 12/2「鐵咬 機器人當成很正常」）：1 = 忠臣／派西隊長、2 = 紅方隊長；上一局 1 張失敗的隊留下 |T|−1 人（鐵咬）時照真人比例（隊長在 T 裡／不在 T 裡分開）保留，其他時候改派不是鐵咬的隊。 */
@@ -1742,12 +1740,6 @@ export interface AgentTuning extends ConsensusTuningRB {
   redBreakScope94: number;
   /** 第 94 回合 `knightRideGuard94`（0／1）：AI騎士 紅方座位的殘差層不把引擎沒騎著的公開乾淨核心換成騎著核心的隊。站長裁定 2026-12-03（#371 第 95 回合 2A）：預設 1。 */
   knightRideGuard94: number;
-  /** 第 94 回合 `r12Respect94` = δ（練習局回饋 12/2「不照派不代表要完全打對立」）：藍方第 1 局 1-2 的隊和 1-1 完全相反（或 1-3 走第三條路）時，在乾淨機率 ≥ δ × 原本的隊裡改派剛好留一個前面隊上的人（尊重）的隊。 */
-  r12Respect94: number;
-  /** 第 94 回合 `r12RespectRoles94`（位元）：1 = 忠臣、2 = 派西、4 = 梅林；0 = 三個都算。 */
-  r12RespectRoles94: number;
-  /** 第 94 回合 `r12RespectScope94`（位元）：1 = 1-2、2 = 1-3；0 = 只有 1-2。 */
-  r12RespectScope94: number;
   /** 第 94 回合 `r12Mix94` = δ（站長 12/02 的 1-2 模型）：1-2 的隊長照真人同角色、同私人資訊的分類比例抽一類，引擎的隊不是這一類就換成這一類裡最好的隊（藍方乾淨機率 ≥ δ × 原本的隊）。站長裁定 2026-12-03（#371 第 95 回合 3A）：預設 0.5、`r12MixSide94=2`（只開紅方）。 */
   r12Mix94: number;
   /** 第 94 回合 `r12MixSide94`（位元）：1 = 藍方、2 = 紅方；0 = 兩邊。 */
@@ -2057,7 +2049,7 @@ export interface AgentTuning extends ConsensusTuningRB {
   percivalFlowLate: number;
   /**
    * 派西的站邊（`PercivalStance.ts`；#678，百科〈派西維爾〉wiki-176〈思考 SOP〉）：每次派隊先決定「A 是梅林／B 是梅林／還分不出來」，再照那個決定挑整隊。
-   * 位元：1 = 分不出來時照兩個世界裡比較差的那個挑、兩根都不帶，也不派「把拇指換成自己」的他那一隊（非帶一根不可時，派他那個世界最好的一整隊，他派過的也算）；2 = 分得出來時整隊照那個世界挑（強制局也是），
+   * 位元：1 = 分不出來時照兩個世界裡比較差的那個挑、兩根都不帶，也不派「把拇指換成自己」的他那一隊（第 1 局的強制局有例外：`percivalForcedCopy`；非帶一根不可時，派他那個世界最好的一整隊，他派過的也算）；2 = 分得出來時整隊照那個世界挑（強制局也是），
    * 不照抄拇指派過、還沒成功的那一整隊（強制局帶著他時不限）；4 = 第 1、2 局的非強制提議也照這樣（沒有這一位時只有第 1、2 局的強制局、第 3 局以後）；
    * 8 = 紅方兩勝：要兩張失敗、沒有別的隊差不多穩時可以兩根都帶，2:2 的強制局只比乾不乾淨（#602）；
    * 16 = 第 4 局 1:2 的規則（`r4MatchPoint`）不套到梅林、派西模仿的公開忠臣視角（#599）。不分位元，有開就算：2:2 信不過這隊、信得過尾家時內黑留給他（`TailFirstVote.ts`）。0 = 關；預設 27（4 關著：自我對打有變差的跡象，等站長裁，見 `docs/ai/PERCIVAL_CALIBRATION.md`）。
@@ -2065,6 +2057,11 @@ export interface AgentTuning extends ConsensusTuningRB {
   percivalStance: number;
   /** `percivalStance`：沒有可以比較的動作時，比較重的那邊到多少才算分得出來。真人牌譜 .60–.70 之間猜對率都是六成五、.70 以上才往上走；預設 0.65。 */
   percivalStanceTau: number;
+  /**
+   * 第 1 局的強制局、派西還分不出誰是梅林時，不照抄拇指那一隊的條件：換的隊整體乾淨至少要有那一隊的幾倍；不到就照派那一隊。
+   * 其他時候（站了邊、一般提議、第 2 局起）一律不照抄。0 = 關（一律不照抄），預設；真人桌、練習房 0.85（`humanProfile.ts` `HUMAN_READING`）。
+   */
+  percivalForcedCopy: number;
   /**
    * 派西在每個拇指世界裡讀其他人的派隊和外白（`belief/flowRead1210.ts` `PERCIVAL_LEADER_TERMS`；#591、#604 第 4 項、#692 第 3 項）：忠臣視角同一份讀法乘這個比例，
    * 含第 3 局以後的洗尾、保尾。只在每個世界裡面重分配，誰是梅林的份量不變。0 = 關；預設 0.5。
@@ -2113,6 +2110,22 @@ export interface AgentTuning extends ConsensusTuningRB {
    * **預設 3**（站長 2026-12-17「忠臣的區間判斷法 打開 並且同時修正」；同時 `loyalFlowView` 加位元 32：一個動作只算一次）。
    */
   loyalInterval: number;
+  /**
+   * 第 1、2 局先判斷上家是誰，再決定延伸、尊重、修正還是反對（`RespondLead.ts`，#678；wiki-24、wiki-26、wiki-90、wiki-205）：10 人局忠臣、派西當隊長的
+   * 第 1–4 次提議，每一步用同一個候選集合（不照派、不只換隊長、照上家的身分留人、不帶已經被三個隊長帶過的人）。位元：1 = 機器人桌；2 = 真人桌、練習房；
+   * 4 = 區間判斷法、派西的候選也篩；8 = 成功的隊加人先加支持過它的人；16 = 1-1 把座位切成差不多大的區間；32 = 第 4 次提議對 5、0 表態、
+   * 隊員自己反對的隊當成隊長像紅方。0 = 關。**預設 47**（16 關：單獨開 17 對 0，8008 局配對，藍勝 −1.40 [−2.63, −0.17]），
+   * 和 `respondLeadOff=135` 一起用；全部規則都開時真人重播機器人桌的忠臣、派西都整段在 0 以下。量測見 LOYAL_VIEW.md §22。
+   */
+  respondLead: number;
+  /**
+   * 關掉 `respondLead` 的哪幾條規則（位元；0 = 一條都不關。只有 `respondLead` 開著的桌才走到；量哪一條變差用的）：1 = a 不重派一模一樣的隊；2 = a 不只換隊長；4 = b 照上家的身分回應；
+   * 8 = c 不只拿沒有人提過的人；16 = d 不帶第四次；32 = e 支持者優先（還要 `respondLead` 位元 8）；64 = f 第 4 次提議表態、128 = g 隊員自己反對的隊長像紅方
+   * （這兩條還要 `respondLead` 位元 32）；256 = 派西留成功的隊；512 = 合規則、但不到最乾淨的合格隊 .8 倍的隊也換。1023 = 全部關 = 沒有開 `respondLead`。
+   * **預設 135 = 關 1、2、4、128**：1、2、4 單獨量（練習房設定，8008 局）時三藍或刺中率踩到先定好的門檻；128 的方向不對——反對自己那一隊的人多半是好人，
+   * 這條卻連他們一起不帶（LOYAL_VIEW.md §22）。
+   */
+  respondLeadOff: number;
   /**
    * 2026-12-23 忠臣讀第 3 局以後的派票與投票（#589；`belief/loyalFlowView.ts` 的 `late`、`docs/ai/LOYAL_VIEW.md` §18）：`loyalFlowView` 原本只讀第 1–2 局的非強制提議，
    * 這個開關把同一套「每一次提議都是對前面提議的回應」讀到第 3–5 局（只有忠臣；派西第 3 局以後是 `percivalFlowLate`）。位元：
@@ -2273,7 +2286,7 @@ export interface AgentTuning extends ConsensusTuningRB {
   /**
    * 2026-12-24 第 1、2 局的票（#678；站長 12/08「第 1、2 局不能有異常票」）：1 = 好人在隊上時，五格只有鐵紅（自己這個視角推得一定是紅的）才讓他投反對，
    * 偏紅、「鐵藍沒帶滿」都不是理由；派西、梅林還要坐在同一個位置的忠臣也會反對。真人桌、練習房第 2 局的內黑（`r2InnerBlack66`）也照這一條。第 3 局起不變。
-   * 0 = 關，**預設 0**：自我對打兩種桌的三藍都明顯變少（`LOYAL_VIEW.md` §22）——第 2 局隊上的反對讓後面的隊長避開那個人；要不要照 12/08 打開等站長。
+   * 0 = 關，**預設 0**：自我對打兩種桌的三藍都明顯變少（`LOYAL_VIEW.md` §23）——第 2 局隊上的反對讓後面的隊長避開那個人；要不要照 12/08 打開等站長。
    */
   leanVoteR12: number;
 }
@@ -2597,7 +2610,6 @@ export const AGENT_TUNING_KEYS: readonly AgentTuningKey[] = [
   'branch92Rule',
   'recursiveRead92',
   'r1HideBelief92',
-  'tablePlan92',
   'redPlan92',
   'ironBite93',
   'redSpread93',
@@ -2606,9 +2618,6 @@ export const AGENT_TUNING_KEYS: readonly AgentTuningKey[] = [
   'redBreak94',
   'redBreakScope94',
   'knightRideGuard94',
-  'r12Respect94',
-  'r12RespectRoles94',
-  'r12RespectScope94',
   'r12Mix94',
   'r12MixSide94',
   'neiHeiRead95',
@@ -2717,12 +2726,15 @@ export const AGENT_TUNING_KEYS: readonly AgentTuningKey[] = [
   'percivalFlowLate',
   'percivalStance',
   'percivalStanceTau',
+  'percivalForcedCopy',
   'percivalLeaderReads',
   'percivalWorldRead',
   'merlinLoyalView',
   'merlinLoyalBase',
   'merlinLoyalBaseR',
   'loyalInterval',
+  'respondLead',
+  'respondLeadOff',
   'loyalFlowLate',
   'leaderReads',
   'evidenceOnce',
@@ -3068,7 +3080,6 @@ export const LEGACY_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   branch92Rule: 0,
   recursiveRead92: 0,
   r1HideBelief92: 0,
-  tablePlan92: 0,
   redPlan92: 0,
   ironBite93: 0,
   redSpread93: 0,
@@ -3077,9 +3088,6 @@ export const LEGACY_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   redBreak94: 0,
   redBreakScope94: 0,
   knightRideGuard94: 0,
-  r12Respect94: 0,
-  r12RespectRoles94: 0,
-  r12RespectScope94: 0,
   r12Mix94: 0,
   r12MixSide94: 0,
   neiHeiRead95: 0,
@@ -3190,12 +3198,15 @@ export const LEGACY_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   percivalFlowLate: 0,
   percivalStance: 0,
   percivalStanceTau: 0,
+  percivalForcedCopy: 0,
   percivalLeaderReads: 0,
   percivalWorldRead: 0,
   merlinLoyalView: 0,
   merlinLoyalBase: 0,
   merlinLoyalBaseR: 0,
   loyalInterval: 0,
+  respondLead: 0,
+  respondLeadOff: 0,
   loyalFlowLate: 0,
   leaderReads: 0,
   evidenceOnce: 0,
@@ -3700,7 +3711,6 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   branch92Rule: 0,
   recursiveRead92: 0,
   r1HideBelief92: 0,
-  tablePlan92: 0,
   redPlan92: 1, // 站長裁定 2026-12-02（#301 選 C：真人桌、機器人桌都開）
   ironBite93: 0,
   redSpread93: 0.95, // 站長裁定 2026-12-02（#303 選 C：照派兩種桌都大幅減少；紅方隊長跟著前面的隊 16.5% → 約 7.5%，真人 11%；紅方勝率中性）
@@ -3709,9 +3719,6 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   redBreak94: 0,
   redBreakScope94: 0,
   knightRideGuard94: 1, // 站長裁定 2026-12-03（#371 第 95 回合 2A：AI騎士 殘差層護欄開；練習房 3,000 局紅方 +0.00 [−0.82, +0.82]，「全部騎著核心」80.0 → 25.5%，真人 16–20%）
-  r12Respect94: 0,
-  r12RespectRoles94: 0,
-  r12RespectScope94: 0,
   r12Mix94: 0.5, // 站長裁定 2026-12-03（#371 第 95 回合 3A：紅方 1-2 照真人同角色、同資訊的比例；自我對打紅方 +0.40 [−0.69, +1.49]、ACD 三紅 +0.49 ± 0.91，中性）
   r12MixSide94: 2, // 同上：只開紅方（藍方 1-2 照 #371 第 94 回合 3A 先不開）
   neiHeiRead95: 0,
@@ -3829,6 +3836,9 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   merlinLoyalBaseR: 0.7,
   // 2026-12-17 站長「忠臣的區間判斷法 打開 並且同時修正」：忠臣派隊、投票照區間判斷法（LOYAL_VIEW.md §15、§16）；不看量測決定，量測照實記錄。
   loyalInterval: 3,
+  // 2026-12-24 #678（LOYAL_VIEW.md §22）：兩種桌都開，關掉四條：單獨量會變差的三條（不重派一模一樣的隊、不只換隊長、照上家的身分回應），和把反對的人一起不帶的 g；1-1 切區間（16）關著。
+  respondLead: 47,
+  respondLeadOff: 135,
   // 2026-12-23 忠臣讀第 3 局以後的派票與投票（#589；LOYAL_VIEW.md §18）：7 = 第 3–5 局的提議與外白 ＋ 強制局的隊長 ＋ 洗尾／保尾。照百科的讀法預設開，量測照實記錄。
   loyalFlowLate: 7,
   // 2026-12-24 把每一次派隊當成回應來讀（#678；LOYAL_VIEW.md §21）；位元 128（讀內黑差在誰）不開，練習房由 `neiHeiRepeat98` 讀（#406）。
@@ -3837,6 +3847,7 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   percivalFlowLate: 31, // 派西兩個世界挑隊延伸到第 3～5 局（wiki-176 思考 SOP；紅方兩勝照 wiki-207 一只看開不開藍、第 4 局最多一個不確定的人）＋第 3 局起不看後驗有沒有被改到（8）＋派梅林照 θ 代價（16）；#590
   percivalStance: 27, // 派西先決定信哪一根拇指、或還分不出來，再挑整隊；#678
   percivalStanceTau: 0.65,
+  percivalForcedCopy: 0, // 真人桌、練習房 0.85（`humanProfile.ts`）
   percivalLeaderReads: 0.5,
   percivalWorldRead: 7,
   beliefLeadBlend: 0.5,
@@ -4183,7 +4194,6 @@ export const AGENT_TUNING_ENV: Readonly<Record<AgentTuningKey, string>> = Object
   branch92Rule: 'AVALON_TUNING_BRANCH_RULE_92',
   recursiveRead92: 'AVALON_TUNING_RECURSIVE_READ_92',
   r1HideBelief92: 'AVALON_TUNING_R1_HIDE_BELIEF_92',
-  tablePlan92: 'AVALON_TUNING_TABLE_PLAN_92',
   redPlan92: 'AVALON_TUNING_RED_PLAN_92',
   ironBite93: 'AVALON_TUNING_IRON_BITE_93',
   redSpread93: 'AVALON_TUNING_RED_SPREAD_93',
@@ -4192,9 +4202,6 @@ export const AGENT_TUNING_ENV: Readonly<Record<AgentTuningKey, string>> = Object
   redBreak94: 'AVALON_TUNING_RED_BREAK_94',
   redBreakScope94: 'AVALON_TUNING_RED_BREAK_SCOPE_94',
   knightRideGuard94: 'AVALON_TUNING_KNIGHT_RIDE_GUARD_94',
-  r12Respect94: 'AVALON_TUNING_R12_RESPECT_94',
-  r12RespectRoles94: 'AVALON_TUNING_R12_RESPECT_ROLES_94',
-  r12RespectScope94: 'AVALON_TUNING_R12_RESPECT_SCOPE_94',
   r12Mix94: 'AVALON_TUNING_R12_MIX_94',
   r12MixSide94: 'AVALON_TUNING_R12_MIX_SIDE_94',
   neiHeiRead95: 'AVALON_TUNING_NEI_HEI_READ_95',
@@ -4303,12 +4310,15 @@ export const AGENT_TUNING_ENV: Readonly<Record<AgentTuningKey, string>> = Object
   percivalFlowLate: 'AVALON_TUNING_PERCIVAL_FLOW_LATE',
   percivalStance: 'AVALON_TUNING_PERCIVAL_STANCE',
   percivalStanceTau: 'AVALON_TUNING_PERCIVAL_STANCE_TAU',
+  percivalForcedCopy: 'AVALON_TUNING_PERCIVAL_FORCED_COPY',
   percivalLeaderReads: 'AVALON_TUNING_PERCIVAL_LEADER_READS',
   percivalWorldRead: 'AVALON_TUNING_PERCIVAL_WORLD_READ',
   merlinLoyalView: 'AVALON_TUNING_MERLIN_LOYAL_VIEW',
   merlinLoyalBase: 'AVALON_TUNING_MERLIN_LOYAL_BASE',
   merlinLoyalBaseR: 'AVALON_TUNING_MERLIN_LOYAL_BASE_R',
   loyalInterval: 'AVALON_TUNING_LOYAL_INTERVAL',
+  respondLead: 'AVALON_TUNING_RESPOND_LEAD',
+  respondLeadOff: 'AVALON_TUNING_RESPOND_LEAD_OFF',
   loyalFlowLate: 'AVALON_TUNING_LOYAL_FLOW_LATE',
   leaderReads: 'AVALON_TUNING_LEADER_READS',
   evidenceOnce: 'AVALON_TUNING_EVIDENCE_ONCE',
@@ -5000,12 +5010,12 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     if (!Number.isFinite(value) || value < 0 || value > 5) throw new Error(`${name} needs a number in [0, 5], got "${raw}"`);
     return { [name]: value } as Partial<AgentTuning>;
   }
-  if (name === 'redBreak94' || name === 'r12Respect94' || name === 'r12Mix94') {
+  if (name === 'redBreak94' || name === 'r12Mix94') {
     const value = raw === undefined ? 0.5 : Number.parseFloat(raw);
     if (!Number.isFinite(value) || value < 0 || value > 1) throw new Error(`${name} needs a number in [0, 1], got "${raw}"`);
     return { [name]: value } as Partial<AgentTuning>;
   }
-  if (name === 'redBreakScope94' || name === 'r12RespectScope94' || name === 'r12MixSide94') {
+  if (name === 'redBreakScope94' || name === 'r12MixSide94') {
     const value = raw === undefined ? 0 : Number.parseInt(raw, 10);
     if (!Number.isInteger(value) || value < 0 || value > 3) throw new Error(`${name} needs an integer 0–3, got "${raw}"`);
     return { [name]: value } as Partial<AgentTuning>;
@@ -5094,8 +5104,8 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     if (!Number.isInteger(value) || value < 0 || value > max) throw new Error(`${name} needs an integer 0–${max} (bits, see AgentTuning.ts), got "${raw}"`);
     return { [name]: value } as Partial<AgentTuning>;
   }
-  if (name === 'percivalStanceTau' || name === 'percivalLeaderReads') {
-    const [lo, bare] = name === 'percivalStanceTau' ? [0.5, 0.65] : [0, 0.5];
+  if (name === 'percivalStanceTau' || name === 'percivalLeaderReads' || name === 'percivalForcedCopy') {
+    const [lo, bare] = name === 'percivalStanceTau' ? [0.5, 0.65] : [0, name === 'percivalForcedCopy' ? 0.85 : 0.5];
     const value = raw === undefined ? bare : Number(raw);
     if (!Number.isFinite(value) || value < lo || value > 1) throw new Error(`${name} needs a number in [${lo}, 1], got "${raw}"`);
     return { [name]: value } as Partial<AgentTuning>;
@@ -5124,6 +5134,16 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     const value = raw === undefined ? 1 : /^[0-3]$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
     if (!Number.isInteger(value) || value < 0 || value > 3) throw new Error(`loyalInterval needs 0–3 (bits: 1 = team pick, 2 = vote), got "${raw}"`);
     return { loyalInterval: value };
+  }
+  if (name === 'respondLead') {
+    const value = raw === undefined ? 47 : Number(raw);
+    if (!Number.isInteger(value) || value < 0 || value > 63) throw new Error(`respondLead needs 0–63 (bits: 1 = bot tables, 2 = human / practice tables, 4 = interval and Percival pools, 8 = core supporters first, 16 = 1-1 regions, 32 = 5/0 stance and own-team rejects), got "${raw}"`);
+    return { respondLead: value };
+  }
+  if (name === 'respondLeadOff') {
+    const value = raw === undefined ? 1023 : /^\d+$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
+    if (!Number.isInteger(value) || value < 0 || value > 1023) throw new Error(`respondLeadOff needs 0–1023 (rules to switch off, bits: 1 = no identical team, 2 = no leader-swap copy, 4 = answer by identity, 8 = not only unnamed seats, 16 = no fourth carry, 32 = supporters first, 64 = 5/0 stance, 128 = leader rejected by his own team, 256 = Percival keeps the succeeded team, 512 = clean floor), got "${raw}"`);
+    return { respondLeadOff: value };
   }
   if (name === 'leaderReads') {
     const value = raw === undefined ? 127 : /^\d{1,3}$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
@@ -5220,11 +5240,6 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     if (value !== 0 && value !== 1) throw new Error(`knightRideGuard94 needs 0 or 1, got "${raw}"`);
     return { knightRideGuard94: value };
   }
-  if (name === 'r12RespectRoles94') {
-    const value = raw === undefined ? 0 : Number.parseInt(raw, 10);
-    if (!Number.isInteger(value) || value < 0 || value > 7) throw new Error(`r12RespectRoles94 needs an integer 0–7, got "${raw}"`);
-    return { r12RespectRoles94: value };
-  }
   if (name === 'ironBite93') {
     const value = raw === undefined ? 3 : Number.parseInt(raw, 10);
     if (!Number.isInteger(value) || value < 0 || value > 3) throw new Error(`ironBite93 needs an integer 0–3, got "${raw}"`);
@@ -5244,11 +5259,6 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     const value = raw === undefined ? 0.8 : Number.parseFloat(raw);
     if (!Number.isFinite(value) || value < 0 || value > 1) throw new Error(`redSpread93 needs a number in [0, 1], got "${raw}"`);
     return { redSpread93: value };
-  }
-  if (name === 'tablePlan92') {
-    const value = raw === undefined ? 0.8 : Number.parseFloat(raw);
-    if (!Number.isFinite(value) || value < 0 || value > 1) throw new Error(`tablePlan92 needs a number in [0, 1], got "${raw}"`);
-    return { tablePlan92: value };
   }
   if (name === 'branch92') {
     const value = raw === undefined ? 0.5 : Number.parseFloat(raw);

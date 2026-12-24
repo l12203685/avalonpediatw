@@ -42,7 +42,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { HeuristicAgent } from '../src/ai/HeuristicAgent';
 import { DEFAULT_KNIGHT_ID, createKnightAgent, getKnight, resolveKnightRef } from '../src/arena/knights';
-import { OPPONENT_LABEL, PROFILE_OVERRIDES, parseOpponentType, type OpponentType } from '../src/ai/humanProfile';
+import { OPPONENT_LABEL, overridesForExternalSite, parseOpponentType, type OpponentType } from '../src/ai/humanProfile';
 import { liveTableS, opponentTypeOfHumans } from '../src/ai/tableStrength';
 import type { PlayerObservation, PrivateLakeResult, QuestRecord, VoteRecord } from '../src/ai/types';
 import { postAiGameTrace } from '../src/services/aiGameForum';
@@ -461,7 +461,7 @@ class Seat {
   constructor(readonly label: string, readonly knightId: string = DEFAULT_KNIGHT_ID) {}
   /** 目前的策略層（開局時照這一桌重算，`signageOpponent`）。 */
   profile: OpponentType = OPPONENT_FIXED ?? 'avgHuman';
-  agent = new HeuristicAgent('signage-player', undefined, undefined, PROFILE_OVERRIDES[this.profile]);
+  agent = new HeuristicAgent('signage-player', undefined, undefined, overridesForExternalSite(this.profile));
   k!: Knowledge;
   lobbyRoles!: Role[];
   myLake: PrivateLakeResult[] = [];
@@ -511,7 +511,7 @@ class Seat {
     try {
       const { type, tableS } = signageOpponent(s.users, OPPONENT_FIXED);
       this.profile = type;
-      this.agent = createKnightAgent('signage-player', this.knightId, this.k.role, this.k.team, PROFILE_OVERRIDES[type]);
+      this.agent = createKnightAgent('signage-player', this.knightId, this.k.role, this.k.team, overridesForExternalSite(type));
       // 公開 log：只有策略層與 S（不寫暱稱）
       log(`${this.label} 策略層：${OPPONENT_LABEL[type]}${OPPONENT_FIXED ? '（指定）' : `（S ${tableS ?? '—'}）`}`);
     } catch { /* 算不出來就照舊（一般真人桌） */ }

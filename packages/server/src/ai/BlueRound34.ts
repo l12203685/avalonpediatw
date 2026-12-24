@@ -9,6 +9,7 @@
  * 還模糊、而且他在不在隊上會讓別人的票分得很開的人，疊他才有資訊（疊票）。
  * 價值 = Σ_投票者 Σ_座位 I(座位紅; 票)（公開視角＝只看公開紀錄的忠臣的後驗；強制局隊長自己那一位不算）。
  */
+import { respondReversed } from './RespondLead';
 import type { PlayerObservation, VoteRecord } from './types';
 import type { AgentTuning } from './AgentTuning';
 import { bayesOptionsOf, bayesRedShare, bayesTeamClean, bayesWorlds } from './belief/BayesBelief';
@@ -145,7 +146,7 @@ export function loyalFlowPickTeam(
       const team = [me, ...acc];
       const inPrev = acc.filter((id) => prevPicks.has(id) || id === prev.leader).length;
       const inPicks = acc.filter((id) => prevPicks.has(id)).length;
-      const reversed = seen.size > 0 && acc.every((id) => !seen.has(id));
+      const reversed = respondReversed(tuning, obs, seen.size > 0 && acc.every((id) => !seen.has(id)));
       const same = keys.has([...team].sort().join(','));
       let ok = 0;
       if (!reversed && !same) {

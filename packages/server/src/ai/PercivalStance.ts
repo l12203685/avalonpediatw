@@ -38,7 +38,7 @@ export const STANCE_KEY = 0.95;
 export const STANCE_CARRY = 0.8;
 
 /** 整組關掉（之前的派西）：量測的基準、驗前幾層的測試用。 */
-export const PERCIVAL_STANCE_OFF = { percivalStance: 0, percivalStanceTau: 0, percivalLeaderReads: 0, percivalWorldRead: 0 } as const;
+export const PERCIVAL_STANCE_OFF = { percivalStance: 0, percivalStanceTau: 0, percivalLeaderReads: 0, percivalWorldRead: 0, percivalForcedCopy: 0 } as const;
 
 export interface PercivalStance {
   stance: 'A' | 'B' | 'none';

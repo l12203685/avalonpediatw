@@ -11,7 +11,7 @@ import type { AvalonAgent, PlayerObservation } from './types';
 import { bayesOptionsOf, bayesRedShare } from './belief/BayesBelief';
 import {
   HUMAN_TABLE_READING, OPPONENT_TYPES, PRACTICE_ROOM_KEYS, PRACTICE_ROOM_READING, PROFILE_KEYS, PROFILE_OVERRIDES, TIER_MAX_KEYS, TIER_MAX_STEP, TIER_SWITCH_KEYS,
-  opponentTypeOfTable, overridesForTable, parseOpponentType, strengthTierOfS, tuningForOpponent,
+  opponentTypeOfTable, overridesForExternalSite, overridesForTable, parseOpponentType, strengthTierOfS, tuningForOpponent,
 } from './humanProfile';
 import { GameServer, opponentTypeForRoom } from '../socket/GameServer';
 import { SIM_OPPONENT } from '../bots/simulation/aiRead';
@@ -127,6 +127,18 @@ describe('one baseline, small per-opponent adjustments', () => {
     }
     // An all-bot table is the baseline, practice room or not.
     expect(overridesForTable('ai', { practice: true })).toEqual({});
+  });
+  it('percivalForcedCopy (#724): 0.85 at the human tables and in practice rooms, 0 at the bot table and on external sites; no knight changes it', () => {
+    expect(DEFAULT_AGENT_TUNING.percivalForcedCopy).toBe(0);
+    expect(overridesForTable('ai', { practice: true })).not.toHaveProperty('percivalForcedCopy');
+    for (const k of listKnights()) expect(createKnightAgent('P1', k.id, 'percival', 'good').tuning.percivalForcedCopy, k.id).toBe(0); // arena, all-bot rooms, my-knight self-games, spot quiz
+    for (const type of ['weakHuman', 'avgHuman', 'strongHuman'] as const) {
+      expect(tuningForOpponent(type, DEFAULT_AGENT_TUNING).percivalForcedCopy).toBe(0.85);
+      expect(overridesForExternalSite(type)).toEqual({ ...PROFILE_OVERRIDES[type], percivalForcedCopy: 0 });
+      for (const practice of [false, true]) for (const k of listKnights()) {
+        expect(createKnightAgent('P1', k.id, 'percival', 'good', overridesForTable(type, { practice })).tuning.percivalForcedCopy, `${type}:${practice}:${k.id}`).toBe(0.85);
+      }
+    }
   });
   it('loneRedR1Card99 (#495): every roster AI騎士 on the practice-room path carries 1 into its residual layer; the same knight at a plain human table or the baseline stays 0', () => {
     expect(DEFAULT_AGENT_TUNING.loneRedR1Card99).toBe(0);
