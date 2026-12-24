@@ -508,6 +508,8 @@ export interface PercivalFlowPick {
   copyOf: (team: readonly string[]) => string | null;
   /** 照讀法會派、但因為是照抄拇指而拿掉的那一隊和派過它的拇指；這一條沒有改到答案 = null。 */
   copied: { team: string[]; thumb: string } | null;
+  /** 第 1 局的強制局還分不出來：選到的隊是照抄拇指 `thumb` 的，但不照抄時要派的 `instead` 差太多（`percivalForcedCopy`），所以照派；其他 = null。 */
+  copyKept: { instead: string[]; thumb: string } | null;
   /**
    * 2026-12-15 拇指世界的一致性讀法（`loyalFlowView` 位元 16 開著、這個決定在範圍裡時；`percivalConsistencyItems`）：
    * 已經乘進後驗，這裡只給說明用（「如果 3 是梅林……如果 3 是莫甘娜……」）。沒有 = 空。
@@ -767,6 +769,12 @@ function flowPickNoCopy(
   const thumb = free && opts.copies !== true ? free.copyOf(free.team) : null;
   if (!free || thumb === null) return free;
   const p = flowPickOnce(tuning, obs, opts, true);
+  // 第 1 局的強制局派了就出、又還沒有相信哪一根：換的隊整體乾淨不到照抄那一隊的 `percivalForcedCopy` 倍，就照派那一隊。
+  const keep = (obs.currentRound ?? 1) === 1 && (obs.failCount ?? 0) >= 4 && free.noneBy !== null ? tuning.percivalForcedCopy ?? 0 : 0;
+  if (p && keep > 0 && (free.scoreOf(p.team)?.whole ?? 0) < keep * (free.scoreOf(free.team)?.whole ?? 0)) {
+    const sent = [...free.team].sort().join(',');
+    return { ...free, copyOf: (t) => ([...t].sort().join(',') === sent ? null : free.copyOf(t)), copyKept: { instead: [...p.team], thumb } };
+  }
   return p && { ...p, copied: { team: [...free.team], thumb } };
 }
 
@@ -1396,6 +1404,7 @@ function flowPickOnce(
     thetaOf: (team) => slotOn(team, 0) * slotOn(team, 1),
     copyOf,
     copied: null,
+    copyKept: null,
     reads,
     bestIn: [bestInWorld(0), bestInWorld(1)],
     cells,
@@ -1753,7 +1762,11 @@ function nonePlain(obs: PlayerObservation, p: PercivalFlowPick, tail: string): {
   const why = led.length === 0 ? '兩根拇指都還沒當過隊長' : `${seatsText(obs, led)}派的隊${(obs.questHistory ?? []).length > 0 ? '和任務結果' : ''}在兩個世界都說得通`;
   const head = `派西維爾還分不出${seatText(obs, A)}和${seatText(obs, B)}誰是梅林：${why}。`;
   const c = p.copied;
-  const copied = c ? `；不派${seatsText(obs, c.team)}，那是拇指${seatText(obs, c.thumb)}自己派過的${(obs.voteHistory ?? []).some((v) => v.leader === c.thumb && v.team.length === c.team.length && c.team.every((id) => v.team.includes(id))) ? '隊' : '隊把他換成自己'}，照抄等於相信他` : '';
+  const k = p.copyKept;
+  /** 拇指自己派過的隊，或那一隊把他換成自己。 */
+  const whose = (team: readonly string[], thumb: string): string => `拇指${seatText(obs, thumb)}自己派過的${(obs.voteHistory ?? []).some((v) => v.leader === thumb && v.team.length === team.length && team.every((id) => v.team.includes(id))) ? '隊' : '隊把他換成自己'}`;
+  const copied = c ? `；不派${seatsText(obs, c.team)}，那是${whose(c.team, c.thumb)}，照抄等於相信他`
+    : k ? `；這隊是${whose(p.team, k.thumb)}，本來不照抄，不過強制局派了就出，換成${seatsText(obs, k.instead)}比較不穩，所以照派，不代表相信他` : '';
   const sent = [A, B].find((t) => p.team.includes(t));
   const clean = p.scoreOf(p.team)?.clean;
   // 「都站得住」= 兩個世界裡過得了的都比過不了的多。

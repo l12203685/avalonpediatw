@@ -53,6 +53,8 @@ import { authenticateSocket } from '../../middleware/auth';
 import type { PracticeFlagRow, PracticeFlagSink } from '../../practice/PracticeReportWriter';
 import type { PracticeFlagResult, PracticeTracePayload } from '../../practice/types';
 import { DUO_SUBSTITUTE_NAME, DUO_USED_INVITE_ERROR, MemoryDuoRecordStore, type DuoStateView } from '../../practice/duo';
+import type { HeuristicAgent } from '../../ai/HeuristicAgent';
+import { overridesForTable } from '../../ai/humanProfile';
 import { MemoryDuoInviteStore } from '../../practice/duoInvites';
 
 const BOT_DELAY_SCALE = 0.02;
@@ -172,6 +174,8 @@ class FakeSink implements PracticeFlagSink {
 
 type Ack<T = object> = { ok: boolean; error?: string } & T;
 
+let live: GameServer | null = null;
+
 describe('雙人瓦 — two humans over sockets', () => {
   let httpServer: HttpServer;
   let io: SocketIOServer;
@@ -195,6 +199,7 @@ describe('雙人瓦 — two humans over sockets', () => {
       ...(invites ? { duoInviteStore: invites } : {}),
     });
     gameServer.start();
+    live = gameServer;
     await new Promise<void>((resolve) => httpServer.listen(0, '127.0.0.1', () => resolve()));
     port = (httpServer.address() as AddressInfo).port;
   }
@@ -362,6 +367,10 @@ describe('雙人瓦 — two humans over sockets', () => {
     expect(took.ok, took.error).toBe(true);
     await waitFor(() => host.latest?.players['duo-guest-2']?.name === DUO_SUBSTITUTE_NAME, { label: 'substitute seat' });
     expect(host.latest!.players['duo-guest-2'].isBot).toBe(true);
+    // 代打和同桌的機器人同一套練習房設定（派西的不照抄放寬也在裡面）。
+    const agents = (live as unknown as { botAgents: Map<string, HeuristicAgent> }).botAgents;
+    expect(agents.get('duo-guest-2')!.tuning).toMatchObject(overridesForTable('avgHuman', { practice: true }));
+    expect(agents.get('duo-guest-2')!.tuning.percivalForcedCopy).toBe(0.85);
     // 代打的座位不能再回來
     guest.socket.emit('game:join-room', roomId);
     await waitFor(() => guest.errors.some((e) => e.includes('代打')), { label: 'rejoin refused' });
