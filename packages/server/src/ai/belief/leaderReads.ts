@@ -1,5 +1,5 @@
 /**
- * 把每一次派隊當成回應來讀（`AgentTuning.leaderReads`，#678；`docs/ai/LOYAL_VIEW.md` §20）：他留誰、換誰、哪個角色會這樣派。
+ * 把每一次派隊當成回應來讀（`AgentTuning.leaderReads`，#678；`docs/ai/LOYAL_VIEW.md` §21）：他留誰、換誰、哪個角色會這樣派。
  *
  * 每一項都是 `LoyalFlowItem`，動作（`act`）和 `loyalFlowView`、原本後驗的同一次提議同一個名字，所以同一次提議不管被幾條讀法讀到都只算一次
  * （`loyalFlowLogs` 的 dedupe：形狀加起來，份量縮到最強的那一種讀法）。沒有亂數、不看座位順序：座位改名，數字跟著改名。
@@ -11,7 +11,7 @@
  *   - 和 `evidenceOnce` 同一把尺（`sourceWeights`）：同一個核心第 k 次提議算 1／√k 份，照派剛開過全藍的隊再乘 0.25；接力和票不打折。任務失敗後第一次派隊，那邊已經讀成對失敗的回應（鐵咬、信任、先放掉誰）的，這裡不再讀。
  *   - 觀察者自己的提議不當「被修正的隊」：我知道自己是藍，不把別人不照我的隊讀成敵意。我也不放進任何「裡面有紅」的名單。
  *   - 那一局出過任務之後，讀法減半，之後每多一局任務再減半（任務結果 > 派票，`LOYAL_FLOW_DONE_ROUND_DECAY`）。
- * 強度照真人牌譜定（2,273 局）；有幾條牌譜看不出方向、是照百科放的，寫在 `docs/ai/LOYAL_VIEW.md` §20。
+ * 強度照真人牌譜定（2,273 局）；有幾條牌譜看不出方向、是照百科放的，寫在 `docs/ai/LOYAL_VIEW.md` §21。
  */
 import { missionFailed, failCards } from '../missionFacts';
 import { NEIHEI_DIFF_98, neiHeiDiffs98 } from './neiHeiRepeat98';

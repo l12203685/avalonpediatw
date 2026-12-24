@@ -2125,7 +2125,7 @@ export interface AgentTuning extends ConsensusTuningRB {
    */
   loyalFlowLate: number;
   /**
-   * 2026-12-24 把每一次派隊當成回應來讀（#678；`belief/leaderReads.ts`、`docs/ai/LOYAL_VIEW.md` §20）：他留誰、換誰、哪個角色會這樣派。只有忠臣，要 `loyalFlowView` 開著。位元：
+   * 2026-12-24 把每一次派隊當成回應來讀（#678；`belief/leaderReads.ts`、`docs/ai/LOYAL_VIEW.md` §21）：他留誰、換誰、哪個角色會這樣派。只有忠臣，要 `loyalFlowView` 開著。位元：
    * 1 = 修正（換掉的人和上一位隊長至少一個紅，多半是被換掉的隊員）與延伸（認同留下的人）；2 = 只有超出他本來會派的範圍才算；4 = 好幾位隊長各自帶到同一群人；
    * 8 = 奧伯倫不認識隊友、相認的紅只有三個；16 = 大家信的隊只拿掉一個人；32 = 強制局也讀內容、獨自帶上來的人和他同命；64 = 外灑重新校準、沿用成功隊不加疑；
    * 128 = 第 1、2 局同一個人贊成過的隊和他內黑的隊差在誰（練習房已經有 `neiHeiRepeat98`，不重複讀；預設關：這種讀法照 #406 只留在練習房）。派西挑隊不讀。0 = 關（逐位元和以前相同）。**預設 127**。
@@ -2242,6 +2242,13 @@ export interface AgentTuning extends ConsensusTuningRB {
    * 2 = 不在隊上（預設反對，看不出會失敗、夠好又明顯比等下去可靠、只剩可疑的尾家而這隊可靠很多、最後機會才外白）；4 = 在隊上連第 3 局也管（自我對打三藍明顯變少，預設關）；8 = 在隊上連 1:2 第 4 局也管（自我對打藍方勝明顯變少，預設關）。管到的票取代 `goodBayesVote`、`goodReuseWhite`、`earlyGo84`、尾家外白、區間投票和五格規則。0 = 關。
    */
   tailFirstVote: number;
+  /**
+   * 2026-12-24 最後送出的隊不能比自己算得最穩的隊差太多（`TeamFloor.ts`；#678，百科 wiki-206、wiki-207、wiki-224）：忠臣、派西當隊長、10 人局，
+   * 所有挑隊步驟之後再看一次整隊會過任務的機會，不到最穩那隊的幾成就換回來。位元：1 = 忠臣第 5 局、強制局、一紅就輸（.85）；
+   * 2 = 忠臣第 3、4 局其他提議（.80），精確挑隊（`exactPick53`）第 4 局也不為了「一個紅都沒有」讓兩紅同車的機會明顯變高；4 = 派西（.90／.80，帶拇指照 θ 打折）；
+   * 8 = 自己確定全好的隊一定派（紅方兩勝的第 4 局：確定最多一個紅的隊也算）、忠臣強制局差不多穩時照帶過我的隊、照派成功的隊在關鍵時和把自己放進去的隊比，第 3 局 1:1 區間判斷法挑的是剛成功的那隊時照派。0 = 關。
+   */
+  teamFloor: number;
 }
 
 export type AgentTuningKey = keyof AgentTuning;
@@ -2711,6 +2718,7 @@ export const AGENT_TUNING_KEYS: readonly AgentTuningKey[] = [
   'goodOnTeamSuspect',
   'lakeValue',
   'tailFirstVote',
+  'teamFloor',
 ];
 
 /** 2026-10-12 之前的行為：所有開關關閉。 */
@@ -3181,6 +3189,7 @@ export const LEGACY_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   goodOnTeamSuspect: 0,
   lakeValue: 0,
   tailFirstVote: 0,
+  teamFloor: 0,
 });
 
 /**
@@ -3796,7 +3805,7 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   loyalInterval: 3,
   // 2026-12-23 忠臣讀第 3 局以後的派票與投票（#589；LOYAL_VIEW.md §18）：7 = 第 3–5 局的提議與外白 ＋ 強制局的隊長 ＋ 洗尾／保尾。照百科的讀法預設開，量測照實記錄。
   loyalFlowLate: 7,
-  // 2026-12-24 把每一次派隊當成回應來讀（#678；LOYAL_VIEW.md §20）；位元 128（讀內黑差在誰）不開，練習房由 `neiHeiRepeat98` 讀（#406）。
+  // 2026-12-24 把每一次派隊當成回應來讀（#678；LOYAL_VIEW.md §21）；位元 128（讀內黑差在誰）不開，練習房由 `neiHeiRepeat98` 讀（#406）。
   leaderReads: 127,
   evidenceOnce: 55,
   percivalFlowLate: 31, // 派西兩個世界挑隊延伸到第 3～5 局（wiki-176 思考 SOP；紅方兩勝照 wiki-207 一只看開不開藍、第 4 局最多一個不確定的人）＋第 3 局起不看後驗有沒有被改到（8）＋派梅林照 θ 代價（16）；#590
@@ -3819,6 +3828,7 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   lakeValue: 3, // 忠臣、梅林湖答案會改變下一隊的人；派完自己拿湖的忠臣尾家（強制局）連湖一起想（wiki-147、wiki-206；站長 12/23）。派西（位元 4）關
   // 百科的大原則先用（站長 12/16）；第 3 局在隊上（位元 4）量到反效果，先關。
   tailFirstVote: 3,
+  teamFloor: 15, // 最後送出的隊不能比自己算得最穩的隊差太多（#678；百科 wiki-207「這時派票求的是最穩」；站長 12/16 大原則先用）
 });
 
 /** 環境變數名稱（值：數字開關用數字，布林開關用 1/0/true/false）。 */
@@ -4287,6 +4297,7 @@ export const AGENT_TUNING_ENV: Readonly<Record<AgentTuningKey, string>> = Object
   goodOnTeamSuspect: 'AVALON_TUNING_GOOD_ON_TEAM_SUSPECT',
   lakeValue: 'AVALON_TUNING_LAKE_VALUE',
   tailFirstVote: 'AVALON_TUNING_TAIL_FIRST_VOTE',
+  teamFloor: 'AVALON_TUNING_TEAM_FLOOR',
 });
 
 function parseBool(raw: string): boolean | undefined {
@@ -5638,6 +5649,11 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     const value = raw === undefined ? 1 : Number.parseInt(raw, 10);
     if (!Number.isInteger(value) || value < 0 || value > 2) throw new Error(`loyalMerlinRead needs 0–2, got "${raw}"`);
     return { loyalMerlinRead: value };
+  }
+  if (name === 'teamFloor') {
+    const value = raw === undefined ? 15 : /^\d{1,2}$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
+    if (!Number.isInteger(value) || value < 0 || value > 15) throw new Error(`teamFloor needs 0–15 (bits: 1 = loyal round 5 / forced / one red loses, 2 = loyal rounds 3–4 otherwise, 4 = Percival, 8 = proven teams, forced follow, re-sends), got "${raw}"`);
+    return { teamFloor: value };
   }
   if (name === 'tailFirstVote') {
     const value = raw === undefined ? 3 : Number.parseInt(raw, 10);

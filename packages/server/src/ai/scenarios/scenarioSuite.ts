@@ -3,7 +3,7 @@
  *
  * 一題 = 一個公開局面（到決策點為止）＋誰在做決定（座位、角色）＋正確答案或不能接受的答案＋出處。
  * 題目寫在 `fixtures.json`（只有座位，沒有玩家名字）；每日一題題庫的題目用題號指到 `sim_bank.json`（`bank` 欄）。
- * 這個檔是純函式：把題目變成那一家當下的觀察、問正式的百科AI（ForwardAgent 包 HeuristicAgent）、對答案。
+ * 這個檔是純函式：把題目變成那一家當下的觀察、問正式的百科AI（HeuristicAgent.act，和網站房間同一條路）、對答案。
  *
  * 紀錄的寫法＝站長平常的牌譜寫法（`sheetsReplay.ts` 同一套）：
  *   - 一行一次派票：隊上的座位（0 = 10 家）＋異常票 `X+`（隊外贊成）、`X-`（隊上反對）；其他人投正常票；
@@ -15,7 +15,6 @@ import { AVALON_CONFIG, type Role } from '@avalon/shared';
 import { __internal as sheetsInternal, leaderSeatForProposal } from '../../services/sheetsGameRecordParser';
 import type { AgentTuning } from '../AgentTuning';
 import { HeuristicAgent } from '../HeuristicAgent';
-import { ForwardAgent } from '../forward/ForwardAgent';
 import { bayesOptionsOf, bayesRedShare } from '../belief/BayesBelief';
 import { withSeededRandom } from '../benchmark/agreement';
 import { buildReplayObservation, seatId, seatOfId, validLakeTargetSeats, type DecisionPoint } from '../benchmark/replayObservation';
@@ -313,14 +312,12 @@ export interface ScenarioAnswer {
   text: string;
 }
 
-function agentsFor(game: ReplayGame, seat: number, tuning: AgentTuning): { agent: ForwardAgent; base: HeuristicAgent } {
-  const id = seatId(seat);
-  const base = new HeuristicAgent(id, undefined, undefined, tuning);
-  const agent = new ForwardAgent(id, base);
+function agentFor(game: ReplayGame, seat: number, tuning: AgentTuning): HeuristicAgent {
+  const agent = new HeuristicAgent(seatId(seat), undefined, undefined, tuning);
   // 開局的觀察：第一次派票那一刻（跟模擬瓦、每日一題的 defaultBot 一樣；大廳角色不照座位）。
   const first = game.proposals.length ? hideLobby(buildReplayObservation(game, seat, { kind: 'team_select', proposal: 0 })) : null;
   if (first) agent.onGameStart(first);
-  return { agent, base };
+  return agent;
 }
 
 const hideLobby = (o: PlayerObservation): PlayerObservation => ({ ...o, lobbyRoles: o.lobbyRoles ? [...o.lobbyRoles].sort() : o.lobbyRoles });
@@ -333,7 +330,7 @@ export function observationOf(built: Built): PlayerObservation {
 export function answerScenario(built: Built, tuning: AgentTuning, seed: string): ScenarioAnswer {
   const { game, point, seat } = built;
   const obs = observationOf(built);
-  const { agent, base } = agentsFor(game, seat, tuning);
+  const agent = agentFor(game, seat, tuning);
   const out: ScenarioAnswer = { text: '' };
   const seedOf = (key: string): string => `${game.id}|${seat}|${key}${seed ? `|${seed}` : ''}`;
   switch (point.kind) {
@@ -354,7 +351,7 @@ export function answerScenario(built: Built, tuning: AgentTuning, seed: string):
         // 隊上每一個紅方各自出牌：各用自己的觀察、自己的機器人、自己的亂數（和真的一起出任務一樣，互相看不到對方出什麼）。
         const played = built.cardSeats.map((s) => {
           const view = hideLobby(buildReplayObservation(game, s, point));
-          const who = agentsFor(game, s, tuning).agent;
+          const who = agentFor(game, s, tuning);
           const a = withSeededRandom(`${game.id}|${s}|quest-${point.round}${seed ? `|${seed}` : ''}`, () => who.act(view));
           return { seat: s, fail: a.type === 'quest_vote' && a.vote === 'fail' };
         });
@@ -371,12 +368,12 @@ export function answerScenario(built: Built, tuning: AgentTuning, seed: string):
       const lake = game.lakes[point.lake];
       if (lake.targetSeat === 0) {
         const valid = validLakeTargetSeats({ ...game, lakes: game.lakes.map((l, i) => (i === point.lake ? { ...l, targetSeat: l.holderSeat } : l)) }, point.lake).map(seatId);
-        const t = withSeededRandom(seedOf(`lake-${point.lake}`), () => base.pickLakeTarget(obs, valid));
+        const t = withSeededRandom(seedOf(`lake-${point.lake}`), () => agent.pickLakeTarget(obs, valid));
         out.target = seatOfId(t);
         out.text = `湖 ${seatChar(out.target)} 家`;
       } else {
         const truth: Camp = campOf(game.seatRoles[lake.targetSeat - 1]);
-        const c = withSeededRandom(seedOf(`claim-${point.lake}`), () => base.declareLake(obs, seatId(lake.targetSeat), truth));
+        const c = withSeededRandom(seedOf(`claim-${point.lake}`), () => agent.declareLake(obs, seatId(lake.targetSeat), truth));
         out.claim = c ?? 'none';
         out.text = c === 'good' ? '宣藍' : c === 'evil' ? '宣紅' : '不宣告';
       }

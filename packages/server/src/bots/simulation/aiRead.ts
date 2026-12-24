@@ -2,7 +2,7 @@
  * 模擬瓦 /區間（不帶內容）：百科AI 怎麼讀這個局面（Edward 2026-11-17：「反而比較像是想看到從目前派票 百科AI可以讀出來的
  * 區間 或是 百科AI會選擇哪些組合」）。
  *
- * 用的是正式機器人（ForwardAgent + 目前的預設參數），站在題目那一家、題目那一刻（buildReplayObservation 只放那一家當下
+ * 用的是正式機器人（HeuristicAgent.act，和網站房間同一條路 + 目前的預設參數），站在題目那一家、題目那一刻（buildReplayObservation 只放那一家當下
  * 看得到的資訊）：
  *   - 紅機率：bayesRedShare（機器人的信念，含派票、投票、任務、湖的讀法）。
  *   - 最可能的紅方：bayesWorlds 權重最高的幾個 4 紅組合。
@@ -17,7 +17,6 @@ import type { ReplayGame } from '../../ai/benchmark/sheetsReplay';
 import { DEFAULT_AGENT_TUNING, type AgentTuning } from '../../ai/AgentTuning';
 import { HeuristicAgent } from '../../ai/HeuristicAgent';
 import { tuningForOpponent, type OpponentType } from '../../ai/humanProfile';
-import { ForwardAgent } from '../../ai/forward/ForwardAgent';
 import { bayesOptionsOf, bayesRedShare, bayesTeamClean, bayesTeamRedsBelow, bayesWorlds } from '../../ai/belief/BayesBelief';
 import { DEFAULT_KNIGHT_ID, getKnight, knightTuningOverrides } from '../../arena/knights';
 import { guardedKnightLake, guardedKnightTeam, knightLayerOf, knightPolicyOf, type KnightPolicy } from '../../arena/knightAgent';
@@ -63,7 +62,7 @@ export function decisionObservation(game: SimGame, seat: number, point: Decision
 }
 
 /**
- * 正式機器人（ForwardAgent 包 HeuristicAgent，參數＝目前的預設 DEFAULT_AGENT_TUNING，整份傳進去所以環境變數蓋不掉），
+ * 正式機器人（HeuristicAgent，和網站房間的騎士走同一條路：前向推理之後的區間、派西兩個世界、整隊下限、鐵邏輯都算；參數＝目前的預設 DEFAULT_AGENT_TUNING，整份傳進去所以環境變數蓋不掉），
  * 已經用這一局第一次派票的觀察開局（onGameStart）。
  * 第 56b 回合 C（站長 2026-11-20「跟真人打的百科AI 用真人牌局當標準」）：題目都是真人局，所以用真人桌的策略層（`humanProfile.ts`）；
  * 題庫沒有桌上強度 S，一律一般真人桌（`avgHuman` = 預設＋真人桌的讀法）。
@@ -72,13 +71,12 @@ export function defaultBot(
   game: SimGame,
   seat: number,
   overrides: Readonly<Partial<AgentTuning>> = {},
-): { agent: ForwardAgent; base: HeuristicAgent; tuning: AgentTuning } {
+): { agent: HeuristicAgent; tuning: AgentTuning } {
   const id = seatId(seat);
   const tuning: AgentTuning = { ...tuningForOpponent(SIM_OPPONENT, DEFAULT_AGENT_TUNING), ...overrides };
-  const base = new HeuristicAgent(id, undefined, undefined, tuning);
-  const agent = new ForwardAgent(id, base);
+  const agent = new HeuristicAgent(id, undefined, undefined, tuning);
   agent.onGameStart(decisionObservation(game, seat, { kind: 'team_select', proposal: 0 }));
-  return { agent, base, tuning };
+  return { agent, tuning };
 }
 
 function sortedSeats(ids: readonly string[]): number[] {
@@ -154,7 +152,7 @@ function readNow(game: SimGame, seat: number, proposalIndex: number): AiReading 
 /**
  * 站長 2026-11-26：「模擬瓦公布時加入「現行百科AI會派的組合前三種可能（若只有一種可能不用硬給到三種）」」。
  *
- * 正式機器人（defaultBot：ForwardAgent ＋ 目前的 DEFAULT_AGENT_TUNING，網站真人桌用的同一個）的決定裡有亂數，
+ * 正式機器人（defaultBot：HeuristicAgent ＋ 目前的 DEFAULT_AGENT_TUNING，網站真人桌用的同一個）的決定裡有亂數，
  * 所以「會派哪一隊」是一個分布：換不同的種子讓它在題目那一刻、題目那一家重派很多次，數每一隊出現幾次。
  *   - 第 0 次的種子跟 /區間 一樣（`<局>|<座位>|read-<次>` 開局、`team-<次>` 派），所以 /區間 的「百科AI 會派」一定在樣本裡；
  *     刺殺題第 0 次跟 Threads 百科AI 作答一樣（`<局>|<座位>|assassinate`）。
@@ -240,10 +238,10 @@ export function aiPickOnce(game: SimGame, seat: number, point: AiPickPoint, k: n
     // 湖中題（站長 2026-11-27）：拿湖的人會湖誰（引擎＋騎士的開關，再用殘差層重新打分）。
     return withSeededRandom(`${game.id}|${seat}|lake-${point.lake}${tail(k)}`, () => {
       const obs = decisionObservation(game, seat, { kind: 'lake', lake: point.lake });
-      const { base } = defaultBot(game, seat, knight?.overrides);
+      const { agent } = defaultBot(game, seat, knight?.overrides);
       const valid = deriveValidLakeTargets(obs);
       if (valid.length === 0) return null;
-      const t = base.pickLakeTarget(obs, valid);
+      const t = agent.pickLakeTarget(obs, valid);
       // 殘差層換掉的湖過湖護欄（同擂台、正式對局的 `KnightAgent.pickLakeTarget`）。
       return [seatOfId(knight?.residual ? guardedKnightLake(knight.residual, knight.tuning, obs, valid, t) : t)];
     });

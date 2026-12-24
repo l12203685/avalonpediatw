@@ -47,6 +47,7 @@ import { avoids, spectrumMachine, type MachineState, type SeatState } from './Sp
 import { r4KeepGuard } from '../R4MatchPoint';
 import { R4_MATCH_POINT_EPS } from '../GoodRound5';
 import { keepOwnTeamApprove488 } from '../GoodLeadConsistent';
+import { isGoodReuseExact } from '../GoodReuseExact';
 
 type Allowed = (team: readonly string[]) => boolean;
 type Kind = 'loyal' | 'percival' | 'merlin' | 'red';
@@ -192,6 +193,9 @@ export function consensusTeamRB(tuning: Readonly<AgentTuning>, obs: PlayerObserv
     const rv = ruleVector(m, obs.allPlayerIds, me, size);
     if (vecCmp(vecOf(m, action.teamIds, me), rv) === 0) return action;
     if (kind === 'merlin' && loyalTeam && key(loyalTeam) === k0 && vecCmp(tiersOf(m, action.teamIds, me), rv.map((c) => Math.floor(c / 2))) === 0) return action;
+    // 第 3 局起，忠臣照派上一局成功的隊（含「成功的隊＋自己」；站長 11/03），每一格的人數也照規則：同一格裡「超前未定的人排後面」只是先後，不拿來拆它（`teamFloor` 位元 8）。
+    if (kind === 'loyal' && round >= 3 && ((tuning.teamFloor ?? 0) & 8) !== 0 && isGoodReuseExact(tuning, obs, action.teamIds)
+      && vecCmp(tiersOf(m, action.teamIds, me), rv.map((c) => Math.floor(c / 2))) === 0) return action;
     const iron = ironOk97(tuning, obs);
     const hard = hardOk(obs);
     // 紅方兩勝的第 4 局、紅藍紅：不把前面「最多一個不確定」「不整隊照派第 2 局」的隊換回去（R4MatchPoint.ts）

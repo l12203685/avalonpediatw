@@ -16,6 +16,7 @@ import { readRecordPosts } from '../bots/simulation/recordsIndex';
 import { aiReading, decisionObservation, defaultBot } from '../bots/simulation/aiRead';
 import { isRed } from '../bots/simulation/scenario';
 import { seatId, seatOfId } from '../ai/benchmark/replayObservation';
+import { failTestTeam85 } from '../ai/Round85';
 import { ThreadsGenerator } from '../bots/threads/generate';
 import { AI_ANSWER_SCHEMA, AI_ANSWER_TOP, aiAnswerSummary, targetOfExercise, threadsAiAnswer, traceText, type ThreadsAiAnswer } from '../bots/threads/aiAnswer';
 
@@ -120,7 +121,7 @@ function checkSchema(a: ThreadsAiAnswer): void {
   expect(a.pick.seats.length).toBeGreaterThan(0);
   expect(a.real.seats.length).toBeGreaterThan(0);
   expect(a.real.sameAsAi).toBe(a.real.seats.join() === a.pick.seats.join());
-  expect(a.policy.agent).toBe('ForwardAgent(HeuristicAgent)');
+  expect(a.policy.agent).toBe('HeuristicAgent');
   expect(a.policy.tuning).toBe('DEFAULT_AGENT_TUNING');
   expect(a.policy.tuningHash).toMatch(/^[0-9a-f]{10}$/);
   expect(a.policy.seed.length).toBeGreaterThan(0);
@@ -166,7 +167,11 @@ describe('threadsAiAnswer — team decisions', () => {
       expect(JSON.stringify(threadsAiAnswer(game, target, { exerciseId: id, seed: 'fixed-seed' }))).toBe(JSON.stringify(seeded));
       expect(seeded.policy.seed).toBe('fixed-seed');
       const sim = aiReading(game, target.seat, target.proposal as number);
-      expect(sim.teams[0].seats).toEqual((JSON.parse(once) as ThreadsAiAnswer).pick.seats);
+      const plain = (JSON.parse(once) as ThreadsAiAnswer).pick.seats;
+      // 只有一種可以不一樣：模擬瓦的公布多一條「前一局失敗，一定帶那一隊的人」（站長 2026-11-26，`failTest85`），而原本的隊一個都沒帶。
+      const failed = failTestTeam85(decisionObservation(game, target.seat, { kind: 'team_select', proposal: target.proposal as number }))?.map(seatOfId).filter((s) => s !== target.seat) ?? [];
+      if (failed.length > 0 && !plain.some((s) => failed.includes(s))) expect(sim.teams[0].seats.some((s) => failed.includes(s))).toBe(true);
+      else expect(sim.teams[0].seats).toEqual(plain);
     }
   });
 
@@ -208,9 +213,9 @@ describe('threadsAiAnswer — assassination', () => {
   it('the readout ranks exactly like the agent: the best front-tier score is the target, terms add up', () => {
     const { game, target } = resolve(KILL_ID);
     const obs = decisionObservation(game, target.seat, { kind: 'assassination' });
-    const { agent, base } = defaultBot(game, target.seat);
+    const { agent } = defaultBot(game, target.seat);
     const action = agent.act(obs);
-    const readout = base.assassinationReadout(obs);
+    const readout = agent.assassinationReadout(obs);
     expect(readout).not.toBeNull();
     if (!readout || action.type !== 'assassinate') return;
     const best = [...readout.front].sort((x, y) => (readout.scores.get(y) ?? 0) - (readout.scores.get(x) ?? 0) || obs.allPlayerIds.indexOf(x) - obs.allPlayerIds.indexOf(y))[0];

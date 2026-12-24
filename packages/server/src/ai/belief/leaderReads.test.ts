@@ -13,7 +13,7 @@ import { neiHeiDiffs98 } from './neiHeiRepeat98';
 import { relayGroups } from './relayGroups';
 import { EVIDENCE } from './voteReads';
 
-/** 把每一次派隊當成回應來讀（`leaderReads`，#678；`docs/ai/LOYAL_VIEW.md` §20）。局面都是座位代號，0 = 10 家。 */
+/** 把每一次派隊當成回應來讀（`leaderReads`，#678；`docs/ai/LOYAL_VIEW.md` §21）。局面都是座位代號，0 = 10 家。 */
 const P = (c: string): string => `P${c === '0' ? 10 : Number(c)}`;
 const digit = (id: string): string => (id === 'P10' ? '0' : id.slice(1));
 /** 下一位隊長的那一刻，觀察者換成 me（忠臣；只有公開紀錄）。 */
