@@ -110,7 +110,7 @@ const SPOTS: Spot[] = [
   { name: '第 4 局：後面只剩確定是紅的兩家 → 一個紅湊不到兩張失敗也等不到更好的，外白', rows: ONLY_REDS_LEFT, seat: { me: '0', lakes: [[2, '0', '1', 'good']] }, vote: true, why: 'lastChance' },
   { name: '紅方還沒兩勝，只有派西看得出這隊可疑（拇指 2、4 都在隊上） → 照正常票，不表態', rows: [...R4, [4, 3, '41267']], seat: { me: '1', role: 'percival', thumbs: '24' }, vote: true, why: 'asLoyal' },
   { name: 'S1 決賽 3-4：忠臣 6 家在隊上贊成', rows: FINAL, seat: { me: '6', lakes: [[2, '0', '9', 'good']] }, vote: true, why: 'normalOn', r3on: true },
-  { name: 'S1 決賽 3-4：派西 9 家在隊上贊成', rows: FINAL, seat: { me: '9', role: 'percival', thumbs: '28', lakes: [[2, '0', '9', 'good']] }, vote: true, why: 'normalOn', r3on: true },
+  { name: 'S1 決賽 3-4：派西 9 家在隊上贊成', rows: FINAL, seat: { me: '9', role: 'percival', thumbs: '28', lakes: [[2, '0', '9', 'good']] }, vote: true, why: 'calmOn', r3on: true },
   { name: 'S1 第 6 集 3-3：忠臣 1 家在場外也要幫忙開白', rows: EP6, seat: { me: '1' }, vote: true, why: 'lastChance' },
   { name: 'S1 第 6 集 3-3：派西 2 家在隊上贊成', rows: EP6, seat: { me: '2', role: 'percival', thumbs: '70' }, vote: true, why: 'normalOn', r3on: true },
 ];

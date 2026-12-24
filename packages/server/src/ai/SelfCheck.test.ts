@@ -100,11 +100,17 @@ describe('自己說過好的人', () => {
 describe('好人兩勝：只看公開紀錄', () => {
   const W1 = { roles: '458706', record: '147, 260, 356, 479, 590, oox, 5690, 5790 6+, 5890, 3590, 4590, oooo, 0>2 o, 4590 26+, oooo, 2>9 o', seat: '2' };
   const W2 = { roles: '914736', record: '148, 270, 340, 348, 570, ooo, 3680, 2570, 1348, 3890, 2570, oooo, 0>2 o, 2570 13469+, ooox, 2>3 o, 23450 350-', seat: '3' };
-  it.each([
-    ['忠臣 2 派 12479：4 上過兩次全藍的任務，3 一次都沒上過', W1, '12479'],
-    ['派西 3（拇指 1、6）反對過 23450，最懷疑的是 4，換掉的也是 4', W2, '23580'],
-  ])('下一位隊長不會因為自己被帶上就比較說得通：%s', (_, x, want) => {
-    expect(sent(spot(x.roles, x.record, x.seat), 'bot')).toBe(want);
+  it('下一位隊長不會因為自己被帶上就比較說得通：忠臣 2 派 12479，4 上過兩次全藍的任務，3 一次都沒上過', () => {
+    expect(sent(spot(W1.roles, W1.record, W1.seat), 'bot')).toBe('12479');
+  }, SLOW);
+
+  it('派西 3（拇指 1、6）反對過 23450，最懷疑的是 4：這一步換掉的是 4，不會因為 4 是下一位隊長就留著', () => {
+    const b = spot(W2.roles, W2.record, W2.seat);
+    for (const t of NAMES) {
+      const s = selfCheckSwap(TABLES[t], observationOf(b), ids('23450'));
+      expect(s && [s.key, [...s.to].sort()], t).toEqual(['ownNo', ids('23580').sort()]);
+      expect(sent(b, t), t).not.toContain('4');
+    }
   }, SLOW);
 
   it('每個座位都把自己當好人，所以不能只聽一位：帶下一位隊長的隊，只有他自己覺得變好', () => {
