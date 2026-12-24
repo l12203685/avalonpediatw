@@ -731,8 +731,9 @@ export function intervalBoundText(obs: PlayerObservation, b: IntervalBound): str
   return `${intervalSeats(obs, b.seats)}${b.dir === 'atMost' ? '最多' : '至少'}${CN[b.n] ?? b.n}壞`;
 }
 
-/** 為什麼這一局只看哪隊穩：強制局一定出任務；其他是有一方兩勝或第 5 局。 */
-export const intervalLateText = (obs: PlayerObservation): string => ((obs.failCount ?? 0) >= 4 ? '這隊一定會出任務' : '這一局輸不起');
+/** 為什麼這一局只看哪隊穩：強制局一定出任務；紅方兩勝（含第 5 局）輸不起；好人兩勝再開藍就三藍。 */
+export const intervalLateText = (obs: PlayerObservation): string => ((obs.failCount ?? 0) >= 4 ? '這隊一定會出任務'
+  : (obs.questResults ?? []).filter((r) => r === 'fail').length >= 2 ? '這一局輸不起' : '這一局開藍就三藍');
 
 /** 一條路的條件（「1、4、9家最多一壞（多好）」）。 */
 export function intervalSideText(obs: PlayerObservation, g: TiedGroup, side: 'low' | 'high'): string {
