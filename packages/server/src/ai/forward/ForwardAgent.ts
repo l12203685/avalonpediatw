@@ -51,7 +51,7 @@
  *   flag in the reasoning trace.
  */
 
-import { respondAllowed, respondApplies, respondLeadTeam, respondMerlinSwap, respondRejects, respondSet } from '../RespondLead';
+import { respondAllowed, respondApplies, respondLeadTeam, respondMerlinSwap, respondSeatWhy } from '../RespondLead';
 import { provenRedBar, provenRedStats } from '../ProvenRed';
 import { merlinDoomedRedCover } from '../MerlinCover';
 import { mordredHideR1Card, redCleanApproveVote, redHideEarlyCard, redHideR1Card, redHideReuseCard } from '../RedRound2';
@@ -1949,11 +1949,11 @@ export class ForwardAgent implements AvalonAgent {
         const barredB = [...this.lakeBar39, ...merlinBarredReds54(this.baseline.tuning, obs), ...[...merlinKnownReds(obs)].filter((id) => !seenB.has(id))];
         // `respondLead`：坐在他位置的忠臣這一次會怎麼回應前面的隊長。
         const seat = merlinSeatLoyalObs(obs);
-        const answering = respondApplies(this.baseline.tuning, seat) && respondRejects(this.baseline.tuning);
+        const answering = respondApplies(this.baseline.tuning, seat);
         const mb = merlinFollowFloor(this.baseline.tuning, obs, (t) => merlinLoyalBasePick(this.baseline.tuning, obs, {
           cur: chosen.teamIds, allowed: gateOk, publicAllowed: publicGateOk, barred: barredB,
           loyalPick: () => this.forecastTeam64(seat, t),
-          respond: answering ? (teams) => (this.merlinAnswer = respondSet(this.baseline.tuning, seat, teams)?.why ?? null) : undefined,
+          respond: answering ? (teams) => (this.merlinAnswer = respondSeatWhy(this.baseline.tuning, seat, teams)) : undefined,
         }));
         this.merlinLoyalBaseLast = mb;
         if (mb) {

@@ -428,6 +428,14 @@ describe('每一條規則各自的位元（respondLeadOff 關掉其他的）', (
     expect([...whys(s, RULE_REJECTED)].filter((w) => w !== 'ok')).toEqual(['oppose']);
     expect([...whys(T26a, RULE_REJECTED)]).toEqual(['ok']);
   });
+  it('只剩骨架（沒有一條規則有作用）= 整個沒開：每一條單獨量的時候沒有共同的部分', () => {
+    const bare = { respondLead: 15, respondLeadOff: RULES_ALL & ~RULE_STANCE }; // f 還要 `respondLead` 位元 32
+    const spots: Spot[] = [T26a, T15a, T15c, T15e, { roles: '390651', record: ['169 69-'], seat: '2' }, { roles: '137250', record: ['147', '258'], seat: '3' },
+      { roles: '174896', record: ['147', '258', '369', '480', '569', 'ooo', '3569', '1679', '5689'], seat: '9' }, { roles: '390645', record: ['126', '237', '348'], seat: '4' }];
+    for (const s of spots) for (const [w, t] of Object.entries(TABLES)) for (const seed of ['s0', 's1', 's2']) {
+      expect(send(s, { ...t, ...bare }, NAMES[0], seed), `${w} ${s.record.join()} ${seed}`).toBe(send(s, { ...t, respondLead: 0 }, NAMES[0], seed));
+    }
+  });
   it('全部關 = 整個沒開；預設 = 一條都不關', () => {
     expect(DEFAULT_AGENT_TUNING.respondLeadOff).toBe(0);
     expect(parseTuningFlag('respondLeadOff=5')).toEqual({ respondLeadOff: 5 });

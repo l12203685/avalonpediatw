@@ -51,11 +51,7 @@ export const RULE_REJECTED = 128; // g（b 關著時：只對這種隊長照「�
 export const RULE_CORE = 256; // 派西坐在成功的隊上，留得住整隊就留
 export const RULE_FLOOR = 512; // 原本的隊合規則、但不到最乾淨的合格隊 `RESPOND_BAND` 倍也換（因為別條而換的隊不管這一位都守下限）
 export const RULES_ALL = 1023;
-/** 會說「這一隊不行」的那幾條（其他只排先後、或只看下限）。 */
-const RULES_REJECT = RULE_IDENTICAL | RULE_SWAP | RULE_IDENTITY | RULE_UNNAMED | RULE_CARRIED | RULE_REJECTED | RULE_CORE;
 const hasRule = (tuning: Readonly<Partial<AgentTuning>>, rule: number): boolean => (rule & ~(tuning.respondLeadOff ?? 0)) !== 0;
-/** 坐在梅林位置的忠臣有沒有規則會拿掉隊。 */
-export const respondRejects = (tuning: Readonly<Partial<AgentTuning>>): boolean => hasRule(tuning, RULES_REJECT);
 
 /**
  * 上家是誰，和「這個位置現在的底」比（還沒分出來的人平均有多紅：忠臣開局 4/9，已知兩個紅之後 2/7；派西的兩根拇指自成一組，底是一半）：
@@ -357,6 +353,12 @@ export function respondSet(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerOb
   return { reads, level, ok: (t) => why(t) === null, why, pref, band: new Set(band.map((c) => c.k)), low, proven, best, maxPref, prefWhy };
 }
 
+/** 坐在梅林位置的忠臣（`seat`）為什麼不派這些隊裡的哪一隊；沒有開、或一隊都沒有拿掉 = null（梅林照舊）。 */
+export function respondSeatWhy(tuning: Readonly<Partial<AgentTuning>>, seat: PlayerObservation, teams: readonly (readonly string[])[]): RespondSet['why'] | null {
+  const why = respondSet(tuning, seat, teams)?.why;
+  return why && teams.some((t) => why(t) !== null) ? why : null;
+}
+
 /** 帶自己、過了閘門的隊（派西第 1 局不帶拇指的裁定照守，和 `infoTeam92` 同一條）。 */
 function gatedTeams(tuning: Readonly<AgentTuning>, obs: PlayerObservation, size: number, allowed: Allowed): string[][] {
   const me = obs.myPlayerId;
@@ -364,13 +366,13 @@ function gatedTeams(tuning: Readonly<AgentTuning>, obs: PlayerObservation, size:
   return combos(obs.allPlayerIds.filter((id) => id !== me && !barred.has(id)), size - 1).map((fill) => [me, ...fill]).filter(allowed);
 }
 
-/** 後面的步驟（資訊量）用的關卡：原本的閘門，再加「合、而且差不多乾淨」。不適用時就是原本的閘門。 */
+/** 後面的步驟（資訊量）用的關卡：原本的閘門，再加「合、而且差不多乾淨」（下限那一位關著時只看合不合）。不適用時就是原本的閘門。 */
 export function respondAllowed(tuning: Readonly<AgentTuning>, obs: PlayerObservation, size: number, allowed: Allowed): Allowed {
   if (!respondApplies(tuning, obs) || !hasContext(obs)) return allowed;
   let set: RespondSet | null | undefined;
   return (team) => {
     if (set === undefined) set = respondSet(tuning, obs, gatedTeams(tuning, obs, size, allowed));
-    return allowed(team) && (!set || set.band.has(key(team)));
+    return allowed(team) && (!set || (hasRule(tuning, RULE_FLOOR) ? set.band.has(key(team)) : set.ok(team)));
   };
 }
 
