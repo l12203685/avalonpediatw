@@ -299,8 +299,8 @@ describe('explain (read-only reasons)', () => {
 
   it('forward replay reports the pipeline score and flags a mismatching action', () => {
     const o = obs({ myPlayerId: 's3', gamePhase: 'team_select', proposedTeam: [] });
-    const agent = new HeuristicAgent('s3', undefined, undefined, { ...DEFAULT_AGENT_TUNING, selfCheck: 0 });
-    const fa = new ForwardAgent('s3', new HeuristicAgent('s3', undefined, undefined, { ...DEFAULT_AGENT_TUNING, selfCheck: 0 }));
+    const agent = new HeuristicAgent('s3', undefined, undefined, { ...DEFAULT_AGENT_TUNING });
+    const fa = new ForwardAgent('s3', new HeuristicAgent('s3', undefined, undefined, { ...DEFAULT_AGENT_TUNING }));
     const real = fa.decide(o).action;
     const same = replayRule(o, agent, real, { forwardActive: true });
     expect(same?.rule).toMatch(/^前向推理：評估 \d+ 個選項，取分數最高者/);

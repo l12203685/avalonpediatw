@@ -21,38 +21,41 @@ import type { AgentAction, PlayerObservation } from './types';
 
 const SLOW = 180_000;
 const sent = (b: BuiltScenario, table: string, over: Partial<AgentTuning> = {}): string => digits(answerScenario(b, { ...TABLES[table], ...over }, '').team!);
+/** 三個位元都開（預設只開 2、4；位元 1 量過變差，關著，但要能照規則算）。 */
+const ALL = { selfCheck: 7 } as const;
 const same = (a: readonly string[], b: readonly string[]): boolean => [...a].sort().join() === [...b].sort().join();
 
 const A8 = { roles: '849572', record: '148 4-, 270, 230, 234, 590, oox', seat: '6' };
 const G4A08 = { roles: '289143', record: '147, 238, 369, 148, 570, ooo', seat: '6' };
 
 describe('百科與牌譜的局面', () => {
-  it('wiki-25 範例：590 失敗，前面三位隊長都帶過 2、3、7、0 → 忠臣 6 派 2670，不放沒有人說過好的 4；真人桌、練習房算出來 2670 比較不穩，照派原本的', () => {
+  it('wiki-25 範例：590 失敗，前面三位隊長都帶過 2、3、7、0 → 位元 1 讓忠臣 6 派 2670，不放沒有人說過好的 4；真人桌、練習房算出來 2670 比較不穩，照派原本的', () => {
     const b = spot(A8.roles, A8.record, A8.seat);
     for (const t of NAMES) {
       expect(sent(b, t, { selfCheck: 0 }), t).toBe('2460');
-      expect(sent(b, t), t).toBe(t === 'bot' ? '2670' : '2460');
+      expect(sent(b, t), t).toBe('2460');
+      expect(sent(b, t, ALL), t).toBe(t === 'bot' ? '2670' : '2460');
     }
   }, SLOW);
 
   it('G4A-08：570 剛開藍，忠臣 6 照派 5670 或有理由地換一個人都可以，不會把 5、7、0 都丟掉', () => {
     const b = spot(G4A08.roles, G4A08.record, G4A08.seat);
-    for (const t of NAMES) expect([...sent(b, t)].filter((c) => '570'.includes(c)).length, t).toBeGreaterThanOrEqual(2);
+    for (const t of NAMES) for (const on of [{}, ALL]) expect([...sent(b, t, on)].filter((c) => '570'.includes(c)).length, t).toBeGreaterThanOrEqual(2);
   }, SLOW);
 
   it('站長的題：派西 5 家（拇指 2、9）的 1-5 照派 579', () => {
     const p = spot('324059', '137, 249, 359, 479', '5');
-    for (const t of NAMES) expect(sent(p, t), t).toBe('579');
+    for (const t of NAMES) for (const on of [{}, ALL]) expect(sent(p, t, on), t).toBe('579');
   }, SLOW);
 
   it('T47a：345、3450 都過了，一般的 3-1 照派 3450（站長 11/03）', () => {
     const b = spot('672984', '147, 258, 369, 470, 345, ooo, 3456, 3457, 3458, 3459, 3450, oooo, 0>4 o', '1');
-    for (const t of NAMES) expect(sent(b, t), t).toBe('3450');
+    for (const t of NAMES) for (const on of [{}, ALL]) expect(sent(b, t, on), t).toBe('3450');
   }, SLOW);
 
   it('VB2：578 開藍，忠臣 6 照派 5678', () => {
     const b = spot('390247', '136, 246, 360, 490, 578, ooo', '6');
-    for (const t of NAMES) expect(sent(b, t), t).toBe('5678');
+    for (const t of NAMES) for (const on of [{}, ALL]) expect(sent(b, t, on), t).toBe('5678');
   }, SLOW);
 
   it('N284-35：自己在隊上反對過 2567，輪到自己的強制局不再派它', () => {
@@ -104,7 +107,7 @@ describe('隨機的合法局面', () => {
       const b = randomSpot(seed * 104729, percival, 1);
       if (!b) continue;
       const obs = observationOf(b);
-      const tuning = TABLES[NAMES[states % 3]];
+      const tuning = { ...TABLES[NAMES[states % 3]], ...ALL };
       const from = anyNear(obs, tuning, seed);
       if (from.length === 0) continue;
       states++;
@@ -156,18 +159,19 @@ describe('不動的', () => {
   it('不是自己當隊長、紅方、梅林、不是 10 人、第 1 局前兩次提議、開關關著', () => {
     const obs = observationOf(spot(A8.roles, A8.record, A8.seat));
     const mine: AgentAction = { type: 'team_select', teamIds: ids('2460') };
-    expect(selfCheckTeam(TABLES.bot, obs, mine)).not.toBe(mine);
+    const all = { ...TABLES.bot, ...ALL };
+    expect(selfCheckTeam(all, obs, mine)).not.toBe(mine);
     for (const o of [{ currentLeader: seatId(1) }, { myRole: 'merlin' as const }, { myRole: 'assassin' as const, myTeam: 'evil' as const, seatTeam: 'evil' as const }, { playerCount: 9 }, { redLoyalView: true }]) {
-      expect(selfCheckTeam(TABLES.bot, { ...obs, ...o }, mine)).toBe(mine);
+      expect(selfCheckTeam(all, { ...obs, ...o }, mine)).toBe(mine);
     }
     expect(selfCheckTeam({ ...TABLES.bot, selfCheck: 0 }, obs, mine)).toBe(mine);
     const early = observationOf(spot('890651', '147', '2'));
     const three: AgentAction = { type: 'team_select', teamIds: ids('238') };
-    expect(selfCheckTeam(TABLES.bot, early, three)).toBe(three);
+    expect(selfCheckTeam(all, early, three)).toBe(three);
   }, SLOW);
 
-  it('開關：預設 7、舊制 0', () => {
-    expect(DEFAULT_AGENT_TUNING.selfCheck).toBe(7);
+  it('開關：預設 6、舊制 0', () => {
+    expect(DEFAULT_AGENT_TUNING.selfCheck).toBe(6);
     expect(LEGACY_AGENT_TUNING.selfCheck).toBe(0);
     expect(parseTuningFlag('selfCheck=5')).toEqual({ selfCheck: 5 });
     expect(() => parseTuningFlag('selfCheck=8')).toThrow();
@@ -183,9 +187,9 @@ describe('理由', () => {
       const b = spot(s.roles, s.record, s.seat);
       const obs = observationOf(b);
       for (const t of NAMES) {
-        if (sent(b, t, { selfCheck: 0 }) === sent(b, t)) continue;
+        if (sent(b, t, { selfCheck: 0 }) === sent(b, t, ALL)) continue;
         seen++;
-        const agent = new HeuristicAgent(seatId(b.seat), undefined, undefined, TABLES[t]);
+        const agent = new HeuristicAgent(seatId(b.seat), undefined, undefined, { ...TABLES[t], ...ALL });
         agent.onGameStart(buildReplayObservation(b.game, b.seat, { kind: 'team_select', proposal: 0 }));
         const real = withSeededRandom('explain', () => agent.act(obs));
         const why = replayRule(explainSnapshot(obs, agent)!, agent, real);
