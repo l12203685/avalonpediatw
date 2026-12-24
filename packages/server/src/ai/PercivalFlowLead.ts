@@ -53,6 +53,7 @@
 import { AVALON_CONFIG } from '@avalon/shared';
 import type { AgentTuning } from './AgentTuning';
 import type { AgentAction, PlayerObservation } from './types';
+import { keepsSucceeded, succeededCore } from './LoyalInterval';
 import { bayesOptionsOf, bayesWorlds, flowReadFired } from './belief/BayesBelief';
 import { buildCertainty } from './belief/Certainty';
 import { provenRedBar } from './ProvenRed';
@@ -740,8 +741,23 @@ function overlapOf(commonGood: number, size: number): number {
 function validSlot(x: number | undefined): boolean { return typeof x === 'number' && Number.isFinite(x) && x >= 0; }
 function validLean(x: number | undefined): boolean { return typeof x === 'number' && Number.isFinite(x) && x >= 1; }
 
-/** 兩個世界的讀法與每一隊的分數（不檢查閘門以外的條件）；沒有可以派的隊、或兩個世界都沒有質量時 null。 */
+/**
+ * 兩個世界的讀法與每一隊的分數（不檢查閘門以外的條件）；沒有可以派的隊、或兩個世界都沒有質量時 null。
+ * 新分岔點（位元 64）不拆剛成功的隊（或加上自己；站長 11/03，和忠臣同一條）：沒有它時會整隊留著的，照沒有它的那一次挑。
+ */
 export function percivalFlowPick(
+  tuning: Readonly<Partial<AgentTuning>>,
+  obs: PlayerObservation,
+  opts: { loyalView?: boolean; params?: PercivalFlowParams; copies?: boolean } = {},
+): PercivalFlowPick | null {
+  const p = flowPickNoCopy(tuning, obs, opts);
+  const bits = Math.round(tuning.percivalFlowLead ?? 0);
+  if (!p || (bits & PERCIVAL_FLOW_BRANCHES) === 0 || succeededCore(tuning, obs) === null || keepsSucceeded(tuning, obs, p.team)) return p;
+  const before = flowPickNoCopy({ ...tuning, percivalFlowLead: bits & ~PERCIVAL_FLOW_BRANCHES }, obs, opts);
+  return before && keepsSucceeded(tuning, obs, before.team) ? before : p;
+}
+
+function flowPickNoCopy(
   tuning: Readonly<Partial<AgentTuning>>,
   obs: PlayerObservation,
   /** `copies` = 不套「不照抄拇指派過的隊」（比對用）。 */

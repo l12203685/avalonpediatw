@@ -11,7 +11,7 @@ import { withSeededRandom } from './benchmark/agreement';
 import { explainSnapshot, explainTeamProposal, replayRule } from './explain';
 import { HeuristicAgent } from './HeuristicAgent';
 import { overridesForTable } from './humanProfile';
-import { intervalOverallClean, justSucceededTeam, LOYAL_INTERVAL_PAIR, loyalIntervalPick, loyalIntervalSwap, loyalIntervalSwapPlain, teamsWithMe } from './LoyalInterval';
+import { intervalOverallClean, justSucceededTeam, LOYAL_INTERVAL_PAIR, loyalIntervalPick, loyalIntervalPlain, loyalIntervalSwap, loyalIntervalSwapPlain, teamsWithMe } from './LoyalInterval';
 import { answerScenario, buildScenario, observationOf, seatChar, type BuiltScenario, type ScenarioFixture } from './scenarios/scenarioSuite';
 import { percivalFlowPick } from './PercivalFlowLead';
 import type { PlayerObservation } from './types';
@@ -52,8 +52,8 @@ interface Spot { id: string; roles: string; record: string; seat: string; ok: (t
 const SPOTS: Spot[] = [
   // wiki-57〈無奈區間〉：0 家湖說 4 家壞人，兩個裡一定有一個、分不出是誰：1、2、7 加 3、6、8 裡一個，不帶 0（舊的派 1270）。
   { id: 'W57 忠臣 1，3-1', roles: '459327', record: '158 8- 0+, 234 8+, 369, 147, 159, oxx, 3690, 1478, 3489, 3469 8+, 3680, ooox, 0>4 x', seat: '1', ok: (t) => ['1237', '1267', '1278'].includes(t) },
-  // 同一種局面，135 有人藏；0、3 分不出：兩個都不帶（機器人桌讀 0、3 一樣可疑，135 帶兩個也一樣穩）。
-  { id: 'W57b 忠臣 1，3-1', roles: '306894', record: '137, 246, 389, 470, 135, ooo, 1356, 1357, 1358, 1359, 1350, ooox, 0>3 x', seat: '1', ok: (t) => ['1457', '1359'].includes(t) },
+  // 同一種局面，135 有人藏；0、3 分不出：兩個都不帶（機器人桌讀 0、3 一樣可疑，135 帶兩個也一樣穩）。1457 比帶 0 的 1570 少超過 15%，改在夠穩的隊裡挑到 1567。
+  { id: 'W57b 忠臣 1，3-1', roles: '306894', record: '137, 246, 389, 470, 135, ooo, 1356, 1357, 1358, 1359, 1350, ooox, 0>3 x', seat: '1', ok: (t) => ['1457', '1567', '1359'].includes(t) },
   // 湖說壞人，可是任務已經讀得出是誰：讀成好人的 0 家照帶，不換成比較不穩的隊。
   { id: 'R4c 忠臣 6，4-1', roles: '149728', record: R4C, seat: '6', ok: (t) => t === '56780' },
   { id: 'R5a 忠臣 9，5-1', roles: '765213', record: R5A, seat: '9', ok: (t) => t === '13490' },
@@ -251,6 +251,150 @@ describe('站長 11/03：剛成功的隊（或加上自己）不拆', () => {
     expect(loyalIntervalSwap(TABLES[t], o, ids('5678'))).toBeNull();
     expect(digits(loyalIntervalPick(TABLES[t], o)!.team)).toBe('5678');
   });
+});
+
+/** 測試自己重算：一隊沒有壞人的份量，`on` = 只看哪些紅方組合。 */
+const cleanOf = (T: AgentTuning, o: PlayerObservation) => {
+  const post = bayesWorlds(o, bayesOptionsOf(T));
+  const worlds = post.worlds.map((w, i) => ({ reds: o.allPlayerIds.filter((id) => (w & post.bitOf(id)) !== 0), p: post.wts[i] }));
+  const share = (team: readonly string[], on: (reds: string[]) => boolean = () => true): number => {
+    const all = worlds.filter((w) => on(w.reds));
+    return all.filter((w) => !w.reds.some((id) => team.includes(id))).reduce((a, w) => a + w.p, 0) / all.reduce((a, w) => a + w.p, 0);
+  };
+  return { worlds, share };
+};
+const seatsIn = (text: string): string[] => text.split('、').map((c) => seatId(c === '0' ? 10 : Number(c)));
+const allTeams = (o: PlayerObservation, size: number): string[][] => o.allPlayerIds.filter((id) => id !== o.myPlayerId)
+  .reduce<string[][]>((acc, id) => [...acc, ...acc.filter((t) => t.length < size).map((t) => [...t, id])], [[o.myPlayerId]]).filter((t) => t.length === size);
+/** 忠臣坐 `seat` 的第 1 局。 */
+const r1 = (record: string, seat: string): PlayerObservation => obsOf(spot([...'1234567890'].filter((c) => c !== seat).slice(3).join(''), record, seat));
+const R1: [string, string][] = [['126', '2'], ['147', '2'], ['129', '2'], ['145', '2'], ['568', '2'], ['125, 258', '3'], ['123, 125', '3'], ['167, 269', '3'], ['178, 236, 234', '4'], ['189, 248, 367', '4'], ['125, 126, 139, 149', '5'], ['157, 239, 368, 480', '5']];
+
+describe('站長 11/03：派西的新分岔點（位元 64）也不拆剛成功的隊', () => {
+  it.each([
+    ['142370', '148, 258, 367, 469, 258, ooo, 2568', '7', '2578', NAMES],
+    ['123460', '157, 216, 316, 469, 578, ooo', '6', '5678', ['bot']],
+  ])('%s：%s，%s 家派 %s', (roles, record, seat, want, tables) => {
+    const b = spot(roles, record, seat);
+    const o = observationOf(b);
+    expect(o.myRole).toBe('percival');
+    const to = (id: string): string => `玩家${(seatOfId(id) * 7) % 11}`;
+    const back = new Map(o.allPlayerIds.map((id) => [to(id), id]));
+    for (const t of tables) {
+      expect(sent(b, t), t).toBe(want);
+      const x = rename(o, to);
+      const team = withSeededRandom('p', () => (new HeuristicAgent(x.myPlayerId, undefined, undefined, TABLES[t]).act(x) as { teamIds: string[] }).teamIds);
+      expect(digits(team.map((n) => back.get(n)!)), `${t} 換名字`).toBe(want);
+    }
+  }, SLOW);
+});
+
+describe('站長 11/03：忠臣自己就在剛成功的隊上，第 4 局多帶一個人', () => {
+  const RECORDS = ['147, 258, 369, 470, 278, oox, 1234, 1235, 1236, 1356, 1356, oooo, 0>6 o, 1357, 1358, 1359, 1350, 1356, oooo, 6>2 o',
+    '147, 258, 369, 470, 156, ooo, 2378, 2379, 2370, 2489, 2480, ooox, 0>6 o, 1357, 1358, 1359, 1350, 1356, oooo, 6>2 o'];
+  it.each(NAMES)('%s 桌：只能換多帶的那個人；這一步自己挑回剛成功的隊時，四壞檢查也不換掉它', (t) => {
+    for (const record of RECORDS) {
+      const b = spot('478930', record, '6');
+      const o = obsOf(b);
+      expect(o.myRole).toBe('loyal');
+      for (const extra of '247890') {
+        const team = loyalIntervalSwap(TABLES[t], o, ids(`1356${extra}`))?.team ?? ids(`1356${extra}`);
+        for (const id of ids('1356')) expect(team, extra).toContain(id);
+      }
+      expect(sent(b, t)).toMatch(/1.*3.*5.*6/);
+    }
+    const r2 = obsOf(spot('501832', '157, 216, 316, 469, 578, ooo', '6'));
+    for (const c of allTeams(r2, 4)) {
+      const s = loyalIntervalSwap(TABLES[t], r2, c);
+      if (s?.why === 'four') expect(justSucceededTeam(TABLES[t], r2, s.from)).toBe(false);
+    }
+  }, SLOW);
+});
+
+describe('第 1 局不照抄的門檻看真的送出的隊', () => {
+  it.each(NAMES)('%s 桌：照抄、整隊反過來的隊換掉之後，不會少超過 15%；強制局一點都不少；也不會為了照抄換掉差不多穩的隊', (t) => {
+    let swapped = 0;
+    for (const [record, seat] of R1) {
+      const o = r1(record, seat);
+      const { share } = cleanOf(TABLES[t], o);
+      const said = new Set(o.voteHistory.flatMap((v) => [v.leader, ...v.team]).filter((id) => id !== o.myPlayerId));
+      const shy = (x: readonly string[]): boolean => !x.some((id) => said.has(id)) || o.voteHistory.some((v) => digits(v.team) === digits(x));
+      const forced = o.voteHistory.length === 4;
+      const tries = allTeams(o, 3).filter((x, i) => shy(x) ? i % 3 === 0 || o.voteHistory.some((v) => digits(v.team) === digits(x)) : i % 6 === 0);
+      for (const c of tries) {
+        const s = loyalIntervalSwap(TABLES[t], o, c);
+        if (s?.why !== 'path') continue;
+        const [was, now] = [share(c), share(s.team)];
+        const at = `${record} ${digits(c)} → ${digits(s.team)}`;
+        if (forced) expect(now, at).toBeGreaterThanOrEqual(was - 1e-9);
+        else if (shy(c)) { swapped++; expect(now, at).toBeGreaterThanOrEqual(was * 0.85 - 1e-9); }
+        else if (shy(s.team)) expect(was, at).toBeLessThan(now * 0.85);
+      }
+    }
+    expect(swapped).toBeGreaterThan(0);
+  }, SLOW);
+  it('125、126、139、149 之後 5 家強制局不為了不照抄換掉 125', () => {
+    for (const t of NAMES) expect(loyalIntervalSwap(TABLES[t], r1('125, 126, 139, 149', '5'), ids('125')), t).toBeNull();
+  }, SLOW);
+});
+
+describe('理由寫的和重算的一樣', () => {
+  it.each(NAMES)('%s 桌：「這條路最好的是」真的最好；有更好的隊沒拿來挑時，寫出那一隊和原因', (t) => {
+    let best = 0;
+    let left = 0;
+    for (const [record, seat] of R1) {
+      const o = r1(record, seat);
+      const { share } = cleanOf(TABLES[t], o);
+      for (const c of [null, ids(record.slice(0, 3)), ...allTeams(o, 3).filter((_, i) => i % 9 === 0)]) {
+        if (c && !c.includes(o.myPlayerId)) continue;
+        const p = loyalIntervalPick(TABLES[t], o, c);
+        if (!p || p.bold) continue;
+        const text = loyalIntervalPlain(o, p);
+        // 不變量要避開的人：從文字讀。
+        const out = [...(/（不變量）：([^。]*)/.exec(text)?.[1] ?? '').matchAll(/([\d、]+)家(?:至少|比較可疑)/g)].flatMap((m) => seatsIn(m[1]));
+        const teams = allTeams(o, 3).filter((x) => !x.some((id) => out.includes(id)));
+        for (const m of text.matchAll(/(\d)家是(好人|壞人)這條路(最好的是|挑的是)([\d、]+)家(?:（([\d、]+)家更好，可是([^）]+)）)?/g)) {
+          const on = (reds: string[]): boolean => reds.includes(seatsIn(m[1])[0]) === (m[2] === '壞人');
+          const top = Math.max(...teams.map((x) => share(x, on)));
+          const mine = share(seatsIn(m[4]), on);
+          if (m[3] === '最好的是') { best++; expect(mine, text).toBeGreaterThanOrEqual(top - 1e-9); continue; }
+          left++;
+          const x = seatsIn(m[5]);
+          expect(share(x, on), text).toBeCloseTo(top, 9);
+          expect(share(x, on)).toBeGreaterThan(mine);
+          const by = o.voteHistory.filter((v) => digits(v.team) === digits(x)).map((v) => seatOfId(v.leader) % 10);
+          if (by.length > 0) expect(m[6]).toBe(`${[...new Set(by)].join('、')}家派過，不照抄`);
+          else if (m[6] === '兩條路合起來不夠穩') expect(share(x)).toBeLessThan(share(p.team));
+          else { expect(m[6]).toContain('整隊反過來'); expect(o.voteHistory.some((v) => [v.leader, ...v.team].some((id) => id !== o.myPlayerId && x.includes(id)))).toBe(false); }
+        }
+      }
+    }
+    expect(best).toBeGreaterThan(0);
+    expect(left).toBeGreaterThan(0);
+  }, SLOW);
+
+  it.each(NAMES)('%s 桌：四壞的放法是「這隊整隊全好時」這條路上最重的那一組', (t) => {
+    let seen = 0;
+    for (const [roles, record, seat, team] of [...SPOTS.map((s) => [s.roles, s.record, s.seat, null] as const),
+      ['235679', '178, 237, 367, 148, 458, oox, 2679, 2367, 1780, 2679, 1780, oooo, 0>8 x, 1578 5-, 2450, 2350', '4', '3450'] as const]) {
+      const o = obsOf(spot(roles, record, seat));
+      if (o.myRole !== 'loyal') continue;
+      const p = loyalIntervalPick(TABLES[t], o, team && ids(team));
+      if (!p) continue;
+      const text = loyalIntervalPlain(o, p);
+      expect(text).not.toContain('這條路上四個壞人最說得通的放法');
+      const m = /這條路上，這隊整隊全好時，最說得通的放法：壞人在([^。]+)/.exec(text);
+      if (!m) continue;
+      seen++;
+      const g = p.view.primary!.group;
+      const on = cleanOf(TABLES[t], o).worlds.filter((w) => (w.reds.filter((id) => g.members.includes(id)).length <= g.k) === (p.result.side === 'low') && !w.reds.some((id) => p.team.includes(id)));
+      const top = Math.max(...on.map((w) => w.p));
+      const parts = [...m[1].matchAll(/([\d、]+?)家([一兩三四])個/g)].map((x) => ({ seats: seatsIn(x[1].replace(/^、/, '')), n: ' 一兩三四'.indexOf(x[2]) }));
+      expect(parts.reduce((a, x) => a + x.n, 0), text).toBe(4);
+      expect(on.some((w) => w.p >= top * (1 - 1e-9) && parts.every((x) => w.reds.filter((id) => x.seats.includes(id)).length === x.n)), text).toBe(true);
+    }
+    expect(seen).toBeGreaterThan(0);
+  }, SLOW);
 });
 
 describe('「為什麼」', () => {

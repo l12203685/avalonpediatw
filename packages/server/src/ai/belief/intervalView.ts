@@ -746,13 +746,14 @@ export function intervalSideText(obs: PlayerObservation, g: TiedGroup, side: 'lo
  * 區間判斷法的白話（S1–S8；派西、忠臣共用）：錨點 → 那群人怎麼綁在錨點上 → 兩條路各自誰偏好／偏壞 → 光譜 → 不變量 → 照哪條路、挑的隊。
  * `pick`：S8 的結果（沒有 = 只寫讀法）。`team`：最後派的隊。不寫機率。
  * `opts.once`：每個動作只算一次（`loyalFlowView` 位元 32）時「多壞」那條路的份量（派西 `PercivalFlowPick.interval.once`；沒有 = 不比）。
+ * `opts.left`：[low, high] 每條路上更好、卻沒有拿來挑的隊和原因（忠臣；沒有 = null）。
  */
 export function intervalPlain(
   obs: PlayerObservation,
   view: IntervalView,
   pick: IntervalPickResult<IntervalCandidate> | null,
   team: readonly string[] | null,
-  opts: { once?: number | null } = {},
+  opts: { once?: number | null; left?: readonly (string | null)[] } = {},
 ): string {
   const P = view.primary;
   if (!P) return '';
@@ -807,8 +808,9 @@ export function intervalPlain(
   if (ib.length > 0) inv.push(`${intervalSeats(obs, ib)}比較可疑`);
   if (inv.length > 0) parts.push(`不管走哪條路都成立的（不變量）：${inv.join('、')}`);
   if (pick && team) {
-    const props = (['low', 'high'] as const).map((s, j) => (pick.proposals[j] ? `${intervalSideText(obs, g, s)}這條路最好的是${intervalSeats(obs, pick.proposals[j]!.team)}` : '')).filter((x) => x.length > 0);
-    if (pick.because === 'same') parts.push(`兩條路都挑${intervalSeats(obs, pick.proposals[pick.side === 'low' ? 0 : 1]!.team)}`);
+    const left = [...new Set((opts.left ?? []).filter((x) => x))];
+    const props = (['low', 'high'] as const).map((s, j) => (pick.proposals[j] ? `${intervalSideText(obs, g, s)}這條路${opts.left?.[j] ? `挑的是${intervalSeats(obs, pick.proposals[j]!.team)}（${opts.left[j]}）` : `最好的是${intervalSeats(obs, pick.proposals[j]!.team)}`}` : '')).filter((x) => x.length > 0);
+    if (pick.because === 'same') parts.push(`兩條路都挑${intervalSeats(obs, pick.proposals[pick.side === 'low' ? 0 : 1]!.team)}${left.length > 0 ? `（${left.join('；')}）` : ''}`);
     else parts.push(`兩條路各自的隊（${inv.length > 0 ? '守住不變量、' : ''}不把兩條路的人湊成一隊）：${props.join('；')}`);
     const sideTxt = intervalSideText(obs, g, pick.side);
     const w = pick.side === 'low' ? P.low.weight : P.high.weight;
