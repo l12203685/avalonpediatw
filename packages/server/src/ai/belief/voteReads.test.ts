@@ -93,11 +93,12 @@ describe('鐵咬', () => {
     expect(reads(o).filter((r) => r.kind === 'bite').map((r) => [r.actor, r.ids])).toEqual([[P('1'), [P('9')]]]);
     for (const t of [BOT, HUMAN]) {
       expect(red(o, '9', 2, t)).toBeGreaterThan(red(o, '9', 0, t) + 0.05);
-      expect(red(o, '1', 2, t)).toBeCloseTo(red(o, '1', 0, t), 6);
+      // 只看鐵咬這一條：`leaderReads` 同一次派隊不讀第二次（這裡開關鐵咬，它就跟著讓開／接手），所以先關掉。
+      expect(red(o, '1', 2, { ...t, leaderReads: 0 })).toBeCloseTo(red(o, '1', 0, { ...t, leaderReads: 0 }), 6);
     }
     // 練習房不帶 9 了；機器人桌、真人桌 9 偏紅了一點，還是在最乾淨的隊上（docs/ai/LOYAL_VIEW.md §19）。
     expect(pick('078695', D6, '2', PRACTICE)).not.toContain('9');
-    expect(pick('078695', D6, '2', { ...PRACTICE, evidenceOnce: 0 })).toContain('9');
+    expect(pick('078695', D6, '2', { ...PRACTICE, evidenceOnce: 0, leaderReads: 0 })).toContain('9');
     // 下一輪同一個人又咬同一隊一次：不多讀。
     const again = { ...o, voteHistory: [...o.voteHistory, { ...o.voteHistory[o.voteHistory.length - 1], attempt: 3 }] } as PlayerObservation;
     expect(reads(again).filter((r) => r.kind === 'bite')).toHaveLength(1);

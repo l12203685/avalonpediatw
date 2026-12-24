@@ -50,7 +50,11 @@ const PERCIVAL_BLUE = '123/234/345/456/158/ooo/1568/1578/1358/1589/1580/oooo';
 
 describe('湖答案會改變下一隊的人（百科的例子）', () => {
   it('wiki-206：派 2490 開一張失敗 → 湖 4（舊規則湖座位比較前面的 2）', () => {
-    expect(lake(spot('893624', `${TAIL25}/2490/ooox`))).toBe('4');
+    // 4、7 的用處差不到 0.002，剛好在「差不多有用」的邊上（`missionRole56` 開著時 4 差 0.0002 沒算進去，改湖 7）：照沒開的讀法驗機制。
+    const obs = spot('893624', `${TAIL25}/2490/ooox`);
+    expect(lake(obs, { ...ON, missionRole56: 0 })).toBe('4');
+    const gain = new Map(values(obs).seats.map((s) => [s.id, s.score]));
+    expect(Math.abs(gain.get(seatId(4))! - gain.get(seatId(7))!)).toBeLessThan(LAKE_SAME / 2);
   }, SLOW);
 
   it('wiki-25 的錯誤示範：1480 一張失敗之後不湖本來就沒人要派的 5', () => {
@@ -492,20 +496,23 @@ describe('理由照覆盤的寫法', () => {
 
   it('重算「為了湖換隊」的理由不動外面的亂數', () => {
     const obs = spot('893624', TAIL25, { kind: 'team' });
-    const agent = new HeuristicAgent(obs.myPlayerId, undefined, undefined, EACH);
+    // `leaderReads: 0`：要真的為了湖換隊才考得到；之後引擎挑的隊本來就不用換。
+    const on: AgentTuning = { ...EACH, leaderReads: 0 };
+    const agent = new HeuristicAgent(obs.myPlayerId, undefined, undefined, on);
     const real = agent.act(obs);
     const count = (tuning: AgentTuning): number => {
       const random = vi.spyOn(Math, 'random');
       try { replayRule(obs, new HeuristicAgent(obs.myPlayerId, undefined, undefined, tuning), real); return random.mock.calls.length; } finally { random.mockRestore(); }
     };
     expect(replayRule(obs, agent, real)!.rule).toContain('派隊和湖一起想');
-    expect(count(EACH)).toBe(count({ ...EACH, lakeValue: 1 }));
+    expect(count(on)).toBe(count({ ...on, lakeValue: 1 }));
   }, SLOW);
 
   it('說出他是好人、是壞人時下一隊各是哪一隊；不講機率', () => {
     const obs = spot('893624', `${TAIL25}/2490/ooox`);
-    const target = pickLakeTarget(obs, undefined, ON);
-    const ex = explainLakeTarget(obs, target, deriveValidLakeTargets(obs), ON);
+    const on: AgentTuning = { ...ON, missionRole56: 0 }; // 同「wiki-206」那一題
+    const target = pickLakeTarget(obs, undefined, on);
+    const ex = explainLakeTarget(obs, target, deriveValidLakeTargets(obs), on);
     expect(ex.rule).toBe('好人湖：答案會改變下一隊的人');
     expect(ex.plain!.choice).toMatch(/4家 是好人，第 3 局最穩的是 .+；是壞人，就換成 .+/);
     expect(ex.plain!.choice).not.toMatch(/%|機率/);

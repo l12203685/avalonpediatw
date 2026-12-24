@@ -56,6 +56,18 @@ describe('紅方兩勝的第 4 局：在隊上先看尾家（wiki-207 一、投�
     expect(mpOnTeamVote207(o, o.proposedTeam, Math.max(0, 1 - t.tailSafe), OPTS)).toEqual({ vote: true, why: 'clear' });
   });
 
+  it('同一條規則用現在的正式設定：尾家是自己時，這隊比自己派的危險就內黑、一樣乾淨就贊成；一定兩紅同車一律內黑', () => {
+    const opts = bayesOptionsOf(DEFAULT_AGENT_TUNING);
+    expect(opts.loyalFlow?.leader).toBe(DEFAULT_AGENT_TUNING.leaderReads);
+    const o = r4mp({ currentLeader: 's9' });
+    const t = mpTailRead207(o, 5, opts)!;
+    expect(t.tail).toBe('s3');
+    expect(mpOnTeamVote207(o, o.proposedTeam, 1 - (t.tailSafe - MP207.tailMargin - 0.01), opts)?.vote).toBe(false);
+    expect(mpOnTeamVote207(o, o.proposedTeam, Math.max(0, 1 - t.tailSafe), opts)).toEqual({ vote: true, why: 'clear' });
+    const late = r4mp({ currentLeader: 's5', failCount: 3 });
+    expect(mpOnTeamVote207(late, late.proposedTeam, 1, opts)).toEqual({ vote: false, why: 'suspect' });
+  });
+
   it('隊上有嫌疑 → 內黑；尾家很可能是紅、前面又沒有可靠的隊長 → 不內黑（否決只會推給尾家）', () => {
     // 4-4（failCount 3）：下一個就是尾家 6家（兩次失敗都在隊上）。
     const o = r4mp({ currentLeader: 's5', failCount: 3 });
@@ -236,9 +248,10 @@ describe('紅方兩勝的第 4 局：在隊上先看尾家（wiki-207 一、投�
   });
 
   it('外白洗尾：過了門檻，但自己就是下一任、派得出明顯更不會兩紅同車的隊 → 不外白，把任務留給自己（wiki-207 一、投票；#604 第 3 點）', () => {
+    // `leaderReads: 0`：只有這一題要兩隊差多少照寫題時的後驗（那份紀錄沒有派票的先後，考的是外白的門檻）。
     // 兩次失敗各出兩張：5、6、7家至少兩壞，1、4、6家（3家是自己）至少兩壞 → 這五家至少三壞，2、8、9、10家最多一壞：3家帶他們四個一定不會兩紅同車。
     // 這幾個門檻是照鐵讀法還沒進後驗（`ironReadBelief`、`missionRole56`，#678）搭的。
-    const base = { ...BASE, ironReadBelief: 0, missionRole56: 0 };
+    const base = { ...BASE, leaderReads: 0, ironReadBelief: 0, missionRole56: 0 };
     const opts = bayesOptionsOf(base);
     const twoEach = {
       questHistory: [

@@ -218,7 +218,8 @@ describe('five-bin machine', () => {
     expect([obs.myRole, obs.currentLeader]).toEqual([role, P(seat)]);
     // 第 2 局在隊上只有鐵紅才反對（`leanVoteR12`，#678，預設關）打開時，不靠這個位元也贊成。
     expect([0, 8, 4, 15].map((rules488) => actVote(obs, rules488, { leanVoteR12: 1 }))).toEqual([true, true, true, true]);
-    expect([0, 8, 4, 15].map((rules488) => actVote(obs, rules488))).toEqual([false, false, true, true]);
+    // `leaderReads: 0`：要關著位元 4 時真的會反對才考得到（之後 8790 本來就贊成）。
+    expect([0, 8, 4, 15].map((rules488) => actVote(obs, rules488, { leaderReads: 0 }))).toEqual([false, false, true, true]);
   });
 
   // 同一個位元，共識層後面的那一步（忠臣的區間判斷，第 3 局起）：1 家第 3 局先派 1256、沒過，2 家原樣再派一次；引擎投贊成，區間判斷改成反對。

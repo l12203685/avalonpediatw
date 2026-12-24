@@ -504,7 +504,8 @@ describe('viewpoint53 (leader-viewpoint reading)', () => {
       }
     }
     // 現況快照（不是門檻；docs/ai/LOYAL_VIEW.md §12 記的 145）：派隊一變就看得到。
-    expect(got).toEqual(['145', '145', '145', '145', '145', '145']);
+    // 2026-12-24 機器人桌 145 → 459：加了 `leaderReads` 後兩隊差不到一個百分點（0.397 對 0.394），強制局照帶過我、沒被推翻的隊（`teamFloor` 位元 8）。
+    expect(got).toEqual(['459', '459', '459', '145', '145', '145']);
     expect(q1PickOk([4, 5, 9])).toBe(true);
     expect(q1PickOk([3, 4, 5])).toBe(false);
     expect(q1PickOk([4, 5, 10])).toBe(false);

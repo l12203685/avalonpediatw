@@ -5,7 +5,10 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_AGENT_TUNING } from './AgentTuning';
 import { bayesOptionsOf } from './belief/BayesBelief';
-import { leanOf } from './explain';
+import { leanIn, leanOf } from './explain';
+import { BayesEvidence } from './explainEvidence';
+import { ironTeamBreach } from './IronGate';
+import { buildScenario, observationOf } from './scenarios/scenarioSuite';
 import { explainsSeat, flowItemZh, flowReadFor, flowTailZh } from './explainFlow';
 import { LOYAL_FLOW_VIEW, type LoyalFlowItem } from './belief/loyalFlowView';
 import type { PlayerObservation, VoteRecord } from './types';
@@ -142,6 +145,26 @@ describe('flowReadFor：一個動作的讀法（整份紀錄算出來的）', ()
 
   it('隊長自己那一張票沒有讀法：不拿他的派法來解釋他的票', () => {
     expect(flowReadFor(o, opts, voteHistory[2], 'P3', 'P3', true, suspects)).toBeNull();
+  });
+});
+
+describe('leanIn：鐵邏輯說一定是紅的人，理由不拿他當好人來推', () => {
+  it('578 兩張失敗之後 0家 派 5890（一定有紅）：閘門不准帶 0家，理由也不說「0家 是好人的話，他懷疑（相信）誰」', () => {
+    const o = observationOf(buildScenario({ id: 'x', cls: 'x', title: '', source: '', roles: '571234', record: '160 279 130 149 578 oxx 3670 5670 1489 1290 5890 ooox'.split(' '), ask: { kind: 'team' }, expect: [] }));
+    const four = { ...o, seatTeam: 'good', myTeam: 'good', myRole: 'loyal', knownEvils: [], knownWizards: undefined, myPlayerId: 'P4' } as PlayerObservation;
+    expect(ironTeamBreach(four, ['P4', 'P1', 'P10'])).toContain('R-RED');
+    // 預設的後驗已經讀了同一個鐵讀法（`ironReadBelief`，#678），不再比較相信他；考的是後驗還沒跟上的時候，照關著的看。
+    expect(leanOf(BayesEvidence.of(four, DEFAULT_AGENT_TUNING)!)('P10')).toBeGreaterThanOrEqual(0);
+    const ev = BayesEvidence.of(four, { ...DEFAULT_AGENT_TUNING, ironReadBelief: 0 })!;
+    expect(leanOf(ev)('P10')).toBe(-1); // 後驗自己還比較相信他
+    expect(leanIn(four, ev)('P10')).toBe(1);
+    const v = four.voteHistory.find((x) => x.round === 2 && x.leader === 'P10')!;
+    const said = (lean: ReturnType<typeof leanOf>): string[] => IDS.filter((id) => id !== 'P4' && id !== 'P10')
+      .flatMap((id) => [true, false].map((up) => flowReadFor(four, bayesOptionsOf(DEFAULT_AGENT_TUNING), v, undefined, id, up, lean)?.text ?? ''));
+    expect(said(leanOf(ev)).some((x) => x.includes('他是好人的話'))).toBe(true);
+    expect(said(leanIn(four, ev)).filter((x) => /他是好人的話|認同的是/.test(x))).toEqual([]);
+    // 其他人照舊。
+    for (const id of ['P1', 'P2', 'P3', 'P6', 'P9']) expect(leanIn(four, ev)(id)).toBe(leanOf(ev)(id));
   });
 });
 

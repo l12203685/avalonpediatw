@@ -94,15 +94,16 @@ const TRUST_TAIL = (team: string): Row[] => [[1, 1, '123'], [1, 2, '234'], [1, 3
 const CHAIN: Seat['lakes'] = [[2, '0', '5', 'good'], [3, '5', '1', 'good'], [4, '1', '2', 'good']];
 
 /** `r3on`：第 3 局在隊上，要開位元 4 才歸這裡管。 */
-interface Spot { name: string; rows: readonly Row[]; seat: Seat; vote: boolean; why: TailFirstWhy; r3on?: true }
-const tun = (s: Spot): Partial<AgentTuning> => (s.r3on ? R3_ON : {});
+/** `over`：這一題的前提剛好在門檻邊上，照哪個讀法沒開的時候考。 */
+interface Spot { name: string; rows: readonly Row[]; seat: Seat; vote: boolean; why: TailFirstWhy; r3on?: true; over?: Partial<AgentTuning> }
+const tun = (s: Spot): Partial<AgentTuning> => ({ ...(s.r3on ? R3_ON : {}), ...s.over });
 const SPOTS: Spot[] = [
   { name: '保尾：尾家湖過是好人，這隊可疑 → 內黑留給尾家', rows: KEEP('4890'), seat: { me: '0', lakes: [[2, '0', '5', 'good']] }, vote: false, why: 'keepTail', r3on: true },
   { name: '同一隊，尾家湖過是壞人 → 在隊上照正常票贊成', rows: KEEP('4890'), seat: { me: '0', lakes: [[2, '0', '5', 'evil']] }, vote: true, why: 'normalOn' },
   { name: '最後機會：否決就輪到確定是紅的尾家 → 外白', rows: KEEP('4231'), seat: { me: '0', lakes: [[2, '0', '5', 'evil']] }, vote: true, why: 'lastChance' },
   { name: '後面的隊長確定都是紅：等下去就是輸，這隊再可疑也讓它過', rows: NO_ONE_LEFT('3896'), seat: { me: '0', lakes: [[2, '0', '1', 'good']] }, vote: true, why: 'lastChance' },
   { name: '第 3 局在隊上，後面的隊長確定都是紅：不用開位元 4 也贊成', rows: NO_ONE_LEFT('3810'), seat: { me: '0', lakes: [[2, '0', '1', 'good']] }, vote: true, why: 'normalOn' },
-  { name: '第 4 局問兩個紅：看不出兩個紅同車 → 外白放行', rows: [...R4, [4, 3, '41236'], [4, 4, '61234']], seat: { me: '0' }, vote: true, why: 'clear' },
+  { name: '第 4 局問兩個紅：看不出兩個紅同車 → 外白放行', rows: [...R4, [4, 3, '41236'], [4, 4, '61234']], seat: { me: '0' }, vote: true, why: 'clear', over: { missionRole56: 0 } },
   { name: '第 4 局：三個都可疑的人同車 → 外黑', rows: [...R4, [4, 3, '41236'], [4, 4, '56712']], seat: { me: '0' }, vote: false, why: 'notGood' },
   { name: '第 4 局：隊上湊不到兩個紅 → 有一個可疑的人也不內黑', rows: PASSED_TWICE, seat: { me: '2', lakes: [[2, '0', '6', 'good'], [3, '6', '3', 'good']] }, vote: true, why: 'normalOn' },
   { name: '整隊照派成功隊，尾家可疑 → 洗尾，自己這一局後面還會派隊也一樣', rows: REUSE, seat: { me: '6', lakes: [[2, '0', '3', 'good']] }, vote: true, why: 'wash' },
@@ -155,7 +156,8 @@ describe('投票先看尾家：百科的四種情況', () => {
     expect(tailFirstVote(DEFAULT_AGENT_TUNING, o)).toMatchObject({ vote: false, why: 'trustTail' });
     expect(vote(o)).toBe(false);
     // 讀尾家沒那麼確定的時候（照原本的讀法）。
-    const each = { evidenceOnce: 0, ironReadBelief: 0, missionRole56: 0 };
+    // `leaderReads: 0`：要「尾家也派不出乾淨的隊」才走到這條理由；`leaderReads` 之後預測尾家（忠臣）派得出乾淨很多的隊，照樣內黑，理由換成等尾家比較好。
+    const each = { evidenceOnce: 0, leaderReads: 0, ironReadBelief: 0, missionRole56: 0 };
     expect(tailFirstVote({ ...DEFAULT_AGENT_TUNING, ...each }, o)).toMatchObject({ vote: false, why: 'lostNow' });
     expect(vote(o, each)).toBe(false);
     const { choice } = explainTeamVote(o, false, agent(o, each)).plain!;

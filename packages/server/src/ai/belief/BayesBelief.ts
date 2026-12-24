@@ -49,6 +49,7 @@ import { contraOnce, EVIDENCE, sourceWeights, voteReadLogs, voteReads, voteWeigh
 // 2026-12-10 派西校正（`flowRead1210`、`percivalMerlinInfo`）：純計算，不讀這個檔案。
 import { flowLogs1210, flowReadApplies, flowReadParts, merlinInfoApplies1210, percivalMerlinInfo1210, type FlowReadCfg } from './flowRead1210';
 // 2026-12-11 忠臣視角的資訊流（`loyalFlowView`）：純計算；隊長合理度用 `Round50.proposalReads50` 的 d。
+import { LEADER_READS_CALIBRATE, leaderReadAdjust, leaderReadItems } from './leaderReads';
 import { loyalFlowItems, loyalFlowLogs, loyalFlowOwnViewApplies, percivalConsistencyItems, percivalLeaderVision, loyalFlowViewApplies, percivalReadsOnlyApplies, PERCIVAL_SELF_TERMS, LOYAL_FLOW_READS_1215, LOYAL_FLOW_ACT_DEDUPE, LOYAL_FLOW_RED_OPPOSE, loyalFlowStrengthsOf, LOYAL_FLOW_TERMS, type LoyalFlowItem, type LoyalFlowStrengths, type LoyalFlowViewCfg } from './loyalFlowView';
 import { proposalReads50 } from '../Round50';
 import { obsContentOf, publicRecordOf, type ObsContent, type PublicRecord } from '../sharedObs';
@@ -1020,7 +1021,9 @@ export function loyalFlowReadItems(obs: PlayerObservation, cfg: LoyalFlowViewCfg
   const all = thumbs && (cfg.phases & 4) === 0
     ? loyalFlowItems(obs, cfg.maxRound, d, st, { reads1215 }).filter((x) => PERCIVAL_SELF_TERMS.includes(x.term))
     // 2026-12-23 `loyalFlowLate`（#589）：忠臣再讀第 3–5 局（`late`）；派西不讀（他第 3 局以後是 `percivalFlowLate`）。
-    : loyalFlowItems(obs, cfg.maxRound, d, st, { reads1215, late: thumbs ? 0 : cfg.late ?? 0 });
+    : loyalFlowItems(obs, cfg.maxRound, d, st, { reads1215, late: thumbs ? 0 : cfg.late ?? 0, offTailOnly: !thumbs && ((cfg.leader ?? 0) & LEADER_READS_CALIBRATE) !== 0 });
+  // 2026-12-24 `leaderReads`（#678）：每一次派隊是對前面的回應；只有忠臣。
+  if (!thumbs && cfg.leader) return contraOnce([...leaderReadAdjust(all, cfg.leader, st), ...leaderReadItems(obs, cfg.leader, proposalReads50(obs), all, evidenceOnce)], evidenceOnce, st);
   // 2026-12-16 區間判斷法：位元 64 = 派西多讀 redOppose（S6／S7）。
   const items = thumbs ? [...percivalLeaderVision(obs, all), ...(reads1215 ? percivalConsistencyItems(obs, cfg.maxRound, { redOppose: (cfg.phases & LOYAL_FLOW_RED_OPPOSE) !== 0 }) : [])] : all;
   return contraOnce(items, evidenceOnce, st);
@@ -1912,6 +1915,9 @@ export function ownViewMaxRound(t: Readonly<Partial<AgentTuning>>): number {
   return r === 0 && (lfv & 3) !== 0 && (lfv & 8) === 0 ? 1 : r;
 }
 
+/** `leaderReads` 的位元；`neiHeiRepeat98` 開著的桌（練習房）原本的後驗已經讀了內黑的差別，不再讀位元 128。 */
+const leaderReadBits = (t: Readonly<Partial<AgentTuning>>): number => Math.round(t.leaderReads ?? 0) & ((t.neiHeiRepeat98 ?? 0) > 0 ? 127 : 255);
+
 const optionsByTuning = new WeakMap<Readonly<Partial<AgentTuning>>, BayesOptions>();
 
 /** 一份調參物件只做一次選項（調參做好之後不會再改；選項大家共用，只能讀）。 */
@@ -1981,7 +1987,7 @@ function makeBayesOptions(t0: Readonly<Partial<AgentTuning>>): BayesOptions {
       ? { flowRead: { termPhases: Math.max(0, Math.round(t.flowRead1210 ?? 0)), merlinPhases: (t.percivalMerlinInfo ?? 0) > 0 ? 1 : 0 } } : {}),
     // 2026-12-11 `loyalFlowView`（位元：1 挑隊、2 投票、4 派西也讀；8 = ownView 照舊每局都讀；16 = 2026-12-15 Edward Spot 3 的讀法；32 = 同一個動作只算最強的讀法（2026-12-16）；讀第 1–2 局，忠臣的第 3–5 局看 `loyalFlowLate`）。
     // 派西的區間判斷法（`percivalFlowLead` 位元 32）開著時加階段位元 64（`LOYAL_FLOW_RED_OPPOSE`：多讀 redOppose）。
-    ...(Math.round(t.loyalFlowView ?? 0) & 3 ? { loyalFlow: { phases: (Math.round(t.loyalFlowView ?? 0) & 55) | ((Math.round(t.percivalFlowLead ?? 0) & 32) !== 0 ? LOYAL_FLOW_RED_OPPOSE : 0), maxRound: 2, ...(Math.round(t.loyalFlowLate ?? 0) & 7 ? { late: Math.round(t.loyalFlowLate ?? 0) & 7 } : {}) } } : {}),
+    ...(Math.round(t.loyalFlowView ?? 0) & 3 ? { loyalFlow: { phases: (Math.round(t.loyalFlowView ?? 0) & 55) | ((Math.round(t.percivalFlowLead ?? 0) & 32) !== 0 ? LOYAL_FLOW_RED_OPPOSE : 0), maxRound: 2, ...(Math.round(t.loyalFlowLate ?? 0) & 7 ? { late: Math.round(t.loyalFlowLate ?? 0) & 7 } : {}), ...(leaderReadBits(t) ? { leader: leaderReadBits(t) } : {}) } } : {}),
   }, t.viewpoint53 ?? 0, t.viewpointPow53 ?? 0, t.merlinLoyalStyle === true ? merlinCoverMix77(t) : null);
 }
 

@@ -73,6 +73,8 @@ export const LOYAL_FLOW_TERMS = [
   'redOppose',
   // 2026-12-23（#589，`late`：忠臣讀第 3–5 局；`docs/ai/LOYAL_VIEW.md` §18）：對照自己開過的外白、洗尾、保尾。
   'selfContra', 'washTail', 'keepTail',
+  // 2026-12-24（#678，`leaderReads.ts`）：把每一次派隊當成回應來讀。
+  'correct', 'correctMate', 'extendSeat', 'putIn', 'leftOut', 'relay', 'twoMates', 'smallFix', 'solo', 'keepCore', 'voteDiff',
 ] as const;
 export type LoyalFlowTerm = (typeof LOYAL_FLOW_TERMS)[number];
 export type LoyalFlowStrengths = Readonly<Record<LoyalFlowTerm, number>>;
@@ -90,6 +92,8 @@ export const LOYAL_FLOW_LOGIC: LoyalFlowStrengths = {
   redOppose: 1.5,
   // 2026-12-23 第 3–5 局的新讀法（邏輯值，沒有為了過題調）：selfContra = whiteRecip（自己前後不一致）、washTail = snub（一紅一藍）、keepTail = keep（同一邊）。
   selfContra: 1.1, washTail: 0.5, keepTail: 0.3,
+  // 2026-12-24 `leaderReads`：真人牌譜校準（`docs/ai/LOYAL_VIEW.md` §21）。twoMates 的份量就是要扣掉的那一份、voteDiff 的份量在項目裡（真人比例的對數），不另外乘。
+  correct: 0.4, correctMate: 0.4, extendSeat: 0.2, putIn: 0.2, leftOut: 0.3, relay: 0.15, twoMates: 1, smallFix: 0.5, solo: 0.2, keepCore: 0.3, voteDiff: 1,
 };
 
 /**
@@ -207,6 +211,8 @@ export interface LoyalFlowViewCfg {
   maxRound: number;
   /** 忠臣再讀第 maxRound 局之後的提議與票（`LOYAL_FLOW_LATE_*` 位元；沒有 = 0 = 不讀）。 */
   late?: number;
+  /** 把每一次派隊當成回應來讀（`leaderReads.ts` 的位元；沒有 = 不讀）。只有忠臣；派西的接點在派西那邊（#678）。 */
+  leader?: number;
   /** 強度（沒給 = `LOYAL_FLOW_VIEW`）。 */
   strengths?: LoyalFlowStrengths;
 }
@@ -290,6 +296,8 @@ export interface LoyalFlowItem {
   opposed?: readonly string[];
   /** 給人看的白話（覆盤的寫法，只有拇指世界的一致性讀法有；`percivalFlowPlain` 用）。 */
   plain?: string;
+  /** 理由可以接在哪幾次提議後面（「第幾局-第幾次」）；沒有 = `act` 那一次。份量一律算在 `act`。 */
+  tells?: readonly string[];
   /** 這些座位任何一個是紅的世界不讀這一項（派西的「隊長看得到的」；沒有 = 每個世界都讀）。 */
   offIfRed?: readonly string[];
   /**
@@ -299,6 +307,11 @@ export interface LoyalFlowItem {
   act?: string;
   /** 同一個動作裡要先加起來才算「一種讀法」的那幾項（`whiteRegion`：一張外白平分給隊外每個人；`hostileOther`：平分給被排除的人）。 */
   reading?: string;
+  /**
+   * `twoMates` 用：不可能同時成立的兩邊「帶隊友」讀法（同一份清單裡的項）。只留比較重的一邊，扣掉比較輕的那一邊。一個動作只算一次時（位元 32），
+   * 扣的是縮完之後真的還留在那個世界的份量，不是 `w`（縮之前的）。
+   */
+  rivals?: readonly [readonly LoyalFlowItem[], readonly LoyalFlowItem[]];
 }
 
 // 強制局（第 5 次）沒有票（紀錄上是全體贊成）：沒有外白。
@@ -358,7 +371,7 @@ export function loyalFlowItems(
   maxRound: number,
   ratD?: readonly (number | null)[],
   strengths: LoyalFlowStrengths = LOYAL_FLOW_VIEW,
-  opts: { reads1215?: boolean; late?: number } = {},
+  opts: { reads1215?: boolean; late?: number; offTailOnly?: boolean } = {},
 ): LoyalFlowItem[] {
   const me = obs.myPlayerId;
   const all = obs.voteHistory ?? [];
@@ -675,8 +688,11 @@ export function loyalFlowItems(
     const k = n > 0 && im >= 0 && il >= 0 ? (((im - il) % n) + n) % n : 0;
     // 這一局後面還輪得到我派（第 attempt 次之後還有 5 − attempt 次；1-4 外灑時 5 家 = 尾派）：外灑想改的是我這一局的派票。
     const washesMine = k >= 1 && k <= 5 - v.attempt;
+    // `leaderReads` 位元 64（#678）：只有洗掉我的尾派才算足份。真人牌譜：我這一局後面還輪得到、但不是尾家時，外灑的隊長是紅 32%（第 1 局）、43%（第 2 局），
+    // 足份會信到 63%。
+    const full = opts.offTailOnly ? washesMine && k === 5 - v.attempt : washesMine;
     const f = tableW(offOpp, j, none, P.leaderOff);
-    if (f > 0) out.push({ term: 'leaderOff', a: v.leader, mode: 'red', w: f * (washesMine ? 1 : 0.5), why: `${tag(v)} ${v.leader} 外灑、不帶我${washesMine ? `（這一局後面還輪得到我派：${k === 5 - v.attempt ? '洗掉我的尾派' : '改我的派票'}）` : ''}（權重 ${f.toFixed(2)}）`, round: v.round });
+    if (f > 0) out.push({ term: 'leaderOff', a: v.leader, mode: 'red', w: f * (full ? 1 : 0.5), why: `${tag(v)} ${v.leader} 外灑、不帶我${washesMine ? `（這一局後面還輪得到我派：${k === 5 - v.attempt ? '洗掉我的尾派' : '改我的派票'}）` : ''}（權重 ${f.toFixed(2)}）`, round: v.round });
   });
 
   // 5. quick：隊長選了上一次提議（同一局、非強制、沒有通過）剛隊外白的人。通過的提議出了任務，之後選誰是在讀任務結果（〈入門行動方針〉§根本性原則）。
@@ -1018,7 +1034,7 @@ function loyalFlowLogsDedupe(
   const groups = new Map<string, Map<string, LoyalFlowItem[]>>();
   items.forEach((x, i) => {
     const k = strengths[x.term] * x.w;
-    if (k === 0 || !Number.isFinite(k)) return;
+    if (k === 0 || !Number.isFinite(k) || x.rivals) return;
     const act = x.act ?? `#${i}`;
     const reading = x.reading ?? `#${i}`;
     let g = groups.get(act);
@@ -1036,13 +1052,17 @@ function loyalFlowLogsDedupe(
     v.forEach((x, i) => { if (!live[i]) return; if (x > hi) hi = x; if (x < lo) lo = x; });
     return Number.isFinite(hi) && Number.isFinite(lo) ? hi - lo : 0;
   };
-  for (const [act, g] of groups) {
+  /** 一個動作這一層加到每個世界的份量；`skip` = 沒有這幾項的話。 */
+  const actLogs = (act: string, skip?: ReadonlySet<LoyalFlowItem>): number[] => {
+    const g = groups.get(act);
+    const res = worlds.map(() => 0);
+    if (!g) return res;
     // 每一種讀法在各個世界的對數權重；這一層對這個動作的讀法 = 各讀法加起來（形狀），份量（最紅的世界減最白的世界）縮到最強那一種讀法的份量。
     // 只看份量（差），不看正負：後驗只在乎世界之間的差（Gemini 審查 2026-12-18：正負分開縮會讓一個動作到兩倍）。
     const sum = worlds.map(() => 0);
     let cap = 0;
     for (const r of g.values()) {
-      const one = worlds.map((w) => { let s = 0; for (const x of r) s += itemLogIn(x, w, bitOf, strengths); return s; });
+      const one = worlds.map((w) => { let s = 0; for (const x of r) if (!skip?.has(x)) s += itemLogIn(x, w, bitOf, strengths); return s; });
       one.forEach((s, i) => { sum[i] += s; });
       cap = Math.max(cap, spanOf(one));
     }
@@ -1057,10 +1077,29 @@ function loyalFlowLogsDedupe(
       const cap2 = Math.max(spanOf(b), spanOf(mine));
       const s2 = spanOf(tot);
       const f2 = s2 > cap2 && s2 > 0 ? cap2 / s2 : 1;
-      for (let i = 0; i < worlds.length; i++) if (live[i]) out[i] += tot[i] * f2 - b[i];
+      for (let i = 0; i < worlds.length; i++) if (live[i]) res[i] = tot[i] * f2 - b[i];
     } else {
-      for (let i = 0; i < worlds.length; i++) if (live[i]) out[i] += mine[i];
+      for (let i = 0; i < worlds.length; i++) if (live[i]) res[i] = mine[i];
     }
+    return res;
+  };
+  const full = new Map([...groups.keys()].map((act) => [act, actLogs(act)] as const));
+  for (const v of full.values()) v.forEach((x, i) => { out[i] += x; });
+  // 不可能同時成立的兩邊（`rivals`）：一邊在這個世界的份量 = 有它和沒有它差多少（動作之間互相獨立，差的就是縮完之後的那一份）。
+  for (const x of items) {
+    if (!x.rivals) continue;
+    const hit = worlds.map((w, i) => live[i] && itemLogIn(x, w, bitOf, strengths) !== 0);
+    if (!hit.some(Boolean)) continue;
+    const [p, q] = x.rivals.map((side) => {
+      const skip = new Set(side);
+      const sum = worlds.map(() => 0);
+      for (const act of new Set(side.map((y) => y.act ?? `#${items.indexOf(y)}`))) {
+        const without = actLogs(act, skip);
+        full.get(act)?.forEach((v, i) => { sum[i] += v - without[i]; });
+      }
+      return sum;
+    });
+    hit.forEach((h, i) => { if (h) out[i] -= Math.max(0, Math.min(p[i], q[i])); });
   }
   return out.some((x) => x !== 0) ? out : null;
 }
