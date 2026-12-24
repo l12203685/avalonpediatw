@@ -75,6 +75,8 @@ export interface TeamFloorSwap {
   stake: RoundStake;
   /** follow：那支隊的隊長。 */
   leader?: string;
+  /** 派西：只看會不會過，原本的隊沒有低到下限；差的是帶拇指的代價。unsure = 少帶的拇指有還分不清的；known = 自己已經確定是好人。 */
+  thumbCost?: 'unsure' | 'known';
 }
 
 const same = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((id) => b.includes(id));
@@ -190,9 +192,9 @@ export function teamFloorSwap(tuning: Readonly<Partial<AgentTuning>>, obs: Playe
   }
   // 照派成功的隊、自己不在上面，而這一局派錯就沒有下一次：把自己放進去一定不會比較差，直接比哪一隊穩。
   const base = resent && provenOn && !sent.includes(me) ? 1 : floorOn ? (!stake.key ? FLOOR.rest : loyal ? FLOOR.loyalKey : FLOOR.percivalKey) : 0;
-  // 練習房的拆車故意接受比較不穩的隊（`r1Split85`）：和整隊照派第 1 局的隊比時，用它自己的比例。
+  // 練習房的拆車故意接受比較不穩的隊（`r1Split85`）：一般提議和整隊照派第 1 局的隊比時，用它自己的比例；第 5 局、強制局、一紅就輸照平常的下限。
   const core = r1Split85Applies(full, obs) ? r1SplitCore85(obs, tuning.r1Split85Scope ?? 0) : null;
-  const split = core !== null && !holds(sent, core);
+  const split = core !== null && !stake.key && !holds(sent, core);
   // 忠臣送出的隊留著好幾位隊長都留的人：要丟掉他們，得差得更多。
   const group = loyal && sent.includes(me) ? keptByLeaders(obs) : [];
   const keeps = group.length >= 2 && holds(sent, group);
@@ -202,7 +204,9 @@ export function teamFloorSwap(tuning: Readonly<Partial<AgentTuning>>, obs: Playe
   if (short.length === 0) return null;
   const top = Math.max(...short.map((c) => c.worth));
   const bins = consensusTierGuard(full, obs, sent);
-  return swap(choose(short.filter((c) => c.worth >= top - SAME), (c) => (bins === null || bins(c.team) ? 1 : 0)), 'floor');
+  const to = choose(short.filter((c) => c.worth >= top - SAME), (c) => (bins === null || bins(c.team) ? 1 : 0));
+  const s = swap(to, 'floor');
+  return s && mine >= ratio(to.team) * to.p - 1e-9 ? { ...s, thumbCost: thumbs.some((x) => sent.includes(x) && !to.team.includes(x) && !known.includes(x)) ? 'unsure' : 'known' } : s;
 }
 
 /** act0 的最後一步。 */

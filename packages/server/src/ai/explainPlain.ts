@@ -879,6 +879,11 @@ export function plainTeamFloor(obs: PlayerObservation, s: TeamFloorSwap): string
   if (s.why === 'follow') return `${fear}：${to} 和最穩的隊差不多穩，又是 ${plainSeat(obs, s.leader!)}帶著它派過、隊上的人後來也沒有推翻的隊，就照這一隊派`;
   const thumb = (obs.knownWizards ?? []).filter((id) => s.to.includes(id) && !s.from.includes(id));
   const missions = plainMissionsOn(obs, s.to);
+  // 只看會不會過，兩隊沒有差到下限：換隊是因為原本那隊帶了還分不清的拇指，不能說它明顯危險。
+  if (s.thumbCost) {
+    const off = (obs.knownWizards ?? []).filter((id) => s.from.includes(id) && !s.to.includes(id));
+    return `把任務結果、派隊、投票一起看，${to} 和原本想的 ${from} 差不多穩，${off.length > 0 ? `不用帶${s.thumbCost === 'unsure' ? '還分不清的' : ''}拇指 ${plainSeats(obs, off)}` : '拇指的風險比較小'}，梅林比較藏得住，所以改派 ${to}${missions ? `：${missions}` : ''}`;
+  }
   return `${fear}。把任務結果、派隊、投票一起看，原本想的 ${from} 比 ${to} 明顯危險，所以改派 ${to}${missions ? `：${missions}` : ''}${thumb.length > 0 ? `；拇指 ${plainSeats(obs, thumb)} ${s.stake.fear === 'oneRed' ? '也帶上，這一局先求過任務，再想怎麼藏梅林' : '已經確定是好人，可以帶'}` : ''}`;
 }
 
