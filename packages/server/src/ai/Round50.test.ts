@@ -9,9 +9,11 @@ import type { PlayerObservation } from './types';
 import { DEFAULT_AGENT_TUNING, LEGACY_AGENT_TUNING, describeAgentTuning, parseTuningFlag } from './AgentTuning';
 import { bayesOptionsOf, bayesRedShare } from './belief/BayesBelief';
 import { pickLakeTarget } from './LakePolicy';
+import { loyalVoteViewOf } from './RedR1Teammate';
 import {
   D_CAP, clearRound50Cache, derivabilityLogRatio50, lakePickTerms50, lakeReads50, proposalReads50, rationalityAdj50, rationalityFeatures50, redLakeDisguiseNow,
 } from './Round50';
+import { clearSharedRecords } from './sharedObs';
 
 const IDS = Array.from({ length: 10 }, (_, i) => `P${i + 1}`);
 const T = (over: Partial<AgentTuning> = {}): AgentTuning => ({ ...DEFAULT_AGENT_TUNING, ...over });
@@ -142,5 +144,37 @@ describe('redLakeDisguise50', () => {
     const pick = pickLakeTarget(red, valid, T({ redLakeDisguise50: 1 }));
     expect(valid).toContain(pick);
     expect(pick).toBe(pickLakeTarget(red, valid, T({ redLakeLoyal: true })));
+  });
+});
+
+describe('公開讀法的快取只看公開紀錄：誰先問都一樣', () => {
+  // 3 家的三種問法：真忠臣、梅林投票時模仿的忠臣（`loyalVoteView`）、派西投票時模仿的忠臣。
+  // 每次都做新的觀察：後驗也照觀察物件記，同一個物件問第二次看不出差別。
+  const ask: Record<string, () => PlayerObservation> = {
+    忠臣: () => r3(),
+    梅林: () => loyalVoteViewOf(r3({ myRole: 'merlin', knownEvils: ['P5', 'P6', 'P9'] })),
+    派西: () => loyalVoteViewOf(r3({ myRole: 'percival', knownWizards: ['P2', 'P6'] })),
+  };
+  const fresh = (): void => { clearSharedRecords(); clearRound50Cache(); };
+  const values = (o: PlayerObservation) => ({
+    props: proposalReads50(o).map((r) => r && { d: r.d, actual: r.actual, logp: [...r.logp] }),
+    lakes: lakeReads50(o).map((r) => r && { d: r.d, scores: [...r.scores] }),
+  });
+
+  it.each(['梅林', '派西'])('%s先問，和忠臣先問，提議與湖的分數一樣', (first) => {
+    fresh();
+    const loyal = values(ask['忠臣']());
+    fresh();
+    expect(values(ask[first]())).toEqual(loyal);
+    expect(values(ask['忠臣']())).toEqual(loyal);
+  });
+
+  it.each(['梅林', '派西'])('%s先投票，忠臣的後驗不變', (first) => {
+    const opts = bayesOptionsOf(T());
+    fresh();
+    const loyal = [...bayesRedShare(ask['忠臣'](), opts)];
+    fresh();
+    bayesRedShare(ask[first](), opts);
+    expect([...bayesRedShare(ask['忠臣'](), opts)]).toEqual(loyal);
   });
 });

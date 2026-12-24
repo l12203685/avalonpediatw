@@ -533,6 +533,8 @@ USE_FORWARD_REASONING=true pnpm --filter @avalon/server exec tsx scripts/agreeme
 
 派西的行為照站長的想法改了（第 2 局押莫甘娜 22.3 → 5.7%、照派第一次 18.9 → 4.0%、提議有紅少 1.5–2.3pp），但藍方勝率沒有統計上清楚的變化，所以三個開關都**不進預設**。`percivalInformedRead` 的投票規則 6000 局只觸發 7 次（機器人紅方第 1、2 局幾乎不外白，訊號都在後驗的票模型裡）。`percivalLinesFresh` 有代價：局 1 第 5-2 次，現行的 8家 派西照派 15789（零紅、最後藍勝），開關換成 34589（帶到 4家 莫德雷德、最後紅勝）。
 
+以下是當時的指令，留作紀錄：`percivalLines`、`percivalLinesHide`、`percivalLinesFresh`、`percivalInformedRead` 已由 `percivalStance` 取代、刪掉（#678），現在跑不了。
+
 ```bash
 cd packages/server
 node node_modules/tsx/dist/cli.mjs scripts/percivalSelfPlay.ts --only base --games 1500 --start 0 --jsonl base_0.jsonl

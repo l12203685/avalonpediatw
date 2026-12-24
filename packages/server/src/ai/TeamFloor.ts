@@ -77,6 +77,8 @@ export interface TeamFloorSwap {
   leader?: string;
   /** 派西：只看會不會過，原本的隊沒有低到下限；差的是帶拇指的代價。unsure = 少帶的拇指有還分不清的；known = 自己已經確定是好人。 */
   thumbCost?: 'unsure' | 'known';
+  /** 照派成功的隊、自己不在上面：兩隊沒有差到平常的下限，換是因為把自己放進去不會比較不穩（只管說明）。 */
+  selfIn?: true;
 }
 
 const same = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((id) => b.includes(id));
@@ -188,7 +190,8 @@ export function teamFloorSwap(tuning: Readonly<Partial<AgentTuning>>, obs: Playe
   const passes = provenOn && stake.fear === 'twoReds' && mine < 1 - SAME ? cands.filter((c) => sureBelow(c.team, stake.need)) : [];
   if (passes.length > 0) return swap(choose(passes, fewThumbs), 'passes');
 
-  const pool = cands.filter((c) => !rejected.some((r) => same(r, c.team)) && (tierOk === null || tierOk(c.team)) && (keep === null || keep(c.team)));
+  // 派西照站邊的規則不照抄拇指的隊（`percivalStance`）：下限也不換成那種隊；自己確定全好的隊在上面已經先挑了。
+  const pool = cands.filter((c) => !rejected.some((r) => same(r, c.team)) && (!flow || flow.copyOf(c.team) === null) && (tierOk === null || tierOk(c.team)) && (keep === null || keep(c.team)));
   if (pool.length === 0) return null;
   const best = Math.max(...pool.map((c) => c.p));
   // 忠臣的強制局：差不多穩時，先照帶過我、沒被推翻的隊。派完自己拿湖的尾家已經在差不多穩的隊裡為了湖挑過（`lakePlanTeam`），不改。
@@ -198,7 +201,8 @@ export function teamFloorSwap(tuning: Readonly<Partial<AgentTuning>>, obs: Playe
     if (near.length > 0) return swap(pool.find((c) => same(c.team, near[0].team))!, 'follow', near[0].leader);
   }
   // 照派成功的隊、自己不在上面，而這一局派錯就沒有下一次：把自己放進去一定不會比較差，直接比哪一隊穩。
-  const base = resent && provenOn && !sent.includes(me) ? 1 : floorOn ? (!stake.key ? FLOOR.rest : loyal ? FLOOR.loyalKey : FLOOR.percivalKey) : 0;
+  const usual = !stake.key ? FLOOR.rest : loyal ? FLOOR.loyalKey : FLOOR.percivalKey;
+  const base = resent && provenOn && !sent.includes(me) ? 1 : floorOn ? usual : 0;
   // 練習房的拆車故意接受比較不穩的隊（`r1Split85`）：一般提議和整隊照派第 1 局的隊比時，用它自己的比例；第 5 局、強制局、一紅就輸照平常的下限。
   const core = r1Split85Applies(full, obs) ? r1SplitCore85(obs, tuning.r1Split85Scope ?? 0) : null;
   const split = core !== null && !stake.key && !holds(sent, core);
@@ -213,8 +217,11 @@ export function teamFloorSwap(tuning: Readonly<Partial<AgentTuning>>, obs: Playe
   const bins = consensusTierGuard(full, obs, sent);
   const to = choose(short.filter((c) => c.worth >= top - SAME), (c) => (bins === null || bins(c.team) ? 1 : 0));
   const s = swap(to, 'floor');
-  // 理由說不說「差不多穩」照平常的下限比：拆車、好幾位隊長都留的人放寬的是換不換隊，兩隊差多少還是差多少。
-  return s && mine >= base * to.p - 1e-9 ? { ...s, thumbCost: thumbs.some((x) => sent.includes(x) && !to.team.includes(x) && !known.includes(x)) ? 'unsure' : 'known' } : s;
+  // 理由說不說「差不多穩」照平常的下限比：拆車、好幾位隊長都留的人、照派成功的隊改的是換不換隊，兩隊差多少還是差多少。
+  if (!s || mine < usual * to.p - 1e-9) return s;
+  // 照派成功的隊、自己不在上面（`base` = 1）：連拇指的代價算進去也沒差到平常的下限，換隊就不是因為拇指。
+  if (base > usual && from >= usual * to.worth - 1e-9) return { ...s, selfIn: true };
+  return { ...s, thumbCost: thumbs.some((x) => sent.includes(x) && !to.team.includes(x) && !known.includes(x)) ? 'unsure' : 'known' };
 }
 
 /** act0 的最後一步。 */

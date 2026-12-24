@@ -22,6 +22,7 @@
 import type { AgentTuning } from './AgentTuning';
 import type { PlayerObservation } from './types';
 import { certaintyFor } from './LogicGates';
+import { percivalStance } from './PercivalStance';
 import { bayesOptionsOf, bayesRedShare } from './belief/BayesBelief';
 
 /** 兩根拇指的 P(紅) 至少差這麼多，才算「讀成梅林」。那一局是 0.46 對 0.54。 */
@@ -62,8 +63,10 @@ export function percivalThumbLake1129(tuning: Readonly<AgentTuning>, obs: Player
   const [a, b] = thumbs;
   const pa = share.get(a) ?? 0.5;
   const pb = share.get(b) ?? 0.5;
-  if (Math.abs(pa - pb) < PERCIVAL_LAKE_MARGIN) return null;
-  const merlinRead = pa < pb ? a : b;
+  // 站邊（`percivalStance`）分出來時就照那一邊；分不出來時照兩根拇指像紅的程度差多少。
+  const side = percivalStance(obs, tuning)?.stance ?? 'none';
+  if (side === 'none' && Math.abs(pa - pb) < PERCIVAL_LAKE_MARGIN) return null;
+  const merlinRead = side === 'none' ? (pa < pb ? a : b) : side === 'A' ? a : b;
   const satOnFail = obs.questHistory.some((q) => (q.failCount ?? 0) > 0 && q.team.includes(merlinRead));
   if (!satOnFail) return null;
   practiceFix1129Stats.thumbLake++;

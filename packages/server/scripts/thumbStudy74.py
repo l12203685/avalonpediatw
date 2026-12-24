@@ -4,7 +4,7 @@
     cd packages/server
     npx tsx scripts/thumbStudy74.ts > thumb.jsonl
     npx tsx scripts/scenarioSuite.ts --no-fixtures --bank --bank-class thumb,percTeam --quiet --dump base.jsonl
-    npx tsx scripts/scenarioSuite.ts --no-fixtures --bank --bank-class thumb,percTeam --quiet --flag percivalNoInfo74=0.6 --dump cand.jsonl
+    npx tsx scripts/scenarioSuite.ts --no-fixtures --bank --bank-class thumb,percTeam --quiet --flag thumbBlend74=0.25 --dump cand.jsonl
     python3 scripts/thumbStudy74.py --thumb thumb.jsonl --base base.jsonl [--alt 名稱=cand.jsonl ...]
 
 印三張表（Markdown）：

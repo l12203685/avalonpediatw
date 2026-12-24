@@ -93,8 +93,10 @@ function anyNear(obs: PlayerObservation, tuning: AgentTuning, seed: number): str
 describe('隨機的合法局面', () => {
   it.each([false, true])('換上的隊一定在差不多穩的範圍裡，不帶一定的紅、不改拇指、不看名字，下限也不會換回去；理由都是真的（派西 = %s）', (percival) => {
     const kinds = new Set<SelfCheckKey>();
+    // 派西照世界派到底（#710）以後，這一步比較少有得換：多看一些局面。
+    const total = percival ? 210 : 70;
     let states = 0;
-    for (let seed = 1; states < 70 && seed < 9000; seed++) {
+    for (let seed = 1; states < total && seed < 9000; seed++) {
       const b = randomSpot(seed * 104729, percival, 1);
       if (!b) continue;
       const obs = observationOf(b);
@@ -141,7 +143,7 @@ describe('隨機的合法局面', () => {
       if (s.key === 'reason') for (const id of s.who) expect(obs.questHistory.some((q) => q.failCount === 0 && q.team.includes(id)), `seed ${seed}`).toBe(false);
       if (s.key === 'relation') expect(s.relation, `seed ${seed}`).not.toBeNull();
     }
-    expect(states).toBe(70);
+    expect(states).toBe(total);
     expect(kinds.size, [...kinds].join()).toBeGreaterThanOrEqual(3);
   }, SLOW * 2);
 });
@@ -174,18 +176,27 @@ describe('不動的', () => {
 describe('理由', () => {
   it('這一步換了隊時，回顧重算對得上、說的是這一步', () => {
     let seen = 0;
-    for (const s of [A8, { roles: '890651', record: '127, 237, 378', seat: '4' }, { roles: '376408', record: '123, 234, 345, 456, 135, ooo, 1356, 1357, 1584, 1359 67+, ooox, 0>2 o', seat: '0' }, { roles: '642315', record: '126, 237, 348, 459, 567, oox, 1268, 1247', seat: '8' }]) {
-      const b = spot(s.roles, s.record, s.seat);
+    const spots = [A8, { roles: '890651', record: '127, 237, 378', seat: '4' }, { roles: '376408', record: '123, 234, 345, 456, 135, ooo, 1356, 1357, 1584, 1359 67+, ooox, 0>2 o', seat: '0' }, { roles: '642315', record: '126, 237, 348, 459, 567, oox, 1268, 1247', seat: '8' }].map((x) => spot(x.roles, x.record, x.seat));
+    const more = Array.from({ length: 60 }, (_, i) => randomSpot((i + 1) * 104729, false, 1)).filter((x): x is BuiltScenario => x !== null).slice(0, 16);
+    for (const b of [...spots, ...more]) {
       const obs = observationOf(b);
       for (const t of NAMES) {
-        if (sent(b, t, { selfCheck: 0 }) === sent(b, t, ALL)) continue;
+        // 開、關用同一次抽籤比（練習房有的隊是抽的）。
+        const play = (over: Partial<AgentTuning>) => {
+          const agent = new HeuristicAgent(seatId(b.seat), undefined, undefined, { ...TABLES[t], ...over });
+          agent.onGameStart(buildReplayObservation(b.game, b.seat, { kind: 'team_select', proposal: 0 }));
+          return { agent, real: withSeededRandom('explain', () => agent.act(obs)) };
+        };
+        const off = play({ selfCheck: 0 }).real;
+        const { agent, real } = play(ALL);
+        if (off.type !== 'team_select' || real.type !== 'team_select' || same(off.teamIds, real.teamIds)) continue;
+        // 前向推理自己就挑了這一隊：不是這一步換的。
+        const first = agent.lastForward?.forward.last?.action;
+        if (first?.type === 'team_select' && same(first.teamIds, real.teamIds)) continue;
         seen++;
-        const agent = new HeuristicAgent(seatId(b.seat), undefined, undefined, { ...TABLES[t], ...ALL });
-        agent.onGameStart(buildReplayObservation(b.game, b.seat, { kind: 'team_select', proposal: 0 }));
-        const real = withSeededRandom('explain', () => agent.act(obs));
         const why = replayRule(explainSnapshot(obs, agent)!, agent, real);
-        expect(why?.mismatch, `${s.record} ${t}`).toBe(false);
-        expect(why?.rule, `${s.record} ${t}`).toContain('selfCheck');
+        expect(why?.mismatch, `${seatId(b.seat)} ${t}`).toBe(false);
+        expect(why?.rule, `${seatId(b.seat)} ${t}`).toContain('selfCheck');
         expect(why?.plain).not.toMatch(/機會|機率|幾成|姆指|我|%|％/);
       }
     }

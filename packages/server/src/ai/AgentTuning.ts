@@ -1513,13 +1513,6 @@ export interface AgentTuning extends ConsensusTuningRB {
    */
   assassinNeedTwo73: number;
   /**
-   * 第 74 回合（`Round74.ts`；情境題庫的派西類）：派西當隊長、第 2 局起，擬合讀法（`percivalRead39`）對「哪一根拇指是梅林」的信心低於這個門檻、
-   * 而且第 39 回合的計畫本來就不帶比較像梅林的那一根時，兩根拇指都不帶（Edward 10/14「派西沒資訊時預設不派拇指」延伸到第 2 局起；
-   * 整隊照派上一次成功的隊照舊可以）。硬擋拇指和不變量 INV-Pe2 衝突（同 `percivalCarry39=1`／`2`），要站長裁定才可以用；第 74 回合量尺 −0.19 ± 0.13，沒有採用。
-   * 0 = 關；只寫開關名稱不給值 = 0.6。
-   */
-  percivalNoInfo74: number;
-  /**
    * 第 74 回合（`Round74.ts`）：派西後驗裡兩根拇指誰是紅的比例＝後驗和擬合讀法（`percivalRead39`）在 log-odds 上的加權平均，這個值是讀法的權重
    * （1 = 第 40 回合的 `percivalRead39=1`）。0 = 關；只寫開關名稱不給值 = 0.5。**第 74 回合：三種真人桌用 0.25（`humanProfile.ts`），基準線 0。**
    */
@@ -2028,18 +2021,6 @@ export interface AgentTuning extends ConsensusTuningRB {
    */
   percivalFlowLead: number;
   /**
-   * 派西的五條線（2026-12-09，`PercivalLines.ts`；站長 12/09 回報派西打得差）：派西當隊長、第 2 局起，在「A 是梅林」「B 是梅林」兩個假設下算每一隊的成功率；
-   * 還沒分出來時越分不出來越取交集（兩根都不派、一好一壞的區域不碰），確定層判定或信心 ≥ τ 後只照梅林那一邊的世界挑隊（延伸梅林的資訊）。
-   * 值 = τ；0 = 關；只寫開關名稱 = 0.9。
-   */
-  percivalLines: number;
-  /** `percivalLines` 分出梅林之後，帶梅林的隊扣的分數 λ（梅林不能比派西更好認）。0 = 不扣。 */
-  percivalLinesHide: number;
-  /** `percivalLines` 讀拇指以外的人：外白 +1、內黑 −1，世界裡的紅照 exp(κ·分數) 傾斜；第 3 局起隊上有分數 ≥ 2 的人、成功率 < 0.35 時反對。值 = κ；0 = 關；只寫名稱 = 0.5。 */
-  percivalInformedRead: number;
-  /** `percivalLines` 第 2 局起不再整隊照派自己第一次的提議（原車＋1 也算；沒有別的隊時照舊）。0 = 關、1 = 開。 */
-  percivalLinesFresh: number;
-  /**
    * 派西 1-1 當隊長的派法（2026-12-10，`PercivalR1Lead.ts`，校正紀錄 `docs/ai/PERCIVAL_CALIBRATION.md`；Edward「當然是全套用」→ **預設開**）：
    * 10 人局、藍方派西、兩根姆指、第 1 局第 1 次提議。絕不派姆指；外灑（自己不上）基準 10%，兩根姆指都在下家 3 位 20%、都在上家 3 位 3%（Edward：姆指越早輪到派越常外灑）；
    * 下一個隊長（+1）、+4、+9 低權重；不同時派夾住同一根姆指的兩側鄰座；不外灑時偏好強者最常見的「自己＋+3＋+6」。0 = 關、1 = 開。
@@ -2074,6 +2055,26 @@ export interface AgentTuning extends ConsensusTuningRB {
    * 預設 31（全開）；1 = 只開第 3 局（2026-12-23 之前的派法，要退回就設 1）。量測見 `docs/ai/PERCIVAL_CALIBRATION.md` 最後一節。
    */
   percivalFlowLate: number;
+  /**
+   * 派西的站邊（`PercivalStance.ts`；#678，百科〈派西維爾〉wiki-176〈思考 SOP〉）：每次派隊先決定「A 是梅林／B 是梅林／還分不出來」，再照那個決定挑整隊。
+   * 位元：1 = 分不出來時照兩個世界裡比較差的那個挑、兩根都不帶，也不派「把拇指換成自己」的他那一隊（非帶一根不可時，派他那個世界最好的一整隊，他派過的也算）；2 = 分得出來時整隊照那個世界挑（強制局也是），
+   * 不照抄拇指派過、還沒成功的那一整隊（強制局帶著他時不限）；4 = 第 1、2 局的非強制提議也照這樣（沒有這一位時只有第 1、2 局的強制局、第 3 局以後）；
+   * 8 = 紅方兩勝：要兩張失敗、沒有別的隊差不多穩時可以兩根都帶，2:2 的強制局只比乾不乾淨（#602）；
+   * 16 = 第 4 局 1:2 的規則（`r4MatchPoint`）不套到梅林、派西模仿的公開忠臣視角（#599）。不分位元，有開就算：2:2 信不過這隊、信得過尾家時內黑留給他（`TailFirstVote.ts`）。0 = 關；預設 27（4 關著：自我對打有變差的跡象，等站長裁，見 `docs/ai/PERCIVAL_CALIBRATION.md`）。
+   */
+  percivalStance: number;
+  /** `percivalStance`：沒有可以比較的動作時，比較重的那邊到多少才算分得出來。真人牌譜 .60–.70 之間猜對率都是六成五、.70 以上才往上走；預設 0.65。 */
+  percivalStanceTau: number;
+  /**
+   * 派西在每個拇指世界裡讀其他人的派隊和外白（`belief/flowRead1210.ts` `PERCIVAL_LEADER_TERMS`；#591、#604 第 4 項、#692 第 3 項）：忠臣視角同一份讀法乘這個比例，
+   * 含第 3 局以後的洗尾、保尾。只在每個世界裡面重分配，誰是梅林的份量不變。0 = 關；預設 0.5。
+   */
+  percivalLeaderReads: number;
+  /**
+   * 派西怎麼讀兩個拇指世界。位元：1 = 拇指自己的動作照整局一起讀（一個人只有一位莫德雷德：他每次派錯的要是同一個紅；第 1、2 局的外白；只有自己當隊長挑隊時讀，投票不讀：投票也讀時第 3 局會放行有紅的隊，#710）；
+   * 2 = 忠臣做不到的派隊（照當時的任務結果一定藏著紅方）往紅讀；4 = 隊長視角（`viewpoint53`）不把拇指的派隊完整地再當梅林讀一次（`thumbSplitWeights`）。0 = 關；預設 7。
+   */
+  percivalWorldRead: number;
   /**
    * 2026-12-16 梅林忠臣視角（`MerlinLoyalView.ts`；Edward 2026-11-25「梅林學忠臣的意思是 在忠臣資訊視角內 可以派出的全沒拇指組合 但如果只用忠臣資訊一定會派到拇指
    * 那當然還是用能力避開」、2026-12-15「6忠臣怎麼可能鐵咬3」「極化的決策 又是正確的 要馬剛好賭對 要馬你就是能力者」）：梅林當隊長時，
@@ -2255,7 +2256,7 @@ export interface AgentTuning extends ConsensusTuningRB {
    * 2 = 自己反對過的隊不再派、背書過的人放得下四個壞人；4 = 好人已兩勝時先派公開紀錄說得通的隊。0 = 關。
    */
   selfCheck: number;
-  /** 2026-12-24 騎士的風格只能在差不多好的選項裡挑（`arena/knightAgent.ts`；#595、#678）：1 = 隊只從差不多穩的裡面挑、票只在接近門檻時改、湖只換差不多有用的人。0 = 關。 */
+  /** 2026-12-24 騎士的風格只能在差不多好的選項裡挑（`arena/knightAgent.ts`；#595、#678）：位元：1 = 隊只從差不多穩的裡面挑，2 = 票只在接近門檻時改，4 = 湖只換差不多有用的人。擂台混編拿三藍的局變少，預設 0 = 關。 */
   styleNearEqual: number;
 }
 
@@ -2521,7 +2522,6 @@ export const AGENT_TUNING_KEYS: readonly AgentTuningKey[] = [
   'mpOwnRead81Scope',
   'oberonNormalRate81',
   'assassinNeedTwo73',
-  'percivalNoInfo74',
   'thumbBlend74',
   'onTeamR4Key76',
   'onTeamR4Open76',
@@ -2693,14 +2693,14 @@ export const AGENT_TUNING_KEYS: readonly AgentTuningKey[] = [
   'flowRead1210',
   'percivalMerlinInfo',
   'percivalFlowLead',
-  'percivalLines',
-  'percivalLinesHide',
-  'percivalInformedRead',
-  'percivalLinesFresh',
   'percivalR1Seats',
   'r4MatchPoint',
   'lakeNoTwoFailTeam',
   'percivalFlowLate',
+  'percivalStance',
+  'percivalStanceTau',
+  'percivalLeaderReads',
+  'percivalWorldRead',
   'merlinLoyalView',
   'merlinLoyalBase',
   'merlinLoyalBaseR',
@@ -2992,7 +2992,6 @@ export const LEGACY_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   mpOwnRead81Scope: 0,
   oberonNormalRate81: 0,
   assassinNeedTwo73: 0,
-  percivalNoInfo74: 0,
   thumbBlend74: 0,
   onTeamR4Key76: 0,
   onTeamR4Open76: 0,
@@ -3166,14 +3165,14 @@ export const LEGACY_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   flowRead1210: 0,
   percivalMerlinInfo: 0,
   percivalFlowLead: 0,
-  percivalLines: 0,
-  percivalLinesHide: 0,
-  percivalInformedRead: 0,
-  percivalLinesFresh: 0,
   percivalR1Seats: 0,
   r4MatchPoint: 0,
   lakeNoTwoFailTeam: 0,
   percivalFlowLate: 0,
+  percivalStance: 0,
+  percivalStanceTau: 0,
+  percivalLeaderReads: 0,
+  percivalWorldRead: 0,
   merlinLoyalView: 0,
   merlinLoyalBase: 0,
   merlinLoyalBaseR: 0,
@@ -3624,7 +3623,6 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   mpOwnRead81Scope: 0,
   oberonNormalRate81: 0,
   assassinNeedTwo73: 0,
-  percivalNoInfo74: 0,
   thumbBlend74: 0,
   onTeamR4Key76: 0,
   onTeamR4Open76: 0,
@@ -3799,10 +3797,6 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   flowRead1210: 1, // Edward 2026-12-10「當然是全套用」「先照我的邏輯做 再看牌譜校正」（派西校正 Spot 2、Spot 3）
   percivalMerlinInfo: 1,
   percivalFlowLead: 63, // 2026-12-16 第七輪：再加 32 = 區間判斷法（PERCIVAL_CALIBRATION.md 第七輪；審查修正後重量：自對戰 4004 局 Δ −0.02pp [−0.69, +0.64] n.s.、真人重播派西派隊每個改到的 −0.51pp [−2.09, +1.04] n.s.）。之前 31 = 2026-12-15 第六輪：1 ＋ 先選一個世界 2 ＋ 忠臣視角的可派性 4 ＋ 公開資訊說得通的同分處理 8 ＋ 容錯高 16（PERCIVAL_CALIBRATION.md §Spot 3）
-  percivalLines: 0,
-  percivalLinesHide: 0,
-  percivalInformedRead: 0,
-  percivalLinesFresh: 0,
   percivalR1Seats: 1,
   r4MatchPoint: 3, // 紅方兩勝的第 4 局：忠臣隊長與好人投票照「最多一個不確定的人」（wiki-207 一、派票；wiki-206 4-5）
   lakeNoTwoFailTeam: 1, // 忠臣、派西不湖自己坐過的兩張失敗隊（wiki-147 十【邏輯】；wiki-206 2-5 推理表）
@@ -3821,6 +3815,10 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   leaderReads: 127,
   evidenceOnce: 55,
   percivalFlowLate: 31, // 派西兩個世界挑隊延伸到第 3～5 局（wiki-176 思考 SOP；紅方兩勝照 wiki-207 一只看開不開藍、第 4 局最多一個不確定的人）＋第 3 局起不看後驗有沒有被改到（8）＋派梅林照 θ 代價（16）；#590
+  percivalStance: 27, // 派西先決定信哪一根拇指、或還分不出來，再挑整隊；#678
+  percivalStanceTau: 0.65,
+  percivalLeaderReads: 0.5,
+  percivalWorldRead: 7,
   beliefLeadBlend: 0.5,
   goodBayesR4Mix: false,
   beliefRecursiveLeadScope: 2,
@@ -3840,6 +3838,7 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   lakeValue: 3, // 忠臣、梅林湖答案會改變下一隊的人；派完自己拿湖的忠臣尾家（強制局）連湖一起想（wiki-147、wiki-206；站長 12/23）。派西（位元 4）關
   // 百科的大原則先用（站長 12/16）；第 3 局在隊上（位元 4）量到反效果，先關。
   tailFirstVote: 3,
+  // 風格的守門（`styleNearEqual`）量過三藍變少，不開。
   selfCheck: 6, // 送出前再看一次：前後一致、好人兩勝時先派公開說得通的隊（#678；百科 wiki-90、207）；位元 1 量過變差，關
   styleNearEqual: 0,
   teamFloor: 15, // 最後送出的隊不能比自己算得最穩的隊差太多（#678；百科 wiki-207「這時派票求的是最穩」；站長 12/16 大原則先用）
@@ -4106,7 +4105,6 @@ export const AGENT_TUNING_ENV: Readonly<Record<AgentTuningKey, string>> = Object
   mpOwnRead81Scope: 'AVALON_TUNING_MP_OWN_READ_81_SCOPE',
   oberonNormalRate81: 'AVALON_TUNING_OBERON_NORMAL_RATE_81',
   assassinNeedTwo73: 'AVALON_TUNING_ASSASSIN_NEED_TWO_73',
-  percivalNoInfo74: 'AVALON_TUNING_PERCIVAL_NO_INFO_74',
   thumbBlend74: 'AVALON_TUNING_THUMB_BLEND_74',
   onTeamR4Key76: 'AVALON_TUNING_ON_TEAM_R4_KEY_76',
   onTeamR4Open76: 'AVALON_TUNING_ON_TEAM_R4_OPEN_76',
@@ -4278,14 +4276,14 @@ export const AGENT_TUNING_ENV: Readonly<Record<AgentTuningKey, string>> = Object
   flowRead1210: 'AVALON_TUNING_FLOW_READ_1210',
   percivalMerlinInfo: 'AVALON_TUNING_PERCIVAL_MERLIN_INFO',
   percivalFlowLead: 'AVALON_TUNING_PERCIVAL_FLOW_LEAD',
-  percivalLines: 'AVALON_TUNING_PERCIVAL_LINES',
-  percivalLinesHide: 'AVALON_TUNING_PERCIVAL_LINES_HIDE',
-  percivalInformedRead: 'AVALON_TUNING_PERCIVAL_INFORMED_READ',
-  percivalLinesFresh: 'AVALON_TUNING_PERCIVAL_LINES_FRESH',
   percivalR1Seats: 'AVALON_TUNING_PERCIVAL_R1_SEATS',
   r4MatchPoint: 'AVALON_TUNING_R4_MATCH_POINT',
   lakeNoTwoFailTeam: 'AVALON_TUNING_LAKE_NO_TWO_FAIL_TEAM',
   percivalFlowLate: 'AVALON_TUNING_PERCIVAL_FLOW_LATE',
+  percivalStance: 'AVALON_TUNING_PERCIVAL_STANCE',
+  percivalStanceTau: 'AVALON_TUNING_PERCIVAL_STANCE_TAU',
+  percivalLeaderReads: 'AVALON_TUNING_PERCIVAL_LEADER_READS',
+  percivalWorldRead: 'AVALON_TUNING_PERCIVAL_WORLD_READ',
   merlinLoyalView: 'AVALON_TUNING_MERLIN_LOYAL_VIEW',
   merlinLoyalBase: 'AVALON_TUNING_MERLIN_LOYAL_BASE',
   merlinLoyalBaseR: 'AVALON_TUNING_MERLIN_LOYAL_BASE_R',
@@ -4622,12 +4620,6 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     if (value !== 0 && value !== 1) throw new Error(`${name} needs 0 or 1, got "${raw}"`);
     return { [name]: value } as Partial<AgentTuning>;
   }
-  if (name === 'percivalLines' || name === 'percivalLinesHide' || name === 'percivalInformedRead' || name === 'percivalLinesFresh') {
-    const bare = { percivalLines: 0.9, percivalLinesHide: 0.03, percivalInformedRead: 0.5, percivalLinesFresh: 1 }[name];
-    const value = raw === undefined ? bare : Number.parseFloat(raw);
-    if (!Number.isFinite(value) || value < 0 || value > 1) throw new Error(`${name} needs a number in [0, 1], got "${raw}"`);
-    return { [name]: value } as Partial<AgentTuning>;
-  }
   if (name === 'vote40OnL') {
     const value = raw === undefined ? 0 : Number.parseFloat(raw);
     if (!Number.isFinite(value) || value < 0 || value > 1) throw new Error(`vote40OnL needs a number in [0, 1], got "${raw}"`);
@@ -4853,10 +4845,10 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     if (!Number.isFinite(value) || value < 0 || value > 7) throw new Error(`redR5Red71Scope needs 0–7, got "${raw}"`);
     return { redR5Red71Scope: value };
   }
-  if (name === 'percivalNoInfo74' || name === 'thumbBlend74') {
-    const value = raw === undefined ? (name === 'percivalNoInfo74' ? 0.6 : 0.5) : Number.parseFloat(raw);
+  if (name === 'thumbBlend74') {
+    const value = raw === undefined ? 0.5 : Number.parseFloat(raw);
     if (!Number.isFinite(value) || value < 0 || value > 1) throw new Error(`${name} needs 0–1, got "${raw}"`);
-    return name === 'percivalNoInfo74' ? { percivalNoInfo74: value } : { thumbBlend74: value };
+    return { thumbBlend74: value };
   }
   if (name === 'onTeamR4Key76' || name === 'onTeamR4Open76' || name === 'onTeamR4Soft76') {
     const hi = name === 'onTeamR4Soft76' ? 0.5 : 1;
@@ -5072,6 +5064,18 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
   if (name === 'r4MatchPoint' || name === 'lakeNoTwoFailTeam') {
     const value = raw === undefined ? (name === 'r4MatchPoint' ? 3 : 1) : /^[0-3]$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
     if (!Number.isInteger(value) || value < 0 || value > 3) throw new Error(`${name} needs 0–3 (bits), got "${raw}"`);
+    return { [name]: value } as Partial<AgentTuning>;
+  }
+  if (name === 'percivalStance' || name === 'percivalWorldRead') {
+    const max = name === 'percivalStance' ? 31 : 7;
+    const value = raw === undefined ? (name === 'percivalStance' ? 27 : 7) : /^[0-9]{1,2}$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
+    if (!Number.isInteger(value) || value < 0 || value > max) throw new Error(`${name} needs an integer 0–${max} (bits, see AgentTuning.ts), got "${raw}"`);
+    return { [name]: value } as Partial<AgentTuning>;
+  }
+  if (name === 'percivalStanceTau' || name === 'percivalLeaderReads') {
+    const [lo, bare] = name === 'percivalStanceTau' ? [0.5, 0.65] : [0, 0.5];
+    const value = raw === undefined ? bare : Number(raw);
+    if (!Number.isFinite(value) || value < lo || value > 1) throw new Error(`${name} needs a number in [${lo}, 1], got "${raw}"`);
     return { [name]: value } as Partial<AgentTuning>;
   }
   if (name === 'percivalFlowLate') {
