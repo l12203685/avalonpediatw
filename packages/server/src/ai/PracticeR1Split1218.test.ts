@@ -22,11 +22,11 @@ const hasAll = (team: readonly number[] | undefined, core: readonly number[]): b
 const SEEDS = ['', 'a', 'b', 'c', 'd'];
 
 describe('practice room: R1 team that rode along on a failed mission gets split (#RNJ9B5DRC)', () => {
-  it('practice rooms carry r1Split85=0.5 with scope 2 (any earlier failed mission, Merlin left out); plain human tables and the baseline stay 0', () => {
+  it('practice rooms carry r1Split85=0.5 with scope 10 (any earlier failed mission, Merlin left out; a leader who did not sit on the R1 team measures the split against the whole team); plain human tables and the baseline stay 0', () => {
     for (const type of ['weakHuman', 'avgHuman', 'strongHuman'] as const) {
       const p = overridesForTable(type, { practice: true });
       expect(p.r1Split85).toBe(0.5);
-      expect(p.r1Split85Scope).toBe(2);
+      expect(p.r1Split85Scope).toBe(10);
       expect(overridesForTable(type).r1Split85 ?? 0).toBe(0);
     }
     expect(DEFAULT_AGENT_TUNING.r1Split85).toBe(0);
@@ -60,16 +60,16 @@ describe('practice room: R1 team that rode along on a failed mission gets split 
   // 2026-12-19（#621 第三次審查）：每個動作只算一次（`loyalFlowView` 位元 32，預設 51）讓同一隊乾淨的機率整體低一點，拆開的隊剛好掉到隊長自己乾淨票的門檻
   // （`goodCleanVote` 0.3）下面，235、245 之後都照派整個第 1 局的隊。練習房改用在只算一次的尺度上校準過的門檻（`goodCleanVoteOnce` 0.29，
   // 真人 10 人局 11604 個忠臣票對齊投黑的票數），派隊的閘門和實際投票用同一個門檻。第 1 局的隊和第 2 局開紅那一隊多帶的人都換過，不是只有這一題。
-  // [第 1 局的隊, 第 2 局強制出任務多帶的人, 練習房派的隊]（main 在 235／245＋0 派 1345；只算一次之下 1234 比 1345 乾淨一點，也拆掉了 5 家）
+  // 2026-12-24（#678）：照派只算一份之後，「第 1 局的隊＋1」乾淨的機率從 0.69 掉到 0.43、拆開的隊從 0.34 掉到 0.27，絕對門檻（重新對齊後 0.28）又擋掉了
+  // 235＋0、245＋0、345＋0 這幾種。練習房改開 `r1Split85Scope` 位元 8：沒坐過那一隊的隊長拿整隊當尺，不再跟著後驗的尺度跑。
+  // [第 1 局的隊, 第 2 局強制出任務多帶的人, 練習房派的隊]
   const SPLITS: readonly [string, string, string][] = [
-    ['235', '0', '1234'], ['245', '0', '1234'], ['345', '0', '1456'],
+    ['235', '0', '1345'], ['245', '0', '1345'], ['345', '0', '1456'],
     ['235', '6', '1345'], ['235', '7', '1345'], ['235', '8', '1345'], ['235', '9', '1345'],
     ['245', '6', '1345'], ['245', '7', '1345'], ['245', '8', '1345'], ['245', '9', '1345'],
-    ['345', '7', '1456'], ['345', '8', '1456'], ['345', '9', '1456'],
+    ['345', '6', '1234'], ['345', '7', '1456'], ['345', '8', '1456'], ['345', '9', '1456'],
+    ['234', '7', '1345'], ['234', '8', '1345'],
   ];
-  // 還沒拆開的三種（main 會拆）：只算一次之下，每一個拆開的隊都在 0.29 下面（隊長自己會投反對），照派最乾淨的隊。
-  // 2026-12-23（#623）量過要不要再放寬：不比現在好，練習房照舊（`docs/ai/LOYAL_VIEW.md` §16）。放寬的開關是位元 8，測試在下面。
-  const KEPT: readonly [string, string][] = [['234', '7'], ['234', '8'], ['345', '6']];
   const R2x = (t: string, x: string): string[] => [...['6', '7', '8', '9', '0'].filter((y) => y !== x).map((y) => `${t}${y}`), `${t}${x}`, 'ooox'];
   const teamText = (team: readonly number[] | undefined): string => (team ?? []).map((n) => String(n % 10)).join('');
   /** 隊長（1 家）對自己派的隊投的票（同一個代理人、同一份局面，只換成投票階段）。 */
@@ -87,26 +87,23 @@ describe('practice room: R1 team that rode along on a failed mission gets split 
       expect({ t, x, vote: ownVote(built, practice(), want) }).toEqual({ t, x, vote: true });
       expect({ t, x, keeps: hasAll(answerScenario(built, { ...practice(), r1Split85: 0 }, '').team, core(t)) }).toEqual({ t, x, keeps: true });
     }
-    for (const [t, x] of KEPT) {
-      const built = buildScenario(fx('578096', [...R1(t), ...R2x(t, x)]));
-      expect({ t, x, keeps: hasAll(answerScenario(built, practice(), '').team, core(t)) }).toEqual({ t, x, keeps: true });
-    }
   }, 120_000);
 
-  // `r1Split85Scope` 位元 8（#623，`Round85.ts` `r1SplitBar85`；練習房沒開）：沒坐過第 1 局那一隊的隊長，拆開的隊拿整隊當尺。
-  const bit8 = (): AgentTuning => ({ ...practice(), r1Split85Scope: 10 });
+  // `r1Split85Scope` 位元 8（#623，`Round85.ts` `r1SplitBar85`；練習房 2026-12-24 起開）：沒坐過第 1 局那一隊的隊長，拆開的隊拿整隊當尺。
+  const bit8 = practice;
+  const absolute = (): AgentTuning => ({ ...practice(), r1Split85Scope: 2 });
   /** 隊長自己的投票規則（不是「隊長照樣贊成」那條）會不會反對這一隊。 */
   const ruleRejects = (built: ReturnType<typeof buildScenario>, team: string): boolean => {
     const obs = observationOf(built);
     return ownVoteRejects(bit8(), obs, [...team].map((c) => obs.allPlayerIds[(Number(c) || 10) - 1]));
   };
-  it('bit 8: the three kept cases split too, the other fourteen keep their team, and the leader\'s own vote rule and his vote accept every split', () => {
-    const RELATIVE: readonly [string, string, string][] = [['234', '7', '1345'], ['234', '8', '1345'], ['345', '6', '1234']];
-    for (const [t, x, want] of [...SPLITS, ...RELATIVE]) {
+  it('bit 8: the leader\'s own vote rule (not only the leader override) accepts every split; with the absolute cutoff only, 235／245／345＋0 would send the whole R1 team again', () => {
+    for (const [t, x, want] of SPLITS) {
       const built = buildScenario(fx('578096', [...R1(t), ...R2x(t, x)]));
       expect({ t, x, team: teamText(answerScenario(built, bit8(), '').team) }).toEqual({ t, x, team: want });
       expect({ t, x, vote: ownVote(built, bit8(), want), rejects: ruleRejects(built, want) }).toEqual({ t, x, vote: true, rejects: false });
     }
+    for (const t of ['235', '245', '345']) expect(hasAll(answerScenario(buildScenario(fx('578096', [...R1(t), ...R2x(t, '0')])), absolute(), '').team, core(t))).toBe(true);
   }, 120_000);
 
   // 練習房自我對打真的出現過的局面：0 家第 2 局後湖 1 家，說他是壞人。拆開的隊挑完就送出，沒照共識層的五格規則（偏紅不派）看過的話，
@@ -138,7 +135,7 @@ describe('practice room: R1 team that rode along on a failed mission gets split 
       const r2 = [...'678902345'].filter((y) => !t.includes(y) && y !== x).slice(0, 4).map((y) => `${t}${y}`);
       const [built, hidden] = [x, [...t].find((s) => s !== '1')].map((red) => buildScenario(fx([red, ...out.slice(0, 5)].join(''), [...R1(t), ...r2, `${t}${x}`, 'ooox'])));
       const team = teamText(answerScenario(built, bit8(), '').team);
-      const now = teamText(answerScenario(built, practice(), '').team);
+      const now = teamText(answerScenario(built, absolute(), '').team);
       const sameWhoeverIsRed = teamText(answerScenario(hidden, bit8(), '').team) === team;
       const vote = ownVote(built, bit8(), team);
       if (t.includes('1')) {

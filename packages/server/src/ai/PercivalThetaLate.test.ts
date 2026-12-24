@@ -49,6 +49,8 @@ vi.mock('./forward/RoleStrategy', async (orig) => {
 const T = (late: number, over: Partial<AgentTuning> = {}): AgentTuning => ({ ...DEFAULT_AGENT_TUNING, percivalFlowLate: late, ...over });
 /** 全開（預設）。 */
 const NEW = T(31);
+/** 這幾題的前提（哪一隊比較乾淨、派西的讀法改到後驗沒有）是照「一份證據只算一次」（`evidenceOnce`，#678）之前的後驗搭的：前提用這一份驗，派的隊照預設驗。 */
+const PRE = T(31, { evidenceOnce: 0 });
 /** #601 當時的預設：只有第 3 局照兩個世界。 */
 const OLD = T(1);
 const id = (c: string): string => (c === '0' ? 'P10' : `P${c}`);
@@ -408,11 +410,12 @@ describe('bit 8: from R3 the two-world pick no longer waits for "a thumb has led
   it('R3 1:1, neither thumb has led: without bit 8 the pick is skipped; with it Percival commits to a world and picks inside it', () => {
     const o = obsOf(S11, { kind: 'team', seat: '5' });
     expect(o.currentRound).toBe(3);
-    expect(flowReadFired(o, bayesOptionsOf(NEW))).toBe(false);
+    expect(flowReadFired(o, bayesOptionsOf(PRE))).toBe(false);
     expect(percivalFlowLeadApplies(NEW, o)).toBe(true);
-    expect(percivalFlowLeadRoute(T(7), o)).toBeNull();
-    expect(percivalFlowLeadRoute(T(23), o)).toBe('seat');
-    expect(percivalFlowLeadRoute(T(15), o)).toBe('worlds');
+    const pre = (late: number): AgentTuning => T(late, { evidenceOnce: 0 });
+    expect(percivalFlowLeadRoute(pre(7), o)).toBeNull();
+    expect(percivalFlowLeadRoute(pre(23), o)).toBe('seat');
+    expect(percivalFlowLeadRoute(pre(15), o)).toBe('worlds');
     expect(percivalFlowLeadRoute(NEW, o)).toBe('worlds');
     const p = percivalFlowPick(NEW, o)!;
     expect(p.worlds.onlyWin).toBe(false);
@@ -434,7 +437,7 @@ describe('bit 8: from R3 the two-world pick no longer waits for "a thumb has led
     // 整個代理人：就是這一隊；位元 8 關著（7）時不是從這裡來的。
     expect(teamOf(act(o, NEW))).toBe(seats(p.team));
     expect(teamOf(percivalFlowLeadTeam(NEW, o, select('1235'), { record: false }))).toBe(seats(p.team));
-    expect(teamOf(percivalFlowLeadTeam(T(7), o, select('1235'), { record: false }))).toBe('1235');
+    expect(teamOf(percivalFlowLeadTeam(pre(7), o, select('1235'), { record: false }))).toBe('1235');
     const txt = percivalFlowPlain(o, percivalFlowPick(NEW, o, { loyalView: true })!).plain;
     expect(txt).toContain('兩個世界');
     expect(txt).not.toMatch(PROB_WORDS);
@@ -567,12 +570,15 @@ describe('R5 2:2 (both sides on match point; wiki-207 三): two worlds, commit, 
     const max = Math.max(...all.map(clean));
     const noMerlin = Math.max(...all.filter((t) => !t.includes('P1')).map(clean));
     expect(noMerlin).toBeLessThan(max * PERCIVAL_DECIDING_NEAR);
-    expect(noMerlin).toBeGreaterThan(max * PERCIVAL_FLOW_MERLIN_SLOT);
+    const q = percivalFlowPick(PRE, o)!;
+    const was = legalTeams(o, q).map((t) => ({ t, c: q.scoreOf(t)!.clean[0] }));
+    expect(Math.max(...was.filter((x) => !x.t.includes('P1')).map((x) => x.c))).toBeGreaterThan(Math.max(...was.map((x) => x.c)) * PERCIVAL_FLOW_MERLIN_SLOT);
+    expect(q.team).toContain('P1');
     expect(p.team).toContain('P1');
     expect(clean(p.team)).toBeGreaterThanOrEqual(max * PERCIVAL_DECIDING_NEAR - 1e-9);
     expect(teamOf(act(o, NEW))).toBe(seats(p.team));
     expect(teamOf(act(o, OLD))).toContain('1');
-    const txt = percivalFlowPlain(o, percivalFlowPick(NEW, o, { loyalView: true })!).plain;
+    const txt = percivalFlowPlain(o, percivalFlowPick(PRE, o, { loyalView: true })!).plain;
     expect(txt).toContain('已經分出來');
     expect(txt).toContain('不帶他的隊沒有這隊穩');
     expect(txt).not.toContain('這隊還是最好');
@@ -619,7 +625,7 @@ describe('R5 2:2: a red mission loses for certain, so only teams about as clean 
     ['4, 5, 8, 9 and himself are proven good: not swapped for a team with an unproven seat just to keep Merlin off', { roles: '312604', record: ['189', '238', '345', '438', '519', 'oox', '6809', '7238', '8349', '9238', '0348', 'ooox', '0>1 x', '1489 4- 8- 9-', '2389 8- 9-', '3560 5- 0-', '4890', '5890', 'oooo', '1>2 x', '65890 7+', 'ooooo', '2>6 o', '75890 4+ 5-', '85690 0-', '95680 0-'] }, '0', '45890', true, false],
     ['a second proven team with Merlin on it', { roles: '479081', record: ['160', '239', '369', '439', '560', 'oox', '6237', '7236', '8267', '9237', '0239', 'ooxx', '0>3 x', '1568 5- 6- 8-', '2678 0+', '3267 2- 6-', '4726 0+', '5268', 'oooo', '3>2 o', '62578 3+ 4+ 9+ 0+', 'ooooo', '2>7 x', '71680 1- 6- 8-'] }, '8', '12568', true, false],
     ['the five who just passed R4 with no fail card: Merlin rides at no cost (θ = 1)', { roles: '201694', record: ['178', '270', '389', '427', '589', 'ooo', '6589', '7589', '8359', '9580', '0589', 'ooox', '0>5 o', '1589', '2589', '3789 8- 9-', '4589 5-', '5689', 'ooox', '5>6 x', '12689 8- 9- 0+', '74589 6+', 'ooooo', '6>1 o', '84579'] }, '9', '45789', false, true],
-    ['C6 would leave only near-certain losers: it picks among the clean teams instead', { roles: '603742', record: ['143', '247', '370', '478', '530', 'ooo', '6530', '7530', '8350', '9350', '0153', 'oooo', '0>1 x', '1357 5-', '2359 5-', '3458 5-', '4503', '5360', 'ooox', '1>3 x', '60458 4- 5- 8-', '72350 2-', '83570 5-', '93450 4- 5-', '03458', 'oooxx', '3>6 o', '12479 2- 4- 9-', '21459 2- 5- 9-', '36459 4- 5- 9-'] }, '4', '14589', false, false],
+    ['C6 would leave only near-certain losers: it picks among the clean teams instead', { roles: '603742', record: ['143', '247', '370', '478', '530', 'ooo', '6530', '7530', '8350', '9350', '0153', 'oooo', '0>1 x', '1357 5-', '2359 5-', '3458 5-', '4503', '5360', 'ooox', '1>3 x', '60458 4- 5- 8-', '72350 2-', '83570 5-', '93450 4- 5-', '03458', 'oooxx', '3>6 o', '12479 2- 4- 9-', '21459 2- 5- 9-', '36459 4- 5- 9-'] }, '4', '12459', false, false],
     ['C6 again, one world left', { roles: '652917', record: ['134', '205', '314', '489', '547', 'ooo', '6547', '7456', '8457', '9547', '0457', 'ooox', '0>4 o', '1245 4-', '2547 4-', '3457', '4679', '5647', 'ooxx', '4>1 o', '62149 1- 4-', '71340 3- 4- 0-', '81490 1- 0-', '91345 3- 4-', '01348', 'ooooo', '1>5 x'] }, '1', '13470', false, false],
   ];
   for (const [name, sc, seat, want, proven, repeats] of cases) {
@@ -719,7 +725,9 @@ describe('forced fifth proposal with red on two wins: a red mission loses for ce
       const whole = (t: readonly string[]): number => p.scoreOf(t)!.whole;
       const max = Math.max(...legalTeams(o, p).map(whole));
       // vouch 讓比較髒的隊分數比較高，但差的不是一點點。
-      expect(p.scoreOf(ids(dirtier))!.score).toBeGreaterThan(p.scoreOf(ids(want))!.score);
+      const q = percivalFlowPick(PRE, o, { loyalView: true })!;
+      expect(q.scoreOf(ids(dirtier))!.score).toBeGreaterThan(q.scoreOf(ids(want))!.score);
+      expect(seats(q.team)).toBe(want);
       expect(whole(ids(dirtier))).toBeLessThan(max - PERCIVAL_DECIDING_SAME);
       expect(whole(p.team)).toBeGreaterThanOrEqual(max >= 1 - 1e-9 ? 1 - 1e-9 : max - PERCIVAL_DECIDING_SAME);
       expect(seats(p.team)).toBe(want);
@@ -803,8 +811,8 @@ describe('R3 1:1, the two worlds weigh the same: no blind pick (wiki-176「分�
     expect(p.unsure).toBe(true);
     expect(p.committed).toBeNull();
     expect(p.kind).toBe('smooth');
-    expect(seats(p.team)).toBe('1345');
-    expect(teamOf(act(o, NEW))).toBe('1345');
+    expect(seats(p.team)).toBe('1346');
+    expect(teamOf(act(o, NEW))).toBe('1346');
     const txt = percivalFlowPlain(o, percivalFlowPick(NEW, o, { loyalView: true })!).plain;
     expect(txt).toContain('分不出誰是梅林就不賭');
     expect(txt).not.toMatch(PROB_WORDS);

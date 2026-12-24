@@ -28,6 +28,7 @@
  */
 import type { PlayerObservation, VoteRecord } from '../types';
 import { failCards, missionFailed } from '../missionFacts';
+import { contraOnce } from './voteReads';
 import { LOYAL_FLOW_TERMS, PERCIVAL_SELF_TERMS, loyalFlowItems, loyalFlowLogs, percivalLeaderVision, type LoyalFlowStrengths, type LoyalFlowTerm } from './loyalFlowView';
 
 /** 特徵（每個世界一個計數；強度 × 計數 = 對數權重）。順序固定：校正腳本和 `FLOW_1210` 都照這個順序。 */
@@ -579,10 +580,11 @@ export function percivalWorldWeights(
   st: LoyalFlowStrengths,
   twoFails: (round: number) => boolean,
   baseOf: (acts: ReadonlySet<string>) => (act: string) => readonly number[] | null,
+  evidenceOnce = 0,
 ): number[] | null {
   const thumbs = obs.knownWizards ?? [];
   const items = cfg.leader > 0
-    ? percivalLeaderVision(obs, loyalFlowItems(obs, FLOW_ROUNDS_1210, undefined, st, { reads1215: true, late: 7 })).filter((x) => PERCIVAL_LEADER_TERMS.includes(x.term)) : [];
+    ? contraOnce(percivalLeaderVision(obs, loyalFlowItems(obs, FLOW_ROUNDS_1210, undefined, st, { reads1215: true, late: 7 })).filter((x) => PERCIVAL_LEADER_TERMS.includes(x.term)), evidenceOnce, st) : [];
   const bad = cfg.impossible ? percivalImpossibleLeads(obs, twoFails).map(base.bitOf).filter((b) => b !== 0) : [];
   if (items.length === 0 && bad.length === 0) return null;
   const of = items.length > 0 ? baseOf(new Set(items.map((x) => x.act).filter((a): a is string => typeof a === 'string'))) : undefined;

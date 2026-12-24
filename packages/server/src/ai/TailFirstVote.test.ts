@@ -139,7 +139,9 @@ describe('投票先看尾家：百科的四種情況', () => {
     '2:2、尾家可信（%s桌）：派西信不過這隊就內黑留給尾家，不因為預測尾家也會派錯而放行；同隊的忠臣、梅林也內黑', (_n, type, practice) => {
       const table = overridesForTable(type, { practice });
       const seat: Seat = { me: '1', role: 'percival', thumbs: '36', lakes: CHAIN };
-      for (const team of ['41238', '41235', '41256', '41279']) expect(vote(game(TRUST_TAIL(team), seat), table), team).toBe(false);
+      for (const team of ['41238', '41235', '41256', '41279']) expect(vote(game(TRUST_TAIL(team), seat), { ...table, ...PERCIVAL_STANCE_OFF }), team).toBe(false);
+      // 站邊（#678）之後派西信 3 是梅林：3 自己派過 345，4 只會是好人或莫德雷德，所以 41235 沒那麼可疑；只有強桌因此照正常票放行。
+      for (const team of ['41238', '41235', '41256', '41279']) expect(vote(game(TRUST_TAIL(team), seat), table), team).toBe(type === 'strongHuman' && team === '41235');
       const o = game(TRUST_TAIL('41238'), seat);
       expect(tailFirstVote({ ...DEFAULT_AGENT_TUNING, ...table }, o)).toMatchObject({ vote: false, why: 'trustTail' });
       const { choice } = explainTeamVote(o, false, agent(o, table)).plain!;
@@ -149,8 +151,8 @@ describe('投票先看尾家：百科的四種情況', () => {
       expect(vote(game(TRUST_TAIL('41238'), { me: '3', role: 'merlin', sees: '678', lakes: CHAIN }), table)).toBe(false);
     });
 
-  // 站邊（`percivalStance`，#678）之後派西讀這個尾家比較確定，理由變成一般的保尾；關掉站邊時仍走「幾乎一定失敗」那一條。票一樣。
-  it.each([['預設', {}, 'keepTail'], ['站邊關著', PERCIVAL_STANCE_OFF, 'lostNow']] as const)('2:2、尾家可信（機器人桌，%s）：這隊幾乎一定失敗時內黑留給尾家', (_n, ov, why) => {
+  // 2026-12-24 照派只算一份（`evidenceOnce`）之後，機器人桌的派西也信得過尾家，和真人桌一樣保尾；兩樣都照原本的讀法時走「幾乎一定失敗」那一條。票一樣。
+  it.each([['預設', {}, 'trustTail'], ['站邊、照派打折關著', { ...PERCIVAL_STANCE_OFF, evidenceOnce: 0 }, 'lostNow']] as const)('2:2、尾家可信（機器人桌，%s）：這隊幾乎一定失敗時內黑留給尾家', (_n, ov, why) => {
     const seat: Seat = { me: '1', role: 'percival', thumbs: '36', lakes: CHAIN };
     const o = game(TRUST_TAIL('41238'), seat);
     expect(tailFirstVote({ ...DEFAULT_AGENT_TUNING, ...ov }, o)).toMatchObject({ vote: false, why });
@@ -237,7 +239,8 @@ describe('投票先看尾家：自己的派票、梅林、範圍', () => {
 
   it('後面只剩確定是紅的隊長：等下去算輸', () => {
     const r = tailFirstRead(DEFAULT_AGENT_TUNING, game(ONLY_REDS_LEFT, { me: '0', lakes: [[2, '0', '1', 'good']] }))!;
-    expect(r.later.map((l) => l.red)).toEqual([1, 1]);
+    expect(r.later).toHaveLength(2);
+    for (const l of r.later) expect(l.red).toBeCloseTo(1, 12);
     expect([r.wait, r.only]).toEqual([0, true]);
   });
 

@@ -33,7 +33,9 @@ const DEFAULT: AgentTuning = { ...DEFAULT_AGENT_TUNING };
  * 所以只在這幾個測試把 `loyalFlowView` 釘成 0，讓局面的前提照舊成立；規則本身沒有改。
  * 第 3 局起好人的票現在由 `tailFirstVote`（#678）決定、五格規則整個讓開；這幾題驗的是五格規則自己的豁免，所以一起釘成 0。
  */
-const FLOW0: AgentTuning = { ...DEFAULT_AGENT_TUNING, loyalFlowView: 0, tailFirstVote: 0 };
+const FLOW0: AgentTuning = { ...DEFAULT_AGENT_TUNING, loyalFlowView: 0, evidenceOnce: 0, tailFirstVote: 0 };
+/** 2026-12-24 一份證據只算一次（`evidenceOnce`，#678）同樣會移動後驗：S1 的 0 家照樣退回中立，但最乾淨的隊換了人；派隊的逐字比對照這個設定驗。 */
+const EACH: AgentTuning = { ...DEFAULT_AGENT_TUNING, evidenceOnce: 0 };
 const SEEDS = ['s1', 's2', 's3', 's4'];
 /**
  * 遊戲 B 的第 4 局、S1 都是 1:2（紅方兩勝、這局要兩張失敗）。2026-12-14 起忠臣在這一格照「最多一個不確定的人」挑隊（`r4MatchPoint`，
@@ -163,7 +165,7 @@ describe('不該受影響的局面', () => {
     const obs = obsOf('682019', rec, { kind: 'team', seat: '4' });
     expect(obs.myRole).toBe('loyal');
     expect(binOf(DEFAULT, obs, 'P10')).toBe('neutral');
-    for (const t of teams('682019', rec, '4', MP0(DEFAULT))) expect(t).toBe('03457');
+    for (const t of teams('682019', rec, '4', MP0(EACH))) expect(t).toBe('03457');
   });
   it('S2（3568 全成功）：0 的後驗更高，留在偏紅，4 家照樣派 34568', () => {
     const rec = [...S_PRE, 'oooo'];

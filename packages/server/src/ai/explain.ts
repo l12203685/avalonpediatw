@@ -58,7 +58,7 @@ import {
   plainScored, plainSeat, plainSeatFacts, plainSeats, plainSecondProposal, plainTeamCompare, plainTeamSteps, readBasis, seesAllies, teamStepLabels, unknownTeamSteps,
   voteKindTxt,
 } from './explainPlain';
-import { BayesEvidence, certaintyDrivers, eventZh, type EvidenceEvent } from './explainEvidence';
+import { BayesEvidence, certaintyDrivers, driversSuffice, eventZh, type EvidenceEvent } from './explainEvidence';
 import { flowReadFor, flowTailZh, type SeatLean } from './explainFlow';
 import { offTeamR5NoWhite, onTeamRedsRead, onTeamRuleVote, r1Appearances } from './BlueRound33';
 import { teamSafeMinReds } from './GoodCleanVote';
@@ -1260,7 +1260,12 @@ export function voteEvidence(
       const p = evv.teamRedsAtLeast(team, k);
       if (!approve && p >= 0.999) {
         const reds = k >= 2 ? `至少${n}個紅` : '紅';
-        return [evv.provenTeam(team, k) === 'red'
+        const proven = evv.provenTeam(team, k) === 'red';
+        // 少了哪一件就推不出來，而且光靠這幾件就推得出來的，全部列出來（其他紀錄也讓它不放心這隊時，拿掉那一件後驗動得不多，上面找不到）；
+        // 還要靠別的事才推得出來時不列，免得把不完整的清單說成【邏輯】。
+        const by = proven ? certaintyDrivers(obs, team, k) ?? [] : [];
+        if (driversSuffice(obs, team, k, by)) return [`照${readBasis(obs)}推得出這隊一定有${reds}：${by.map((e) => eventZh(obs, e).replace(/【邏輯】$/, '')).join('、')}【邏輯】`];
+        return [proven
           ? `照${readBasis(obs)}推得出這隊一定有${reds}${alone('（不只靠一件事）')}【邏輯】`
           : `照它讀的紀錄，這隊幾乎一定有${reds}${alone('（不是單靠哪一件事）')}【經驗】`];
       }
@@ -1295,7 +1300,7 @@ export function voteEvidence(
     if (evs === null) return [];
     if (evs.length === 0) return ['少了哪一件紀錄都還推得出來【邏輯】'];
     // 整句最後已經標【邏輯】，引用的事自己帶的那個標記拿掉（湖到它自己、宣告壞人＝持湖者說謊）。
-    const shown = evs.slice(0, 2).map((e) => eventZh(obs, e).replace(/【邏輯】$/, ''));
+    const shown = evs.map((e) => eventZh(obs, e).replace(/【邏輯】$/, ''));
     return [`推得出來靠的是${shown.join('、')}：少了${shown.length > 1 ? '其中任何一件' : '這件事'}就推不出來【邏輯】`];
   }
   if (LAKE_VOTE.test(path)) {

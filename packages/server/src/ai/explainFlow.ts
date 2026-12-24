@@ -10,7 +10,8 @@
  * 換不乾淨的（之後有人改了說明的格式）就不寫，不把代號露給玩家。
  */
 import type { PlayerObservation, VoteRecord } from './types';
-import { loyalFlowReadItems, type BayesOptions } from './belief/BayesBelief';
+import { evidenceReadsOf, loyalFlowReadItems, type BayesOptions } from './belief/BayesBelief';
+import type { VoteRead } from './belief/voteReads';
 import { loyalFlowStrengthsOf, loyalFlowViewApplies, percivalReadsOnlyApplies, type LoyalFlowItem } from './belief/loyalFlowView';
 
 /** 一項讀法的白話：誰的動作（`actor`「4家」）、讀成什麼（`text`，不含主詞）；`whole` = 本來就是整句的（拇指世界的一致性讀法）。 */
@@ -118,12 +119,12 @@ const ITEMS = new WeakMap<PlayerObservation, Map<string, LoyalFlowItem[]>>();
 function itemsFor(obs: PlayerObservation, opts: Readonly<BayesOptions>): LoyalFlowItem[] {
   const cfg = opts.loyalFlow;
   if (!cfg || !(loyalFlowViewApplies(cfg, obs) || percivalReadsOnlyApplies(cfg, obs))) return [];
-  const key = `${cfg.phases}|${cfg.maxRound}|${cfg.strengths ? JSON.stringify(cfg.strengths) : ''}`;
+  const key = `${opts.evidenceOnce ?? 0}|${cfg.phases}|${cfg.maxRound}|${cfg.strengths ? JSON.stringify(cfg.strengths) : ''}`;
   let store = ITEMS.get(obs);
   if (!store) { store = new Map(); ITEMS.set(obs, store); }
   let items = store.get(key);
   if (!items) {
-    try { items = loyalFlowReadItems(obs, cfg); } catch { items = []; }
+    try { items = loyalFlowReadItems(obs, cfg, opts.evidenceOnce); } catch { items = []; }
     store.set(key, items);
   }
   return items;
@@ -135,6 +136,18 @@ function itemsFor(obs: PlayerObservation, opts: Readonly<BayesOptions>): LoyalFl
  * 隊長自己那一張票沒有讀法：資訊流只讀別人的外白，掛在隊長名下的都是他的派法。
  */
 export function flowReadFor(
+  obs: PlayerObservation,
+  opts: Readonly<BayesOptions>,
+  v: Pick<VoteRecord, 'round' | 'attempt' | 'leader'>,
+  voter: string | undefined,
+  id: string,
+  up: boolean,
+  lean: SeatLean,
+): FlowRead | null {
+  return flowHit(obs, opts, v, voter, id, up, lean) ?? evidenceHit(obs, opts, v, voter, id, up);
+}
+
+function flowHit(
   obs: PlayerObservation,
   opts: Readonly<BayesOptions>,
   v: Pick<VoteRecord, 'round' | 'attempt' | 'leader'>,
@@ -162,6 +175,47 @@ export function flowReadFor(
     if (r) return because(obs, items, x, r);
   }
   return null;
+}
+
+const VOTE_READ_ITEMS = new WeakMap<PlayerObservation, Map<number, VoteRead[]>>();
+
+/** 黑白球、鐵咬的讀法（`belief/voteReads.ts`）裡，那個動作真的讓 `id` 更可疑（更放心）的那一項。 */
+function evidenceHit(
+  obs: PlayerObservation,
+  opts: Readonly<BayesOptions>,
+  v: Pick<VoteRecord, 'round' | 'attempt' | 'leader'>,
+  voter: string | undefined,
+  id: string,
+  up: boolean,
+): FlowRead | null {
+  const bits = opts.evidenceOnce ?? 0;
+  if (bits === 0) return null;
+  let store = VOTE_READ_ITEMS.get(obs);
+  if (!store) { store = new Map(); VOTE_READ_ITEMS.set(obs, store); }
+  let reads = store.get(bits);
+  if (!reads) {
+    try { reads = evidenceReadsOf(obs, opts); } catch { reads = []; }
+    store.set(bits, reads);
+  }
+  const tag = `${v.round}-${v.attempt}`;
+  const x = reads
+    .filter((r) => r.tag === tag && (voter === undefined || r.actor === voter) && r.ids.includes(id) && (r.not !== true) === up)
+    .sort((a, b) => b.k / b.ids.length - a.k / a.ids.length)[0];
+  const seats = x?.ids.map((y) => seatDigit(obs, y)).join('、');
+  const text = x && voteReadZh(x.kind, `${seats}家`);
+  return text ? { actor: `${seatDigit(obs, x.actor)}家`, text } : null;
+}
+
+function voteReadZh(kind: VoteRead['kind'], seats: string): string | null {
+  switch (kind) {
+    case 'bite': return `任務失敗後只換掉 ${seats}，等於指他是紅方`;
+    case 'trustOne': return `兩張失敗之後只留下 ${seats}，等於信他`;
+    case 'insideDrop': return `自己也在失敗的那一隊，回頭先放掉 ${seats}`;
+    case 'whiteTail': case 'whiteLater': return `外白，等於不放心後面派隊的 ${seats}`;
+    case 'exposed': return '已經確定是紅方還外白，這一隊比較可能有他的隊友';
+    case 'lone': return `全隊只有這一票反對，可能看得到 ${seats} 是紅方`;
+    default: return null;
+  }
 }
 
 /**
