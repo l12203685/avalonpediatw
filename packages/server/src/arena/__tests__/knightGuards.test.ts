@@ -180,11 +180,13 @@ describe('藍方聽牌時只有自己證得出來的外白 — residualBlueVote�
     if (a.type !== 'team_vote') throw new Error(a.type);
     return a.vote;
   };
+  // 2026-12-24 `evidenceOnce`（#678）開著時，10 人那一格同座位的忠臣自己就會贊成（Realism91.test 有驗），前提不成立；這裡驗的是位元 1，照原本的讀法。
+  const EACH = { evidenceOnce: 0 };
   const engineVote = (o: PlayerObservation, rules488: number, style: Partial<typeof DEFAULT_AGENT_TUNING> = {}): boolean =>
-    act(new HeuristicAgent(o.myPlayerId, undefined, undefined, { ...DEFAULT_AGENT_TUNING, ...style, rules488 }), o);
+    act(new HeuristicAgent(o.myPlayerId, undefined, undefined, { ...DEFAULT_AGENT_TUNING, ...EACH, ...style, rules488 }), o);
   /** `layer`：沒有心情（殘差層）、溫度高的心情（`moodAct` 的票）、改用簡單判斷（`shallowAction`，簡單判斷也照 `wants`）。 */
   const knightVote = (o: PlayerObservation, rules488: number, layer: 'residual' | 'mood' | 'shallow', wants: (o: PlayerObservation) => boolean): boolean => {
-    const k = knight(o.myPlayerId, voting(wants), { rules488 });
+    const k = knight(o.myPlayerId, voting(wants), { ...EACH, rules488 });
     if (layer !== 'residual') {
       Object.assign(k as unknown as Record<string, unknown>, {
         moodRand: () => 0.5,

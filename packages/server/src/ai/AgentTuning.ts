@@ -1360,20 +1360,6 @@ export interface AgentTuning extends ConsensusTuningRB {
    */
   viewpoint53: number;
   /**
-   * 第 55 回合（站長 2026-11-19「第二局的任務結果資訊 跟第一局任務結果資訊要合起來看」；`BayesBelief` 的 `copyWeight55`）：藍方座位讀紀錄時，
-   * 被否決、非強制、隊伍整隊包含最近一次乾淨成功任務隊的提議（照派／複製那一隊）以權重 1 − d 讀（提議與它的票）：大家都照派同一隊不等於那麼多個獨立的背書。
-   * d = 這個值（0 = 關，1 = 完全不讀）。真人局失敗過的照派第 3 局：後驗說 S 有紅 46.8%、真相 59.6%；拿掉這些提議 59.8%（第 55 回合）。
-   */
-  copyDiscount55: number;
-  /**
-   * 第 55b 回合（`BayesBelief.copyRepeatWeight55b`）：同一個成功隊被照派的提議，第一個照常讀，第二個起以權重 1 − d 讀（提議與票）。d = 這個值，0 = 關。
-   */
-  copyRepeat55b: number;
-  /**
-   * 第 55b 回合（`BayesBelief.copyFreq55b`、`COPY_FREQ_55B`）：照派的提議的「提議」項改用真人照派頻率（隊長陣營 × 被照派的隊其他人有沒有紅 × 第 2 局／第 3 局起）；票照常讀。0 = 關，1 = 開。
-   */
-  copyFreq55b: number;
-  /**
    * 第 56 回合（`Round56.ts`）：任務結果合起來看——忠臣／派西當隊長、已經有任務結果時，只用「遊戲規則＋任務結果＋湖＋自己的視野」的後驗
    * （不讀任何提議與票）算每一隊沒有紅的機率 M；機器人原本的隊 M 低於最高的 κ 倍時，換成 M ≥ κ × 最高 的隊裡自己完整後驗最乾淨的一隊（閘門與自己的票照舊）。
    * 值 = κ（0 = 關）。
@@ -1950,12 +1936,6 @@ export interface AgentTuning extends ConsensusTuningRB {
   innerBlackEvGate63: number;
   /** 第 63 回合 `innerBlackEvGate63` 的做法（位元）：1 = 只在原本的門檻也要內黑時才看（只會把內黑改成贊成；0 = 照提案取代門檻）；2 = 否決後的期望取之後每一任隊長的最大值（0 = 只看尾家，照提案）。 */
   innerBlackEvGate63Mode: number;
-  /**
-   * 第 63 回合（Gemini 第二意見 G2 `loyalCopyCap`）：藍方座位的讀法，一個提議整隊包含前面 k − 1 個（別的隊長的）提議的整隊時，它的派隊概似乘 1/√k。
-   * 1 = 只在隊長是藍方的世界（照提案：紅方隊長保留完整權重）；2 = 每個世界。投票照讀。0 = 關。
-   * 基準線的 V3P（`viewpoint53`）投票時用隊長視角取代一般的派隊概似、派隊時走遞迴讀人，所以只有不讀隊長視角的真人桌讀法用得到。第 63 回合：不採用（docs/ai/optimization_loop.md 第 63 回合）。
-   */
-  loyalCopyCap63: number;
   /** 第 40 回合（藍方座位的讀法；lp39 BL-cal）：別人的湖的宣告在後驗裡的份量取這個次方（持湖者是紅的世界要付的宣告概似 log 乘上這個值；< 1 = 持湖者不會因為持湖、宣告而被讀得那麼藍）。真人局持湖者的後驗偏藍：第 1 湖說 0.11／0.27／0.42／0.73 時實際是紅 16／35／47／65%。0 = 1（原本）。只給藍方座位（紅方座位、紅方推想別人的視角、遞迴讀人第 0 層不用）。 */
   beliefLakeCal40: number;
   /** 第 40 回合（派西在隊上、隊上只有一根拇指，第 3–5 局；lp39 PV-V2／PV-V3）：1 = 只有比較像梅林的那一根在隊上 → 贊成（第 3–4 局；公開邏輯證明一定會失敗時除外；比較不像梅林的那一根當隊長時照原本的準則；第 5 局照原本的準則：真人在第 5 局內黑 45%，第 1 關在這一格變差）；2 = 只有比較不像梅林的那一根在隊上 → 讀法信心 ≥ 0.9 而且不是整隊照派上一次成功的隊才內黑，否則贊成；3 = 兩條都開。0 = 關。 */
@@ -2144,6 +2124,18 @@ export interface AgentTuning extends ConsensusTuningRB {
    * 2、4 要有 1 才有作用。每個動作仍然只算一次（`loyalFlowView` 位元 32：同一層＋跨層 `baseActLogs`）。0 = 關（只讀第 1–2 局，和 2026-12-23 之前逐位元相同）。**預設 7**。
    */
   loyalFlowLate: number;
+  /**
+   * 2026-12-24 一份證據只算一次（#678；`belief/voteReads.ts`、`docs/ai/LOYAL_VIEW.md` §19）。只有好人座位的信念讀，三種桌都開；位元 1 任何人數，其他只在 10 人局。位元：
+   * 1 = 照派：同一個核心（同一支隊，或同樣那幾個人只換一個）第 k 次提議、和它的正常票只算 1／√k 份；照派剛開過全藍的隊再乘 0.25；
+   *     隊長自己坐過失敗任務或持過湖，他第一次派這個核心算滿一份。取代 `copyDiscount55`、`copyRepeat55b`、`copyFreq55b`、`loyalCopyCap63`；
+   * 2 = 任務失敗之後每個人第一次派隊：一張失敗的鐵咬 → 被咬的人偏紅（咬人的人自己不變）；兩張失敗只帶其中一個 → 信那一個；坐過那一隊的人先放掉誰；
+   * 4 = 外白：說的是還沒派隊的人（第 1–2 局只說尾家），被結果點名的人不算（好幾個人外白推出一支失敗的隊照舊每一張外白各讀一次，合成一個團體事實試過、比較不準，§19）；
+   * 8（預設關）= 只有機器人桌：第 3 局起被否決的隊，正常票 0 份、反常票照這個人自己平常怎麼投打折。自我對打 4,004 局藍方勝 −2.97 ± 1.18 個百分點；
+   * 16 = 同一個人前後矛盾只算最重的一次；
+   * 32 = 唯一一張反對票對著大家都帶的人；已經確定的紅外白 → 隊上可能有隊友。
+   * 0 = 關。
+   */
+  evidenceOnce: number;
   /**
    * 第 36 回合：`beliefLeadRecursive` 適用的挑隊，遞迴後驗和第 0 層後驗的世界權重混合（λ·遞迴 ＋ (1 − λ)·第 0 層）；0 = 關（只用遞迴後驗）。\n挑出來的隊留在現行的附近，只往遞迴讀法傾斜（第 35 回合 `LR1s2`：強者點的全藍上升、但逐點一致掉）。
    * **第 36 回合預設 0.5**，和 `beliefLeadRecursive=1`、`beliefRecursiveLeadScope=2` 一起（只在第 1 局失敗之後的第 2 局；三組 6000 組合併 +0.98 [+0.70, +1.27]，
@@ -2463,9 +2455,6 @@ export const AGENT_TUNING_KEYS: readonly AgentTuningKey[] = [
   'failedReuse54',
   'exactPick53',
   'viewpoint53',
-  'copyDiscount55',
-  'copyRepeat55b',
-  'copyFreq55b',
   'missionJoint56',
   'goLike56',
   'missionRole56',
@@ -2653,7 +2642,6 @@ export const AGENT_TUNING_KEYS: readonly AgentTuningKey[] = [
   'merlinEvTemp88',
   'innerBlackEvGate63',
   'innerBlackEvGate63Mode',
-  'loyalCopyCap63',
   'beliefLakeCal40',
   'percivalThumbVote40',
   'vote40TailM',
@@ -2696,6 +2684,7 @@ export const AGENT_TUNING_KEYS: readonly AgentTuningKey[] = [
   'merlinLoyalBaseR',
   'loyalInterval',
   'loyalFlowLate',
+  'evidenceOnce',
   'beliefLeadBlend',
   'goodBayesR4Mix',
   'beliefRecursiveLeadScope',
@@ -2933,9 +2922,6 @@ export const LEGACY_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   failedReuse54: 0,
   exactPick53: 0,
   viewpoint53: 0,
-  copyDiscount55: 0,
-  copyRepeat55b: 0,
-  copyFreq55b: 0,
   missionJoint56: 0,
   goLike56: 0,
   missionRole56: 0,
@@ -3125,7 +3111,6 @@ export const LEGACY_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   merlinEvTemp88: 0,
   innerBlackEvGate63: 0,
   innerBlackEvGate63Mode: 0,
-  loyalCopyCap63: 0,
   beliefLakeCal40: 0,
   percivalThumbVote40: 0,
   vote40TailM: 0,
@@ -3168,6 +3153,7 @@ export const LEGACY_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   merlinLoyalBaseR: 0,
   loyalInterval: 0,
   loyalFlowLate: 0,
+  evidenceOnce: 0,
   beliefLeadBlend: 0,
   goodBayesR4Mix: false,
   beliefRecursiveLeadScope: 0,
@@ -3560,9 +3546,6 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   failedReuse54: 0,
   exactPick53: 3, // 2026-12-23: a loyal leader's team → a clearly cleaner one of its own posterior, past the owner-ruled steps (LOYAL_VIEW.md §17)
   viewpoint53: 3, // round 53b V3P, adopted by the site owner 2026-11-20 (勝率優先; confirmed on the current defaults in round 56b)
-  copyDiscount55: 0,
-  copyRepeat55b: 0,
-  copyFreq55b: 0,
   missionJoint56: 0,
   goLike56: 0,
   missionRole56: 0,
@@ -3757,7 +3740,6 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   merlinEvTemp88: 0,
   innerBlackEvGate63: 0,
   innerBlackEvGate63Mode: 0,
-  loyalCopyCap63: 0,
   beliefLakeCal40: 0,
   percivalThumbVote40: 0,
   vote40TailM: 0,
@@ -3805,6 +3787,7 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   loyalInterval: 3,
   // 2026-12-23 忠臣讀第 3 局以後的派票與投票（#589；LOYAL_VIEW.md §18）：7 = 第 3–5 局的提議與外白 ＋ 強制局的隊長 ＋ 洗尾／保尾。照百科的讀法預設開，量測照實記錄。
   loyalFlowLate: 7,
+  evidenceOnce: 55,
   percivalFlowLate: 31, // 派西兩個世界挑隊延伸到第 3～5 局（wiki-176 思考 SOP；紅方兩勝照 wiki-207 一只看開不開藍、第 4 局最多一個不確定的人）＋第 3 局起不看後驗有沒有被改到（8）＋派梅林照 θ 代價（16）；#590
   beliefLeadBlend: 0.5,
   goodBayesR4Mix: false,
@@ -4044,9 +4027,6 @@ export const AGENT_TUNING_ENV: Readonly<Record<AgentTuningKey, string>> = Object
   failedReuse54: 'AVALON_TUNING_FAILED_REUSE_54',
   exactPick53: 'AVALON_TUNING_EXACT_PICK_53',
   viewpoint53: 'AVALON_TUNING_VIEWPOINT_53',
-  copyDiscount55: 'AVALON_TUNING_COPY_DISCOUNT_55',
-  copyRepeat55b: 'AVALON_TUNING_COPY_REPEAT_55B',
-  copyFreq55b: 'AVALON_TUNING_COPY_FREQ_55B',
   missionJoint56: 'AVALON_TUNING_MISSION_JOINT_56',
   goLike56: 'AVALON_TUNING_GO_LIKE_56',
   missionRole56: 'AVALON_TUNING_MISSION_ROLE_56',
@@ -4234,7 +4214,6 @@ export const AGENT_TUNING_ENV: Readonly<Record<AgentTuningKey, string>> = Object
   merlinEvTemp88: 'AVALON_TUNING_MERLIN_EV_TEMP_88',
   innerBlackEvGate63: 'AVALON_TUNING_INNER_BLACK_EV_GATE_63',
   innerBlackEvGate63Mode: 'AVALON_TUNING_INNER_BLACK_EV_GATE_63_MODE',
-  loyalCopyCap63: 'AVALON_TUNING_LOYAL_COPY_CAP_63',
   beliefLakeCal40: 'AVALON_TUNING_BELIEF_LAKE_CAL_40',
   percivalThumbVote40: 'AVALON_TUNING_PERCIVAL_THUMB_VOTE_40',
   vote40TailM: 'AVALON_TUNING_VOTE40_TAIL_M',
@@ -4277,6 +4256,7 @@ export const AGENT_TUNING_ENV: Readonly<Record<AgentTuningKey, string>> = Object
   merlinLoyalBaseR: 'AVALON_TUNING_MERLIN_LOYAL_BASE_R',
   loyalInterval: 'AVALON_TUNING_LOYAL_INTERVAL',
   loyalFlowLate: 'AVALON_TUNING_LOYAL_FLOW_LATE',
+  evidenceOnce: 'AVALON_TUNING_EVIDENCE_ONCE',
   beliefLeadBlend: 'AVALON_TUNING_BELIEF_LEAD_BLEND',
   goodBayesR4Mix: 'AVALON_TUNING_GOOD_BAYES_R4_MIX',
   beliefRecursiveLeadScope: 'AVALON_TUNING_BELIEF_RECURSIVE_LEAD_SCOPE',
@@ -4734,11 +4714,6 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     if (!Number.isInteger(value) || value < 0 || value > 15) throw new Error(`leaderOppVote51 needs 0–15, got "${raw}"`);
     return { leaderOppVote51: value };
   }
-  if (name === 'copyRepeat55b') {
-    const value = raw === undefined ? 1 : Number.parseFloat(raw);
-    if (!Number.isFinite(value) || value < 0 || value > 1) throw new Error(`copyRepeat55b needs a number in [0, 1], got "${raw}"`);
-    return { copyRepeat55b: value };
-  }
   if (name === 'missionJoint56') {
     const value = raw === undefined ? 0.5 : Number.parseFloat(raw);
     if (!Number.isFinite(value) || value < 0 || value > 1) throw new Error(`missionJoint56 needs a number in [0, 1], got "${raw}"`);
@@ -4753,16 +4728,6 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     const value = raw === undefined ? 1 : Number.parseInt(raw, 10);
     if (value !== 0 && value !== 1) throw new Error(`missionRole56 needs 0 or 1, got "${raw}"`);
     return { missionRole56: value };
-  }
-  if (name === 'copyFreq55b') {
-    const value = raw === undefined ? 1 : Number.parseInt(raw, 10);
-    if (value !== 0 && value !== 1) throw new Error(`copyFreq55b needs 0 or 1, got "${raw}"`);
-    return { copyFreq55b: value };
-  }
-  if (name === 'copyDiscount55') {
-    const value = raw === undefined ? 0.5 : Number.parseFloat(raw);
-    if (!Number.isFinite(value) || value < 0 || value > 1) throw new Error(`copyDiscount55 needs a number in [0, 1], got "${raw}"`);
-    return { copyDiscount55: value };
   }
   if (name === 'merlinKnownRed54') {
     const value = raw === undefined ? 3 : Number.parseInt(raw, 10);
@@ -5095,6 +5060,11 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     if (!Number.isInteger(value) || value < 0 || value > 3) throw new Error(`loyalInterval needs 0–3 (bits: 1 = team pick, 2 = vote), got "${raw}"`);
     return { loyalInterval: value };
   }
+  if (name === 'evidenceOnce') {
+    const value = raw === undefined ? 55 : /^\d+$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
+    if (!Number.isInteger(value) || value < 0 || value > 63) throw new Error(`evidenceOnce needs 0–63 (bits: 1 = copies, 2 = bites, 4 = outside whites doubt the later leaders, 8 = votes against the seat's own habit, 16 = self-contradiction, 32 = lone objection and exposed red), got "${raw}"`);
+    return { evidenceOnce: value };
+  }
   if (name === 'lakeValue') {
     const value = raw === undefined ? 3 : /^[0-7]$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
     if (!Number.isInteger(value) || value < 0 || value > 7) throw new Error(`lakeValue needs 0–7 (bits: 1 = whom to lake, 2 = team and lake together, 4 = Percival too), got "${raw}"`);
@@ -5394,11 +5364,10 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     if (!Number.isFinite(value) || value < 0 || value > 3) throw new Error(`innerBlackEvGate63 needs 0–3, got "${raw}"`);
     return { innerBlackEvGate63: value };
   }
-  if (name === 'innerBlackEvGate63Mode' || name === 'loyalCopyCap63') {
+  if (name === 'innerBlackEvGate63Mode') {
     const value = raw === undefined ? 1 : Number.parseInt(raw, 10);
-    const max = name === 'loyalCopyCap63' ? 2 : 3;
-    if (!Number.isInteger(value) || value < 0 || value > max) throw new Error(`${name} needs an integer 0–${max}, got "${raw}"`);
-    return name === 'loyalCopyCap63' ? { loyalCopyCap63: value } : { innerBlackEvGate63Mode: value };
+    if (!Number.isInteger(value) || value < 0 || value > 3) throw new Error(`innerBlackEvGate63Mode needs an integer 0–3, got "${raw}"`);
+    return { innerBlackEvGate63Mode: value };
   }
   if (name === 'tailRead62') {
     const value = raw === undefined ? 1 : Number.parseFloat(raw);
