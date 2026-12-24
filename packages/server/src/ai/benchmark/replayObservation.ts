@@ -242,7 +242,6 @@ export function buildReplayObservation(
     failCount,
     questResults: quests.map((q) => (q.failed ? 'fail' : 'success')),
     gamePhase,
-    ...(point.kind === 'lake' ? { atLake: true as const } : {}),
     voteHistory,
     questHistory: quests.map(toQuestRecord),
     proposedTeam,

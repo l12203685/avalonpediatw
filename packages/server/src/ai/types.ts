@@ -124,7 +124,7 @@ export interface PlayerObservation {
   failCount:     number;     // consecutive team-vote failures
   questResults:  ('success' | 'fail')[];
   gamePhase:     'team_select' | 'team_vote' | 'quest_vote' | 'assassination';
-  /** 這是湖中女神的決定（湖誰、宣告），不是挑隊：湖沒有自己的 `gamePhase`，正式對局、真人重播寫 `team_select`。換成挑隊的視角時要拿掉。 */
+  /** 這是湖中女神的決定（湖誰、宣告），不是挑隊：湖沒有自己的 `gamePhase`，建觀察的地方多半寫 `team_select`。換成挑隊的視角時要拿掉。 */
   atLake?: true;
 
   // History (anonymised — includes all public info)
