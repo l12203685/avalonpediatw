@@ -334,6 +334,9 @@ describe('派西的湖：拇指自己的動作、隊長視角減半（percivalWo
     const lead = live(roles, record, true);
     expect([lake.myRole, lake.lakeHistory?.length]).toEqual(['percival', record.includes('>') ? 1 : 0]);
     expect([lake.gamePhase, pickingTeam(lake), pickingTeam(lead)]).toEqual(['team_select', false, true]);
+    // 真人重播給湖的觀察也分得開。
+    const replay = observationOf(buildScenario({ id: 't', cls: 'percival', title: '', source: '', roles, record: record.split(', '), ask: { kind: 'lakeTarget' }, expect: [] } as never));
+    expect([replay.gamePhase, pickingTeam(replay)]).toEqual(['team_select', false]);
     const pick = (bits: number): string => withSeededRandom('s', () => new HeuristicAgent(lake.myPlayerId, undefined, undefined, tuningOf(bits)).pickLakeTarget(lake, lake.allPlayerIds.filter((id) => id !== lake.myPlayerId)));
     // 先問挑隊、再問湖：共用的後驗要分得開。
     const leadRead = wts(lead, 7);
