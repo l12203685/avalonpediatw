@@ -77,12 +77,14 @@ describe('百科與牌譜的局面（預設、三張桌、整條路徑）', () =
       const to = (id: string): string => `玩家${(seatOfId(id) * 7) % 11}`;
       const back = new Map(o.allPlayerIds.map((id) => [to(id), id]));
       const x = rename(o, to);
-      const team = withSeededRandom('n', () => (new HeuristicAgent(x.myPlayerId, undefined, undefined, TABLES.bot).act(x) as { teamIds: string[] }).teamIds);
+      // `ownView`（第 1 局每個人固定的一點私人看法）照名字給，關掉才比得出來。
+      const T = { ...TABLES.bot, ownView: 0 };
+      const team = withSeededRandom('n', () => (new HeuristicAgent(x.myPlayerId, undefined, undefined, T).act(x) as { teamIds: string[] }).teamIds);
       const got = digits(team.map((n) => back.get(n)!));
       expect(s.ok(got), `${s.id} ${got}`).toBe(true);
       if (o.myRole !== 'loyal') continue;
       const seat = { ...o, seatTeam: o.myTeam };
-      expect(loyalIntervalPick(TABLES.bot, rename(seat, to))?.team.map((n) => back.get(n)!), s.id).toEqual(loyalIntervalPick(TABLES.bot, seat)?.team);
+      expect(loyalIntervalPick(T, rename(seat, to))?.team.map((n) => back.get(n)!), s.id).toEqual(loyalIntervalPick(T, seat)?.team);
     }
   }, SLOW);
 });

@@ -227,9 +227,10 @@ export function loyalIntervalPick(tuning: Readonly<Partial<AgentTuning>>, obs: P
   const branches: IntervalBranches = { anchors: (bits & LOYAL_INTERVAL_ANCHORS) !== 0, leaders: (bits & LOYAL_INTERVAL_ROUND1) !== 0, sources: (bits & LOYAL_INTERVAL_FOUR) !== 0 };
   const view = intervalView(post, obs, { teams, need, branches });
   if (!view.primary) return null;
-  // 第 1 局回應那位隊長：至少留他或他隊上的一個人，不整隊反過來。
+  // 第 1 局回應前面的隊長：至少留一位派過的人或他隊上的人（站在別的隊長那邊也算），不整隊反過來。
   const g = view.primary.group;
-  const answers = (t: readonly string[]): boolean => g.kind !== 'leader' || t.some((id) => id !== obs.myPlayerId && (id === g.leader || g.team.includes(id)));
+  const spoke = new Set((g.kind === 'leader' ? obs.voteHistory ?? [] : []).flatMap((v) => (v.leader === obs.myPlayerId ? [] : [v.leader, ...v.team])));
+  const answers = (t: readonly string[]): boolean => t.some((id) => id !== obs.myPlayerId && spoke.has(id));
   const seatOrder = (t: readonly string[]): string => t.map((id) => obs.allPlayerIds.indexOf(id)).sort((a, b) => a - b).map((n) => String.fromCharCode(65 + n)).join('');
   // 同分時不用亂數：新位元開著照相對位置打散，關著照舊（座位序）。
   const order = (bits & NEW_BITS) !== 0 ? (t: readonly string[]): string => `${String(placeHash(obs, t)).padStart(10, '0')}${seatOrder(t)}` : seatOrder;
