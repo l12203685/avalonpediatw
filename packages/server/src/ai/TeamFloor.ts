@@ -148,7 +148,8 @@ export function teamFloorSwap(tuning: Readonly<Partial<AgentTuning>>, obs: Playe
   const known = thumbs.filter((x) => safe([x], 1) >= SURE);
   const mayCarry = (t: readonly string[]): boolean => thumbs.every((x) => !t.includes(x) || sent.includes(x) || deciding || known.includes(x));
   // 帶拇指打折的是「還不知道他是不是梅林」；確定是梅林就先比任務（wiki-12），好人已經兩勝才照舊先藏（wiki-207 二）。
-  const free = (t: readonly string[]): boolean => deciding || !flow || (stake.fear !== 'blueAhead' && thumbs.every((x) => !t.includes(x) || known.includes(x)));
+  const blueWins = (obs.questResults ?? []).filter((r) => r === 'success').length;
+  const free = (t: readonly string[]): boolean => deciding || !flow || (blueWins < 2 && thumbs.every((x) => !t.includes(x) || known.includes(x)));
   const worth = (t: readonly string[], p: number): number => (free(t) ? p : p * flow!.thetaOf(t));
   const gates = gateOptionsFrom(full);
   const cert = certaintyFor(obs);
