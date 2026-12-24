@@ -44,7 +44,7 @@ import { merlinCoverMix77 } from '../Round77';
 import { dm89Applies, dm89Cfg, dm89Log, dm89Pre, dm89RedLakeEvil, type DM89Cfg } from '../Round89';
 import { ml90Applies, ml90Cfg, ml90Weights, type Ml90Cfg } from '../Round90';
 import { bite96, biteLog96 } from './bite96';
-import { EVIDENCE, groupFacts, sourceWeights, voteReadLogs, voteReads, voteWeight, type VoteRead } from './voteReads';
+import { contraOnce, EVIDENCE, sourceWeights, voteReadLogs, voteReads, voteWeight, type VoteRead } from './voteReads';
 // 2026-12-10 派西校正（`flowRead1210`、`percivalMerlinInfo`）：純計算，不讀這個檔案。
 import { flowLogs1210, flowReadApplies, flowReadParts, merlinInfoApplies1210, percivalMerlinInfo1210, type FlowReadCfg } from './flowRead1210';
 // 2026-12-11 忠臣視角的資訊流（`loyalFlowView`）：純計算；隊長合理度用 `Round50.proposalReads50` 的 d。
@@ -1016,7 +1016,7 @@ export function loyalFlowReadItems(obs: PlayerObservation, cfg: LoyalFlowViewCfg
     : loyalFlowItems(obs, cfg.maxRound, d, st, { reads1215, late: thumbs ? 0 : cfg.late ?? 0 });
   // 2026-12-16 區間判斷法：位元 64 = 派西多讀 redOppose（S6／S7）。
   const items = thumbs ? [...percivalLeaderVision(obs, all), ...(reads1215 ? percivalConsistencyItems(obs, cfg.maxRound, { redOppose: (cfg.phases & LOYAL_FLOW_RED_OPPOSE) !== 0 }) : [])] : all;
-  return groupFacts(items, evidenceOnce, st);
+  return contraOnce(items, evidenceOnce, st);
 }
 
 /** `evidenceOnce` 在最上層讀的位元。 */

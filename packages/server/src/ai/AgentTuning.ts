@@ -2129,7 +2129,7 @@ export interface AgentTuning extends ConsensusTuningRB {
    * 1 = 照派：同一個核心（同一支隊，或同樣那幾個人只換一個）第 k 次提議、和它的正常票只算 1／√k 份；照派剛開過全藍的隊再乘 0.25；
    *     隊長自己坐過失敗任務或持過湖，他第一次派這個核心算滿一份。取代 `copyDiscount55`、`copyRepeat55b`、`copyFreq55b`、`loyalCopyCap63`；
    * 2 = 任務失敗之後每個人第一次派隊：一張失敗的鐵咬 → 被咬的人偏紅（咬人的人自己不變）；兩張失敗只帶其中一個 → 信那一個；坐過那一隊的人先放掉誰；
-   * 4 = 外白：說的是還沒派隊的人（第 1–2 局只說尾家），被結果點名的人不算；兩個以上的人外白推出一支失敗的隊 = 一個團體事實；
+   * 4 = 外白：說的是還沒派隊的人（第 1–2 局只說尾家），被結果點名的人不算（好幾個人外白推出一支失敗的隊照舊每一張外白各讀一次，合成一個團體事實試過、比較不準，§19）；
    * 8（預設關）= 只有機器人桌：第 3 局起被否決的隊，正常票 0 份、反常票照這個人自己平常怎麼投打折。自我對打 4,004 局藍方勝 −2.97 ± 1.18 個百分點；
    * 16 = 同一個人前後矛盾只算最重的一次；
    * 32 = 唯一一張反對票對著大家都帶的人；已經確定的紅外白 → 隊上可能有隊友。
@@ -5062,7 +5062,7 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
   }
   if (name === 'evidenceOnce') {
     const value = raw === undefined ? 55 : /^\d+$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
-    if (!Number.isInteger(value) || value < 0 || value > 63) throw new Error(`evidenceOnce needs 0–63 (bits: 1 = copies, 2 = bites, 4 = outside whites as a group, 8 = votes against the seat's own habit, 16 = self-contradiction, 32 = lone objection and exposed red), got "${raw}"`);
+    if (!Number.isInteger(value) || value < 0 || value > 63) throw new Error(`evidenceOnce needs 0–63 (bits: 1 = copies, 2 = bites, 4 = outside whites doubt the later leaders, 8 = votes against the seat's own habit, 16 = self-contradiction, 32 = lone objection and exposed red), got "${raw}"`);
     return { evidenceOnce: value };
   }
   if (name === 'lakeValue') {

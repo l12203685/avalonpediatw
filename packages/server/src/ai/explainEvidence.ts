@@ -422,6 +422,23 @@ export function certaintyDrivers(obs: PlayerObservation, team: readonly string[]
   }
 }
 
+/** 只靠 `certaintyDrivers` 列的那幾件事（其他紀錄全部拿掉）就推得出來嗎；是 = 列出來就是完整的推理，否 = 還靠別的（例：兩件事任一件都行）。 */
+export function driversSuffice(obs: PlayerObservation, team: readonly string[], need: number, by: readonly EvidenceEvent[]): boolean {
+  if (by.length === 0) return false;
+  try {
+    const has = (e: EvidenceEvent): boolean => by.some((x) => JSON.stringify(x) === JSON.stringify(e));
+    const rest: EvidenceEvent[] = [
+      ...obs.questHistory.map((q): EvidenceEvent => ({ kind: 'quest', round: q.round })).reverse(),
+      ...(obs.lakeHistory ?? []).map((_, i): EvidenceEvent => ({ kind: 'lake', index: i })).reverse(),
+      ...obs.voteHistory.map((_, i): EvidenceEvent => ({ kind: 'proposal', index: i })).reverse(),
+    ].filter((e) => !has(e));
+    // 從後面往前拿，前面的編號不會跟著變。
+    return buildCertainty(rest.reduce((o, e) => stripEvent(o, e), obs)).minReds(team) >= need;
+  } catch {
+    return false;
+  }
+}
+
 // ── 白話 ─────────────────────────────────────────────────────────
 
 function digitOf(obs: PlayerObservation, id: string): string {

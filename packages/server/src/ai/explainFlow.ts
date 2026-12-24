@@ -48,10 +48,6 @@ const NOT_PLAIN = /[A-Za-z]|\d\.\d|權重|%/;
  * 看不出為什麼這件事讓這一家更可疑（更放心）。
  */
 export function flowItemZh(obs: PlayerObservation, x: LoyalFlowItem, k = 1, mate?: { id: string; lean: number }): FlowRead | null {
-  if (x.term === 'pushedFail' && x.group && x.group.length > 1) {
-    const seats = x.group.map((id) => seatDigit(obs, id)).join('、');
-    return { actor: `${seatDigit(obs, x.group[0])}家`, text: '', whole: `${seats}家 外白把這一隊推出去、後來失敗，推的人裡有紅方` };
-  }
   if (x.term === 'rat' || x.term === 'pushedFail') return null;
   const m = /^(\d+-\d+) (\S+) ?(.*)$/.exec(x.why);
   if (!m || !obs.allPlayerIds.includes(m[2])) return null;
@@ -166,7 +162,7 @@ function flowHit(
   const st = cfg.strengths ?? loyalFlowStrengthsOf(cfg.phases);
   const tag = `${v.round}-${v.attempt}:`;
   const hits = items
-    .filter((x) => typeof x.act === 'string' && (voter !== undefined ? x.act === `${tag}${voter}` || (x.act === `${tag}push` && (x.group ?? []).includes(voter)) : x.act.startsWith(tag)) && touches(x, id))
+    .filter((x) => typeof x.act === 'string' && (voter !== undefined ? x.act === `${tag}${voter}` : x.act.startsWith(tag)) && touches(x, id))
     .map((x) => ({ x, k: (st[x.term] ?? 0) * x.w }))
     .filter(({ x, k }) => k !== 0 && Number.isFinite(k) && explainsSeat(x, id, up, k, lean))
     .sort((p, q) => Math.abs(q.k) - Math.abs(p.k));

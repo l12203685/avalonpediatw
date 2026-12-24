@@ -17,7 +17,7 @@ export const SOURCE_RULE = { defaultMove: 0.25 } as const;
 
 const same = (a: readonly string[], b: readonly string[]): number => a.filter((id) => b.includes(id)).length;
 
-/** `a` 是不是和更早的 `b` 同一個核心：同一支隊，或同樣那幾個人只換（多）一個；核心至少三個人（5、6 人局兩個人的隊重複派不算，份數不打折）。 */
+/** `a` 是不是和更早的 `b` 同一個核心：同一支隊，或同樣那幾個人只換（多）一個；核心至少三個人（兩個人的隊重複派不算第 k 次；照派剛開過全藍的隊另外看 `cleanCopy`）。 */
 export function sameCore(a: readonly string[], b: readonly string[]): boolean {
   return same(a, b) >= Math.max(3, a.length - 1);
 }
@@ -28,7 +28,7 @@ function ownSource(obs: Obs, v: VoteRecord): boolean {
     || (obs.lakeHistory ?? []).some((l) => l.round < v.round && l.holderId === v.leader);
 }
 
-/** 照派剛開過全藍的那一支隊（最近一次）：大家都會做的動作。 */
+/** 照派剛開過全藍的那一支隊（最近一次）：大家都會做的動作，幾個人的隊都一樣（5～7 人局第 1 局兩個人的隊也算）。 */
 function cleanCopy(obs: Obs, v: VoteRecord): boolean {
   const clean = (obs.questHistory ?? []).filter((q) => q.round < v.round && failCards(q) === 0);
   const last = clean[clean.length - 1];
@@ -95,7 +95,7 @@ export type VoteReadKind = keyof typeof VOTE_READS;
 /** 一個動作的一種讀法：`actor` 是 `side` 的世界裡，`ids` 裡有紅的（`not` = 全藍的）世界多 `k`。`keep` = 不拿這個動作判斷 `actor` 自己。 */
 export interface VoteRead { kind: VoteReadKind; tag: string; actor: string; side: 'blue' | 'red' | 'any'; ids: string[]; not?: boolean; k: number; keep: boolean }
 
-type ReadObs = Pick<PlayerObservation, 'questHistory' | 'lakeHistory' | 'voteHistory' | 'myPlayerId' | 'allPlayerIds' | 'playerCount'>;
+type ReadObs = Pick<PlayerObservation, 'questHistory' | 'lakeHistory' | 'voteHistory' | 'myPlayerId' | 'allPlayerIds' | 'playerCount' | 'myRole'>;
 export interface VoteReadContext {
   bits: number;
   /** 紀錄上一定是紅的人（這個座位自己推得出來的）。 */
@@ -186,8 +186,9 @@ function whiteReads(obs: ReadObs, ctx: VoteReadContext, weights: Float64Array): 
   return out;
 }
 
-/** 全隊只有一個人不同意，而隊上有一個大家都帶的人：反對的人可能看得到他是紅的（梅林看到奧伯倫）。 */
+/** 全隊只有一個人不同意，而隊上有一個大家都帶的人：反對的人可能看得到他是紅的（梅林看到奧伯倫）。梅林自己不讀：他知道反對的人不是梅林。 */
 function loneReads(obs: ReadObs, ctx: VoteReadContext, weights: Float64Array): VoteRead[] {
+  if (obs.myRole === 'merlin') return [];
   const out = new Map<string, VoteRead>();
   const me = obs.myPlayerId;
   obs.voteHistory.forEach((v, ix) => {
@@ -252,28 +253,17 @@ export function voteReadLogs(reads: readonly VoteRead[], worlds: readonly number
 }
 
 /**
- * 忠臣流程的讀法裡同一件事只留一份：
- * - `pushes`：同一支失敗的隊有兩個以上的人外白推出去 = 一個團體事實（推的人裡至少一個紅），不是每個人各一份；那張外白已經有別的讀法的人照舊；
- * - `contra`：同一個人前後矛盾（自己坐過卻反過來推、自己派的隊和外白對不起來）只留最重的一次。
+ * 忠臣流程的讀法裡，同一個人前後矛盾（自己坐過卻反過來推、自己派的隊和外白對不起來）只留最重的一次（位元 16）。
+ *
+ * 好幾個人外白推出一支失敗的隊（`pushedFail`）不合成「推的人裡至少一個紅」：真人牌譜讀得比較不準，Spot 3 的光譜會斷，而且 125 346+ oox 之後
+ * 推的三個人會比沒表態的人乾淨。照舊每一張外白是一個動作，它的幾種讀法一起縮到最強的那一種（`loyalFlowView` 位元 32），一張票只算一次。
+ * 試過的寫法和數字在 `docs/ai/LOYAL_VIEW.md` §19。
  */
-export function groupFacts(items: readonly LoyalFlowItem[], bits: number, strengths: LoyalFlowStrengths): LoyalFlowItem[] {
-  let out = [...items];
-  if ((bits & EVIDENCE.pushes) !== 0) {
-    const readElsewhere = new Set(out.filter((x) => x.term !== 'pushedFail').map((x) => x.act));
-    const teams = new Map<string, LoyalFlowItem[]>();
-    for (const x of out) if (x.term === 'pushedFail' && x.act && !readElsewhere.has(x.act)) { const t = x.act.split(':')[0]; teams.set(t, [...(teams.get(t) ?? []), x]); }
-    for (const [t, xs] of teams) {
-      if (xs.length < 2) continue;
-      out = out.filter((x) => !xs.includes(x));
-      out.push({ ...xs[0], mode: 'atLeast', group: xs.map((x) => x.a), atLeast: 1, w: Math.max(...xs.map((x) => x.w)), act: `${t}:push` });
-    }
-  }
-  if ((bits & EVIDENCE.contra) !== 0) {
-    const best = new Map<string, LoyalFlowItem>();
-    const weight = (x: LoyalFlowItem): number => Math.abs(strengths[x.term] * x.w);
-    const isContra = (x: LoyalFlowItem): boolean => x.term === 'whiteRecip' || x.term === 'selfContra';
-    for (const x of out) if (isContra(x)) { const had = best.get(x.a); if (!had || weight(x) > weight(had)) best.set(x.a, x); }
-    out = out.filter((x) => !isContra(x) || best.get(x.a) === x);
-  }
-  return out;
+export function contraOnce(items: readonly LoyalFlowItem[], bits: number, strengths: LoyalFlowStrengths): LoyalFlowItem[] {
+  if ((bits & EVIDENCE.contra) === 0) return [...items];
+  const best = new Map<string, LoyalFlowItem>();
+  const weight = (x: LoyalFlowItem): number => Math.abs(strengths[x.term] * x.w);
+  const isContra = (x: LoyalFlowItem): boolean => x.term === 'whiteRecip' || x.term === 'selfContra';
+  for (const x of items) if (isContra(x)) { const had = best.get(x.a); if (!had || weight(x) > weight(had)) best.set(x.a, x); }
+  return items.filter((x) => !isContra(x) || best.get(x.a) === x);
 }
