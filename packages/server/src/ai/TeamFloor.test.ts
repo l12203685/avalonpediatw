@@ -14,8 +14,8 @@ import { withSeededRandom } from './benchmark/agreement';
 import { explainSnapshot, replayRule } from './explain';
 import { plainTeamFloor } from './explainPlain';
 import { defaultBot } from '../bots/simulation/aiRead';
-import { answerScenario, observationOf, seatChar, type BuiltScenario } from './scenarios/scenarioSuite';
-import { digits, ids, NAMES, ON_TEAM, randomSpot, renamed, renameId, rng, spot, TABLES } from './scenarios/testSpots';
+import { answerScenario, observationOf, seatChar } from './scenarios/scenarioSuite';
+import { digits, ids, NAMES, ON_TEAM, randomSpot, renamed, renameId, rng, spot, TABLES, type BuiltScenario } from './scenarios/testSpots';
 import type { AgentAction, PlayerObservation } from './types';
 
 const SLOW = 180_000;

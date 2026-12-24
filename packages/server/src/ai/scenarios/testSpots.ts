@@ -3,7 +3,9 @@ import { DEFAULT_AGENT_TUNING, type AgentTuning } from '../AgentTuning';
 import { seatId, seatOfId } from '../benchmark/replayObservation';
 import { overridesForTable } from '../humanProfile';
 import type { PlayerObservation } from '../types';
-import { buildScenario, seatChar, type BuiltScenario, type ScenarioFixture } from './scenarioSuite';
+import { buildScenario, seatChar, type ScenarioFixture } from './scenarioSuite';
+
+export type BuiltScenario = ReturnType<typeof buildScenario>;
 
 export const TABLES: Record<string, AgentTuning> = {
   bot: DEFAULT_AGENT_TUNING,
