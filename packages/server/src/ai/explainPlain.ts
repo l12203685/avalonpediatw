@@ -921,7 +921,7 @@ export function plainSelfCheck(obs: PlayerObservation, s: SelfCheckSwap): string
   const who = plainSeats(obs, s.who);
   switch (s.key) {
     case 'ownNo': return `${from} 它自己在這一局坐在上面還投過反對，中間沒有新的任務或湖，再派一次說不通，所以改派 ${to}`;
-    case 'ownList': return `${near}；派 ${from} 的話，它派過、在隊外贊成過的人加起來就放不下四個壞人，所以改派 ${to}`;
+    case 'ownList': return `${near}；派 ${from} 的話，加上它派過或在隊外贊成過、現在也不覺得偏壞的 ${who}，就放不下四個壞人，所以改派 ${to}`;
     case 'publicBlue': return `好人已經兩勝，派的隊要大家照公開紀錄也推得出來。${near}，只看公開紀錄更說得通，所以改派 ${to}`;
     case 'reason': return `${near}；旁邊的人看 ${from}，說不出為什麼有 ${who}。${s.reasons.length > 0 ? `換成${s.reasons.map(({ id, reason }) => plainSeatReason(obs, id, reason)).join('、')}，` : ''}所以改派 ${to}`;
     case 'relation': return `${near}；上一隊是 ${plainSeats(obs, s.prev)}，${{ extend: `${to} 是照著它往下派`, correct: `${to} 只換掉一部分、新放一個人`, oppose: `上一位隊長明顯偏壞，${to} 一個都不留` }[s.relation!]}，大家看得出它怎麼回應`;

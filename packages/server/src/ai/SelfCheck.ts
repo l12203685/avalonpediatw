@@ -7,10 +7,12 @@
  * 只在「差不多穩」的隊裡換（`nearlyEqual`：會過任務的機會不到最穩那隊的九成就不算；紅方已兩勝、強制局要九成五），也不能比原本的隊不穩、讓隊上的紅期望變多，一次只換一個人（自己反對過的隊例外，見 0），所以不會為了好看而變髒，
  * `teamFloor` 也不會把它換回去。依序比，前一項一樣才看下一項；全部一樣就留原本的隊：
  *  0. 自己前後一致（位元 2）：這一局自己在隊上、投過反對的隊，有差不多穩的隊可以換就換（最多換兩個人、可以稍微不穩；紅方已兩勝時不能比較不穩）。
- *     沒有就照送：那一隊明顯最穩時，前後一致不值得多冒險。派過、外白過的人加起來要放得下四個壞人（wiki-90、148、206）；強制局沒有投票，不算外白。
+ *     沒有就照送：那一隊明顯最穩時，前後一致不值得多冒險。派過、外白過而且現在也不覺得偏壞的人，加上這一隊要放得下四個壞人（wiki-90、148、206）；
+ *     強制局沒有投票，不算外白；後來自己已經看成偏壞的人，那時候說的不再算數（wiki-90「推翻的前提不要再信」）。
+ *     好人已兩勝時，不為了前後一致換成又比較不穩、公開紀錄又比較說不通的隊。
  *  1. 好人已兩勝（位元 4）：只看公開紀錄也說得通的隊先（wiki-207 二、三：派「公開推得出來」的隊，不派像照抄梅林的隊）。
  *     其他九個座位各看一次再平均：每個座位都把自己當好人，只坐一個位置看，帶那個人的隊會平白變好。
- * 2～6 是位元 1，預設關：自我對打藍方勝變少、梅林更常被刺（數字和局面見 LOYAL_VIEW.md §22）。
+ * 2～6 是位元 1，預設關：自我對打藍方勝變少、梅林更常被刺（數字和局面見 LOYAL_VIEW.md「送出前坐到外面再看一次」那一節）。
  *  2. 隊上每個人都有公開的理由（wiki-71、56）：我讀起來像好人的隊長帶過（或兩位不偏壞的隊長各自帶過）、上過全藍的任務、可信的湖說是好人、支持過隊上其他人。照抄別人的隊只算原本那一位說的。
  *  3. 看得出我怎麼回應上一支隊（wiki-32）：整隊延伸、換一個人、或上一位隊長明顯偏壞時一個都不留。
  *  4. 旁觀的人（下一位隊長，只看公開紀錄）眼裡比較像壞人的人少（wiki-25、27）。
@@ -21,7 +23,7 @@
  *
  * 不動的：照派剛成功的隊（站長 11/03，含第 2 局整隊照派第 1 局藍隊）、自己確定全好的隊、1:2 的第 4 局和紅藍紅第 4 局（`r4KeepGuard`）、
  * 派完自己拿湖的尾家（`lakePlanTeam` 已經連湖一起想）、第 1 局前兩次提議（沒有公開紀錄可以比、照真人比例抽）、紅方、10 人以外的局。
- * 派西不為了這一步多帶或少帶拇指，也不換成整份拿拇指選的人（那等於告訴大家他在看誰）。梅林不走這一步：他派「坐在他位置的忠臣會派的隊」，忠臣改他就跟著改。
+ * 派西不為了這一步多帶或少帶拇指，也不換成照抄拇指的隊（和挑隊、`teamFloor` 用同一條：`copyOf`）。梅林不走這一步：他派「坐在他位置的忠臣會派的隊」，忠臣改他就跟著改。
  * 不抽亂數；同分照座位相對位置的雜湊（不看名字）。
  */
 import type { AgentTuning } from './AgentTuning';
@@ -86,7 +88,7 @@ export interface SelfCheckSwap {
   to: string[];
   /** 兩隊分出先後的那一項。 */
   key: SelfCheckKey;
-  /** 換下、換上的人裡，那一項說的是誰（理由用；沒有 = 說的是整隊）。 */
+  /** 換下、換上的人裡，那一項說的是誰（理由用；沒有 = 說的是整隊）；`ownList` = 不在原本那一隊、自己說過好的人。 */
   who: string[];
   /** `reason`：換上的人各自說得出來的那件事。 */
   reasons: { id: string; reason: SeatReason }[];
@@ -155,13 +157,13 @@ export function relationTo(obs: PlayerObservation, prev: { team: readonly string
 export const selfRejected = (obs: PlayerObservation, team: readonly string[]): boolean => (obs.voteHistory ?? [])
   .some((v) => v.round === obs.currentRound && v.leader !== obs.myPlayerId && v.team.includes(obs.myPlayerId) && v.votes[obs.myPlayerId] === false && same(v.team, team));
 
-/** 自己說過好的人（派過、外白過；那一局任務失敗就不算數）。 */
-function endorsed(obs: PlayerObservation): Set<string> {
+/** 自己說過好、現在也不覺得偏壞的人（派過、外白過；那一局任務失敗就不算數，`red` 已經偏壞的也不算）。 */
+function endorsed(obs: PlayerObservation, red: (id: string) => number): Set<string> {
   const me = obs.myPlayerId;
   const out = new Set<string>([me]);
   for (const v of obs.voteHistory ?? []) {
     if (obs.questResults[v.round - 1] === 'fail') continue;
-    if (v.leader === me || whitedOutside(v, me)) v.team.forEach((id) => out.add(id));
+    if (v.leader === me || whitedOutside(v, me)) v.team.filter((id) => red(id) < LEAN).forEach((id) => out.add(id));
   }
   return out;
 }
@@ -206,7 +208,6 @@ export function selfCheckSwap(tuning: Readonly<Partial<AgentTuning>>, seen: Play
   const on = (bit: number): boolean => (bits & bit) !== 0;
   const me = obs.myPlayerId;
   const opts = bayesOptionsOf(tuning);
-  if (!sent.includes(me) && !isGoodReuseExact(full, obs, sent)) return null;
   if (lakePlanNow(tuning, obs) || provenBlue(obs, sent, opts)) return null;
   const share = bayesRedShare(obs, opts);
   const red = (id: string): number => (id === me ? 0 : share.get(id) ?? 0.5);
@@ -219,8 +220,6 @@ export function selfCheckSwap(tuning: Readonly<Partial<AgentTuning>>, seen: Play
   const guard = leadSwapGuard(tuning, obs, sent);
   if (!guard) return null;
   const thumbs = loyal ? [] : obs.knownWizards ?? [];
-  const thumbLed = (obs.voteHistory ?? []).filter((v) => thumbs.includes(v.leader)).map((v) => v.team.filter((id) => !thumbs.includes(id)));
-  const pointsAtThumb = (t: readonly string[]): boolean => { const rest = t.filter((id) => id !== me); return thumbLed.some((l) => holds(l, rest)); };
   const flowBase = flow?.scoreOf(sent)?.score ?? 0;
   const rejected = roundStake(obs).forced ? [] : (obs.voteHistory ?? []).filter((v) => v.round === obs.currentRound).map((v) => v.team);
   // 剛成功的隊整隊都在上面時，不在這一步拆它。
@@ -237,14 +236,18 @@ export function selfCheckSwap(tuning: Readonly<Partial<AgentTuning>>, seen: Play
   const reds = (t: readonly string[]): number => t.reduce((s, id) => s + red(id), 0);
   // 一次只換一個人：換兩個以上的，隊上真的紅變多（同上）。自己反對過的隊最多換兩個。
   const kept = (t: readonly string[]): number => t.filter((id) => sent.includes(id)).length;
-  // 也不能比原本的隊不穩：原本的隊用過很多這個數字看不到的讀法，數字只低一點的隊實際上差很多（量過，見 LOYAL_VIEW.md §22）。
+  // 也不能比原本的隊不穩：原本的隊用過很多這個數字看不到的讀法，數字只低一點的隊實際上差很多（量過，見 LOYAL_VIEW.md 同一節）。
   // 自己反對過的隊例外；紅方已兩勝時求的是最穩（wiki-207 一），不例外。
   const { need } = roundStake(obs);
   const sentClean = safeChance(obs, sent, need, opts) ?? 0;
-  const cands = near.filter((t) => !same(t, sent) && kept(t) >= sent.length - (redo ? 2 : 1) && ((redo && count(obs, 'fail') < 2) || (safeChance(obs, t, need, opts) ?? 0) >= sentClean - 1e-9) && reds(t) <= reds(sent) + (roundStake(obs).forced ? 1e-9 : REDS_SLACK) && guard.allowed(t) && (!keepWon || holds(t, lastWon)) && (loyal || ((flow!.scoreOf(t)?.score ?? -1) >= nearRatio(obs) * flowBase && (pointsAtThumb(sent) || !pointsAtThumb(t)))));
+  // 好人已兩勝：又比較不穩、公開紀錄又比較說不通的隊，為了前後一致也不換。
+  const clean = count(obs, 'success') >= 2 ? publicClean(obs, tuning) : null;
+  const worseOnBoth = (t: readonly string[]): boolean => clean !== null && (safeChance(obs, t, need, opts) ?? 0) < sentClean - 1e-9 && clean(t) < clean(sent) - 1e-9;
+  const cands = near.filter((t) => !same(t, sent) && kept(t) >= sent.length - (redo ? 2 : 1) && ((redo && count(obs, 'fail') < 2) || (safeChance(obs, t, need, opts) ?? 0) >= sentClean - 1e-9) && reds(t) <= reds(sent) + (roundStake(obs).forced ? 1e-9 : REDS_SLACK) && guard.allowed(t) && (!keepWon || holds(t, lastWon)) && (loyal || ((flow!.scoreOf(t)?.score ?? -1) >= nearRatio(obs) * flowBase && flow!.copyOf(t) === null)))
+    .filter((t) => !worseOnBoth(t));
   if (cands.length === 0) return null;
 
-  const listed = endorsed(obs);
+  const listed = endorsed(obs, red);
   const roomFor = obs.allPlayerIds.length - (obs.evilCount ?? evilCountFor(obs.allPlayerIds.length));
   const next = obs.allPlayerIds[(obs.allPlayerIds.indexOf(me) + 1) % obs.allPlayerIds.length];
   const outside = bayesWorlds(publicView93({ ...obs, myPlayerId: next }), opts);
@@ -256,7 +259,7 @@ export function selfCheckSwap(tuning: Readonly<Partial<AgentTuning>>, seen: Play
   const post = bayesWorlds(obs, opts);
   const [w1, w2] = post.worlds.map((w, i) => ({ w, p: post.wts[i] })).sort((a, b) => b.p - a.p);
   const tells = (t: readonly string[]): boolean => { const m = t.reduce((a, id) => a | post.bitOf(id), 0); return (popcount(w1.w & m) >= need) !== (popcount(w2.w & m) >= need); };
-  const publicly = on(SELF_CHECK_BLUE_TWO) && count(obs, 'success') >= 2 ? publicClean(obs, tuning) : null;
+  const publicly = on(SELF_CHECK_BLUE_TWO) ? clean : null;
 
   // 每一項越小越好。
   const keys: { key: SelfCheckKey; of: (t: readonly string[]) => number }[] = [
@@ -285,7 +288,7 @@ export function selfCheckSwap(tuning: Readonly<Partial<AgentTuning>>, seen: Play
   const add = to.team.filter((id) => !sent.includes(id));
   // 先說換下的人；換下的都說得出理由時，說留下來、原本沒有理由的那幾位。
   const lone = bare(sent).filter((id) => !bare(to.team).includes(id));
-  const who = key === 'reason' ? (lone.some((id) => out.includes(id)) ? lone.filter((id) => out.includes(id)) : lone) : key === 'outside' ? out.filter((id) => outLook(id) > 0) : add;
+  const who = key === 'reason' ? (lone.some((id) => out.includes(id)) ? lone.filter((id) => out.includes(id)) : lone) : key === 'outside' ? out.filter((id) => outLook(id) > 0) : key === 'ownList' ? [...listed].filter((id) => !sent.includes(id)) : add;
   return {
     from: [...sent], to: [...to.team], key, who,
     reasons: key === 'reason' ? add.flatMap((id) => { const reason = reasonOf(to.team, id); return reason ? [{ id, reason }] : []; }) : [],

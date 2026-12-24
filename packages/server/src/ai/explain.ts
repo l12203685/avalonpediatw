@@ -653,7 +653,7 @@ function explainSelfCheck(obs: PlayerObservation, tuning: AgentTuning, engine: A
   const final = ironFinal(obs, sent);
   const ban = copyBanBefore(obs, tuning, swap.from);
   const rule = `${ban ? `${ban}；` : ''}送出前坐到外面再看一次（selfCheck：${swap.key}）：只在差不多穩的隊裡換`;
-  if (!sameAction(final, sent)) return { rule: `${rule}；鐵邏輯檢查再換：${ironExplain(obs, final)}`, mismatch: !sameAction(final, real), plain: ironPlain(obs, final) };
+  if (!sameAction(final, sent)) return { rule: `${rule}；鐵邏輯檢查再換：${ironExplain(obs, final)}`, mismatch: !sameAction(final, real), plain: `${ban ? `${ban}；再換成差不多穩的 ${plainSeats(obs, swap.to)}。` : ''}${ironPlain(obs, final)}` };
   return { rule, mismatch: !sameAction(sent, real), derived: true, plain: `${ban ? `${ban}。` : ''}${plainSelfCheck(obs, swap)}` };
 }
 
