@@ -27,11 +27,11 @@ const A8 = { roles: '849572', record: '148 4-, 270, 230, 234, 590, oox', seat: '
 const G4A08 = { roles: '289143', record: '147, 238, 369, 148, 570, ooo', seat: '6' };
 
 describe('百科與牌譜的局面', () => {
-  it('wiki-25 範例：590 失敗，前面三位隊長都帶過 2、3、7、0 → 忠臣 6 派 2670，不放沒有人說過好的 4', () => {
+  it('wiki-25 範例：590 失敗，前面三位隊長都帶過 2、3、7、0 → 忠臣 6 派 2670，不放沒有人說過好的 4；真人桌、練習房算出來 2670 比較不穩，照派原本的', () => {
     const b = spot(A8.roles, A8.record, A8.seat);
     for (const t of NAMES) {
       expect(sent(b, t, { selfCheck: 0 }), t).toBe('2460');
-      expect(sent(b, t), t).toBe('2670');
+      expect(sent(b, t), t).toBe(t === 'bot' ? '2670' : '2460');
     }
   }, SLOW);
 
@@ -121,13 +121,17 @@ describe('隨機的合法局面', () => {
       const rejected = need === 1 && obs.failCount < 4 ? (obs.voteHistory ?? []).filter((v) => v.round === obs.currentRound).map((v) => v.team) : [];
       const open = teamsWithMe(tuning, obs, from.length).filter((t) => !rejected.some((r) => same(r, t)) && thumbs.every((x) => t.includes(x) === from.includes(x)));
       expect(p(s.to), `seed ${seed}`).toBeGreaterThanOrEqual(nearRatio(obs) * Math.max(...open.map(p)) - 1e-9);
+      if (s.key !== 'ownNo') {
+        expect(p(s.to), `seed ${seed}`).toBeGreaterThanOrEqual(p(from) - 1e-9);
+        expect(s.to.filter((id) => !from.includes(id)).length, `seed ${seed}`).toBe(1);
+      }
       const reds = (t: readonly string[]): number => t.reduce((x, id) => x + (id === obs.myPlayerId ? 0 : red.get(id) ?? 0), 0);
       expect(reds(s.to), `seed ${seed}`).toBeLessThanOrEqual(reds(from) + (obs.failCount >= 4 ? 1e-9 : 0.05) + 1e-9);
       expect(new Set(s.to).size).toBe(from.length);
       expect(s.to).toContain(obs.myPlayerId);
       expect(s.to.some((id) => id !== obs.myPlayerId && (red.get(id) ?? 0) > 1 - 1e-9), `seed ${seed}`).toBe(false);
       expect(thumbs.filter((x) => s.to.includes(x))).toEqual(thumbs.filter((x) => from.includes(x)));
-      expect(provenBlue(obs, from, opts) || (isGoodReuseExact(tuning, obs, from) && s.key !== 'split')).toBe(false);
+      expect(provenBlue(obs, from, opts) || (isGoodReuseExact(tuning, obs, from))).toBe(false);
       // 換好之後下限不會再把它換回原本的隊。
       const after = teamFloorSwap(tuning, obs, s.to);
       expect(after !== null && same(after.to, from) && after.why === 'floor', `seed ${seed}`).toBe(false);
@@ -144,7 +148,7 @@ describe('隨機的合法局面', () => {
       if (s.key === 'relation') expect(s.relation, `seed ${seed}`).not.toBeNull();
     }
     expect(states).toBe(70);
-    expect(kinds.size, [...kinds].join()).toBeGreaterThanOrEqual(4);
+    expect(kinds.size, [...kinds].join()).toBeGreaterThanOrEqual(3);
   }, SLOW * 2);
 });
 
@@ -162,11 +166,11 @@ describe('不動的', () => {
     expect(selfCheckTeam(TABLES.bot, early, three)).toBe(three);
   }, SLOW);
 
-  it('開關：預設 15、舊制 0', () => {
-    expect(DEFAULT_AGENT_TUNING.selfCheck).toBe(15);
+  it('開關：預設 7、舊制 0', () => {
+    expect(DEFAULT_AGENT_TUNING.selfCheck).toBe(7);
     expect(LEGACY_AGENT_TUNING.selfCheck).toBe(0);
-    expect(parseTuningFlag('selfCheck=13')).toEqual({ selfCheck: 13 });
-    expect(() => parseTuningFlag('selfCheck=16')).toThrow();
+    expect(parseTuningFlag('selfCheck=5')).toEqual({ selfCheck: 5 });
+    expect(() => parseTuningFlag('selfCheck=8')).toThrow();
     expect(parseTuningFlag('styleNearEqual=0')).toEqual({ styleNearEqual: 0 });
     expect(() => parseTuningFlag('styleNearEqual=2')).toThrow();
   });

@@ -914,8 +914,6 @@ export function plainSelfCheck(obs: PlayerObservation, s: SelfCheckSwap): string
     case 'outside': return `${near}；坐在下一位隊長的位置只看公開紀錄，${who ? `${who} 比較像壞人` : `${from} 比較像有壞人`}，所以改派 ${to}`;
     case 'reds': return `${near}；把隊上每個人分開看，${to} 可疑的人比較少。派過壞人的隊長，刺客不會當成梅林，所以好人派得乾淨也是在幫梅林擋`;
     case 'apart': return `${near}；現在最說得通的兩種看法，派 ${to} 萬一失敗，就知道是哪一種錯了`;
-    case 'later': return `${near}；${who} 之後本來就輪到當尾家派隊，不用急著現在派，先看別人，所以改派 ${to}`;
-    case 'split': return `第 1 局成功的隊還沒證明全好。換掉 ${plainSeat(obs, s.who[0])}、放 ${plainSeat(obs, s.who[1])}，和 ${from} 差不多穩，放上的人也沒有比較可疑；好人偶爾這樣拆，梅林拆隊時才不會被認出來`;
   }
 }
 
