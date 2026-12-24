@@ -149,10 +149,11 @@ describe('投票先看尾家：百科的四種情況', () => {
       expect(vote(game(TRUST_TAIL('41238'), { me: '3', role: 'merlin', sees: '678', lakes: CHAIN }), table)).toBe(false);
     });
 
-  // 2026-12-24 照派只算一份（`evidenceOnce`）之後，機器人桌的派西也信得過尾家，和真人桌一樣保尾；兩樣都照原本的讀法時走「幾乎一定失敗」那一條。票一樣。
-  it.each([['預設', {}, 'trustTail'], ['站邊、照派打折關著', { ...PERCIVAL_STANCE_OFF, evidenceOnce: 0 }, 'lostNow']] as const)('2:2、尾家可信（機器人桌，%s）：這隊幾乎一定失敗時內黑留給尾家', (_n, ov, why) => {
+  // 2026-12-24 照派只算一份（`evidenceOnce`）之後，機器人桌的派西也信得過尾家，和真人桌一樣保尾；三樣都照原本的讀法時走「幾乎一定失敗」那一條。票一樣。
+  it.each([['預設', {}, 'trustTail'], ['站邊、照派打折、leaderReads 關著', { ...PERCIVAL_STANCE_OFF, evidenceOnce: 0, leaderReads: 0 }, 'lostNow']] as const)('2:2、尾家可信（機器人桌，%s）：這隊幾乎一定失敗時內黑留給尾家', (_n, ov, why) => {
     const seat: Seat = { me: '1', role: 'percival', thumbs: '36', lakes: CHAIN };
     const o = game(TRUST_TAIL('41238'), seat);
+    // `leaderReads: 0`：要「尾家也派不出乾淨的隊」才走到這條理由；`leaderReads` 之後預測尾家（忠臣）派得出乾淨很多的隊，照樣內黑，理由換成等尾家比較好。
     expect(tailFirstVote({ ...DEFAULT_AGENT_TUNING, ...ov }, o)).toMatchObject({ vote: false, why });
     expect(vote(o, ov)).toBe(false);
     const { choice } = explainTeamVote(o, false, agent(o, ov)).plain!;

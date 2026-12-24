@@ -216,7 +216,8 @@ describe('five-bin machine', () => {
   ])('rules488 bit 4: the $role leader (seat $seat) does not reject the $sent he has just sent', ({ role, roles, record, seat, sent }) => {
     const obs = observationOf(buildScenario({ id: 'cl4', cls: 'x', title: 'x', source: 'x', roles, record, ask: { kind: 'vote', seat, team: sent }, expect: [] } as ScenarioFixture));
     expect([obs.myRole, obs.currentLeader]).toEqual([role, P(seat)]);
-    expect([0, 8, 4, 15].map((rules488) => actVote(obs, rules488))).toEqual([false, false, true, true]);
+    // `leaderReads: 0`：要關著位元 4 時真的會反對才考得到（之後 8790 本來就贊成）。
+    expect([0, 8, 4, 15].map((rules488) => actVote(obs, rules488, { leaderReads: 0 }))).toEqual([false, false, true, true]);
   });
 
   // 同一個位元，共識層後面的那一步（忠臣的區間判斷，第 3 局起）：1 家第 3 局先派 1256、沒過，2 家原樣再派一次；引擎投贊成，區間判斷改成反對。

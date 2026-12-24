@@ -29,7 +29,7 @@
 import type { PlayerObservation, VoteRecord } from '../types';
 import { failCards, missionFailed } from '../missionFacts';
 import { contraOnce } from './voteReads';
-import { LOYAL_FLOW_TERMS, PERCIVAL_SELF_TERMS, loyalFlowItems, loyalFlowLogs, percivalLeaderVision, type LoyalFlowStrengths, type LoyalFlowTerm } from './loyalFlowView';
+import { loyalFlowItems, loyalFlowLogs, percivalLeaderVision, type LoyalFlowStrengths, type LoyalFlowTerm } from './loyalFlowView';
 
 /** 特徵（每個世界一個計數；強度 × 計數 = 對數權重）。順序固定：校正腳本和 `FLOW_1210` 都照這個順序。 */
 export const FLOW_TERMS_1210 = [
@@ -523,8 +523,14 @@ export function percivalMerlinInfo1210(
 
 // ─── 兩個拇指世界裡讀其他七個人（`percivalWorldRead` 位元 2、`percivalLeaderReads`） ───────────────────────────────
 
-/** 派西在兩個拇指世界裡讀其他人派隊、外白的那幾項（忠臣視角資訊流的全部讀法，扣掉派西本來就讀的「別人怎麼對待我」）。加新的讀法 = 加在這份清單。 */
-export const PERCIVAL_LEADER_TERMS: readonly LoyalFlowTerm[] = LOYAL_FLOW_TERMS.filter((t) => !PERCIVAL_SELF_TERMS.includes(t));
+/**
+ * 派西在兩個拇指世界裡讀其他人派隊、外白的那幾項（派西本來就讀的「別人怎麼對待我」`PERCIVAL_SELF_TERMS` 不在裡面）。
+ * 一項一項寫出來，忠臣加了新讀法不會自動跟著讀：`leaderReads`（#706，忠臣才讀）的十一項還沒接到兩個拇指世界，也還沒量。要加 = 加在這份清單，並在 `percivalWorldWeights` 餵進去。
+ */
+export const PERCIVAL_LEADER_TERMS: readonly LoyalFlowTerm[] = [
+  'rat', 'recip', 'recipVictim', 'copy', 'stack', 'snub', 'keep', 'oppose', 'hostileOther', 'whiteRecip', 'pushedFail',
+  'extend', 'extendLeader', 'extendReject', 'contra', 'contraPick', 'merlinReturn', 'morganaReturn', 'redOppose', 'selfContra', 'washTail', 'keepTail',
+];
 
 /**
  * 忠臣做不到的派隊（位元 2）：他是好人的話，照當時的任務結果，這一隊一定藏著紅方（不管紅方怎麼分配）。

@@ -494,14 +494,16 @@ describe('理由照覆盤的寫法', () => {
 
   it('重算「為了湖換隊」的理由不動外面的亂數', () => {
     const obs = spot('893624', TAIL25, { kind: 'team' });
-    const agent = new HeuristicAgent(obs.myPlayerId, undefined, undefined, EACH);
+    // `leaderReads: 0`：要真的為了湖換隊才考得到；之後引擎挑的隊本來就不用換。
+    const on: AgentTuning = { ...EACH, leaderReads: 0 };
+    const agent = new HeuristicAgent(obs.myPlayerId, undefined, undefined, on);
     const real = agent.act(obs);
     const count = (tuning: AgentTuning): number => {
       const random = vi.spyOn(Math, 'random');
       try { replayRule(obs, new HeuristicAgent(obs.myPlayerId, undefined, undefined, tuning), real); return random.mock.calls.length; } finally { random.mockRestore(); }
     };
     expect(replayRule(obs, agent, real)!.rule).toContain('派隊和湖一起想');
-    expect(count(EACH)).toBe(count({ ...EACH, lakeValue: 1 }));
+    expect(count(on)).toBe(count({ ...on, lakeValue: 1 }));
   }, SLOW);
 
   it('說出他是好人、是壞人時下一隊各是哪一隊；不講機率', () => {

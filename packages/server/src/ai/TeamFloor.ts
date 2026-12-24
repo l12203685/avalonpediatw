@@ -182,7 +182,7 @@ export function teamFloorSwap(tuning: Readonly<Partial<AgentTuning>>, obs: Playe
   if (passes.length > 0) return swap(choose(passes, fewThumbs), 'passes');
 
   // 派西照站邊的規則不照抄拇指的隊（`percivalStance`）：下限也不換成那種隊；自己確定全好的隊在上面已經先挑了。
-  const pool = cands.filter((c) => !rejected.some((r) => same(r, c.team)) && !flow?.refused(c.team) && (tierOk === null || tierOk(c.team)) && (keep === null || keep(c.team)));
+  const pool = cands.filter((c) => !rejected.some((r) => same(r, c.team)) && (!flow || flow.copyOf(c.team) === null) && (tierOk === null || tierOk(c.team)) && (keep === null || keep(c.team)));
   if (pool.length === 0) return null;
   const best = Math.max(...pool.map((c) => c.p));
   // 忠臣的強制局：差不多穩時，先照帶過我、沒被推翻的隊。派完自己拿湖的尾家已經在差不多穩的隊裡為了湖挑過（`lakePlanTeam`），不改。
@@ -207,7 +207,8 @@ export function teamFloorSwap(tuning: Readonly<Partial<AgentTuning>>, obs: Playe
   const bins = consensusTierGuard(full, obs, sent);
   const to = choose(short.filter((c) => c.worth >= top - SAME), (c) => (bins === null || bins(c.team) ? 1 : 0));
   const s = swap(to, 'floor');
-  return s && mine >= ratio(to.team) * to.p - 1e-9 ? { ...s, thumbCost: thumbs.some((x) => sent.includes(x) && !to.team.includes(x) && !known.includes(x)) ? 'unsure' : 'known' } : s;
+  // 理由說不說「差不多穩」照平常的下限比：拆車、好幾位隊長都留的人放寬的是換不換隊，兩隊差多少還是差多少。
+  return s && mine >= base * to.p - 1e-9 ? { ...s, thumbCost: thumbs.some((x) => sent.includes(x) && !to.team.includes(x) && !known.includes(x)) ? 'unsure' : 'known' } : s;
 }
 
 /** act0 的最後一步。 */

@@ -9,7 +9,8 @@ import { percivalFlowLeadRoute, percivalFlowPick, percivalFlowPlain } from './Pe
 import { percivalStance, stanceOf, thumbListOf } from './PercivalStance';
 import { r4MatchPointNow } from './R4MatchPoint';
 import { bayesOptionsOf, bayesWorlds, flowReadFired } from './belief/BayesBelief';
-import { percivalImpossibleLeads, percivalMerlinInfo1210, percivalWorldApplies } from './belief/flowRead1210';
+import { PERCIVAL_LEADER_TERMS, percivalImpossibleLeads, percivalMerlinInfo1210, percivalWorldApplies } from './belief/flowRead1210';
+import { LOYAL_FLOW_TERMS, PERCIVAL_SELF_TERMS } from './belief/loyalFlowView';
 import { withSeededRandom } from './benchmark/agreement';
 import { explainSnapshot, replayRule } from './explain';
 import { overridesForTable } from './humanProfile';
@@ -208,6 +209,22 @@ describe('兩個拇指世界的讀法', () => {
     };
     expect(q(t)).toBeCloseTo(q({ ...t, percivalLeaderReads: 0, percivalWorldRead: 5 }), 9);
   });
+
+  it('派西讀其他人的清單是一項一項選的：忠臣的 leaderReads（#706）不在裡面，也不改派西的讀法', () => {
+    const leaderReads = ['correct', 'correctMate', 'extendSeat', 'putIn', 'leftOut', 'relay', 'twoMates', 'smallFix', 'solo', 'keepCore', 'voteDiff'];
+    for (const x of leaderReads) expect(PERCIVAL_LEADER_TERMS, x).not.toContain(x);
+    // 每一項都要有歸屬：忠臣加了新讀法，要在這裡決定派西讀不讀。
+    expect([...PERCIVAL_LEADER_TERMS, ...PERCIVAL_SELF_TERMS, ...leaderReads].sort()).toEqual([...LOYAL_FLOW_TERMS].sort());
+    for (const [roles, rec, seat] of [['764953', '126 0+, 249, 135 8+, 378 149+, oox', '5'], ['209637', '128, 245, 358, 249, 245, ooo, 2456 8+, 2378, 2458 1+, 1245 9+, 2450, ooxx, 0>8 o, 2378 1+, 2378 1+', '3']] as const) {
+      const o = spot(roles, rec, seat);
+      for (const ov of Object.values(TABLES)) {
+        const w = (leaderReads: number): readonly number[] => bayesWorlds(o, bayesOptionsOf({ ...tuningOf(ov), leaderReads })).wts;
+        expect(w(127)).toEqual(w(0));
+        const t = (leaderReads: number): unknown => { const p = percivalFlowPick({ ...tuningOf(ov), leaderReads }, o)!; return [p.team, p.gatedOut]; };
+        expect(t(127)).toEqual(t(0));
+      }
+    }
+  });
 });
 
 describe('理由', () => {
@@ -260,12 +277,82 @@ describe('理由', () => {
   it('站了邊、不照抄拇指派過的隊才換掉的：理由先說拿掉哪一隊（真人桌 2347 → 3467）；沒有換掉就不說', () => {
     const o = spot('984732', '138, 247, 359, 469, 590, oox, 2467, 4679, 2489, 1467, 1560, oooo, 1467, 2347', '3');
     const t = told(o, TABLES.human);
-    expect(digits(o, t.p.copiedFor()!.team)).toBe('2347');
+    expect(digits(o, t.p.copied!.team)).toBe('2347');
     expect(t.team).not.toBe('2347');
     for (const x of [t.plain, t.rule]) expect(x).toContain('2、3、4、7家是拇指2家自己派過、還沒成功的隊，照抄等於替他背書，所以先拿掉那一隊');
     expect(t.plain).not.toMatch(BAD);
     const spot3 = told(spot('764953', '126 0+, 249, 135 8+, 378 149+, oox', '5'), TABLES.human);
-    expect(spot3.p.copiedFor()).toBeNull();
+    expect(spot3.p.copied).toBeNull();
     expect(spot3.plain).not.toContain('先拿掉');
+  });
+
+  it('不照抄只在最後挑隊時拿掉那一隊：區間怎麼分、選哪個世界和沒有這一條時一樣；改到答案才說', () => {
+    // 派西 3（拇指 7、0）：會派的 2367 不是照抄，之前卻因為先拿掉 2378，區間從 1、2、8 家換成 2、4、9 家，改派 2368。
+    // 派西 4（拇指 2、5）：會派的 2480 是 2 家派過的隊，拿掉之後照同一個區間派 1248。
+    const cases = [
+      ['209637', '128, 245, 358, 249, 245, ooo, 2456 8+, 2378, 2458 1+, 1245 9+, 2450, ooxx, 0>8 o, 2378 1+, 2378 1+', '3', '2367', null],
+      ['156042', '147, 248, 359, 140, 357, ooo, 3567, 3579, 2480, 3579, 3570, ooxx, 0>4 o, 1248, 2480 4-, 3469', '4', '1248', '2480'],
+    ] as const;
+    const read = (o: PlayerObservation, p: NonNullable<ReturnType<typeof percivalFlowPick>>): unknown => {
+      const g = p.interval!.views[p.committed!]!.primary!.group;
+      return [p.committed, digits(o, g.members), g.k];
+    };
+    for (const [roles, rec, seat, team, copy] of cases) {
+      const o = spot(roles, rec, seat);
+      for (const n of ['human', 'practice']) {
+        const t = told(o, TABLES[n]);
+        const free = percivalFlowPick(tuningOf(TABLES[n]), o, { copies: true })!;
+        expect(t.team, `${n} ${seat}`).toBe(team);
+        expect(read(o, t.p), `${n} ${seat}`).toEqual(read(o, free));
+        expect(t.p.copied && digits(o, t.p.copied.team), `${n} ${seat}`).toBe(copy);
+        if (copy) expect(t.plain).toContain('2、4、8、0家是拇指2家自己派過、還沒成功的隊，照抄等於替他背書，所以先拿掉那一隊');
+        else expect(t.plain).not.toContain('拿掉');
+        expect(t.plain).not.toMatch(BAD);
+      }
+    }
+  });
+
+  it('只剩一個世界、分不出來的局：不照抄改到答案時一樣要說', () => {
+    let certain = 0;
+    let none = 0;
+    for (const [roles, rec, seat] of [
+      ['391054', '128, 246, 379, 478', '5'],
+      // 0 家自己湖過 3 家是壞人，所以 8 家一定是梅林；1260 是 8 家派過的隊（機器人桌會派它）。
+      ['437908', '147, 258, 346 125+, oox, 4579, 4579, 1256 480+, oooo, 0>3 x, 4579, 1260, 4790', '0'],
+    ] as const) {
+      const o = spot(roles, rec, seat);
+      for (const [n, ov] of Object.entries(TABLES)) {
+        const t = told(o, ov);
+        const free = percivalFlowPick(tuningOf(ov), o, { copies: true })!;
+        expect(t.p.copied === null, n).toBe(digits(o, free.team) === t.team);
+        if (!t.p.copied) continue;
+        if (t.p.stance?.why === 'certain') { certain++; expect(t.plain, n).toContain('所以先拿掉那一隊'); expect(t.rule, n).toContain('所以先拿掉那一隊'); } else { none++; expect(t.plain, n).toContain('照抄等於相信他'); }
+      }
+    }
+    expect(none).toBeGreaterThan(0);
+    expect(certain).toBeGreaterThan(0);
+  });
+
+  it('兩個世界都過得了才說「不管誰是梅林都站得住」；只是比較不差的隊照實說', () => {
+    const seen = { firm: 0, weak: 0 };
+    for (const [roles, rec, seat] of [
+      ['798063', '124, 235, 346, 457, 358, oox', '6'], ['391054', '128, 246, 379, 478', '5'], ['578930', '124, 235 146+, oox', '3'],
+      ['692704', '158, 467, 345, 458, 358, ooo, 3568, 3578, 3458, 3589', '0'],
+    ] as const) {
+      const o = spot(roles, rec, seat);
+      for (const ov of Object.values(TABLES)) {
+        const t = told(o, { ...ov, ...EARLY });
+        if (!t.p.noneBy || t.p.kind !== 'smooth') continue;
+        const firm = Math.min(...t.p.scoreOf(t.p.team)!.clean) >= 0.5;
+        seen[firm ? 'firm' : 'weak']++;
+        for (const x of [t.plain, t.rule]) {
+          if (firm) expect(x).toContain('不管誰是梅林');
+          else { expect(x).not.toMatch(/不管誰是梅林|都站得住/); expect(x).toContain('兩根都不帶；'); expect(x).toContain('也不算穩，只是在不帶拇指的隊裡，兩個世界都看，它算比較不差的'); }
+        }
+        expect(t.plain).not.toMatch(BAD);
+      }
+    }
+    expect(seen.firm).toBeGreaterThan(0);
+    expect(seen.weak).toBeGreaterThan(0);
   });
 });
