@@ -2,12 +2,13 @@
 /**
  * 鐵邏輯（`src/ai/IronRead.ts`、`docs/ai/iron_logic_full.md`；站長 2026-12-05「從任意第三方去讀每個人的主觀視角，也必須成立」）的量測：
  *
- *   cd packages/server && npx tsx scripts/ironLogicStudy.ts --part human [--json out.json] [--private exceptions.tsv]
+ *   cd packages/server && npx tsx scripts/ironLogicStudy.ts --part human [--lean] [--json out.json] [--private exceptions.tsv]
  *   cd packages/server && npx tsx scripts/ironLogicStudy.ts --part replay --games 150 [--json out.json]
  *   cd packages/server && npx tsx scripts/ironLogicStudy.ts --part selfplay --games 400 --seed 9101 [--json out.json]
  *
  * human    真人局（games_cache.json 嚴格重播、10 人局、不含網站標成壞局／事故的局）：每一個動作（提議、可靠的贊成票、湖）照時間順序讀，
  *          每條規則的違反率（分真人三層：開打前 PR ≥ 80 前 20%、20–80 中 60%、< 20 後 20%），與讀法的命中率（被判鐵紅的人真的是紅的比例）。
+ *          `--lean` = 閘門與共識層用的尺（連坐讀、R-CHAIN、說不出誰是紅的隊內白只算偏紅，不進命中率的「讀」）。
  *          不是 100% 的例外局面寫到 `--private`（局號、第幾局、規則；沒有名字），不進 repo。
  * replay   同一批真人局的前 N 局，每個決策點讓百科AI（正式預設、AuditAgent = 正式的決策路徑）替那個座位決定，檢查它的動作有沒有違反。
  * selfplay 百科AI 自我對打（10 人局、固定種子）：每個動作檢查，加上紅方勝率（95% 信賴區間）。
@@ -76,7 +77,7 @@ function partHuman(): unknown {
   const exceptions: string[] = ['game\tround\tattempt\tkind\trule\trules\trole\tstatus\tcascade'];
   for (const { game, prs } of games) {
     const h = historyOf(game);
-    const r = ironRead(h, { conventions: argv.includes('--conventions') });
+    const r = ironRead(h, { conventions: argv.includes('--conventions'), lean: argv.includes('--lean') });
     const roleOf = (id: string): Role => game.seatRoles[Number(id.replace(/\D/g, '')) - 1];
     const red = (id: string): boolean => campOf(roleOf(id)) === 'evil';
     const tier = (id: string): string => tierOf(prs?.[Number(id.replace(/\D/g, '')) - 1]);

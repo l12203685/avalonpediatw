@@ -479,7 +479,7 @@ export function consensusRedWhy(obs: PlayerObservation, m: Pick<MachineState, 's
   const read = s.moduleBin ? [...m.history].reverse().find((h) => h.seat === id)?.trigger ?? '' : null;
   if (s.fact === 'red' || read?.includes('公開推得')) return '照任務和湖推得出一定是紅方';
   if (s.source === 'thumbFake') return '另一根拇指幾乎確定是梅林，剩下這根就是莫甘娜';
-  if (read !== null) return read.includes('R-CHAIN') ? '派了湖人的那位、卻沒帶他宣告是好人的人' : '假設是好人，派的隊或投的票就說不通';
+  if (read !== null) return read.includes('R-CHAIN') ? '派了湖人的那位、卻沒帶他宣告是好人的人' : read.includes('隊內白') ? '在隊上贊成過一定有紅方的隊' : '假設是好人，派的隊或投的票就說不通';
   const of = (kind: string): string[] => s.red.filter((k) => k.startsWith(kind)).map((k) => k.slice(kind.length));
   const quests = of('Q:');
   const lakes = of('L:');
@@ -731,7 +731,9 @@ function replayPath(
     // act0 的順序重播：最後換掉的是後面那一步時，說是哪一步，不說成資訊流挑的隊。
     if (obs.gamePhase === 'team_select' && action.type === 'team_select') {
       const flow = percivalFlowLeadTeam(shadow.tuning, obs, action, { record: false });
-      if (flow !== action) {
+      // 前面的層剛好挑到同一隊時，決定的還是兩個世界這一步：照樣用它的理由，不看有沒有換過隊。
+      const samePick = flow === action && percivalFlowLeadRoute(shadow.tuning, obs) === 'worlds' && percivalFlowPick(shadow.tuning, obs) !== null;
+      if (flow !== action || samePick) {
         const final = ironFinal(obs, flow);
         // 2026-12-11：理由照 Edward 的「兩個世界、交集、極化 vs 平滑」說（純邏輯、不寫機率）。
         // #590：第 3 局起沒走兩個世界挑隊的提議只檢查拇指那一格（`percivalFlowLeadRoute` = 'seat'）——理由照那一步寫，不說成兩個世界挑的隊。

@@ -451,12 +451,18 @@ describe('站長 spot：讀了第 3 局以後的票，任務結果還是排在�
     }
   }, 60_000);
   it('0:2 之後 3456 成功的 4-1（A1-belief-clean-after-two-fails）：第五個人不是兩支失敗隊都在的 7，7 也不比一支都沒上過的 1 乾淨', () => {
-    const b = built('A1-belief-clean-after-two-fails');
+    const fx = file.scenarios.find((x) => x.id === 'A1-belief-clean-after-two-fails')!;
+    // 原題的 1 在隊外贊成 7890（789 剛失敗，一定有紅）＝鐵紅（站長 12/05），第五個人只剩 7、8、9、0，一樣都不會讓第 4 局失敗。
+    // 「第五個人」用同樣的任務結果、兩支失敗隊都走強制局（沒有人在隊外贊成）來問：1 就是一支都沒上過的人。
+    const forced = buildScenario({ ...fx, record: ['123', '234', '345', '456', '789', 'oox', '1236', '1247', '1258', '1269', '7890', 'ooox', '0>3 o', '1345', '2346', '3456 12+', 'oooo', '3>4 o'] });
     for (const tuning of [DEFAULT_AGENT_TUNING, tuningForOpponent('weakHuman')]) for (const seed of ['', 's1', 's2']) {
-      const a = answerScenario(b, tuning, seed);
-      expect(a.team).toEqual(expect.arrayContaining([3, 4, 5, 6]));
-      expect(a.team).not.toContain(7);
-      expect(a.pRed![6]).toBeGreaterThan(a.pRed![0]);
+      for (const [b, clean] of [[built(fx.id), false], [forced, true]] as const) {
+        const a = answerScenario(b, tuning, seed);
+        expect(a.team).toEqual(expect.arrayContaining([3, 4, 5, 6]));
+        expect(a.team!.includes(1) && !clean).toBe(false);
+        if (clean) expect(a.team).not.toContain(7);
+        expect(a.pRed![6]).toBeGreaterThan(a.pRed![0]);
+      }
     }
   }, 60_000);
 });
