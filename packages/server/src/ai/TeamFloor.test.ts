@@ -395,7 +395,7 @@ describe('同一條路徑、理由對得上', () => {
     const b = spot('290831', '136 2+, 479 2+, 367 2+, 480 2+, 135, ooo, 1356, 1356 7+, 2489 4-, 1359 6+ 3-, 1350, ooox, 0>7 o, 1367, 2367 36-', '3');
     const why = (over: Partial<AgentTuning> = {}) => {
       const obs = observationOf(b);
-      const agent = new HeuristicAgent(seatId(3), undefined, undefined, { ...TABLES.bot, ...over });
+      const agent = new HeuristicAgent(seatId(3), undefined, undefined, { ...TABLES.bot, percivalFlowLead: 63, ...over }); // 新分岔點（位元 64）直接挑到 1356，不用換兩次
       agent.onGameStart(obs);
       const real = withSeededRandom('explain', () => agent.act(obs));
       return { real, r: replayRule(explainSnapshot(obs, agent)!, agent, real)! };
