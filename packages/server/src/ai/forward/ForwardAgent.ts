@@ -51,7 +51,7 @@
  *   flag in the reasoning trace.
  */
 
-import { respondAllowed, respondApplies, respondLeadTeam, respondMerlinSwap, respondSeatWhy } from '../RespondLead';
+import { respondAllowed, respondApplies, respondLeadTeam, respondMerlinSwap, respondOwnsCopy, respondSeatWhy } from '../RespondLead';
 import { provenRedBar, provenRedStats } from '../ProvenRed';
 import { merlinDoomedRedCover } from '../MerlinCover';
 import { mordredHideR1Card, redCleanApproveVote, redHideEarlyCard, redHideR1Card, redHideReuseCard } from '../RedRound2';
@@ -982,7 +982,7 @@ export class ForwardAgent implements AvalonAgent {
           const allowed = (team: readonly string[]): boolean => this.repairGateOk39(obs, team)
             && !lakeBar.some((id) => team.includes(id)) && (!plan39 || percivalThumbPlanAllows(plan39, obs, team)) && r1p1ComboOk(obs, team);
           let act = infoTeam92(this.baseline.tuning, obs, alt.action, respondAllowed(this.baseline.tuning, obs, alt.action.teamIds.length, allowed));
-          if (act === alt.action && !respondApplies(this.baseline.tuning, obs)) act = exactCopyTeam93(this.baseline.tuning, obs, alt.action, allowed);
+          if (act === alt.action && !respondOwnsCopy(this.baseline.tuning, obs)) act = exactCopyTeam93(this.baseline.tuning, obs, alt.action, allowed);
           let summary = act === alt.action ? `${alt.reasoningTrace.summary} → picked as if it goes (round 56)` : `${alt.reasoningTrace.summary} → picked as if it goes (round 56) → re-read on the real proposal (rounds 92/93)`;
           // Round 94 `r12Mix94`: the as-if-forced pick reads failCount 4, so the R1 1-2 / 1-3 choice is applied here with the real record.
           const mx = r12MixTeam94(this.baseline.tuning, obs, act, allowed);
@@ -1202,7 +1202,7 @@ export class ForwardAgent implements AvalonAgent {
         // 2026-12-16 `merlinLoyalBase` 3a: a doomed-proposal thumb Merlin sent from the loyal set (11/20) is the loyal view's team — the re-picks
         // below ban the reds he sees and would strip it, so they skip it (the loyal pipeline that drew the team already ran them).
         const keepThumb = this.merlinBaseThumbKept(obs, d.action);
-        const xc = keepThumb || respondApplies(this.baseline.tuning, obs) ? d.action : exactCopyTeam93(this.baseline.tuning, obs, d.action, allowed93);
+        const xc = keepThumb || respondOwnsCopy(this.baseline.tuning, obs) ? d.action : exactCopyTeam93(this.baseline.tuning, obs, d.action, allowed93);
         if (xc !== d.action) return { ...d, action: xc, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → not a pure copy of the last team; respect first (round 93)` } };
         const rs = redSpreadTeam93(this.baseline.tuning, obs, d.action, allowed93);
         if (rs !== d.action) return { ...d, action: rs, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → a red leader spreads from the round's earlier teams (round 93)` } };

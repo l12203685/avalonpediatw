@@ -15,7 +15,7 @@ import { teamsWithMe } from './LoyalInterval';
 import { merlinSeatLoyalObs } from './MerlinLoyalBase';
 import { bayesOptionsOf, bayesTeamClean, shareOwnViewOffsets } from './belief/BayesBelief';
 import { percivalFlowPick, percivalFlowPlain } from './PercivalFlowLead';
-import { RESPOND_BAND, RULES_ALL, RULE_CARRIED, RULE_CORE, RULE_FLOOR, RULE_IDENTICAL, RULE_IDENTITY, RULE_REJECTED, RULE_STANCE, RULE_SUPPORT, RULE_SWAP, RULE_UNNAMED, respondApplies, respondLeadTeam, respondRead, respondSet } from './RespondLead';
+import { RESPOND_BAND, RULES_ALL, RULE_CARRIED, RULE_CORE, RULE_FLOOR, RULE_IDENTICAL, RULE_IDENTITY, RULE_REJECTED, RULE_STANCE, RULE_SUPPORT, RULE_SWAP, RULE_UNNAMED, respondApplies, respondLeadTeam, respondOwnsCopy, respondRead, respondSet } from './RespondLead';
 import { buildScenario, observationOf } from './scenarios/scenarioSuite';
 import type { PlayerObservation } from './types';
 
@@ -435,6 +435,12 @@ describe('每一條規則各自的位元（respondLeadOff 關掉其他的）', (
     for (const s of spots) for (const [w, t] of Object.entries(TABLES)) for (const seed of ['s0', 's1', 's2']) {
       expect(send(s, { ...t, ...bare }, NAMES[0], seed), `${w} ${s.record.join()} ${seed}`).toBe(send(s, { ...t, respondLead: 0 }, NAMES[0], seed));
     }
+  });
+  it('舊的 exactCopy93 只有「不只換隊長」那一位開著時才讓開', () => {
+    const { obs } = observe(T15a);
+    const on = (off: number): boolean => respondOwnsCopy({ ...TABLES.機器人桌, respondLeadOff: off }, obs);
+    expect([on(0), on(RULES_ALL & ~RULE_SWAP), on(RULE_SWAP), on(RULES_ALL & ~RULE_IDENTITY)]).toEqual([true, true, false, false]);
+    expect(respondOwnsCopy({ ...TABLES.機器人桌, respondLead: 0 }, obs)).toBe(false);
   });
   it('全部關 = 整個沒開；預設 = 一條都不關', () => {
     expect(DEFAULT_AGENT_TUNING.respondLeadOff).toBe(0);

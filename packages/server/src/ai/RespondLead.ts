@@ -407,6 +407,11 @@ export function respondReversed(tuning: Readonly<Partial<AgentTuning>>, obs: Pla
   return last?.rejected !== true;
 }
 
+/** 「不只換隊長」由 a 管時，舊的 `exactCopy93` 不用再看；a 的那一位關著就照舊。 */
+export function respondOwnsCopy(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation): boolean {
+  return hasRule(tuning, RULE_SWAP) && respondApplies(tuning, obs);
+}
+
 /** `loyalFresh43`：第 1 家讀起來像紅方（而且那一條開著）→ 可以整組反對，不必留他的人。 */
 export function respondOpposesFirst(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation): boolean {
   if (!respondApplies(tuning, obs)) return false;
