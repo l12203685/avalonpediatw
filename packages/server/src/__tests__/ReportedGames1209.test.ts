@@ -43,7 +43,7 @@ const SEEDS = ['s1', 's2', 's3', 's4'];
  * （0 退回中立之後能上隊），是照最乾淨的派法搭出來的，所以那幾個比對把 `r4MatchPoint` 釘成 0；新的派法另外驗（不派偏紅、不讓自己
  * 兩張失敗那隊的人兩個同車）。
  */
-const MP0 = (t: AgentTuning): AgentTuning => ({ ...t, r4MatchPoint: 0 });
+const MP0 = (t: AgentTuning): AgentTuning => ({ ...t, r4MatchPoint: 0, teamFloor: 0 }); // 這幾題只看五格那一步，後面的整隊檢查都關掉
 
 const R1 = ['178', '269', '367', '468', '568', 'ooo'];
 const R2 = ['4568', '5678', '4568', '5689', '5680', 'ooox'];

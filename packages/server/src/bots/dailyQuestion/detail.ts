@@ -3,11 +3,13 @@
  *
  * 今天那一題在網站上要畫的東西：跟群組裡模擬瓦開題一樣的精簡牌譜（網站用全站共用的牌譜圖畫，同 Threads 題目圖），
  * 你是誰、夜裡看到什麼、刺殺題紅方開牌那一行，加上要選幾家、哪些座位可以選。
- * `real`（真人那一步）只在伺服器裡用：隔天對答案、寫作答紀錄；今天的題目絕不送到網站。
+ * `real`（真人那一步）、`realResult`（那一隊的任務結果）只在伺服器裡用：寫作答紀錄、對答案。今天的公開題目（GET /api/daily-quiz）
+ * 絕不帶這兩個；只有今天已經在網站答過的那個帳號按「現在看答案」才拿得到（站長 2026-12-24，routes/dailyQuiz.ts /reveal）。
  */
 import type { Role } from '@avalon/shared';
 import { assassinationRedLine, compactEventLines, identityLine } from '../simulation/replies';
 import { eventIndexOfProposal, isRed, publicEvents, TEAM_SIZES, viewAt, type SimGame } from '../simulation/scenario';
+import { proposalResult } from '../threads/draft';
 import type { ThreadsPick } from '../threads/plan';
 
 export interface DailyQuestionDetail {
@@ -25,8 +27,13 @@ export interface DailyQuestionDetail {
   choices: number[];
   /** 作答紀錄的題型：`3-5`、`刺殺`。 */
   kind: string;
-  /** 真人那一步（派的隊伍／刺的那一家）；題庫沒有就空的。**不公開**。 */
+  /** 真人那一步（派的隊伍／刺的那一家）；題庫沒有就空的。**不公開**（答過的人可以提早看，見最上面）。 */
   real: number[];
+  /**
+   * 那一隊的結果：`oox 任務失敗`、`沒有出發`。**不公開**（同 `real`）。刺殺題 null：有沒有刺中等於講出誰是梅林，角色照舊隔天才公布。
+   * 隔天接同一局時（週四、週六），隔天題目的牌譜本來就畫得出這一隊和結果，提早講不會破到隔天那一題。
+   */
+  realResult: string | null;
 }
 
 const ALL_SEATS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
@@ -55,6 +62,7 @@ export function questionDetailOf(game: SimGame, pick: Pick<ThreadsPick, 'proposa
     choices: assassin ? ALL_SEATS.filter((s) => s !== pick.seat && !isRed(game.seatRoles[s - 1] as Role)) : ALL_SEATS,
     kind: assassin ? '刺殺' : p ? `${p.round}-${p.attempt}` : '派票',
     real: realChoiceOf(game, pick),
+    realResult: assassin ? null : proposalResult(game, pick.proposal as number),
   };
 }
 

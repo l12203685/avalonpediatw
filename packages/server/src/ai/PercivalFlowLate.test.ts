@@ -214,17 +214,19 @@ describe('R4 1:2 (red two wins, two fails needed): only whether this mission suc
   });
 
   it('a thumb may ride when that is the steadiest team (Merlin hiding does not matter if this mission fails)', () => {
-    const o = obsQ(RBR, 'P3', ['P1', 'P8']);
+    // 閘門改成連坐只算偏紅之後，拇指 1、8 有更穩而且不帶拇指的隊了；4、8 這一組還是帶一根最穩。
+    const o = obsQ(RBR, 'P3', ['P4', 'P8']);
     const p = percivalFlowPick(T(), o)!;
     expect(p.kind).not.toBe('smooth');
-    expect(p.team.includes('P1') && p.team.includes('P8')).toBe(false);
+    expect(p.team.includes('P4') && p.team.includes('P8')).toBe(false);
   });
 
   it('the whole agent: the R4 1:2 team is the flow pick, and steadier than the old path', () => {
-    const o = obsQ(RBR, 'P3', ['P2', 'P7']);
+    // 閘門改成連坐只算偏紅之後，舊的路也派得到比較穩的隊（拇指 2、7：0.61 → 0.86），差距變小；5、9 這一組還差 0.1 以上。
+    const o = obsQ(RBR, 'P3', ['P5', 'P9']);
     const opts = bayesOptionsOf(T());
     const now = new HeuristicAgent('P3', undefined, undefined, T()).act(o);
-    const old = new HeuristicAgent('P3', undefined, undefined, OFF).act(o);
+    const old = new HeuristicAgent('P3', undefined, undefined, { ...OFF, teamFloor: 0 }).act(o);
     expect(teamOf(now)).toEqual(sorted(percivalFlowPick(T(), o)!.team));
     expect(bayesTeamRedsBelow(o, teamOf(now), 2, opts)!).toBeGreaterThan(bayesTeamRedsBelow(o, teamOf(old), 2, opts)! + 0.1);
   });

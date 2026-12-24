@@ -1532,6 +1532,9 @@ const HELP_LAKE_WORDS = '湖中題：拿湖時要湖誰（湖0／1／2 = 前一�
 /** 2-5＋湖（2026-12-09，lakeBranches.ts；2026-12-14 起派隊連湖一行答）。 */
 const HELP_BRANCH_WORDS = '2-5＋湖（0家 派 2-5）：派隊連湖一行答，你的隊成功／一張／兩張失敗時各湖誰';
 
+/** /公布 題號（2026-12-24）。 */
+const HELP_REVEAL_DIRECT_WORDS = '不用開題，直接看答案（限私訊，群組要先開題）';
+
 export const SIM_HELP_TEXT = [
   HELP_TITLE,
   `/模擬\u3000${HELP_RANDOM_WORDS}`,
@@ -1548,6 +1551,7 @@ export const SIM_HELP_TEXT = [
   `/區間\u3000${HELP_AI_READ_WORDS}`,
   `/區間 789=2 460=1\u3000${HELP_INTERVAL_WORDS}`,
   '/公布\u3000公布角色、對答案、附這一局的完整牌譜，這題結束（也可以打 /解答）',
+  `/公布 K7Q2M 3-5\u3000${HELP_REVEAL_DIRECT_WORDS}`,
   HELP_END,
   '/help 模擬\u3000這份說明（/模擬 說明 也可以）',
   '群組裡自己沒開題的人也可以幫忙答群組裡最新開的一題（/派 /分析 /區間 /公布 /結束），回覆會標「代答」；'
@@ -1570,6 +1574,7 @@ export const SIM_HELP_TEXT_DISCORD = [
   `/${COMMANDS.SIM_INTERVAL}\u3000${HELP_AI_READ_WORDS}`,
   `/${COMMANDS.SIM_INTERVAL} ${SIM_OPTIONS.CONTENT}:789=2 460=1\u3000${HELP_INTERVAL_WORDS}`,
   `/${COMMANDS.SIM_REVEAL}\u3000公布角色、對答案、附這一局的完整牌譜，這題結束（/${COMMANDS.SIM_REVEAL} ED、/${COMMANDS.SIM_REVEAL} 藿藿 = 看那一位 AI騎士 會派什麼）`,
+  `/${COMMANDS.SIM_REVEAL} ${SIM_OPTIONS.ID}:K7Q2M 3-5\u3000${HELP_REVEAL_DIRECT_WORDS}`,
   HELP_END,
   `/${COMMANDS.HELP} 主題:模擬\u3000這份說明（/${COMMANDS.SIM} ${SIM_OPTIONS.HELP}:True 也可以）`,
   '回覆公開的頻道裡，自己沒開題的人也可以幫忙答頻道裡最新開的一題（/派 /分析 /區間 /公布 /結束），回覆會標「代答」；'
@@ -1583,7 +1588,7 @@ export function simHelpText(platform: SimPlatform): string {
 }
 
 /** /公布 後面接了不認得的騎士（站長 2026-11-27）。固定文字，不回顯打的字。 */
-export const REVEAL_USAGE = '用法：/公布（附 AI騎士_百科 會派的組合）；/公布 ED、/公布 藿藿 = 看那一位 AI騎士 會派什麼（名字照網站 AI騎士團 的名冊）';
+export const REVEAL_USAGE = '用法：/公布（附 AI騎士_百科 會派的組合）；/公布 ED、/公布 藿藿 = 看那一位 AI騎士 會派什麼（名字照網站 AI騎士團 的名冊）；私訊機器人打 /公布 題號 = 不用開題，直接看那一局的答案';
 
 export const LAKE_USAGE = '用法：/湖 座位 為什麼，例如 /湖 3 他第一局…（0 家寫 0；為什麼寫在同一行）';
 
@@ -1599,6 +1604,14 @@ export function wrongSizeText(size: number, got: number): string {
 
 export function noMoreDecisionsText(exerciseId: string): string {
   return `${exerciseId}：你在這局已經沒有下一次派票了。/公布 看角色和你的答案｜/結束`;
+}
+
+/** 群組、公開頻道打 /公布 題號，但沒有開著的題目（2026-12-24）：不直接公布（會暴雷），講怎麼看。 */
+export const REVEAL_NEEDS_OPEN_TEXT = '群組裡要先打 /模擬 題號 開題才能 /公布（不暴雷）。只想自己看答案：私訊機器人打 /公布 題號';
+
+/** 直接公布了別局，自己開著的那題還在（2026-12-24）。 */
+export function stillOpenAfterRevealText(openId: string): string {
+  return `（你開著的 ${openId} 還在進行中）`;
 }
 
 /** /公布 題號，但現在這題不是那一局（2026-12-01）：不公布，講明現在是哪一題。 */

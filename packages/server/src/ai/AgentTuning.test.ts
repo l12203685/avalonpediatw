@@ -337,7 +337,7 @@ describe('AgentTuning — flags', () => {
       'redStackRate65=0.5', // 站長 2026-11-23
       'redStackRatio=0.8',
       'redVouchConsistent',
-      'respondLead=44', // 2026-12-24 #678（LOYAL_VIEW.md §20）
+      'respondLead=44', // 2026-12-24 #678（LOYAL_VIEW.md §21）
       'retroWhite91=2.5',
       'returnLake',
       'rule3PostLakeOnly',
@@ -348,6 +348,7 @@ describe('AgentTuning — flags', () => {
       'tailFirstVote=3', // 投票先看尾家（#678；百科 wiki-206、207、148）
       'tailRedNoVouch45=0.5',
       'teamDominanceGate',
+      'teamFloor=15', // 最後送出的隊不能比最穩的隊差太多（#678；百科 wiki-206、207、224）
       'teamReuse',
       'viewpoint53=3',
       'viewpointPow53=0.5',

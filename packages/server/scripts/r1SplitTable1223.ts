@@ -20,7 +20,7 @@
 import * as fs from 'fs';
 import { DEFAULT_AGENT_TUNING, type AgentTuning } from '../src/ai/AgentTuning';
 import { overridesForTable } from '../src/ai/humanProfile';
-import { answerScenario, buildScenario, observationOf, type ScenarioFixture } from '../src/ai/scenarios/scenarioSuite';
+import { buildScenario, observationOf, type ScenarioFixture } from '../src/ai/scenarios/scenarioSuite';
 import { HeuristicAgent } from '../src/ai/HeuristicAgent';
 import { ForwardAgent } from '../src/ai/forward/ForwardAgent';
 import { ownVoteRejects } from '../src/ai/GoodLeadConsistent';
@@ -82,7 +82,7 @@ const idsOf = (obs: PlayerObservation, team: string): string[] => [...team].map(
 const text = (seats: readonly string[]): string => SEATS.filter((s) => seats.includes(s)).join('');
 const whole = (t: string, team: string): boolean => [...t].every((s) => team.includes(s));
 
-/** 練習房真的在跑的機器人（`HeuristicAgent.act`：正式流程＋忠臣的區間判斷法＋鐵邏輯）；`answerScenario` 只跑正式流程（`ForwardAgent`）。亂數種子兩條路一樣。 */
+/** 練習房真的在跑的機器人（`HeuristicAgent.act`：正式流程＋忠臣的區間判斷法＋鐵邏輯）；`flowTeam` 只跑正式流程（`ForwardAgent`）。亂數種子兩條路一樣。 */
 function agents(built: Built, tuning: AgentTuning): [HeuristicAgent, ForwardAgent] {
   const me = observationOf(built).myPlayerId;
   const start = buildReplayObservation(built.game, built.seat, { kind: 'team_select', proposal: 0 });
@@ -91,9 +91,11 @@ function agents(built: Built, tuning: AgentTuning): [HeuristicAgent, ForwardAgen
   for (const a of [live, flow]) a.onGameStart({ ...start, lobbyRoles: start.lobbyRoles ? [...start.lobbyRoles].sort() : start.lobbyRoles });
   return [live, flow];
 }
-function liveTeam(built: Built, tuning: AgentTuning): string {
+const liveTeam = (built: Built, tuning: AgentTuning): string => teamOf(built, tuning, 0);
+const flowTeam = (built: Built, tuning: AgentTuning): string => teamOf(built, tuning, 1);
+function teamOf(built: Built, tuning: AgentTuning, path: 0 | 1): string {
   const obs = observationOf(built);
-  const a = withSeededRandom(`${built.game.id}|${built.seat}|team-${built.point.kind === 'team_select' ? built.point.proposal : 0}`, () => agents(built, tuning)[0].act(obs));
+  const a = withSeededRandom(`${built.game.id}|${built.seat}|team-${built.point.kind === 'team_select' ? built.point.proposal : 0}`, () => agents(built, tuning)[path].act(obs));
   return a.type === 'team_select' ? text(a.teamIds.map((id) => seatOf(obs, id))) : '';
 }
 /** 隊長對自己派的隊：自己的投票規則會不會投反對、兩條路實際的票是不是贊成。 */
@@ -114,7 +116,7 @@ function run(t: string, x: string): Row {
   const row: Row = { t, x, live: {} as Row['live'], flow: {} as Row['flow'], no: [], roleDiff: [], kept: 0, best: 0, got: 0 };
   for (const name of READINGS) {
     row.live[name] = liveTeam(built, TUNING[name]);
-    row.flow[name] = text((answerScenario(built, TUNING[name], '').team ?? []).map((n) => String(n % 10)));
+    row.flow[name] = flowTeam(built, TUNING[name]);
     if (liveTeam(other, TUNING[name]) !== row.live[name]) row.roleDiff.push(name);
   }
   row.no = [...new Set([row.live['位元 8'], row.flow['位元 8']])].filter((team) => votesNo(built, TUNING['位元 8'], team));

@@ -247,7 +247,10 @@ describe('exactPick53 3（只給忠臣，2026-12-23）', () => {
     expect(m.seats.get('P5')!.bin).toBe(m.seats.get('P7')!.bin);
     expect([avoids(m.seats.get('P5')), avoids(m.seats.get('P7'))]).toEqual([true, false]);
     const c = exactPick53Team(D(), o, { type: 'team_select', teamIds: P('01679') });
+    // 01569 = 剛成功的 1569 加自己：「不會兩紅同車」雖然比較低，第 4 局的保護（#656 第 1 項，`teamFloor` 位元 2）不擋照派（站長 11/03）；照派的規則關著才擋。
     expect(seats((c as { teamIds: string[] }).teamIds)).toBe('01569');
+    const barred = exactPick53Team(D({ goodReuseExact: 0 }), o, { type: 'team_select', teamIds: P('01679') });
+    expect(seats((barred as { teamIds: string[] }).teamIds)).toBe('01679');
   });
   it('五格的檢查（`consensusTierGuard`）：同一格裡換人可以，換成比較差的格不行；原本的隊沒有自己時和規則要的組成比；五格沒開、別的視角不管', () => {
     // 第 3 局 0:2（上面那一題：4、5、7 中立，2、8 偏紅）和第 4 局 2:1（5、7 同一格，5 超前未定）；每一次只換一個人，全部試過。
@@ -330,7 +333,7 @@ describe('exactPick53 3（只給忠臣，2026-12-23）', () => {
   it('紅方兩勝的第 4 局（「最多一個不確定的人」`r4MatchPoint`、紅藍紅 `wcRbrR4WC`）：任一條開著這一步就不換', () => {
     const b = { type: 'team_select' as const, teamIds: ['P10', 'P2', 'P4', 'P5', 'P7'] };
     // 對照：兩條都關、自己的票的兩個門檻也關，照後驗換成 4567 加自己。
-    const base = { exactPick53: 3, r4MatchPoint: 0, wcRbrR4WC: 0, goodKeyVote: 0, goodCleanVote: 0 };
+    const base = { exactPick53: 3, r4MatchPoint: 0, wcRbrR4WC: 0, goodKeyVote: 0, goodCleanVote: 0, teamFloor: 0 };
     const off = exactPick53Team(D(base), r4(), b);
     expect(off.type === 'team_select' ? seats(off.teamIds) : '').toBe('04567');
     for (const mp of [1, 3]) expect(exactPick53Team(D({ ...base, r4MatchPoint: mp }), r4(), b)).toBe(b);
@@ -338,7 +341,7 @@ describe('exactPick53 3（只給忠臣，2026-12-23）', () => {
     expect(exactPick53Team(D({ exactPick53: 3 }), r4(), b)).toBe(b);
   });
   it('自己的票：原本的隊自己就會反對時，換成更乾淨的隊（也會被自己反對）照換', () => {
-    const t = D({ exactPick53: 3, r4MatchPoint: 0, wcRbrR4WC: 0 });
+    const t = D({ exactPick53: 3, r4MatchPoint: 0, wcRbrR4WC: 0, teamFloor: 0 });
     const b = { type: 'team_select' as const, teamIds: ['P10', 'P2', 'P4', 'P5', 'P7'] };
     expect(ownVoteRejects(t, r4(), b.teamIds)).toBe(true);
     expect(ownVoteRejects(t, r4(), ['P10', 'P4', 'P5', 'P6', 'P7'])).toBe(true);
@@ -383,7 +386,10 @@ describe('exactPick53 3：實際路徑與網站的「為什麼」', () => {
   it('第 4 局 2:1、1、5、6、9 剛成功：五格把帶頭的 5 家排到後面換成 7 家，精確挑隊換回 0、1、5、6、9；坐同一個位置的梅林也派同一隊', () => {
     const o = R4_AHEAD();
     const merlin = { ...o, myRole: 'merlin', knownEvils: P('348') } as PlayerObservation;
-    expect(sent(o, D({ exactPick53: 0 }))).toBe('01679');
+    expect(sent(o, D({ exactPick53: 0, teamFloor: 0 }))).toBe('01679');
+    expect(sent(o, D({ teamFloor: 0 }))).toBe('01569');
+    // `teamFloor` 位元 8 開著：照派成功的隊加自己、每一格人數照規則，五格自己就不拆，不用靠精確挑隊換回來。
+    expect(sent(o, D({ exactPick53: 0 }))).toBe('01569');
     expect(sent(o, D())).toBe('01569');
     expect(sent(merlin, D())).toBe('01569');
     // 梅林後面還有一次五格的檢查（公開的格子）：照派忠臣的那一隊、格子的組成對 → 留著；不說那是忠臣的隊，就照同一格裡的先後換掉。
@@ -397,15 +403,17 @@ describe('exactPick53 3：實際路徑與網站的「為什麼」', () => {
     expect(consensusTeamRB(D(), merlin, worse, allow, worse.teamIds)).not.toBe(worse);
   }, 30000);
   it('第 4 局 2:1：前向推理派 0、4、5、7、8，換成後驗最可能全好的 0、3、4、7、8（第 3 局成功的隊加自己）；「為什麼」說是這一步、對得上', () => {
-    // 2026-12-24 `evidenceOnce`（#678）開著時前向推理自己就派 0、3、4、7、8，不用換；換隊這一步照原本的讀法驗。
+    // 2026-12-24 `evidenceOnce`（#678）開著時前向推理自己就派 0、3、4、7、8，不用換；換隊這一步照原本的讀法驗，
+    // `teamFloor` 也關掉（位元 8 開著時五格不拆成功的隊，一樣不用換）。
     expect(sent(R4_21(), D({ exactPick53: 0 }))).toBe('03478');
-    const t = D({ evidenceOnce: 0 });
+    expect(sent(R4_21(), D({ exactPick53: 0, evidenceOnce: 0 }))).toBe('03478');
+    const t = D({ evidenceOnce: 0, teamFloor: 0 });
     const { real, agent } = run(R4_21(), t, 'r53-r4');
     const team = real.type === 'team_select' ? real.teamIds : [];
     const best = Math.max(...cleanScores53(R4_21(), team.length, 'posterior', t)!.map((x) => x.p));
     expect(teamClean53(R4_21(), team, 'posterior', t)!).toBeGreaterThanOrEqual(best - 1e-9);
     expect(seats(team)).toBe('03478');
-    expect(seats((run(R4_21(), D({ exactPick53: 0, evidenceOnce: 0 }), 'r53-r4').real as { teamIds: string[] }).teamIds)).toBe('04578');
+    expect(seats((run(R4_21(), D({ exactPick53: 0, evidenceOnce: 0, teamFloor: 0 }), 'r53-r4').real as { teamIds: string[] }).teamIds)).toBe('04578');
     const why = replayRule(R4_21(), agent, real, { forwardActive: true });
     expect(why?.mismatch).toBe(false);
     expect(why?.rule).toContain('exactPick53');

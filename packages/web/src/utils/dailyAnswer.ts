@@ -119,3 +119,9 @@ export function dailyAnswerView(
   if (mine === undefined) return 'loading';
   return mine && mine.exerciseId === exerciseId && mine.answer ? 'answered' : 'open';
 }
+
+/**
+ * 「複製到群組」複製的字（站長 2026-12-24）。用 Discord 斜線指令的選項寫法，LINE 的 /模擬 也收（bots/simulation/commands.ts），
+ * 兩邊貼的是同一段；Discord 貼上沒有變成指令時，看得懂要選 /模擬、填哪個題號。
+ */
+export const groupQuizCommand = (exerciseId: string): string => `/模擬 題號:${exerciseId}`;
