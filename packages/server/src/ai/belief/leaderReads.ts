@@ -183,14 +183,19 @@ export function leaderReadItems(obs: PlayerObservation, bits: number, reads?: re
     if (who.length === 0 || who.some((x) => tainted.has(x))) continue;
     const [clean, red] = NEIHEI_DIFF_98[d.cell][0];
     const part = who.length / d.suspects.length;
-    const text = `贊成過別的隊，坐在這一隊上卻投反對，差在 ${names(d.suspects)}：他是好人的話，懷疑的是 ${names(who)}`;
+    const mine = part < 1 ? `（${me} 也是差的人，他懷疑的也可能是 ${me}）` : '';
+    const text = `贊成過別的隊，坐在這一隊上卻投反對，差在 ${names(d.suspects)}：他是好人的話，${who.length > 1 ? `${names(who)} 裡面至少有一個他懷疑的人` : `他懷疑${mine ? '的可能' : '的'}是 ${names(who)}`}${mine}`;
     add(v, 'voteDiff', { a: who[0], mode: 'atLeast', group: who, atLeast: 1, blue: [d.voter], w: Math.log(red / clean) * part }, text, d.voter);
     add(v, 'voteDiff', { a: d.voter, mode: 'red', w: -Math.log(clean) * part }, text, d.voter);
   }
 
   // 3. 接力的一群人。
   if (on(LEADER_READS_RELAY)) {
-    for (const g of relayGroups(obs, (v, x) => copied.has(`${tagOf(v)}:${v.leader}|${x}`))) for (const x of g.members) add(g.last, 'relay', { a: x, mode: 'red', w: -1 / g.members.length }, `也帶到大家各自都帶過的 ${names(g.members)}：這群人壞人比較少`);
+    // 每個人掛在最後一位帶他的隊長那一次提議上，理由也只講那位隊長真的帶了的人。
+    for (const g of relayGroups(obs, (v, x) => copied.has(`${tagOf(v)}:${v.leader}|${x}`))) for (const [x, v] of g.last) {
+      const here = g.members.filter((y) => g.last.get(y) === v);
+      add(v, 'relay', { a: x, mode: 'red', w: -1 / g.members.length }, `也帶了 ${names(here)}，前面的隊長已經有自己的理由帶過：好幾個人各自都帶到的人，壞人比較少`);
+    }
   }
   return out;
 }

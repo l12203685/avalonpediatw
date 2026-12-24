@@ -3,7 +3,7 @@ import { DEFAULT_AGENT_TUNING, LEGACY_AGENT_TUNING, parseTuningFlag } from '../A
 import { explainsSeat, flowItemZh } from '../explainFlow';
 import { overridesForTable, tuningForOpponent } from '../humanProfile';
 import { proposalReads50 } from '../Round50';
-import { buildScenario, observationOf, type ScenarioFixture } from '../scenarios/scenarioSuite';
+import { answerScenario, buildScenario, observationOf, type ScenarioFixture } from '../scenarios/scenarioSuite';
 import type { PlayerObservation } from '../types';
 import { publicLoyalView } from '../PercivalFlowLead';
 import { baseActLive, baseActValues, bayesOptionsOf, bayesWorlds, loyalFlowReadItems, type Posterior } from './BayesBelief';
@@ -199,6 +199,40 @@ describe('位元 4：接力的一群人（〈忠臣〉270／230／234 → 2370�
     // 大家去疊的人（還沒派過隊）不算接力：Spot 2 的 9。
     expect(of(read(obsOf('324089', ['137', '249', '359', '479']), LEADER_READS_RELAY), 'relay')).toEqual([]);
   });
+  it('坐過同一隊、自己派卻把他換掉：抵掉一次，他就不在這群人裡（1-5：146／267／180／147 的 6）', () => {
+    const w3 = ['146', '267', '180 3+', '147'];
+    // 4 坐過 146，自己派 147：6 只剩一次。7 只有自己一個人，不成一群。
+    expect(relayGroups(obsOf('309864', w3))).toEqual([]);
+    // 換掉 6 的那位沒有坐過有 6 的隊：他只是沒帶，不算拿掉。
+    expect(seats(relayGroups(obsOf('309864', ['146', '267', '367', '470']))[0]?.members)).toBe('67');
+    // 坐的是觀察者（1）自己派的隊，也算坐過：1 派 289，2 坐過、自己派 267 → 8 抵掉一次；1 派 389 的話 2 沒坐過，8 照算。
+    const mine = (first: string): string => seats(relayGroups(obsOf('309567', [first, '267', '378', '478'], '1'))[0]?.members);
+    expect(mine('289')).toBe('');
+    expect(mine('389')).toBe('78');
+    for (const t of [tuningForOpponent('avgHuman'), { ...DEFAULT_AGENT_TUNING, ...overridesForTable('avgHuman', { practice: true }) }]) {
+      const built = buildScenario({ id: 'x', cls: 'x', title: '', source: '', roles: '309864', record: w3, ask: { kind: 'team' }, expect: [] } as unknown as ScenarioFixture);
+      for (const seed of ['', 's1', 's2']) expect(answerScenario(built, t, seed).team).toEqual([1, 4, 5]);
+    }
+  });
+  it('理由只講那位隊長真的帶了的人（189／257／347／149：4 剛把 7 換掉）', () => {
+    expect(of(read(obsOf('670283', ['189', '257', '347', '149']), LEADER_READS_RELAY), 'relay')).toEqual([]);
+    let n = 0;
+    for (const [roles, rec, me] of [['849571', ['148', '270', '230', '234'], '5'], ['389142', V24D, '5'], ['513486', V24A, '0'], ['309864', ['146', '267', '367', '470'], '5']] as [string, string[], string][]) {
+      const obs = obsOf(roles, rec, me);
+      for (const x of of(read(obs, LEADER_READS_RELAY), 'relay')) {
+        const v = obs.voteHistory.find((q) => `${q.round}-${q.attempt}:${q.leader}` === x.act)!;
+        const said = [...flowItemZh(obs, x, -1)!.text.split('，')[0].matchAll(/(\d)家/g)].map((m) => P(m[1]));
+        expect(said).toContain(x.a);
+        for (const y of said) {
+          expect(v.team, x.why).toContain(y);
+          expect(y).not.toBe(v.leader);
+          expect(obs.voteHistory.some((q) => q.round === v.round && q.attempt < v.attempt && q.leader !== y && q.leader !== me && q.team.includes(y)), x.why).toBe(true);
+        }
+        n++;
+      }
+    }
+    expect(n).toBeGreaterThan(3);
+  });
   it('這群人變乾淨', () => {
     const off = reds(st(), 0);
     const on = reds(st(), LEADER_READS_RELAY);
@@ -371,6 +405,12 @@ describe('一次提議只算一次、座位改名數字跟著改名、我自己�
 });
 
 describe('給人看的理由（#596）', () => {
+  it('內黑的差別：兩個人以上只說至少一個；觀察者也是差的人時，理由講到觀察者', () => {
+    const PG = ['678 1+', '267', '389', '469', '568', 'oox', '1679 1-', '1379 1-'];
+    const say = (me: string): string[] => { const o = obsOf('952476', PG, me); return of(read(o, LEADER_READS_VOTE_DIFF), 'voteDiff').filter((x) => x.mode === 'atLeast').map((x) => flowItemZh(o, x)!.text.split('他是好人的話，')[1]); };
+    expect(say('8')).toEqual(['他懷疑的是 9家', '3家、9家 裡面至少有一個他懷疑的人']);
+    expect(say('9')).toEqual(['他懷疑的可能是 3家（9家 也是差的人，他懷疑的也可能是 9家）']);
+  });
   const obs = obsOf('678903', ['123', '246'], '9');
   it('修正：至少有一個壞人，不說每一個都是；要它相信那位隊長才拿來說', () => {
     const [x] = of(read(obs, LEADER_READS_CORRECT), 'correct');
