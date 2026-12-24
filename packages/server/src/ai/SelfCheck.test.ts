@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_AGENT_TUNING, LEGACY_AGENT_TUNING, parseTuningFlag, type AgentTuning } from './AgentTuning';
-import { bayesOptionsOf, bayesRedShare } from './belief/BayesBelief';
+import { bayesOptionsOf, bayesRedShare, bayesWorlds } from './belief/BayesBelief';
 import { withSeededRandom } from './benchmark/agreement';
 import { buildReplayObservation, seatId } from './benchmark/replayObservation';
 import { explainSnapshot, replayRule } from './explain';
@@ -15,7 +15,8 @@ import { teamsWithMe } from './LoyalInterval';
 import { safeChance } from './R4MatchPoint';
 import { answerScenario, observationOf } from './scenarios/scenarioSuite';
 import { digits, ids, NAMES, ON_TEAM, randomSpot, renamed, renameId, rng, spot, TABLES, type BuiltScenario } from './scenarios/testSpots';
-import { nearlyEqual, nearRatio, recordView, relationTo, seatReasons, selfCheckSwap, selfCheckTeam, type SelfCheckKey } from './SelfCheck';
+import { nearlyEqual, nearRatio, publicClean, recordView, relationTo, seatReasons, selfCheckSwap, selfCheckTeam, type SelfCheckKey } from './SelfCheck';
+import { publicView93 } from './Round93';
 import { provenBlue, roundStake, teamFloorSwap } from './TeamFloor';
 import type { AgentAction, PlayerObservation } from './types';
 
@@ -24,6 +25,18 @@ const sent = (b: BuiltScenario, table: string, over: Partial<AgentTuning> = {}):
 /** 三個位元都開（預設只開 2、4；位元 1 量過變差，關著，但要能照規則算）。 */
 const ALL = { selfCheck: 7 } as const;
 const same = (a: readonly string[], b: readonly string[]): boolean => [...a].sort().join() === [...b].sort().join();
+
+/** 照紀錄自己數一次：它派過、在隊外贊成過的人（強制局沒有投票；任務失敗的那一局不算）。 */
+const vouched = (obs: PlayerObservation): Set<string> => new Set([obs.myPlayerId, ...obs.voteHistory
+  .filter((v) => obs.questResults[v.round - 1] !== 'fail' && (v.leader === obs.myPlayerId || (v.attempt < 5 && !v.team.includes(obs.myPlayerId) && v.votes[obs.myPlayerId])))
+  .flatMap((v) => v.team)]);
+/** 每一個別的座位只看公開紀錄，這一隊會過任務的機會。 */
+const seenBy = (obs: PlayerObservation, tuning: AgentTuning, team: readonly string[]): Map<string, number> => new Map(obs.allPlayerIds.filter((id) => id !== obs.myPlayerId).flatMap((id) => {
+  const v = bayesWorlds(publicView93({ ...recordView(obs), myPlayerId: id }), bayesOptionsOf(tuning));
+  const reds = (w: number): number => team.filter((x) => w & v.bitOf(x)).length;
+  return v.worlds.length === 0 ? [] : [[id, v.worlds.reduce((s, w, i) => (reds(w) < roundStake(obs).need ? s + v.wts[i] : s), 0)] as const];
+}));
+const mean = (xs: Iterable<number>): number => { const a = [...xs]; return a.reduce((s, x) => s + x, 0) / a.length; };
 
 const A8 = { roles: '849572', record: '148 4-, 270, 230, 234, 590, oox', seat: '6' };
 const G4A08 = { roles: '289143', record: '147, 238, 369, 148, 570, ooo', seat: '6' };
@@ -49,11 +62,59 @@ describe('百科與牌譜的局面', () => {
     for (const t of NAMES) for (const on of [{}, ALL]) expect(sent(b, t, on), t).toBe('5678');
   }, SLOW);
 
-  it('N284-35：自己在隊上反對過 2567，輪到自己的強制局不再派它', () => {
+  it('N284-35：忠臣 5 在隊上反對過 2567，輪到自己的強制局有差不多穩的隊，不再派它', () => {
     const b = spot('340862', '467 1+, 250, 234, 246, 567, ooo, 2567 57- 89+, 5670 5-, 2567 7- 89+, 2567 7- 89+, 5670, ooox, 0>5 x, 1267, 2567 5- 9+, 3468 8-, 3458 8-', '5');
     for (const t of NAMES) expect(sent(b, t), t).not.toBe('2567');
     const s = selfCheckSwap(TABLES.bot, observationOf(b), ids('2567'));
     expect(s === null || s.key === 'ownNo').toBe(true);
+  }, SLOW);
+});
+
+describe('自己說過好的人', () => {
+  it.each([
+    ['第 1 局強制派 258，忠臣 4 不在隊上', { roles: '615398', record: '128, 270, 147 3+, 479, 258, ooo, 2568, 2578, 2578 3+, 2589, 2580, ooox, 0>8 o, 1289, 2489, 2378 2-', seat: '4' }, '1248'],
+    ['第 2 局強制派 1460，忠臣 3 不在隊上', { roles: '756498', record: '246 1+, 279, 345, 460, 259, oox, 2680, 1670, 1890, 3490, 1460, oooo, 0>6 x, 1490 6+, 2340 6+', seat: '3' }, '3890'],
+  ])('強制局沒有投票，不算外白：%s', (_, x, team) => {
+    const obs = observationOf(spot(x.roles, x.record, x.seat));
+    // 補上去的紀錄寫的是全員贊成；當真的話就放不下四個壞人。
+    expect(obs.voteHistory.filter((v) => v.attempt === 5 && !v.team.includes(obs.myPlayerId) && v.votes[obs.myPlayerId]).length).toBeGreaterThan(0);
+    expect(new Set([...vouched(obs), ...ids(team)]).size).toBeLessThanOrEqual(6);
+    for (const t of NAMES) expect(selfCheckSwap(TABLES[t], obs, ids(team))?.key, t).not.toBe('ownList');
+  }, SLOW);
+
+  it('真的投過贊成的才算：忠臣 4 派 45678 就放不下四個壞人，換成放得下的', () => {
+    const obs = observationOf(spot('973810', '128 9+, 256, 360, 140, 458, ooo, 4568, 4578, 4578 6+, 1289 2-, 4580, oooo, 0>4 o, 4580 12679+, ooox, 4>6 o, 23456 0+ 6-, 23456 56-', '4'));
+    const s = selfCheckSwap(TABLES.bot, obs, ids('45678'));
+    expect(s?.key).toBe('ownList');
+    expect(new Set([...vouched(obs), ...s!.from]).size).toBeGreaterThan(6);
+    expect(new Set([...vouched(obs), ...s!.to]).size).toBeLessThanOrEqual(6);
+  }, SLOW);
+
+  it('強制局的補票也不是「在隊外贊成過」的理由', () => {
+    const obs = observationOf(spot('615398', '128, 270, 147, 479, 258, ooo, 2568', '7'));
+    const forced = { ...obs, voteHistory: obs.voteHistory.filter((v) => v.attempt === 5) };
+    expect(seatReasons(forced, () => 0.5, 4 / 9)(ids('7325'), ids('3')[0])).toBeNull();
+  });
+});
+
+describe('好人兩勝：只看公開紀錄', () => {
+  const W1 = { roles: '458706', record: '147, 260, 356, 479, 590, oox, 5690, 5790 6+, 5890, 3590, 4590, oooo, 0>2 o, 4590 26+, oooo, 2>9 o', seat: '2' };
+  const W2 = { roles: '914736', record: '148, 270, 340, 348, 570, ooo, 3680, 2570, 1348, 3890, 2570, oooo, 0>2 o, 2570 13469+, ooox, 2>3 o, 23450 350-', seat: '3' };
+  it.each([
+    ['忠臣 2 派 12479：4 上過兩次全藍的任務，3 一次都沒上過', W1, '12479'],
+    ['派西 3（拇指 1、6）反對過 23450，最懷疑的是 4，換掉的也是 4', W2, '23580'],
+  ])('下一位隊長不會因為自己被帶上就比較說得通：%s', (_, x, want) => {
+    expect(sent(spot(x.roles, x.record, x.seat), 'bot')).toBe(want);
+  }, SLOW);
+
+  it('每個座位都把自己當好人，所以不能只聽一位：帶下一位隊長的隊，只有他自己覺得變好', () => {
+    const obs = observationOf(spot(W1.roles, W1.record, W1.seat));
+    const [a, b] = [seenBy(obs, TABLES.bot, ids('12479')), seenBy(obs, TABLES.bot, ids('12379'))];
+    expect(b.get(ids('3')[0])!).toBeGreaterThan(a.get(ids('3')[0])!);
+    expect(mean(b.values())).toBeLessThan(mean(a.values()));
+    const avg = publicClean(recordView(obs), TABLES.bot)!;
+    expect(avg(ids('12479'))).toBeCloseTo(mean(a.values()), 9);
+    expect(avg(ids('12379'))).toBeCloseTo(mean(b.values()), 9);
   }, SLOW);
 });
 
@@ -117,9 +178,18 @@ describe('隨機的合法局面', () => {
       const rejected = need === 1 && obs.failCount < 4 ? (obs.voteHistory ?? []).filter((v) => v.round === obs.currentRound).map((v) => v.team) : [];
       const open = teamsWithMe(tuning, obs, from.length).filter((t) => !rejected.some((r) => same(r, t)) && thumbs.every((x) => t.includes(x) === from.includes(x)));
       expect(p(s.to), `seed ${seed}`).toBeGreaterThanOrEqual(nearRatio(obs) * Math.max(...open.map(p)) - 1e-9);
-      if (s.key !== 'ownNo') {
+      const own = (t: readonly string[]): boolean => obs.voteHistory.some((v) => v.round === obs.currentRound && v.leader !== obs.myPlayerId && v.votes[obs.myPlayerId] === false && v.team.includes(obs.myPlayerId) && same(v.team, t));
+      if (s.key === 'ownNo') expect([own(from), own(s.to)], `seed ${seed}`).toEqual([true, false]);
+      if (s.key === 'ownList') {
+        const room = (t: readonly string[]): number => new Set([...vouched(obs), ...t]).size;
+        expect(room(from), `seed ${seed}`).toBeGreaterThan(6);
+        expect(room(s.to), `seed ${seed}`).toBeLessThanOrEqual(6);
+      }
+      if (s.key === 'publicBlue') expect(mean(seenBy(obs, tuning, s.to).values()), `seed ${seed}`).toBeGreaterThan(mean(seenBy(obs, tuning, from).values()));
+      // 自己反對過的隊可以換兩個人、可以稍微不穩；紅方已兩勝就不能比較不穩。
+      expect(s.to.filter((id) => !from.includes(id)).length, `seed ${seed}`).toBeLessThanOrEqual(own(from) ? 2 : 1);
+      if (!own(from) || obs.questResults.filter((r) => r === 'fail').length >= 2) {
         expect(p(s.to), `seed ${seed}`).toBeGreaterThanOrEqual(p(from) - 1e-9);
-        expect(s.to.filter((id) => !from.includes(id)).length, `seed ${seed}`).toBe(1);
       }
       const reds = (t: readonly string[]): number => t.reduce((x, id) => x + (id === obs.myPlayerId ? 0 : red.get(id) ?? 0), 0);
       expect(reds(s.to), `seed ${seed}`).toBeLessThanOrEqual(reds(from) + (obs.failCount >= 4 ? 1e-9 : 0.05) + 1e-9);
@@ -138,7 +208,7 @@ describe('隨機的合法局面', () => {
         if (reason.kind === 'carried') expect(obs.voteHistory.some((v) => v.leader === reason.by && v.leader !== id && v.team.includes(id))).toBe(true);
         if (reason.kind === 'agreed') { expect(reason.by.length).toBeGreaterThan(1); for (const x of reason.by) expect(obs.voteHistory.some((v) => v.leader === x && x !== id && v.team.includes(id))).toBe(true); }
         if (reason.kind === 'lake') expect(obs.lakeHistory!.some((l) => l.targetId === id && l.holderId === reason.by && l.declaredClaim === 'good')).toBe(true);
-        if (reason.kind === 'supports') expect(obs.voteHistory.some((v) => (v.leader === id || (!v.team.includes(id) && v.votes[id])) && reason.with.every((x) => v.team.includes(x)))).toBe(true);
+        if (reason.kind === 'supports') expect(obs.voteHistory.some((v) => (v.leader === id || (v.attempt < 5 && !v.team.includes(id) && v.votes[id])) && reason.with.every((x) => v.team.includes(x)))).toBe(true);
       }
       if (s.key === 'reason') for (const id of s.who) expect(obs.questHistory.some((q) => q.failCount === 0 && q.team.includes(id)), `seed ${seed}`).toBe(false);
       if (s.key === 'relation') expect(s.relation, `seed ${seed}`).not.toBeNull();

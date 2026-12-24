@@ -4,10 +4,12 @@
  * 好幾支隊差不多穩時，以前挑哪一支看不出道理。百科〈代入場外的旁觀者〉（wiki-27）「派票前，先把自己當成沒有資訊的忠臣，問：場外的人看到這組，
  * 會怎麼解讀？」、wiki-24「回頭檢查是否合理、是否突兀」。這裡是 `HeuristicAgent.act0` 倒數第二步（之後是整隊的下限 `teamFloor`、鐵邏輯關卡）。
  *
- * 只在「差不多穩」的隊裡換（`nearlyEqual`：會過任務的機會不到最穩那隊的九成就不算；紅方已兩勝、強制局要九成五），也不能比原本的隊不穩、讓隊上的紅期望變多，一次只換一個人，所以不會為了好看而變髒，
+ * 只在「差不多穩」的隊裡換（`nearlyEqual`：會過任務的機會不到最穩那隊的九成就不算；紅方已兩勝、強制局要九成五），也不能比原本的隊不穩、讓隊上的紅期望變多，一次只換一個人（自己反對過的隊例外，見 0），所以不會為了好看而變髒，
  * `teamFloor` 也不會把它換回去。依序比，前一項一樣才看下一項；全部一樣就留原本的隊：
- *  0. 自己前後一致（位元 2）：這一局自己在隊上、投過反對的隊不再派；派過、外白過的人加起來要放得下四個壞人（wiki-90、148、206）。
+ *  0. 自己前後一致（位元 2）：這一局自己在隊上、投過反對的隊，有差不多穩的隊可以換就換（最多換兩個人、可以稍微不穩；紅方已兩勝時不能比較不穩）。
+ *     沒有就照送：那一隊明顯最穩時，前後一致不值得多冒險。派過、外白過的人加起來要放得下四個壞人（wiki-90、148、206）；強制局沒有投票，不算外白。
  *  1. 好人已兩勝（位元 4）：只看公開紀錄也說得通的隊先（wiki-207 二、三：派「公開推得出來」的隊，不派像照抄梅林的隊）。
+ *     其他九個座位各看一次再平均：每個座位都把自己當好人，只坐一個位置看，帶那個人的隊會平白變好。
  * 2～6 是位元 1，預設關：自我對打藍方勝變少、梅林更常被刺（數字和局面見 LOYAL_VIEW.md §22）。
  *  2. 隊上每個人都有公開的理由（wiki-71、56）：我讀起來像好人的隊長帶過（或兩位不偏壞的隊長各自帶過）、上過全藍的任務、可信的湖說是好人、支持過隊上其他人。照抄別人的隊只算原本那一位說的。
  *  3. 看得出我怎麼回應上一支隊（wiki-32）：整隊延伸、換一個人、或上一位隊長明顯偏壞時一個都不留。
@@ -25,6 +27,7 @@
 import type { AgentTuning } from './AgentTuning';
 import type { AgentAction, PlayerObservation } from './types';
 import { bayesOptionsOf, bayesRedShare, bayesWorlds } from './belief/BayesBelief';
+import { isForcedVoteRecord } from './belief/BeliefOptions';
 import { evilCountFor, popcount } from './worlds';
 import { lakePlanNow } from './LakeValue';
 import { teamsWithMe } from './LoyalInterval';
@@ -104,6 +107,9 @@ function firstHand(obs: PlayerObservation): { leader: string; team: readonly str
   });
 }
 
+/** 在隊外贊成過這一隊；強制局沒有投票，紀錄是補上去的，不算。 */
+const whitedOutside = (v: PlayerObservation['voteHistory'][number], id: string): boolean => !isForcedVoteRecord(v) && !v.team.includes(id) && v.votes[id] === true;
+
 /** 讀公開理由的函式：`team` 上的 `id` 有沒有一件說得出來的事；沒有 = null。同一個來源不重複算，有一件就夠。 */
 export function seatReasons(obs: PlayerObservation, red: (id: string) => number, average: number): (team: readonly string[], id: string) => SeatReason | null {
   const me = obs.myPlayerId;
@@ -124,7 +130,7 @@ export function seatReasons(obs: PlayerObservation, red: (id: string) => number,
     const enough = Math.min(2, rest.length);
     // 支持過隊上其他人：自己派過（不是照抄），或不在隊上時也贊成過。
     const backed = enough === 0 ? null : own.find((v) => v.leader === id && rest.filter((x) => v.team.includes(x)).length >= enough)
-      ?? (obs.voteHistory ?? []).find((v) => !v.team.includes(id) && v.votes[id] === true && rest.filter((x) => v.team.includes(x)).length >= enough);
+      ?? (obs.voteHistory ?? []).find((v) => whitedOutside(v, id) && rest.filter((x) => v.team.includes(x)).length >= enough);
     return backed ? { kind: 'supports', with: rest.filter((x) => backed.team.includes(x)) } : null;
   };
 }
@@ -155,7 +161,7 @@ function endorsed(obs: PlayerObservation): Set<string> {
   const out = new Set<string>([me]);
   for (const v of obs.voteHistory ?? []) {
     if (obs.questResults[v.round - 1] === 'fail') continue;
-    if (v.leader === me || (!v.team.includes(me) && v.votes[me] === true)) v.team.forEach((id) => out.add(id));
+    if (v.leader === me || whitedOutside(v, me)) v.team.forEach((id) => out.add(id));
   }
   return out;
 }
@@ -174,6 +180,21 @@ function onBlueCore(obs: PlayerObservation, team: readonly string[]): boolean {
   if (obs.currentRound !== 2 || (obs.failCount ?? 0) >= 4 || obs.questResults[0] !== 'success') return false;
   const q = (obs.questHistory ?? []).find((x) => x.round === 1);
   return !!q && (q.failCount ?? 0) === 0 && holds(team, q.team);
+}
+
+/**
+ * 只看公開紀錄，這一隊會過任務的機會：其他九個座位各看一次再平均。
+ * 公開紀錄已經證明是紅的座位沒有「把自己當好人」的看法，不算。
+ */
+export function publicClean(obs: PlayerObservation, tuning: Readonly<Partial<AgentTuning>>): ((team: readonly string[]) => number) | null {
+  const opts = bayesOptionsOf(tuning);
+  const { need } = roundStake(obs);
+  const views = obs.allPlayerIds.filter((id) => id !== obs.myPlayerId).map((id) => bayesWorlds(publicView93({ ...obs, myPlayerId: id }), opts)).filter((v) => v.worlds.length > 0);
+  if (views.length === 0) return null;
+  return (team) => views.reduce((sum, v) => {
+    const m = team.reduce((a, id) => a | v.bitOf(id), 0);
+    return sum + v.worlds.reduce((s, w, i) => (popcount(w & m) < need ? s + v.wts[i] : s), 0);
+  }, 0) / views.length;
 }
 
 /** 換成哪一隊、為什麼；不換 = null。`sent` = 前面所有步驟挑好的隊。 */
@@ -214,22 +235,19 @@ export function selfCheckSwap(tuning: Readonly<Partial<AgentTuning>>, seen: Play
   if (!sentNear && !redo) return null;
   // 換完隊上的紅期望不能變多：說得出理由的人比較可疑時，還是帶原本的人。
   const reds = (t: readonly string[]): number => t.reduce((s, id) => s + red(id), 0);
-  // 一次只換一個人：換兩個以上的，隊上真的紅變多（同上）。
+  // 一次只換一個人：換兩個以上的，隊上真的紅變多（同上）。自己反對過的隊最多換兩個。
   const kept = (t: readonly string[]): number => t.filter((id) => sent.includes(id)).length;
-  // 也不能比原本的隊不穩：原本的隊用過很多這個數字看不到的讀法，數字只低一點的隊實際上差很多（量過，見 LOYAL_VIEW.md §22）。自己反對過的隊例外。
+  // 也不能比原本的隊不穩：原本的隊用過很多這個數字看不到的讀法，數字只低一點的隊實際上差很多（量過，見 LOYAL_VIEW.md §22）。
+  // 自己反對過的隊例外；紅方已兩勝時求的是最穩（wiki-207 一），不例外。
   const { need } = roundStake(obs);
   const sentClean = safeChance(obs, sent, need, opts) ?? 0;
-  const cands = near.filter((t) => !same(t, sent) && (redo || (kept(t) >= sent.length - 1 && (safeChance(obs, t, need, opts) ?? 0) >= sentClean - 1e-9)) && reds(t) <= reds(sent) + (roundStake(obs).forced ? 1e-9 : REDS_SLACK) && guard.allowed(t) && (!keepWon || holds(t, lastWon)) && (loyal || ((flow!.scoreOf(t)?.score ?? -1) >= nearRatio(obs) * flowBase && (pointsAtThumb(sent) || !pointsAtThumb(t)))));
+  const cands = near.filter((t) => !same(t, sent) && kept(t) >= sent.length - (redo ? 2 : 1) && ((redo && count(obs, 'fail') < 2) || (safeChance(obs, t, need, opts) ?? 0) >= sentClean - 1e-9) && reds(t) <= reds(sent) + (roundStake(obs).forced ? 1e-9 : REDS_SLACK) && guard.allowed(t) && (!keepWon || holds(t, lastWon)) && (loyal || ((flow!.scoreOf(t)?.score ?? -1) >= nearRatio(obs) * flowBase && (pointsAtThumb(sent) || !pointsAtThumb(t)))));
   if (cands.length === 0) return null;
 
   const listed = endorsed(obs);
   const roomFor = obs.allPlayerIds.length - (obs.evilCount ?? evilCountFor(obs.allPlayerIds.length));
   const next = obs.allPlayerIds[(obs.allPlayerIds.indexOf(me) + 1) % obs.allPlayerIds.length];
   const outside = bayesWorlds(publicView93({ ...obs, myPlayerId: next }), opts);
-  const outClean = (t: readonly string[]): number => {
-    const m = t.reduce((a, id) => a | outside.bitOf(id), 0);
-    return outside.worlds.reduce((s, w, i) => (popcount(w & m) < need ? s + outside.wts[i] : s), 0);
-  };
   const outRed = new Map(obs.allPlayerIds.map((id) => { const b = outside.bitOf(id); return [id, outside.worlds.reduce((s, w, i) => (w & b ? s + outside.wts[i] : s), 0)] as const; }));
   const outLook = (id: string): number => { const p = id === next || id === me ? 0 : outRed.get(id) ?? 0; return p >= CERTAIN ? 3 : p >= LEAN ? 1 : 0; };
   const reasonOf = seatReasons(obs, red, average);
@@ -238,7 +256,7 @@ export function selfCheckSwap(tuning: Readonly<Partial<AgentTuning>>, seen: Play
   const post = bayesWorlds(obs, opts);
   const [w1, w2] = post.worlds.map((w, i) => ({ w, p: post.wts[i] })).sort((a, b) => b.p - a.p);
   const tells = (t: readonly string[]): boolean => { const m = t.reduce((a, id) => a | post.bitOf(id), 0); return (popcount(w1.w & m) >= need) !== (popcount(w2.w & m) >= need); };
-  const blueTwo = count(obs, 'success') >= 2;
+  const publicly = on(SELF_CHECK_BLUE_TWO) && count(obs, 'success') >= 2 ? publicClean(obs, tuning) : null;
 
   // 每一項越小越好。
   const keys: { key: SelfCheckKey; of: (t: readonly string[]) => number }[] = [
@@ -246,7 +264,7 @@ export function selfCheckSwap(tuning: Readonly<Partial<AgentTuning>>, seen: Play
       { key: 'ownNo' as const, of: (t: readonly string[]) => (selfRejected(obs, t) ? 1 : 0) },
       { key: 'ownList' as const, of: (t: readonly string[]) => (listed.size <= roomFor && new Set([...listed, ...t]).size > roomFor ? 1 : 0) },
     ] : []),
-    ...(on(SELF_CHECK_BLUE_TWO) && blueTwo && outside.worlds.length > 0 ? [{ key: 'publicBlue' as const, of: (t: readonly string[]) => -Math.round(outClean(t) / STEP.publicClean) }] : []),
+    ...(publicly ? [{ key: 'publicBlue' as const, of: (t: readonly string[]) => -Math.round(publicly(t) / STEP.publicClean) }] : []),
     ...(on(SELF_CHECK_RANK) ? [
       { key: 'reason' as const, of: (t: readonly string[]) => bare(t).length },
       ...(prev ? [{ key: 'relation' as const, of: (t: readonly string[]) => (relationTo(obs, prev, t, red) ? 0 : 1) }] : []),
