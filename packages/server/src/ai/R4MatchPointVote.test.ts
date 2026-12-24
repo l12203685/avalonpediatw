@@ -237,6 +237,9 @@ describe('紅方兩勝的第 4 局：在隊上先看尾家（wiki-207 一、投�
 
   it('外白洗尾：過了門檻，但自己就是下一任、派得出明顯更不會兩紅同車的隊 → 不外白，把任務留給自己（wiki-207 一、投票；#604 第 3 點）', () => {
     // 兩次失敗各出兩張：5、6、7家至少兩壞，1、4、6家（3家是自己）至少兩壞 → 這五家至少三壞，2、8、9、10家最多一壞：3家帶他們四個一定不會兩紅同車。
+    // 這幾個門檻是照鐵讀法還沒進後驗（`ironReadBelief`、`missionRole56`，#678）搭的。
+    const base = { ...BASE, ironReadBelief: 0, missionRole56: 0 };
+    const opts = bayesOptionsOf(base);
     const twoEach = {
       questHistory: [
         { round: 1, team: ['s5', 's6', 's7'], result: 'fail', failCount: 2 },
@@ -247,17 +250,17 @@ describe('紅方兩勝的第 4 局：在隊上先看尾家（wiki-207 一、投�
     const team = ['s2', 's8', 's9', 's10', 's1'];
     // 4-1、2家當隊長 → 下一任是 3家（自己）。這隊過了門檻，只是還有可能兩紅同車。
     const next = r4mp({ ...twoEach, currentLeader: 's2', proposedTeam: team });
-    const below = bayesTeamRedsBelow(next, team, 2, OPTS)!;
+    const below = bayesTeamRedsBelow(next, team, 2, opts)!;
     expect(below).toBeGreaterThan(MP207.outerWhite);
-    expect(mpTrustedAheadSafe207(next, 5, OPTS)).toBeCloseTo(1, 9);
-    expect(mpOuterWhite207(next, team, below, OPTS)).toBe(false);
-    expect(bayesVoteCriteria(BASE, next)).toEqual({ vote: false, reason: 'offDefault' });
+    expect(mpTrustedAheadSafe207(next, 5, opts)).toBeCloseTo(1, 9);
+    expect(mpOuterWhite207(next, team, below, opts)).toBe(false);
+    expect(bayesVoteCriteria(base, next)).toEqual({ vote: false, reason: 'offDefault' });
     // 同一隊、7家當隊長 → 後面是 8、9、10、1家：輪不到自己，尾家 1家又可疑，沒有人可以留 → 外白。
     const far = r4mp({ ...twoEach, currentLeader: 's7', proposedTeam: team });
     expect(tailLeaderOf(far)).toBe('s1');
-    expect(mpTrustedAheadSafe207(far, 5, OPTS)).toBe(0);
-    expect(mpOuterWhite207(far, team, bayesTeamRedsBelow(far, team, 2, OPTS)!, OPTS)).toBe(true);
-    expect(bayesVoteCriteria(BASE, far)).toEqual({ vote: true, reason: 'mp' });
+    expect(mpTrustedAheadSafe207(far, 5, opts)).toBe(0);
+    expect(mpOuterWhite207(far, team, bayesTeamRedsBelow(far, team, 2, opts)!, opts)).toBe(true);
+    expect(bayesVoteCriteria(base, far)).toEqual({ vote: true, reason: 'mp' });
   });
 
   it('強制局（沒有尾家）不適用', () => {
