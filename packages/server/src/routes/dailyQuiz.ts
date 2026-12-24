@@ -14,10 +14,13 @@
  *   POST /api/daily-quiz/answer  要登入：{ exerciseId, seats, why? } 在網站上直接作答今天那一題（站長 2026-12-14
  *               「直接給回覆區塊」）。一個帳號一天一次（bots/dailyQuestion/webAnswers.ts）；題號不是今天的 → 409 stale；
  *               座位不對 → 400；答過 → 409 already；收之前重讀存檔（別台可能收過），從來沒讀到過存檔 → 503。答案也寫進「模擬瓦作答紀錄」分頁（來源：網站），跟群組裡的作答放一起。
+ *   GET  /api/daily-quiz/reveal?exerciseId=  要登入：今天已經答過的人提早看答案（站長 2026-12-24：答完就能看，沒作答的照舊等明天）。
+ *               只給真人那一步和任務結果；角色、幾好幾壞、刺殺題有沒有刺中、整局牌譜照舊隔天才公布。
+ *               還沒答 → 403 not-answered；題號不是今天的 → 409 stale；題目或存檔還在讀 → 503 loading。答案送出就不能改，先看不會影響作答紀錄。
  *
  * GET / 不用登入、只讀。只給公開的內容：今天的題目沒有答案；沒有任何人的作答、聊天室與使用者代號（見 bots/simulation/dailyQuizPublic.ts）。
  * 模擬瓦沒開（SIM_COMMANDS_ENABLED 關掉）→ 聊天室的部分 enabled false、空清單。
- * GET / 每個 IP 每分鐘 30 次、回應快取 30 秒；/me 每分鐘 30 次、作答每分鐘 10 次，都不快取。log 只寫固定文字。
+ * GET / 每個 IP 每分鐘 30 次、回應快取 30 秒；/me 每分鐘 30 次、作答與提早看答案每分鐘各 10 次，都不快取。log 只寫固定文字。
  */
 import { Router, type IRouter, type Request, type Response } from 'express';
 import { createHttpRateLimit } from '../middleware/rateLimit';
@@ -160,6 +163,7 @@ const router: IRouter = Router();
 const readLimit = createHttpRateLimit(60_000, 30);
 const meLimit = createHttpRateLimit(60_000, 30);
 const answerLimit = createHttpRateLimit(60_000, 10);
+const revealLimit = createHttpRateLimit(60_000, 10);
 
 /** 作答紀錄的寫法：派票 `123`（0 = 第 10 位），刺殺 `3家`。 */
 function choiceLabel(seats: readonly number[], assassin: boolean): string {
@@ -175,6 +179,15 @@ const ME_REREAD_MS = 30_000;
 export interface MyDailyAnswers {
   today: { date: string; exerciseId: string; answer: WebAnswer | null } | null;
   yesterday: { date: string; exerciseId: string; answer: WebAnswer | null; real: number[] } | null;
+}
+
+/** 提早看的答案（今天已經答過的人才拿得到）。 */
+export interface EarlyAnswer {
+  exerciseId: string;
+  /** 真人派的隊伍／刺的那一家；題庫沒有就空的。 */
+  real: number[];
+  /** `oox 任務失敗`、`沒有出發`；刺殺題 null（有沒有刺中隔天才公布）。 */
+  result: string | null;
 }
 
 router.get('/', readLimit, async (_req: Request, res: Response) => {
@@ -264,6 +277,38 @@ router.post('/answer', answerLimit, async (req: Request, res: Response) => {
   } catch {
     console.error('[daily-quiz] /answer unexpected error');
     res.status(500).json({ ok: false, error: 'Failed to save the answer' });
+  }
+});
+
+router.get('/reveal', revealLimit, async (req: Request, res: Response) => {
+  res.setHeader('Cache-Control', 'no-store');
+  try {
+    const user = await resolveUser(req.headers.authorization);
+    if (!user) { res.status(401).json({ ok: false, code: 'unauthorized', error: '請先登入' }); return; }
+    const today = await loads.today();
+    if (today.kind === 'loading' || today.kind === 'unavailable') {
+      res.status(503).json({ ok: false, code: 'loading', error: '題目還在讀，請稍後再試' });
+      return;
+    }
+    const q = today.kind === 'found' ? today.question : null;
+    if (!q || !q.detail || req.query.exerciseId !== q.exerciseId) {
+      res.status(409).json({ ok: false, code: 'stale', error: '題目換了，請重新整理' });
+      return;
+    }
+    // 記憶體裡沒有 → 重讀存檔再看一次（剛換版、別台收的答案）；從來沒讀到過存檔 → 不知道答過沒，請他稍後再試。
+    const store = answers();
+    const key = webAnswerKey(user.uid);
+    const answered = (): boolean => store.get(q.date, q.exerciseId, key) !== null;
+    if (!answered() && !(await store.sync())) {
+      res.status(503).json({ ok: false, code: 'loading', error: '暫時讀不到你的答案，請稍後再試' });
+      return;
+    }
+    if (!answered()) { res.status(403).json({ ok: false, code: 'not-answered', error: '作答後才能看答案' }); return; }
+    const body: EarlyAnswer = { exerciseId: q.exerciseId, real: q.detail.real, result: q.detail.realResult };
+    res.json({ ok: true, ...body });
+  } catch {
+    console.error('[daily-quiz] /reveal unexpected error');
+    res.status(500).json({ ok: false, error: 'Failed to load the answer' });
   }
 });
 

@@ -118,7 +118,9 @@ import {
   formatInterval,
   formatAiRead,
   removedCommandText,
+  REVEAL_NEEDS_OPEN_TEXT,
   revealOtherIdText,
+  stillOpenAfterRevealText,
   stillOpenText,
   formatProposeResult,
   formatReveal,
@@ -148,6 +150,7 @@ import {
   type PublicEvent,
   type SelectAvoid,
   type SimGame,
+  type SelectResult,
 } from './scenario';
 import { recordUrl } from './recordsIndex';
 import { aiReading, type AiPickPoint, type AiPicks } from './aiRead';
@@ -1179,10 +1182,17 @@ export class SimEngine {
     if (cmd.kind === 'usage' && (cmd.command === 'start' || !session)) {
       return this.reply(usageText(cmd.command, cmd.problem), 'usage', t, now, () => { this.counts.usage += 1; });
     }
+    // /公布 題號（站長 2026-12-24「不能直接 /公布 YJFD3 這樣嗎」）：只有自己看得到回覆的地方，不用先開題就公布那一局；
+    // 開著的是別題（別局、或同一局的別的位置）→ 照樣公布問的那一題，開著的那題不動。群組、公開頻道照舊要先開題（免得暴雷）。
+    if (cmd.kind === 'reveal' && cmd.gameId && !req.shared
+      && (session?.gameId !== cmd.gameId || (cmd.exerciseId !== undefined && cmd.exerciseId !== session.exerciseId))) {
+      return this.revealDirect(cmd, cmd.gameId, req, session, now);
+    }
     if (!session) {
       const ended = this.store.endedInfo(ownKey);
+      const needsOpen = cmd.kind === 'reveal' && !!cmd.gameId && !this.store.hasOpenInChat(chatKeyFor(req), now);
       return {
-        text: ended ? endedNoticeText(ended.exerciseId, ended.reason) : this.noSessionText(),
+        text: ended ? endedNoticeText(ended.exerciseId, ended.reason) : needsOpen ? REVEAL_NEEDS_OPEN_TEXT : this.noSessionText(),
         kind: 'no-session',
         commit: (): void => {
           this.counts.noSession += 1;
@@ -1367,26 +1377,12 @@ export class SimEngine {
     const avoid = this.opts.avoidRecent === false ? undefined : this.store.avoidFor(chatKeyFor(req), now);
     const picked = cmd.lake ? selectLake(bank, cmd.lake.fails, rng, avoid) : selectStart(bank, { ...cmd, weekday: taipeiWeekday(now) }, rng, avoid);
     if (!picked.ok) {
-      let text: string;
-      if (picked.reason === 'thin') text = thinPoolText(picked.role, picked.seat, picked.n, picked.available);
-      else if (picked.reason === 'no-decision') text = noDecisionText(picked.seat);
-      else if (picked.reason === 'no-stage') text = noStageText(picked.stage.round, picked.stage.attempt);
-      else if (picked.reason === 'no-mid') text = noMidText(picked.round, picked.anyAttempt);
-      else if (picked.reason === 'no-assassin') text = noAssassinText();
-      else if (picked.reason === 'no-lake') text = noLakeText();
-      else if (picked.reason === 'no-player') text = noPlayerText();
-      else if (picked.reason === 'no-player-spot') text = noPlayerSpotText(picked.name, picked.role, picked.casualOnly, bank.regularRule);
-      else if (picked.reason === 'unknown-id') text = unknownIdText();
-      else text = BANK_NOT_READY_TEXT;
-      return { text, kind: 'select', commit: NOOP, sessionOpen: !!previous };
+      return { text: this.notPickedText(picked, bank), kind: 'select', commit: NOOP, sessionOpen: !!previous };
     }
     const game = bank.games[picked.game];
     const events = publicEvents(game);
-    // 刺殺題：整局都看得到（游標在最後）；湖中題：停在那一次湖的前面。
-    const lakeSpot = picked.lake !== undefined ? lakeSpots(game, events).find((x) => x.lake === picked.lake) : undefined;
-    const cursor = picked.assassin ? events.length : lakeSpot ? lakeSpot.cursor : eventIndexOfProposal(events, picked.decision);
+    const { cursor, exerciseId, lakeSpot } = this.spotOf(picked, game, events);
     const view = viewAt(game, picked.seat, cursor, events);
-    const exerciseId = exerciseIdOf(game.id, picked.seat, picked.stage, picked.assassin, lakeSpot?.lake);
     // 同樣局面的其他局（站長 2026-12-02）：題庫裡別的局、同一個位置和比數的 2～3 題，只列題號（similarSpots.ts）。
     const similar = similarSpots(bank, picked.game, picked.assassin
       ? { kind: 'assassin' }
@@ -1429,24 +1425,9 @@ export class SimEngine {
       commit: (): void => {
         this.store.noteServed(game.id, spotKeyOf(game.id, picked.decision, picked.assassin, lakeSpot?.lake).slice(game.id.length + 1), chatKeyFor(req), now);
         this.store.set({
-          key,
-          chatKey: chatKeyFor(req),
-          ...(req.userId ? { userKey: userKeyFor(req) } : {}),
-          exerciseId,
-          gameId: game.id,
-          game: picked.game,
-          seat: picked.seat,
-          role,
-          decision: picked.decision,
-          cursor,
-          answers: new Map(),
-          phase: 'answering',
-          ...(picked.assassin ? { assassin: true } : {}),
-          ...(lakeSpot ? { lake: lakeSpot.lake } : {}),
+          ...this.newSession(picked, game, { cursor, lake: lakeSpot?.lake, exerciseId }, req, key, now),
           ...(quiz ? { quiz: quiz.key } : {}),
           ...(cmd.player !== undefined ? { player: true } : {}),
-          startedAt: now,
-          lastActiveAt: now,
           version: (previous?.version ?? 0) + 1,
         });
         this.counts.started[req.platform] += 1;
@@ -1456,6 +1437,92 @@ export class SimEngine {
         if (picked.theme) this.counts.todayStarts += 1;
       },
     };
+  }
+
+  /** 選不到題時的回覆。 */
+  private notPickedText(picked: Extract<SelectResult, { ok: false }>, bank: SimBank): string {
+    if (picked.reason === 'thin') return thinPoolText(picked.role, picked.seat, picked.n, picked.available);
+    if (picked.reason === 'no-decision') return noDecisionText(picked.seat);
+    if (picked.reason === 'no-stage') return noStageText(picked.stage.round, picked.stage.attempt);
+    if (picked.reason === 'no-mid') return noMidText(picked.round, picked.anyAttempt);
+    if (picked.reason === 'no-assassin') return noAssassinText();
+    if (picked.reason === 'no-lake') return noLakeText();
+    if (picked.reason === 'no-player') return noPlayerText();
+    if (picked.reason === 'no-player-spot') return noPlayerSpotText(picked.name, picked.role, picked.casualOnly, bank.regularRule);
+    if (picked.reason === 'unknown-id') return unknownIdText();
+    return BANK_NOT_READY_TEXT;
+  }
+
+  /** 選好的位置 → 還沒有人作答的題目（還沒存）。 */
+  private newSession(
+    picked: Extract<SelectResult, { ok: true }>,
+    game: SimGame,
+    spot: { cursor: number; lake?: number; exerciseId: string },
+    req: SimRequest,
+    key: string,
+    now: number,
+  ): SimSession {
+    return {
+      key,
+      chatKey: chatKeyFor(req),
+      ...(req.userId ? { userKey: userKeyFor(req) } : {}),
+      exerciseId: spot.exerciseId,
+      gameId: game.id,
+      game: picked.game,
+      seat: picked.seat,
+      role: game.seatRoles[picked.seat - 1],
+      decision: picked.decision,
+      cursor: spot.cursor,
+      answers: new Map(),
+      phase: 'answering',
+      ...(picked.assassin ? { assassin: true } : {}),
+      ...(spot.lake !== undefined ? { lake: spot.lake } : {}),
+      startedAt: now,
+      lastActiveAt: now,
+      version: 1,
+    };
+  }
+
+  /** 選到的位置在公開紀錄的哪裡：刺殺題整局都看得到（游標在最後）；湖中題停在那一次湖的前面。 */
+  private spotOf(picked: Extract<SelectResult, { ok: true }>, game: SimGame, events: readonly PublicEvent[]): { cursor: number; exerciseId: string; lakeSpot?: ReturnType<typeof lakeSpots>[number] } {
+    const lakeSpot = picked.lake !== undefined ? lakeSpots(game, events).find((x) => x.lake === picked.lake) : undefined;
+    const cursor = picked.assassin ? events.length : lakeSpot ? lakeSpot.cursor : eventIndexOfProposal(events, picked.decision);
+    return { cursor, exerciseId: exerciseIdOf(game.id, picked.seat, picked.stage, picked.assassin, lakeSpot?.lake), ...(lakeSpot ? { lakeSpot } : {}) };
+  }
+
+  /**
+   * /公布 題號，沒有先開題（站長 2026-12-24）：直接公布那一局。只在打的人自己看得到回覆的地方（1 對 1、只有本人看得到的 Discord 回覆）。
+   * 不開題、不存題目；`open`（自己開著的別題）原封不動，最後一行提醒它還開著。跟先開題再 /公布 看到的一樣，只少了「你的答案」。
+   */
+  private async revealDirect(cmd: Extract<SimCommand, { kind: 'reveal' }>, gameId: string, req: SimRequest, open: SimSession | null, now: number): Promise<SimReply> {
+    const bank = await this.opts.bank();
+    if (!bank || bank.games.length === 0) return { text: BANK_NOT_READY_TEXT, kind: 'bank', commit: NOOP, sessionOpen: !!open };
+    const picked = selectStart(bank, { ...(cmd.exerciseId ? { exerciseId: cmd.exerciseId } : { gameId }), weekday: taipeiWeekday(now) }, () => 0);
+    if (!picked.ok) return { text: this.notPickedText(picked, bank), kind: 'select', commit: NOOP, sessionOpen: !!open };
+    const game = bank.games[picked.game];
+    const { cursor, exerciseId, lakeSpot } = this.spotOf(picked, game, publicEvents(game));
+    // 這個 key 從來不會存進 store：公布的 commit 動不到任何開著的題目。
+    const key = `${sessionKeyFor(req)}|direct`;
+    const session = this.newSession(picked, game, { cursor, lake: lakeSpot?.lake, exerciseId }, req, key, now);
+    const reply = await this.reveal(game, { key, session, coAnswer: false }, bank.records.get(picked.game), req, bank.names?.get(picked.game), cmd.knightId, bank, true);
+    return {
+      text: open ? `${reply.text}\n${stillOpenAfterRevealText(open.exerciseId)}` : reply.text,
+      kind: 'reveal',
+      sessionOpen: !!open,
+      ...(reply.image ? { image: reply.image } : {}),
+      commit: (): void => {
+        this.counts.reveals += 1;
+        this.noteRecentReveal(req, session);
+      },
+    };
+  }
+
+  /** 玩家回饋（feedback.ts）：記得這個聊天室剛公布了哪一題。 */
+  private noteRecentReveal(req: SimRequest, session: Pick<SimSession, 'exerciseId' | 'gameId'>): void {
+    const chatKey = chatKeyFor(req);
+    this.recentReveals.delete(chatKey);
+    this.recentReveals.set(chatKey, { exerciseId: session.exerciseId, gameId: session.gameId, at: this.now() });
+    trimOldest(this.recentReveals, RECENT_REVEALS_MAX);
   }
 
   /** /刺 座位：刺殺題的答案（最後一次算數），結果在 /公布。 */
@@ -1868,6 +1935,7 @@ export class SimEngine {
     seatNames?: readonly string[],
     knightId?: string,
     bank?: SimBank,
+    direct = false,
   ): Promise<SimReply> {
     const { session } = t;
     const { ai, more } = await this.revealKnightPicks(game, session, knightId);
@@ -1889,7 +1957,8 @@ export class SimEngine {
       intervalByCoAnswer: !!session.intervalByCoAnswer,
       ...(postId ? { recordUrl: recordUrl(postId) } : {}),
       ...(seatNames ? { seatNames } : {}),
-      ...(session.assassin ? { kill: { target: session.kill?.target ?? null, coAnswer: !!session.kill?.coAnswer } } : {}),
+      // 沒開題直接公布（direct）：沒有「你的答案」那一行。
+      ...(session.assassin && !direct ? { kill: { target: session.kill?.target ?? null, coAnswer: !!session.kill?.coAnswer } } : {}),
       // 大家都看得到的聊天室（2026-11-21）：作答時沒有公開結果，公布時列出每一位的答案和結果。
       ...(everyone.length > 0 ? { everyone } : {}),
       ...(ai ? { aiPicks: ai } : {}),
@@ -1928,11 +1997,7 @@ export class SimEngine {
             aiPick: ai.kind === 'team' ? teamLabel(aiTop.seats) : seatLabel(aiTop.seats[0]),
           });
         }
-        // 玩家回饋（feedback.ts）：記得這個聊天室剛公布了哪一題。
-        const chatKey = chatKeyFor(req);
-        this.recentReveals.delete(chatKey);
-        this.recentReveals.set(chatKey, { exerciseId: session.exerciseId, gameId: session.gameId, at: this.now() });
-        trimOldest(this.recentReveals, RECENT_REVEALS_MAX);
+        this.noteRecentReveal(req, session);
         if (t.coAnswer) this.counts.coAnswers += 1;
         // 每日思考題：留一份公開的資料給網站（不含任何人的作答，dailyQuizPublic.ts）
         if (current.quiz) this.noteQuizRevealed({ session: current, game, ...(postId ? { postId } : {}), ai, more });
