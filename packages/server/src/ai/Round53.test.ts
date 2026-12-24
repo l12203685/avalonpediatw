@@ -247,10 +247,10 @@ describe('exactPick53 3（只給忠臣，2026-12-23）', () => {
     expect(m.seats.get('P5')!.bin).toBe(m.seats.get('P7')!.bin);
     expect([avoids(m.seats.get('P5')), avoids(m.seats.get('P7'))]).toEqual([true, false]);
     const c = exactPick53Team(D(), o, { type: 'team_select', teamIds: P('01679') });
-    // 01569 比較可能全好，但「不會兩紅同車」比較低（0.71 對 0.79）：第 4 局要兩張失敗，不換（#656 第 1 項，`teamFloor` 位元 2）。
-    expect(seats((c as { teamIds: string[] }).teamIds)).toBe('01679');
-    const free = exactPick53Team(D({ teamFloor: 0 }), o, { type: 'team_select', teamIds: P('01679') });
-    expect(seats((free as { teamIds: string[] }).teamIds)).toBe('01569');
+    // 01569 = 剛成功的 1569 加自己：「不會兩紅同車」雖然比較低，第 4 局的保護（#656 第 1 項，`teamFloor` 位元 2）不擋照派（站長 11/03）；照派的規則關著才擋。
+    expect(seats((c as { teamIds: string[] }).teamIds)).toBe('01569');
+    const barred = exactPick53Team(D({ goodReuseExact: 0 }), o, { type: 'team_select', teamIds: P('01679') });
+    expect(seats((barred as { teamIds: string[] }).teamIds)).toBe('01679');
   });
   it('五格的檢查（`consensusTierGuard`）：同一格裡換人可以，換成比較差的格不行；原本的隊沒有自己時和規則要的組成比；五格沒開、別的視角不管', () => {
     // 第 3 局 0:2（上面那一題：4、5、7 中立，2、8 偏紅）和第 4 局 2:1（5、7 同一格，5 超前未定）；每一次只換一個人，全部試過。
@@ -383,14 +383,12 @@ describe('exactPick53 3：實際路徑與網站的「為什麼」', () => {
       expect(sent({ ...o, myRole: 'merlin', knownEvils: reds } as PlayerObservation, D())).toBe(team);
     }
   }, 60000);
-  it('第 4 局 2:1、1、5、6、9 剛成功：五格把帶頭的 5 家排到後面換成 7 家，精確挑隊換回 0、1、5、6、9（`teamFloor` 位元 2 關著）；打開後怕兩紅同車、不換；坐同一個位置的梅林都派同一隊', () => {
+  it('第 4 局 2:1、1、5、6、9 剛成功：五格把帶頭的 5 家排到後面換成 7 家，精確挑隊換回 0、1、5、6、9；坐同一個位置的梅林也派同一隊', () => {
     const o = R4_AHEAD();
     const merlin = { ...o, myRole: 'merlin', knownEvils: P('348') } as PlayerObservation;
     expect(sent(o, D({ exactPick53: 0 }))).toBe('01679');
-    expect(sent(o, D({ teamFloor: 0 }))).toBe('01569');
-    expect(sent(merlin, D({ teamFloor: 0 }))).toBe('01569');
-    expect(sent(o, D())).toBe('01679');
-    expect(sent(merlin, D())).toBe('01679');
+    expect(sent(o, D())).toBe('01569');
+    expect(sent(merlin, D())).toBe('01569');
     // 梅林後面還有一次五格的檢查（公開的格子）：照派忠臣的那一隊、格子的組成對 → 留著；不說那是忠臣的隊，就照同一格裡的先後換掉。
     const loyal = { type: 'team_select' as const, teamIds: P('01569') };
     const allow = (): boolean => true;

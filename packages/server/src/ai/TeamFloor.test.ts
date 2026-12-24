@@ -11,6 +11,7 @@ import { bayesOptionsOf } from './belief/BayesBelief';
 import { buildReplayObservation, seatId, seatOfId } from './benchmark/replayObservation';
 import { withSeededRandom } from './benchmark/agreement';
 import { explainSnapshot, replayRule } from './explain';
+import { plainTeamFloor } from './explainPlain';
 import { overridesForTable } from './humanProfile';
 import { defaultBot } from '../bots/simulation/aiRead';
 import { answerScenario, buildScenario, observationOf, seatChar, type BuiltScenario, type ScenarioFixture } from './scenarios/scenarioSuite';
@@ -83,6 +84,69 @@ describe('百科與牌譜的局面', () => {
     const v24 = observationOf(spot('513486', '138 6+, 278, 150 3+, 490, 135, ooo, 1358 6+, 1570 3+, 1358 6+, 1359'));
     expect(roundStake(v24)).toMatchObject({ fear: 'forced', forced: true, key: true, need: 1 });
     expect(teamFloorSwap(TABLES.human, v24, ids('1570'))?.to.map(seatOfId)).toBeTruthy();
+  }, SLOW);
+});
+
+/** 第 4 局 2:1，上一局剛開四張藍、照派＝成功的隊加自己，或成功的隊本來就有自己、再加一個人（真人牌譜）：`tables` = 改之前會拆掉它的桌。 */
+const RESEND: { roles: string; record: string; seat: string; won: string; tables: string[] }[] = [
+  { roles: '406183', record: '123, 259, 238, 249, 258, ooo, 2689 29-, 1279, 2358, 2379 2- 0+, 3450, ooxx, 0>2 o, 1280 28-, 2479 5+, 2389 16+, oooo, 2>6 x, 23789 237- 60+', seat: '5', won: '2389', tables: NAMES },
+  { roles: '167803', record: '147 8+, 279, 359, 478, 458, ooo, 6790, 1458 7+, 4578 1+, 4578 19+, ooxx, 0>6 x, 3590 59-, 1369 39-, 2569 59-, 3590 9- 7+, 2340, oooo, 6>8 x', seat: '5', won: '2340', tables: NAMES },
+  { roles: '095742', record: '128, 268 6-, 350 6+, 458 6+, 578, ooo, 5790 5790- 68+, 3570 68+, ooxx, 0>9 o, 5678 67-, 5789 7-, 1290 2-, 1279, 1248, oooo, 9>4 x', seat: '3', won: '1248', tables: ['bot'] },
+  { roles: '241068', record: '148, 267 6-, 340, 459, 345, ooo, 6890, 3457, 6890, 5690, 3450, ooxx, 0>6 o, 1689 7+, 2689 6-, 1369 69-, 1469 69-, 5689, oooo, 6>1 x', seat: '6', won: '5689', tables: ['bot'] },
+  { roles: '490275', record: '137, 279, 359, 467, 135, ooo, 1356 3-, 1357, 1358, 2379 3-, 1350, ooox, 0>3 x, 1357, 1257, 1357, 1457 5-, 1357, oooo, 3>7 o', seat: '6', won: '1357', tables: ['human'] },
+  { roles: '902317', record: '189 9-, 237, 357, 450, 157, ooo, 1567, 1567, 4578 7-, 3589, 1570, ooox, 0>4 o, 1567, 2347, 1356 6-, 4580, 4578, oooo, 4>8 o', seat: '6', won: '4578', tables: ['human', 'practice'] },
+];
+
+/** 紅方兩勝的第 4 局，8 家有確定最多一個紅的隊。 */
+const PASSES = { roles: '604729', record: '157, 268, 137, 489, 578, ooo, 1568, 3578, 1578, 1578, 1370, ooxx, 0>3 o, 1578 0+, 5789 9- 2+, 3589 0+, 4578 0+, 4578, ooxx, 3>9 o, 12689 9- 0+, 23679 239- 0+' };
+/** 梅林當隊長、忠臣的隊因為這一步改變的局面（真人牌譜）：`follows` = 跟著改。 */
+const MERLIN: { id: string; roles: string; record: string; seat: string; table: string; follows: boolean }[] = [
+  { id: '第 1 局強制局：不跟', roles: '102635', record: '189, 256, 348, 379 4+', seat: '5', table: 'bot', follows: false },
+  { id: '第 5 局：不跟', roles: '208749', record: '147, 268, 370, 148, 150, ooo, 1560, 1570, 2689, 1590, 1350, ooox, 0>8 o, 1480 4-, 2478, 3568 5-, 3459 5-, 5890, oooo, 8>9 o, 56890 7+, oooxx, 9>3 o, 12379 139- 80+, 13890 1390- 7+', seat: '9', table: 'human', follows: false },
+  { id: '第 3 局一般提議：不跟', roles: '283071', record: '169, 237, 360, 467, 560, ooo, 3560, 5670, 5680, 1369, 3560, ooxx, 0>4 o', seat: '1', table: 'human', follows: false },
+  { id: '第 3 局一般提議：忠臣的新隊他看也比較穩，跟', roles: '409251', record: '368 19+, 237 3-, 358 1+, 470, 156, ooo, 1560, 1567, 1356 8+, 1569, 1560, ooox, 0>4 o', seat: '1', table: 'bot', follows: true },
+];
+
+describe('第 4 局（要兩張失敗）：最多一個紅不等於全好', () => {
+  it.each(RESEND)('2:1 剛成功的 $won 整隊留著，$seat 家也在上面，不換成「一定只有一個紅」的隊', (s) => {
+    const b = spot(s.roles, s.record, s.seat);
+    for (const t of s.tables) for (const c of `${s.won}${s.seat}`) expect(sent(b, t), t).toContain(c);
+  }, SLOW);
+
+  it('不靠照派那條規則也一樣：原本的隊差不多穩時，不換成只證明「最多一個紅」的隊', () => {
+    const obs = observationOf(spot(RESEND[0].roles, RESEND[0].record, '5'));
+    for (const t of NAMES) {
+      const tuning = { ...TABLES[t], goodReuseExact: 0 };
+      const p = (team: string, need: number): number => safeChance(obs, ids(team), need, bayesOptionsOf(tuning))!;
+      expect(p('15789', 2)).toBeGreaterThan(p('23589', 2));
+      expect(p('15789', 1)).toBeLessThan(0.2);
+      expect(p('23589', 1)).toBeGreaterThan(0.7);
+      expect(teamFloorSwap(tuning, obs, ids('23589'))).toBeNull();
+    }
+  }, SLOW);
+
+  it('紅方兩勝：原本的隊沒有差不多穩時，換成確定最多一個紅的隊，一樣確定的先挑比較可能全好的', () => {
+    const b = spot(PASSES.roles, PASSES.record, '8');
+    const obs = observationOf(b);
+    expect(roundStake(obs).fear).toBe('twoReds');
+    const s = teamFloorSwap(TABLES.human, obs, ids('13489'))!;
+    expect(s.why).toBe('passes');
+    expect(chance(b, 'human', digits(s.to.map(seatOfId)))).toBeGreaterThan(1 - 1e-9);
+    const plain = plainTeamFloor(obs, s);
+    expect(plain).toContain('最多只有一個壞人');
+    expect(plain).not.toContain('全是好人');
+  }, SLOW);
+});
+
+describe('梅林照忠臣會派的隊，但不跟到自己看起來明顯比較不穩的隊', () => {
+  it.each(MERLIN)('$id', (s) => {
+    const b = spot(s.roles, s.record, s.seat);
+    const obs = observationOf(b);
+    expect(obs.myRole).toBe('merlin');
+    const before = sent(b, s.table, { teamFloor: 0 });
+    const after = sent(b, s.table);
+    expect(after === before).toBe(!s.follows);
+    expect(chance(b, s.table, after)).toBeGreaterThanOrEqual(0.85 * chance(b, s.table, before) - 1e-9);
   }, SLOW);
 });
 
@@ -177,6 +241,10 @@ describe('隨機的合法局面', () => {
       if (!s) continue;
       swaps++;
       const p = (t: readonly string[]): number => safeChance(obs, t, stake.need, bayesOptionsOf(tuning)) ?? 0;
+      const clean = (t: readonly string[]): number => safeChance(obs, t, 1, bayesOptionsOf(tuning)) ?? 0;
+      // 要兩張失敗的局：原本的隊已經差不多一定會過，就只有自己證明全好的隊可以換掉它（強制局照帶過自己的隊除外）。
+      if (stake.need >= 2 && p(from) >= 0.99 && s.why !== 'follow') expect(clean(s.to), `seed ${seed}`).toBeGreaterThan(1 - 1e-9);
+      if (s.why === 'proven') expect(clean(s.to), `seed ${seed}`).toBeGreaterThan(1 - 1e-9);
       expect(p(s.to), `seed ${seed}`).toBeGreaterThanOrEqual(p(from) - (s.why === 'follow' ? 0.01 : 1e-9));
       const added = thumbs.filter((t) => s.to.includes(t) && !from.includes(t));
       expect(thumbs.length > 1 && thumbs.every((t) => s.to.includes(t))).toBe(false);

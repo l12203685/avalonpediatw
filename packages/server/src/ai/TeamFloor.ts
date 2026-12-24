@@ -8,12 +8,15 @@
  *     θ 打折；紅方聽牌的關鍵局、2:2、好人還沒兩勝而且確定那根是梅林時不打折（〈梅林的反制〉「完成任務是第一要務，躲刺是第二要務」）。
  *  3. 送出的隊不到最穩那隊的幾成（`FLOOR`）→ 換成最穩的。在這個範圍裡面，前面的步驟（五格、湖、區間、共識）挑哪一隊都照舊：
  *     真人局量過，小幅換隊沒有代價，掉到八成以下的才是問題（33% 對 51%）。所以是下限，不是「永遠派最乾淨的」。
- *  4. 自己確定全好的隊贏過任何其他隊，就算是這一局被否決過的（#656 的照抄規則管的是「比較乾淨」的隊，不是證明的）。
- *  5. 強制局差不多穩時，忠臣先照帶過我、沒被推翻的那支隊（〈第 4 集〉159：帶我的隊長至少和我看法一致）。
- *     好幾位隊長每一隊都留著的人，忠臣要差得更多才丟（同篇 156）。
- *  6. 照派成功的隊（站長 11/03）在一般提議照舊；強制局、一紅就輸時，和「把自己放進去的最穩隊」比，派比較穩的。
+ *  4. 自己確定全好（一個紅都沒有）的隊贏過任何其他隊，就算是這一局被否決過的（#656 的照抄規則管的是「比較乾淨」的隊，不是證明的）。
+ *     第 4 局「確定最多一個紅」不是全好：一般照第 3 點比。只有紅方兩勝（兩紅同車就輸）、原本的隊又沒有差不多穩時，才直接換成確定會過的隊。
+ *     兩張失敗才輸的局裡一樣穩的隊，先挑比較可能全好的（和 `R4_MATCH_POINT_EPS` 同一條）。
+ *  5. 強制局差不多穩時，忠臣先照帶過我、沒被推翻的那支隊（wiki-156 第 4 集，5 家派 159：帶我的隊長至少和我看法一致）。
+ *     好幾位隊長每一隊都留著的人，忠臣要差得更多才丟（同一篇）。
+ *  6. 照派成功的隊（站長 11/03；包括「成功的隊＋自己」）在一般提議照舊，排在上面每一條前面；強制局、一紅就輸時，和「把自己放進去的最穩隊」比，派比較穩的。
  *
- * 不管：第 1、2 局的一般提議（回應上家）、梅林、紅方、10 人以外的局。不抽亂數；同分先留最多原本的人，再照座位相對位置的雜湊（不看名字）。
+ * 不管：第 1、2 局的一般提議（回應上家）、紅方、10 人以外的局。梅林不走這一步，但他照「坐在他位置的忠臣會派的隊」派，忠臣的隊因此改變時他跟著改；
+ * 跟過去的隊照他自己看到的明顯比較不穩時不跟（`MerlinLoyalBase.ts` 的 `merlinFollowFloor`）。不抽亂數；同分先留最多原本的人，再照座位相對位置的雜湊（不看名字）。
  */
 import { AVALON_CONFIG } from '@avalon/shared';
 import type { AgentTuning } from './AgentTuning';
@@ -67,8 +70,8 @@ export function roundStake(obs: PlayerObservation): RoundStake {
 export interface TeamFloorSwap {
   from: string[];
   to: string[];
-  /** proven = 自己確定會過；follow = 強制局照帶過我、沒被推翻的隊；floor = 原本的隊比最穩的差太多。 */
-  why: 'proven' | 'follow' | 'floor';
+  /** proven = 自己確定全好；passes = 紅方兩勝的第 4 局，自己確定最多一個紅；follow = 強制局照帶過我、沒被推翻的隊；floor = 原本的隊比最穩的差太多。 */
+  why: 'proven' | 'passes' | 'follow' | 'floor';
   stake: RoundStake;
   /** follow：那支隊的隊長。 */
   leader?: string;
@@ -130,8 +133,12 @@ export function teamFloorSwap(tuning: Readonly<Partial<AgentTuning>>, obs: Playe
   const mine = safe(sent);
   const own = buildCertainty(obs);
   const worlds = own.worlds('L1*');
-  const proven = (t: readonly string[], p: number): boolean => p >= SURE || (worlds.length > 0 && worlds.every((w) => own.idsOf(w & own.maskOf(t)).length < stake.need));
-  if (provenOn && proven(sent, mine)) return null;
+  /** 自己確定隊上的紅不到 `need` 個（後驗或確定性層）。 */
+  const sureBelow = (t: readonly string[], need: number): boolean => safe(t, need) >= SURE || (worlds.length > 0 && worlds.every((w) => own.idsOf(w & own.maskOf(t)).length < need));
+  // 照派成功的隊（站長 11/03）：一般提議不動，證明的隊也不蓋過它。
+  const resent = isGoodReuseExact(full, obs, sent);
+  if (resent && !stake.key) return null;
+  if (provenOn && sureBelow(sent, 1)) return null;
 
   const flow = loyal ? null : percivalFlowPick(tuning, obs);
   if (!loyal && !flow) return null;
@@ -152,21 +159,24 @@ export function teamFloorSwap(tuning: Readonly<Partial<AgentTuning>>, obs: Playe
   const reuse = !last.includes(me) && last.length === sent.length && isGoodReuseExact(full, obs, last) ? [[...last]] : [];
   const cands = [...teamsWithMe(tuning, obs, sent.length), ...reuse]
     .filter((t) => (!flow || flow.scoreOf(t) !== null || !t.includes(me)) && mayCarry(t) && !(anyGate(gates) && teamGateBreach(obs, cert, t, obs.currentRound ?? 1, gates) !== null))
-    .map((team) => { const p = safe(team); return { team, p, worth: worth(team, p), sure: provenOn && proven(team, p) }; });
+    .map((team) => { const p = safe(team); return { team, p, worth: worth(team, p), clean: stake.need >= 2 ? safe(team, 1) : p }; });
   const kept = (t: readonly string[]): number => t.filter((id) => sent.includes(id)).length;
   type Cand = (typeof cands)[number];
-  /** 一樣穩的隊裡挑一隊。 */
-  const choose = (list: readonly Cand[], first: (c: Cand) => number): Cand => [...list].sort((a, b) => first(b) - first(a) || kept(b.team) - kept(a.team)
+  /** 一樣穩的隊裡挑一隊；要兩張失敗才輸的局，「會不會過」分不出一個紅和全好，所以先看比較可能全好的。 */
+  const choose = (list: readonly Cand[], first: (c: Cand) => number): Cand => [...list].sort((a, b) => first(b) - first(a)
+    || (stake.need >= 2 ? Math.round(b.clean / SAME) - Math.round(a.clean / SAME) : 0) || kept(b.team) - kept(a.team)
     || Math.round(b.worth * 1e9) - Math.round(a.worth * 1e9) || placeHash(obs, a.team) - placeHash(obs, b.team))[0];
   const swap = (c: Cand, why: TeamFloorSwap['why'], leader?: string): TeamFloorSwap | null => (same(c.team, sent) ? null : { from: [...sent], to: [...c.team], why, stake, ...(leader ? { leader } : {}) });
 
-  // 自己確定會過的隊贏過其他隊；有不用帶拇指的先挑不帶的。
-  const sure = cands.filter((c) => c.sure);
-  if (sure.length > 0) return swap(choose(sure, (c) => -thumbs.filter((x) => c.team.includes(x)).length), 'proven');
-
-  // 照派成功的隊（站長 11/03）：一般提議不動。
-  const resent = isGoodReuseExact(full, obs, sent);
-  if (resent && !stake.key) return null;
+  // 自己確定全好的隊贏過其他隊；有不用帶拇指的先挑不帶的。
+  const fewThumbs = (c: Cand): number => -thumbs.filter((x) => c.team.includes(x)).length;
+  const proven = provenOn ? cands.filter((c) => sureBelow(c.team, 1)) : [];
+  if (proven.length > 0) return swap(choose(proven, fewThumbs), 'proven');
+  // 原本的隊確定會過（第 4 局最多一個紅）：沒有更穩的隊。
+  if (sureBelow(sent, stake.need)) return null;
+  // 紅方兩勝的第 4 局，兩紅同車就輸：原本的隊沒有差不多穩時，派確定最多一個紅的隊。
+  const passes = provenOn && stake.fear === 'twoReds' && mine < 1 - SAME ? cands.filter((c) => sureBelow(c.team, stake.need)) : [];
+  if (passes.length > 0) return swap(choose(passes, fewThumbs), 'passes');
 
   const pool = cands.filter((c) => !rejected.some((r) => same(r, c.team)) && (tierOk === null || tierOk(c.team)) && (keep === null || keep(c.team)));
   if (pool.length === 0) return null;

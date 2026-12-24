@@ -632,7 +632,7 @@ function explainTeamFloor(obs: PlayerObservation, tuning: AgentTuning, engine: A
   if (!swap) return null;
   const sent: AgentAction = { type: 'team_select', teamIds: swap.to };
   const final = ironFinal(obs, sent);
-  const rule = `最後送出的隊不能比自己算得最穩的隊差太多（teamFloor）：${{ proven: '自己確定會過的隊一定派', follow: '強制局差不多穩時，照帶過自己、沒被推翻的隊', floor: '原本的隊差太多，換成最穩的隊' }[swap.why]}`;
+  const rule = `最後送出的隊不能比自己算得最穩的隊差太多（teamFloor）：${{ proven: '自己確定全好的隊一定派', passes: '紅方兩勝的第 4 局，派自己確定最多一個壞人的隊', follow: '強制局差不多穩時，照帶過自己、沒被推翻的隊', floor: '原本的隊差太多，換成最穩的隊' }[swap.why]}`;
   if (!sameAction(final, sent)) return { rule: `${rule}；鐵邏輯檢查再換：${ironExplain(obs, final)}`, mismatch: !sameAction(final, real), plain: ironPlain(obs, final) };
   return { rule, mismatch: !sameAction(sent, real), derived: true, plain: plainTeamFloor(obs, swap) };
 }

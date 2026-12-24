@@ -874,8 +874,9 @@ export function plainTeamFloor(obs: PlayerObservation, s: TeamFloorSwap): string
     blueAhead: '好人已經兩勝，這一局過了就進刺殺',
     ordinary: '每一次派隊都要是真的可以出任務的隊',
   }[s.stake.fear];
-  if (s.why === 'proven') return `照它自己確定的事（任務結果、湖、自己的角色看到的），${to} ${s.stake.need >= 2 ? '最多只有一個壞人，一定會過' : '全是好人'}，所以派這一隊，不派原本想的 ${from}`;
-  if (s.why === 'follow') return `${fear}：${to} 和它自己挑的隊差不多穩，又是 ${plainSeat(obs, s.leader!)}帶著它派過、隊上的人後來也沒有推翻的隊，就照這一隊派`;
+  if (s.why === 'proven') return `照它自己確定的事（任務結果、湖、自己的角色看到的），${to} 全是好人，所以派這一隊，不派原本想的 ${from}`;
+  if (s.why === 'passes') return `${fear}。照它自己確定的事（任務結果、湖、自己的角色看到的），${to} 最多只有一個壞人，一定會過，所以不派原本想的 ${from}`;
+  if (s.why === 'follow') return `${fear}：${to} 和最穩的隊差不多穩，又是 ${plainSeat(obs, s.leader!)}帶著它派過、隊上的人後來也沒有推翻的隊，就照這一隊派`;
   const thumb = (obs.knownWizards ?? []).filter((id) => s.to.includes(id) && !s.from.includes(id));
   const missions = plainMissionsOn(obs, s.to);
   return `${fear}。把任務結果、派隊、投票一起看，原本想的 ${from} 比 ${to} 明顯危險，所以改派 ${to}${missions ? `：${missions}` : ''}${thumb.length > 0 ? `；拇指 ${plainSeats(obs, thumb)} ${s.stake.fear === 'oneRed' ? '也帶上，這一局先求過任務，再想怎麼藏梅林' : '已經確定是好人，可以帶'}` : ''}`;
