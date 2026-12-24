@@ -744,7 +744,7 @@ function replayPath(
       const iv = loyalIntervalTeam(shadow.tuning, obs, action, { record: false });
       if (iv !== action) {
         const final = ironFinal(obs, iv);
-        const p = loyalIntervalPick(shadow.tuning, obs);
+        const p = loyalIntervalPick(shadow.tuning, obs, action.teamIds);
         const rule = '忠臣照區間判斷挑隊（loyalInterval）：錨點 → 兩條路 → 守住不變量 → 比較重的那條路';
         if (sameAction(final, iv)) return { rule, mismatch: !sameAction(iv, real), derived: p !== null, plain: p ? loyalIntervalPlain(obs, p) : '忠臣照區間判斷挑隊' };
         return { rule: `${rule}；鐵邏輯檢查再換：${ironExplain(obs, final)}`, mismatch: !sameAction(final, real), plain: ironPlain(obs, final) };

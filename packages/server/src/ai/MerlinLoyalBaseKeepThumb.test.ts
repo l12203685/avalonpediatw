@@ -1,6 +1,6 @@
 /**
  * 2026-12-16 梅林以忠臣視角為地基（`MerlinLoyalBase.ts`）3a：注定被否決的提議照忠臣視角派出的那一根拇指（11/20 的掩護），
- * 不被後面禁看得到的紅的再挑步驟（第 93 回合 `exactCopyTeam93`、第 94 回合 `r12MixTeam94`／`r12RespectTeam94`、第 98 回合 `engineCopyGuardTeam98`）剝掉。
+ * 不被後面禁看得到的紅的再挑步驟（第 93 回合 `exactCopyTeam93`、第 94 回合 `r12MixTeam94`、第 98 回合 `engineCopyGuardTeam98`）剝掉。
  *
  * 這幾個步驟在 2-1 這一格本來不會動（沒有可以照抄的同局提議），所以這裡把它們換成「梅林的隊一律拿掉看得到的紅」的假版本：
  * 地基開著（3a 派出拇指）→ 隊不變；舊的順序（`merlinLoyalBase=0`，P7 在看到 2、3、9 時派出拇指）→ 假版本真的換掉拇指（對照：假版本在這條路上會跑）。
@@ -30,7 +30,6 @@ vi.mock('./Round94', async (orig) => {
   return {
     ...m,
     r12MixTeam94: (t: never, obs: PlayerObservation, a: AgentAction, al: never) => { const s = strip(obs, a); if (s !== a) { calls.n++; return s; } return m.r12MixTeam94(t, obs, a, al); },
-    r12RespectTeam94: (t: never, obs: PlayerObservation, a: AgentAction, al: never) => { const s = strip(obs, a); if (s !== a) { calls.n++; return s; } return m.r12RespectTeam94(t, obs, a, al); },
   };
 });
 vi.mock('./Round98', async (orig) => {

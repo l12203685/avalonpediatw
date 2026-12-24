@@ -216,6 +216,15 @@ function ownReasonsHold(obs: PlayerObservation, tuning: AgentTuning, from: reado
     expect(from.length + s.who.length, label).toBeGreaterThan(6);
     expect(s.to.length + others(obs, s.to).filter((id) => spokeFor(obs, id) && red(id) < 0.55).length, label).toBeLessThanOrEqual(6);
   }
+  // 第 1、2 局的一般提議：不換成照派（這一局派過的隊，或只把隊長換成自己）；「成功的隊＋自己」不換掉。
+  if (obs.currentRound <= 2 && obs.failCount < 4 && !provenBlue(obs, s.to, bayesOptionsOf(tuning))) {
+    const won = obs.questHistory.filter((q) => obs.questResults[q.round - 1] === 'success').map((q) => q.team);
+    const withMe = (t: readonly string[]): boolean => won.some((w) => !w.includes(obs.myPlayerId) && same([...w, obs.myPlayerId], t));
+    for (const v of obs.voteHistory.filter((x) => x.round === obs.currentRound)) {
+      expect(!withMe(s.to) && (same(v.team, s.to) || same([...v.team.filter((id) => id !== v.leader), obs.myPlayerId], s.to)), `${label} 照派 ${v.attempt}`).toBe(false);
+    }
+    if (obs.myRole === 'loyal' && withMe(from)) expect(from.some((id) => redOf(obs, tuning)(id) > 1 - 1e-9), label).toBe(true);
+  }
   // 好人已兩勝：不換成又比較不穩、公開紀錄又比較說不通的隊。
   if (obs.questResults.filter((r) => r === 'success').length >= 2) {
     const p = (t: readonly string[]): number => safeChance(recordView(obs), t, roundStake(obs).need, bayesOptionsOf(tuning)) ?? 0;

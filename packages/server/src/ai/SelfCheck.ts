@@ -23,6 +23,7 @@
  *
  * 不動的：照派剛成功的隊（站長 11/03，含第 2 局整隊照派第 1 局藍隊）、自己確定全好的隊、1:2 的第 4 局和紅藍紅第 4 局（`r4KeepGuard`）、
  * 派完自己拿湖的尾家（`lakePlanTeam` 已經連湖一起想）、第 1 局前兩次提議（沒有公開紀錄可以比、照真人比例抽）、紅方、10 人以外的局。
+ * 第 1、2 局照「怎麼回應上家」（`respondLead`）挑好的隊：換成的隊也要合那幾條，不換回照派。
  * 派西不為了這一步多帶或少帶拇指，也不換成照抄拇指的隊（和挑隊、`teamFloor` 用同一條：`copyOf`）。梅林不走這一步：他派「坐在他位置的忠臣會派的隊」，忠臣改他就跟著改。
  * 不抽亂數；同分照座位相對位置的雜湊（不看名字）。
  */
@@ -35,6 +36,7 @@ import { lakePlanNow } from './LakeValue';
 import { teamsWithMe } from './LoyalInterval';
 import { percivalFlowPick } from './PercivalFlowLead';
 import { r4KeepGuard, safeChance } from './R4MatchPoint';
+import { respondKeeps, respondSet } from './RespondLead';
 import { leadSwapGuard } from './Round53';
 import { publicView93 } from './Round93';
 import { isGoodReuseExact } from './GoodReuseExact';
@@ -240,11 +242,15 @@ export function selfCheckSwap(tuning: Readonly<Partial<AgentTuning>>, seen: Play
   // 自己反對過的隊例外；紅方已兩勝時求的是最穩（wiki-207 一），不例外。
   const { need } = roundStake(obs);
   const sentClean = safeChance(obs, sent, need, opts) ?? 0;
+  // 第 1、2 局：前面已經照「怎麼回應上家」挑過（`respondLead`），這一步不把它換掉——「成功的隊＋自己」不動；換成的隊也要回應得了，不能是照派，先後不能比較差。
+  const answer = respondSet(tuning, seen, loyal ? teamsWithMe(tuning, seen, sent.length) : teamsWithMe(tuning, seen, sent.length).filter((t) => flow!.scoreOf(t) !== null));
+  if (answer?.stands(sent)) return null;
+  const answers = (t: readonly string[]): boolean => answer === null || (answer.ok(t) && !answer.dup(t) && answer.pref(t) >= answer.pref(sent) && respondKeeps(seen, sent, t));
   // 好人已兩勝：又比較不穩、公開紀錄又比較說不通的隊，為了前後一致也不換。
   const clean = count(obs, 'success') >= 2 ? publicClean(obs, tuning) : null;
   const worseOnBoth = (t: readonly string[]): boolean => clean !== null && (safeChance(obs, t, need, opts) ?? 0) < sentClean - 1e-9 && clean(t) < clean(sent) - 1e-9;
   const cands = near.filter((t) => !same(t, sent) && kept(t) >= sent.length - (redo ? 2 : 1) && ((redo && count(obs, 'fail') < 2) || (safeChance(obs, t, need, opts) ?? 0) >= sentClean - 1e-9) && reds(t) <= reds(sent) + (roundStake(obs).forced ? 1e-9 : REDS_SLACK) && guard.allowed(t) && (!keepWon || holds(t, lastWon)) && (loyal || ((flow!.scoreOf(t)?.score ?? -1) >= nearRatio(obs) * flowBase && flow!.copyOf(t) === null)))
-    .filter((t) => !worseOnBoth(t));
+    .filter((t) => answers(t) && !worseOnBoth(t));
   if (cands.length === 0) return null;
 
   const listed = endorsed(obs, red);
