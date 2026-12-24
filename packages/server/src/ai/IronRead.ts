@@ -112,8 +112,11 @@ export interface IronReadOptions {
 /**
  * 讀法和後驗「還搭得上」的下限。這個數字同時是動作的保證：讀法說「這一隊一定有紅」，等於說隊上全好的世界都不算；留下來的讀法合起來至少有這麼多機率，
  * 所以後驗認為全好的機率超過 1 − READS_OVERLAP_MIN 的隊，不會被讀法擋掉。
+ *
+ * 0.1% = 共識層本來就當成鐵的那條線（`SpectrumMachine.IRON_LOGIC` 0.999）。不放寬到 1%：後驗還沒算進「他派了一定有紅的隊」這件事，而直接讀約九成對
+ * （紅方四成 → 近九成，賠率約 12 倍）。後驗 1% 的人算進去之後是 11%，還說不上矛盾；0.1% 的人算進去還是 99% 好。
  */
-export const READS_OVERLAP_MIN = 0.01;
+export const READS_OVERLAP_MIN = 0.001;
 
 /** 一次違反。 */
 export interface IronViolation {
