@@ -47,22 +47,9 @@ pnpm type-check
 pnpm lint
 ```
 
-#### Deployment branches (2026-04-26)
+#### Deployment
 
-| Branch | Target | Trigger | Workflow |
-|---|---|---|---|
-| `main` | Firebase Hosting (frontend) | push (paths under `packages/**`) | `.github/workflows/deploy-firebase.yml` |
-| `staging` | Cloud Run `avalon-server-staging` | push to `staging` | `.github/workflows/deploy-staging.yml` |
-| _(manual)_ | Cloud Run `avalon-server` (prod) | `workflow_dispatch` w/ `production` env approval | `.github/workflows/promote-prod.yml` |
-| _(manual)_ | Cloud Run prod traffic flip | `workflow_dispatch` | `.github/workflows/rollback.yml` |
-
-Backend ships staging-first: push the change to `staging`, the workflow builds + deploys to `avalon-server-staging` (min=0, max=2, no prod traffic). When happy, run **Promote Staging → Prod (Canary)** from the Actions tab — it pushes the same image to `avalon-server` (prod, min=0, max=3), pins it to a 10% canary, smoke-tests, then ramps to 100%. The `production` GitHub environment requires Edward to click "Approve" before any prod traffic moves.
-
-To roll back, run **Rollback (Cloud Run traffic switch)**. Leave `target_revision` blank to flip to the previously-serving revision.
-
-Required GitHub secrets (set under Settings → Secrets and variables → Actions):
-- `GCP_WIF_PROVIDER` — Workload Identity Federation provider resource name
-- `GCP_SA_DEPLOY` — deploy service account email (Cloud Run Admin + Artifact Registry Writer + IAM Service Account User)
+合併進 `main` 就會自動部署：網站上 Firebase Hosting，伺服器由 GitHub Actions 建映像後交給 Render。流程、檢查與還原見 [`.github/README.md`](./.github/README.md) 和 [`docs/RENDER_FREE_DEPLOY.md`](./docs/RENDER_FREE_DEPLOY.md)。（以前的 Cloud Run、Vercel、Railway 流程都停用了。）
 
 ## 📦 Project Structure
 
@@ -119,8 +106,8 @@ avalon-game/
 | **Styling** | Tailwind CSS | Rapid development |
 | **Backend** | Express + Socket.IO | Lightweight, real-time ready |
 | **Types** | Shared @shared package | Single source of truth |
-| **Database** | Firebase RTD | Real-time, free tier |
-| **Deployment** | Vercel (web) + Railway (server) | Free, fast, reliable |
+| **Accounts & records** | GitHub repositories | See [PROJECT_CONTEXT.md](./PROJECT_CONTEXT.md) |
+| **Deployment** | Firebase Hosting (web) + Render (server) | Free tiers |
 
 ## 📋 Development Roadmap
 
@@ -254,9 +241,8 @@ curl http://localhost:3001/health
 
 ## 📚 Documentation
 
-- [Game Rules](./docs/RULES.md) - Detailed Avalon rules
-- [Architecture](./docs/ARCHITECTURE.md) - System design
-- [API Reference](./docs/API.md) - WebSocket events
+- 原則：[產品](./docs/PRODUCT.md)、[設計](./docs/DESIGN.md)、[安全](./docs/SECURITY.md) - 改任何東西之前先讀
+- [Project Context](./PROJECT_CONTEXT.md) - 架構、建置順序、網址
 - [Contributing](./CONTRIBUTING.md) - Development guide
 - [外部 AI 協作](./docs/ai/EXTERNAL_AI_COLLABORATION.md) - 別人的 AI 如何透過 Issue／PR 參與
 
