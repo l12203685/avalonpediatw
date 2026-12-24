@@ -4,6 +4,7 @@
  *   GET  /api/daily-quiz         不用登入：今天 Threads／IG 那一題（含網站上畫題目、作答要的）與昨天的答案（threads）。
  *   GET  /api/daily-quiz/me      要登入：我今天、昨天在網站上的答案（昨天的附真人那一步）。
  *   POST /api/daily-quiz/answer  要登入：在網站上直接作答今天那一題（一個帳號一天一次）。
+ *   GET  /api/daily-quiz/reveal  要登入：今天已經答過的人提早看真人那一步和任務結果。
  *
  * 站長 2026-12-14：首頁「純粹放真正的每日一題（跟 threads & IG 一致）」「直接給回覆區塊」。
  * 聊天室的每日思考題（伺服器回應裡的 open／revealed）首頁不再顯示，這裡也不讀。
@@ -191,4 +192,35 @@ export async function submitDailyAnswer(token: string, exerciseId: string, picke
   if (res.status === 409 && body?.code === 'already') return { kind: 'already', answer: parseAnswer(body.answer) };
   if (res.status === 409 && body?.code === 'stale') return { kind: 'stale' };
   return { kind: 'error' };
+}
+
+// ─── 答完就能看答案（站長 2026-12-24） ───────────────────────────────────────
+
+/** 真人那一步；角色、整局牌譜照舊隔天才公布。 */
+export interface EarlyAnswer {
+  /** 真人派的隊伍／刺的那一家；題庫沒有就空的。 */
+  real: number[];
+  /** `oox 任務失敗`、`沒有出發`；刺殺題 null（有沒有刺中隔天才公布）。 */
+  result: string | null;
+}
+
+export type EarlyAnswerResult =
+  | { kind: 'ok'; answer: EarlyAnswer }
+  /** 題目換了（過了午夜、頁面放太久）：重新讀。 */
+  | { kind: 'stale' }
+  | { kind: 'login' }
+  | { kind: 'error' };
+
+export async function fetchEarlyAnswer(token: string, exerciseId: string): Promise<EarlyAnswerResult> {
+  try {
+    const res = await fetch(`${SERVER_URL}/api/daily-quiz/reveal?exerciseId=${encodeURIComponent(exerciseId)}`, { headers: authHeaders(token) });
+    if (res.status === 401) return { kind: 'login' };
+    if (res.status === 409) return { kind: 'stale' };
+    if (!res.ok) return { kind: 'error' };
+    const d = (await res.json()) as Record<string, unknown> | null;
+    if (!d || d.ok !== true || d.exerciseId !== exerciseId) return { kind: 'error' };
+    return { kind: 'ok', answer: { real: seats(d.real), result: isStr(d.result) ? d.result : null } };
+  } catch {
+    return { kind: 'error' };
+  }
 }

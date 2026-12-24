@@ -1,29 +1,31 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Brain, Check, ExternalLink, Loader2, LogIn, RefreshCw } from 'lucide-react';
+import { Brain, Check, Copy, ExternalLink, Eye, Loader2, LogIn, RefreshCw } from 'lucide-react';
 import '../../i18n/start';
 import { START_NS } from '../../i18n/start';
 import {
-  fetchDailyQuiz, fetchMyDailyAnswers, submitDailyAnswer, threadsStillLoading,
-  type DailyQuizBoard, type MyDailyAnswers, type ThreadsQuizToday, type ThreadsQuizYesterday, type WebAnswer,
+  fetchDailyQuiz, fetchEarlyAnswer, fetchMyDailyAnswers, submitDailyAnswer, threadsStillLoading,
+  type DailyQuizBoard, type EarlyAnswer, type MyDailyAnswers, type ThreadsQuizToday, type ThreadsQuizYesterday, type WebAnswer,
 } from '../../services/dailyQuiz';
 import { getStoredToken } from '../../services/socket';
 import { useGameStore } from '../../store/gameStore';
 import { myKnightAccountKey } from '../../utils/myKnightEntry';
 import {
-  SEAT_ORDER, addMyAnswers, canSend, dailyAnswerView, dailyQuizLinks, keepShownQuiz, myAnswerKey, seatDigit, seatsText, toggleSeat,
+  SEAT_ORDER, addMyAnswers, canSend, dailyAnswerView, dailyQuizLinks, groupQuizCommand, keepShownQuiz, myAnswerKey, seatDigit, seatsText, toggleSeat,
   type MyAnswer, type MyAnswerBook,
 } from '../../utils/dailyAnswer';
 import { COMMUNITY_LINKS } from './siteGo';
 import HelpLink from '../HelpLink';
 import { RecordSheet } from '../records/RecordSheet';
 import { parseRecordText } from '../../utils/recordParse';
+import { copyTextToClipboard } from '../../utils/clipboard';
 
 /**
  * 首頁「每日一題」（站長 2026-12-14：「那邊就純粹放真正的每日一題（跟 threads & IG 一致）」「直接給回覆區塊」）。
  * 跟 Threads／IG 同一題（GET /api/daily-quiz 的 threads，跟群組裡 /每日一題 同一份）：問題、你是誰、牌譜（全站共用的牌譜圖，
  * 同 Threads 題目圖，只到出題那一刻）、貼文連結；下面直接作答（要登入，一個帳號一天一次，POST /api/daily-quiz/answer）。
- * 答過寫「已作答」；隔天在「昨天的答案」裡看答案，跟自己的答案並排。聊天室的每日思考題不在首頁。
+ * 答過寫「已作答」，可以按「現在看答案」先看真人那一步和任務結果（站長 2026-12-24；角色和整局牌譜照舊隔天）；隔天在「昨天的答案」裡看答案，跟自己的答案並排。
+ * 每題一顆「複製到群組」：複製 /模擬 題號，貼到群組大家一起做。聊天室的每日思考題不在首頁。
  * 題目內容是伺服器產生的繁體中文，英文介面也照原樣顯示。每分鐘更新一次（伺服器還在讀題目時，過幾秒先補讀一次）；
  * 讀不到時只寫一行，不影響首頁其他部分。今天的題目沒換，重讀就在背景做：畫面留著，讀到新的才換，填到一半的不會被打斷（#674）。
  */
@@ -66,6 +68,66 @@ function useMyAnswers(account: string | null, todayId: string | null, yesterdayI
   return { today: of(todayId), yesterday: of(yesterdayId), add, expired: token !== null && expired === token };
 }
 
+/** 每題一顆：複製 `/模擬 題號:…`，貼到群組討論。 */
+function CopyToGroup({ exerciseId }: { exerciseId: string }): JSX.Element {
+  const { t } = useTranslation(START_NS);
+  const [done, setDone] = useState<boolean | null>(null);
+  const text = groupQuizCommand(exerciseId);
+  return (
+    <div className="space-y-1 text-xs">
+      <button type="button" data-testid="daily-quiz-copy" onClick={() => { void copyTextToClipboard(text).then(setDone); }}
+        className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 font-semibold text-zinc-100 hover:bg-zinc-800">
+        <Copy size={12} aria-hidden="true" />{t('dqCopy')}
+      </button>
+      {done !== null && <p className="break-words text-zinc-400" role="status">{t(done ? 'dqCopied' : 'dqCopyFailed', { text })}</p>}
+    </div>
+  );
+}
+
+/** 答過的人：「現在看答案」（按了才跟伺服器拿；伺服器確認這個帳號今天答過才給）。 */
+function EarlyAnswerBox({ exerciseId, assassin, onStale }: { exerciseId: string; assassin: boolean; onStale: () => void }): JSX.Element {
+  const { t } = useTranslation(START_NS);
+  const setGameState = useGameStore((s) => s.setGameState);
+  const [answer, setAnswer] = useState<EarlyAnswer | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<'dqStale' | 'dqEarlyError' | null>(null);
+
+  if (answer) {
+    return (
+      <div className="space-y-0.5 text-sm" data-testid="daily-quiz-early">
+        <p className="font-semibold text-amber-200">
+          {answer.real.length > 0 ? t(assassin ? 'dqEarlyStab' : 'dqEarlyTeam', { seats: seatsText(answer.real) }) : t('dqEarlyNone')}
+          {answer.result && `｜${answer.result}`}
+        </p>
+        <p className="text-xs text-zinc-400">{t(assassin ? 'dqEarlyRestStab' : 'dqEarlyRest')}</p>
+      </div>
+    );
+  }
+
+  const show = async (): Promise<void> => {
+    const token = getStoredToken();
+    if (!token) { setGameState('settings'); return; }
+    setBusy(true);
+    setNote(null);
+    const r = await fetchEarlyAnswer(token, exerciseId);
+    setBusy(false);
+    if (r.kind === 'ok') setAnswer(r.answer);
+    else if (r.kind === 'login') setGameState('settings');
+    else if (r.kind === 'stale') { setNote('dqStale'); onStale(); }
+    else setNote('dqEarlyError');
+  };
+
+  return (
+    <div className="space-y-1">
+      <button type="button" disabled={busy} data-testid="daily-quiz-early-btn" onClick={() => { void show(); }}
+        className="inline-flex min-h-[36px] items-center gap-1 rounded-lg bg-amber-400 px-3 text-sm font-bold text-black hover:bg-amber-300 disabled:cursor-not-allowed disabled:opacity-40">
+        {busy ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Eye size={14} aria-hidden="true" />}{t('dqEarly')}
+      </button>
+      {note && <p className="text-xs text-amber-200" role="status">{t(note)}</p>}
+    </div>
+  );
+}
+
 function AnswerBox({ q, account, mine, onAnswered, onStale }: {
   q: ThreadsQuizToday & { detail: NonNullable<ThreadsQuizToday['detail']> };
   account: string | null;
@@ -99,10 +161,11 @@ function AnswerBox({ q, account, mine, onAnswered, onStale }: {
   }
   if (view === 'answered' && mine?.answer) {
     return (
-      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-zinc-800 pt-2.5 text-sm" data-testid="daily-quiz-answered">
-        <span className="inline-flex items-center gap-1 font-bold text-emerald-300"><Check size={15} aria-hidden="true" />{t('dqDone', { seats: seatsText(mine.answer.seats) })}</span>
-        <span className="text-xs text-zinc-400">{t('dqReveal')}</span>
-      </p>
+      <div className="space-y-1.5 border-t border-zinc-800 pt-2.5" data-testid="daily-quiz-answered">
+        <p className="flex items-center gap-1 text-sm font-bold text-emerald-300"><Check size={15} aria-hidden="true" />{t('dqDone', { seats: seatsText(mine.answer.seats) })}</p>
+        {/* 換帳號（key）：上一個帳號看過的答案不留著 */}
+        <EarlyAnswerBox key={account} exerciseId={q.exerciseId} assassin={q.detail.redLine !== null} onStale={onStale} />
+      </div>
     );
   }
 
@@ -187,6 +250,8 @@ function TodayCard({ q, children }: { q: ThreadsQuizToday; children?: JSX.Elemen
           ))}
         </div>
       )}
+      {/* key 加字首：children（作答區）的 key 也是題號，同一層兩個一樣的 key 會讓按鈕越畫越多 */}
+      <CopyToGroup key={`copy-${q.exerciseId}`} exerciseId={q.exerciseId} />
       {children}
     </article>
   );
@@ -205,6 +270,7 @@ function YesterdayCard({ y, mine }: { y: ThreadsQuizYesterday; mine: MyAnswer | 
         </p>
       )}
       {y.lines.map((line, i) => <p key={`${i}-${line}`} className="break-words">{line}</p>)}
+      <div className="mt-1.5"><CopyToGroup key={y.exerciseId} exerciseId={y.exerciseId} /></div>
     </details>
   );
 }

@@ -18,6 +18,7 @@ import {
   type DiagnosticPlatform,
   type DiagnosticWikiRef,
 } from '../../utils/reviewDiagnosticsView';
+import { copyTextToClipboard } from '../../utils/clipboard';
 
 export interface ReviewDiagnosticsCardProps {
   /** 後端 reviewDiagnostics.ts 產出的復盤診斷關鍵手清單。 */
@@ -37,34 +38,6 @@ export interface ReviewDiagnosticsCardProps {
     platform: DiagnosticPlatform,
   ) => void | Promise<void>;
   className?: string;
-}
-
-async function copyTextToClipboard(text: string): Promise<boolean> {
-  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-    try {
-      await navigator.clipboard.writeText(text);
-      return true;
-    } catch {
-      // Fallback below when clipboard permission is unavailable
-    }
-  }
-  if (typeof document === 'undefined') return false;
-  const textarea = document.createElement('textarea');
-  textarea.value = text;
-  textarea.setAttribute('readonly', 'true');
-  textarea.style.position = 'fixed';
-  textarea.style.opacity = '0';
-  document.body.appendChild(textarea);
-  textarea.select();
-  let ok = false;
-  try {
-    ok = document.execCommand('copy');
-  } catch {
-    ok = false;
-  } finally {
-    document.body.removeChild(textarea);
-  }
-  return ok;
 }
 
 export function ReviewDiagnosticsCard({

@@ -105,7 +105,10 @@ describe('the lake pick', () => {
   });
   it('0:2 (R1 failed too; no trust term left): the old pick laked a teammate, the new one does not', () => {
     const base = lake25();
-    const o = { ...base, questResults: ['fail', 'fail'], questHistory: [{ ...base.questHistory[0], result: 'fail', failCount: 1 }, base.questHistory[1]] } as PlayerObservation;
+    // 第 1 局也失敗之後，6、7 各派一次「5 6 7 全在」的隊就是派了一定有紅的隊：兩家鐵紅，加上隊友裡的兩個滿四紅，其他人全是鐵藍、沒有人可以湖。這一題換成他們好人也會派的隊。
+    const led: Record<string, string[]> = { P6: ['P6', 'P5', 'P8', 'P2'], P7: ['P7', 'P6', 'P9', 'P2'] };
+    const voteHistory = base.voteHistory.map((x) => (x.round === 2 && led[x.leader] ? v(2, x.attempt, x.leader, led[x.leader]) : x));
+    const o = { ...base, voteHistory, questResults: ['fail', 'fail'], questHistory: [{ ...base.questHistory[0], result: 'fail', failCount: 1 }, base.questHistory[1]] } as PlayerObservation;
     const all = deriveValidLakeTargets(o);
     // 沒有這條規則時：舊的共同資訊湖到隊友；`lakeValue` 自己就不會。
     expect(MATES).toContain(pickLakeTarget(o, all, T({ lakeNoTwoFailTeam: 0, lakeValue: 0 })));

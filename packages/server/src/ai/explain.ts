@@ -47,6 +47,7 @@ import { r12MixFirst94 } from './Round94';
 import { round92Stats } from './Round92';
 import { AVALON_CONFIG } from '@avalon/shared';
 import { IRON_TRACE, enforceIronRules, ironFixDeclare, ironGateStats, ironLakeTargets } from './IronGate';
+import { ironViewNow } from './IronRead';
 import { consensusActRB, consensusStats, machineOf } from './consensus/ConsensusTeam';
 import type { MachineState } from './consensus/SpectrumMachine';
 import { exactPick53Team } from './Round53';
@@ -480,7 +481,7 @@ export function consensusRedWhy(obs: PlayerObservation, m: Pick<MachineState, 's
   const read = s.moduleBin ? [...m.history].reverse().find((h) => h.seat === id)?.trigger ?? '' : null;
   if (s.fact === 'red' || read?.includes('公開推得')) return '照任務和湖推得出一定是紅方';
   if (s.source === 'thumbFake') return '另一根拇指幾乎確定是梅林，剩下這根就是莫甘娜';
-  if (read !== null) return read.includes('R-CHAIN') ? '派了湖人的那位、卻沒帶他宣告是好人的人' : '假設是好人，派的隊或投的票就說不通';
+  if (read !== null) return read.includes('R-CHAIN') ? '派了湖人的那位、卻沒帶他宣告是好人的人' : read.includes('隊內白') ? '在隊上贊成過一定有紅方的隊' : '假設是好人，派的隊或投的票就說不通';
   const of = (kind: string): string[] => s.red.filter((k) => k.startsWith(kind)).map((k) => k.slice(kind.length));
   const quests = of('Q:');
   const lakes = of('L:');
@@ -735,7 +736,9 @@ function replayPath(
     // act0 的順序重播（它們的計數先存起來、重播完放回去）：最後換掉的是後面那一步時，說是哪一步，不說成資訊流挑的隊。
     if (obs.gamePhase === 'team_select' && action.type === 'team_select') {
       const flow = percivalFlowLeadTeam(shadow.tuning, obs, action, { record: false });
-      if (flow !== action) {
+      // 前面的層剛好挑到同一隊時，決定的還是兩個世界這一步：照樣用它的理由，不看有沒有換過隊。
+      const samePick = flow === action && percivalFlowLeadRoute(shadow.tuning, obs) === 'worlds' && percivalFlowPick(shadow.tuning, obs) !== null;
+      if (flow !== action || samePick) {
         const linesSaved = { ...percivalLinesStats };
         let afterLines: AgentAction = flow;
         try { afterLines = percivalLinesTeam(shadow.tuning, obs, flow); } finally { Object.assign(percivalLinesStats, linesSaved); }
@@ -1037,7 +1040,7 @@ function flowTail(obs: PlayerObservation, ev: BayesEvidence, e: EvidenceEvent, i
   if (e.kind !== 'proposal' && e.kind !== 'ballot') return '';
   const v = obs.voteHistory[e.index];
   if (!v) return '';
-  const lean = leanOf(ev);
+  const lean = leanIn(obs, ev);
   for (const id of ids) {
     const read = flowReadFor(obs, ev.opts, v, e.kind === 'ballot' ? e.voter : undefined, id, up, lean);
     if (read) return flowTailZh(read, subject);
@@ -1053,6 +1056,16 @@ export function leanOf(ev: Pick<BayesEvidence, 'ranked' | 'share'>): SeatLean {
   const open = ev.ranked().filter((r) => r.score > 0.02 && r.score < 0.98);
   const mean = open.length > 0 ? open.reduce((s, r) => s + r.score, 0) / open.length : 0.5;
   return (id) => { const d = ev.share(id) - mean; return Math.abs(d) < 0.05 ? 0 : Math.sign(d); };
+}
+
+/**
+ * `leanOf`，再加上鐵邏輯（`ironViewNow`，和動作閘門同一把尺）：在它的視角裡一定是紅的人，後驗還沒跟上也算懷疑。
+ * 不然閘門已經說「假設他是好人，那一隊就說不通」、不准帶他，理由卻拿同一次派隊說「他是好人的話，他懷疑誰」。（export 給測試用。）
+ */
+export function leanIn(obs: PlayerObservation, ev: Pick<BayesEvidence, 'ranked' | 'share'>): SeatLean {
+  const lean = leanOf(ev);
+  const iron = ironViewNow(obs);
+  return (id) => (id.length > 0 && id !== obs.myPlayerId && iron.certainReds(obs.myPlayerId, [id], 1) ? 1 : lean(id));
 }
 
 /** 那一隊出了任務的結果：有失敗牌 'fail'、乾淨 'clean'；沒出任務 null。 */
@@ -1086,9 +1099,9 @@ function tells(obs: PlayerObservation, ev: BayesEvidence, e: EvidenceEvent, ids:
     case 'lake': {
       const l = lakeRead(obs, e.index);
       if (!l) return false;
-      if (ids.includes(l.targetId)) return l.bad === up || (!l.own && leanOf(ev)(l.holderId) > 0);
+      if (ids.includes(l.targetId)) return l.bad === up || (!l.own && leanIn(obs, ev)(l.holderId) > 0);
       if (l.targetId === obs.myPlayerId) return ids.includes(l.holderId) && l.bad === up;
-      if (!l.own && ids.includes(l.holderId)) return leanOf(ev)(l.targetId) === (l.bad === up ? -1 : 1);
+      if (!l.own && ids.includes(l.holderId)) return leanIn(obs, ev)(l.targetId) === (l.bad === up ? -1 : 1);
       // 一整隊（`ids` 不只一家）：被宣告是壞人的那位不在這隊上，這隊就少一個可疑的人。
       return l.bad !== up && (failedWith(obs, l.targetId, ids).length > 0 || (l.bad && ids.length > 1));
     }

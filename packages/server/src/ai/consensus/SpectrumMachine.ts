@@ -560,7 +560,7 @@ export function spectrumMachine(obs: PlayerObservation, opts: Readonly<BayesOpti
   const evs = eventsOf(obs);
   const propEvent: number[] = [];
   evs.forEach((e, k) => { if (e.kind === 'prop') propEvent[e.i] = k + 1; });
-  const viewKey = `${ironProviderRB() ? 'ext' : 'int'}${ironProviderGenRB()}|${optsKey}|${obs.myPlayerId}|${obs.myRole}|${(obs.knownEvils ?? []).join(',')}|${thumbs.join(',')}|${obs.publicLoyalView ? 1 : 0}|${obs.allPlayerIds.join(',')}`;
+  const viewKey = `${ironProviderRB() ? 'ext' : 'int'}${ironProviderGenRB()}|${optsKey}|${obs.myPlayerId}|${obs.myRole}|${(obs.knownEvils ?? []).join(',')}|${thumbs.join(',')}|${obs.publicLoyalView ? 1 : 0}|${(obs.myLakeResults ?? []).map((r) => `${r.round}.${r.targetId}.${r.result}`).join(',')}|${obs.allPlayerIds.join(',')}`;
   let h = fnv(0x811c9dc5, viewKey);
   let state = initialState(obs);
   const scoped = cacheOf(obs.gameId);
