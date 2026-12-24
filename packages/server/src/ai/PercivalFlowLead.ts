@@ -113,6 +113,8 @@ export const PERCIVAL_FLOW_ROBUST = 16;
  * 那個世界沒有可以分的群組時照舊。
  */
 export const PERCIVAL_FLOW_INTERVAL = 32;
+/** 64 = 區間判斷法的新分岔點和「兩條路差不多時只挑兩條路自己的隊」（#678；和忠臣 `loyalInterval` 位元 4、16、64 同一套，`docs/ai/LOYAL_VIEW.md` §22）。要 32 開著。 */
+export const PERCIVAL_FLOW_BRANCHES = 64;
 /**
  * C7（Edward 2026-12-15：「極化的決策又是正確的，要嘛剛好賭對，要嘛你就是能力者……所以才會說盡可能平滑、容錯率高
  * （假設錯誤或過程錯誤但結果可能還是對的）」）：選定的世界裡分數差在這個比例以內的隊，選「最壞的那個子假設裡也最乾淨」的隊
@@ -1220,9 +1222,10 @@ function flowPickOnce(
     const hard = bo.loyalFlow && (bo.loyalFlow.phases & LOYAL_FLOW_RED_OPPOSE) !== 0
       ? bayesWorlds(obs, { ...bo, loyalFlow: { ...bo.loyalFlow, phases: bo.loyalFlow.phases & ~LOYAL_FLOW_RED_OPPOSE } }) : null;
     const within = hard && hard.worlds.length === post.worlds.length && hard.worlds.every((w, i) => w === post.worlds[i]) ? hard.wts : undefined;
+    const newer = (flowBits & PERCIVAL_FLOW_BRANCHES) !== 0;
     for (const k of [0, 1] as const) {
       const mor = k === 0 ? B : A;
-      ivViews[k] = intervalView(post, obs, { teams: finite.filter((s) => !s.team.includes(mor)).map((s) => s.team), need, filter: (w) => inWorldK(w, k), within });
+      ivViews[k] = intervalView(post, obs, { teams: finite.filter((s) => !s.team.includes(mor)).map((s) => s.team), need, filter: (w) => inWorldK(w, k), within, ...(newer ? { branches: { anchors: true, sources: true } } : {}) });
     }
     const v = ivViews[committed!];
     // S7 照實說：同一份讀法、但每個動作只算一次（位元 32）時，多壞那條路的份量（只給白話用；挑隊照 `post`）。
@@ -1245,7 +1248,7 @@ function flowPickOnce(
         return { team: s.team, byPath: [c[0] * f, c[1] * f] as [number, number], s };
       });
       const support = (flowBits & PERCIVAL_FLOW_EXPLAIN) !== 0 ? (team: readonly string[]): number => percivalPublicSupportScore(obs, team, [morC]) : undefined;
-      ivRes = intervalPick(v, cands, (a, b) => better(a.s, b.s), { support, safe: v.safe });
+      ivRes = intervalPick(v, cands, (a, b) => better(a.s, b.s), { support, safe: v.safe, ownTeams: (flowBits & PERCIVAL_FLOW_BRANCHES) !== 0 });
       if (ivRes) {
         const pathIdx = ivRes.side === 'low' ? 0 : 1;
         // 挑隊的分數 = 走的那條路上的分數（乾淨 × 派梅林的代價 × vouch／湖）。

@@ -39,7 +39,7 @@ import { redR1TeamPlanDraws, replayBothDraws, visibleTeammatesOn } from './RedR1
 import { percivalNoThumbsR1Active, percivalR1ThumbException } from './PercivalThumbs';
 import { percivalR1LeadApplies, percivalR1TeamLegal } from './PercivalR1Lead';
 import { percivalFlowLeadRoute, percivalFlowLeadTeam, percivalFlowPick, percivalFlowPlain, percivalThumbSeatCheck, percivalThumbSeatPlain } from './PercivalFlowLead';
-import { loyalIntervalPick, loyalIntervalPlain, loyalIntervalTeam, loyalIntervalVote, loyalIntervalVotePlain, loyalIntervalVoteRead } from './LoyalInterval';
+import { loyalIntervalSwap, loyalIntervalSwapPlain, loyalIntervalTeam, loyalIntervalVote, loyalIntervalVotePlain, loyalIntervalVoteRead } from './LoyalInterval';
 import { MERLIN_LV_ABILITY_TRACE, MERLIN_LV_TRACE, merlinLoyalViewPlain } from './MerlinLoyalView';
 import { MERLIN_BASE_TRACE, merlinLoyalBasePlain } from './MerlinLoyalBase';
 import { r12MixFirst94 } from './Round94';
@@ -719,9 +719,10 @@ function replayPath(
       const iv = loyalIntervalTeam(shadow.tuning, obs, action, { record: false });
       if (iv !== action) {
         const final = ironFinal(obs, iv);
-        const p = loyalIntervalPick(shadow.tuning, obs);
-        const rule = '忠臣照區間判斷挑隊（loyalInterval）：錨點 → 兩條路 → 守住不變量 → 比較重的那條路';
-        if (sameAction(final, iv)) return { rule, mismatch: !sameAction(iv, real), derived: p !== null, plain: p ? loyalIntervalPlain(obs, p) : '忠臣照區間判斷挑隊' };
+        const s = loyalIntervalSwap(shadow.tuning, obs, action.teamIds);
+        const rule = s?.why === 'four' ? '忠臣送出前檢查四個壞人在哪裡（loyalInterval）：最說得通的幾組四壞裡，要有一組整隊全好'
+          : '忠臣照區間判斷挑隊（loyalInterval）：錨點 → 兩條路 → 守住不變量 → 比較重的那條路';
+        if (sameAction(final, iv)) return { rule, mismatch: !sameAction(iv, real), derived: s !== null, plain: s ? loyalIntervalSwapPlain(obs, s) : '忠臣照區間判斷挑隊' };
         return { rule: `${rule}；鐵邏輯檢查再換：${ironExplain(obs, final)}`, mismatch: !sameAction(final, real), plain: ironPlain(obs, final) };
       }
     }
