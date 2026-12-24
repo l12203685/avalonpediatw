@@ -132,8 +132,8 @@ describe('A2: good votes at R4 1:2 read P(fewer than two reds)', () => {
   });
   it('(d) a team with one uncertain seat (P(clean) < 0.3, P(<2 reds) high) is not rejected at 1:2; it is at 2:1 or with the setting off', () => {
     const o = vote(RBR);
-    // 「全乾淨」要在門檻 0.3 底下：預設的後驗剛好是 0.3001（`leaderReads`、`missionRole56`，#678），照沒開 `missionRole56` 的讀法考。
-    const X = { missionRole56: 0 };
+    // 「全乾淨」要在門檻 0.3 底下：兩批讀法（`leaderReads`、`ironReadBelief`，#678）都開時剛好是 0.3001，照沒開 `leaderReads` 的讀法考。
+    const X = { leaderReads: 0 };
     const opts = bayesOptionsOf(T(X));
     expect(bayesTeamClean(o, ONE_UNSURE, opts)!).toBeLessThan(0.3);
     expect(bayesTeamRedsBelow(o, ONE_UNSURE, 2, opts)!).toBeGreaterThan(0.7);
