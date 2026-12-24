@@ -1,5 +1,6 @@
 /**
  * `respondLead`（RespondLead.ts，#678）：第 1、2 局先判斷上家是誰，再決定延伸、尊重、修正還是反對。
+ * 機器人桌預設關（位元 1），這裡打開來驗；真人桌、練習房照預設。
  * 走完整的路徑（HeuristicAgent.act）：機器人桌、真人桌、練習房三張表，座位名字換過幾輪也要成立。局面只拿來驗收，程式裡沒有寫死任何一題。
  */
 import { describe, expect, it, vi } from 'vitest';
@@ -21,7 +22,7 @@ import type { PlayerObservation } from './types';
 vi.setConfig({ testTimeout: 240_000 });
 
 const TABLES: Record<string, AgentTuning> = {
-  機器人桌: DEFAULT_AGENT_TUNING as AgentTuning,
+  機器人桌: { ...DEFAULT_AGENT_TUNING, respondLead: 47 } as AgentTuning,
   真人桌: { ...DEFAULT_AGENT_TUNING, ...overridesForTable('avgHuman') } as AgentTuning,
   練習房: { ...DEFAULT_AGENT_TUNING, ...overridesForTable('avgHuman', { practice: true }) } as AgentTuning,
 };
@@ -311,6 +312,8 @@ describe('範圍', () => {
     const bot = TABLES.機器人桌;
     expect(respondApplies(bot, obs)).toBe(true);
     expect(respondApplies({ ...bot, respondLead: 0 }, obs)).toBe(false);
+    expect(respondApplies(DEFAULT_AGENT_TUNING, obs)).toBe(false); // 預設：機器人桌關
+    for (const t of [TABLES.真人桌, TABLES.練習房]) expect(respondApplies(t, obs)).toBe(true);
     expect(respondApplies({ ...bot, respondLead: 2 }, obs)).toBe(false);
     expect(respondApplies({ ...TABLES.真人桌, respondLead: 2 }, obs)).toBe(true);
     expect(respondApplies({ ...TABLES.真人桌, respondLead: 1 }, obs)).toBe(false);
@@ -327,8 +330,8 @@ describe('範圍', () => {
     for (const s of spots) for (const t of Object.values(TABLES)) expect(send(s, t)).toBe(send(s, { ...t, respondLead: 0 }));
   });
   it('開關解析', () => {
-    expect(parseTuningFlag('respondLead')).toEqual({ respondLead: 47 });
-    expect(DEFAULT_AGENT_TUNING.respondLead).toBe(47);
+    expect(parseTuningFlag('respondLead')).toEqual({ respondLead: 46 });
+    expect(DEFAULT_AGENT_TUNING.respondLead).toBe(46);
     expect(parseTuningFlag('respondLead=5')).toEqual({ respondLead: 5 });
     expect(() => parseTuningFlag('respondLead=64')).toThrow();
   });

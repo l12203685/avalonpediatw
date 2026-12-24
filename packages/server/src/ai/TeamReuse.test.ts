@@ -216,9 +216,9 @@ describe('TeamReuse — ForwardAgent wiring', () => {
     // Isolated from `teamPassRank` (2026-10-27): ranked by pass chance, this rejected team keeps P1 of the
     // failed R1 mission and loses to cleaner teams — the switch under test here is the reuse bonus alone.
     // Round 37 `loyalR2View` (default 6) answers the previous R2 proposal after an R1 fail instead: isolated here too.
-    // `respondLead` (2026-12-23, #678) never re-proposes a rejected team of this round in R1–R2: isolated too; on the default it answers instead.
+    // `respondLead` (2026-12-23, #678) never re-proposes a rejected team of this round in R1–R2: isolated too; switched on for bot tables (47; the default 46 is human tables only) it answers instead.
     expect(pick(o, { teamReuse: true, teamPassRank: 0, loyalR2View: 0, respondLead: 0 })).toEqual([...rejected].sort());
-    expect(pick(o, { teamReuse: true, teamPassRank: 0, loyalR2View: 0 })).not.toEqual([...rejected].sort());
+    expect(pick(o, { teamReuse: true, teamPassRank: 0, loyalR2View: 0, respondLead: 47 })).not.toEqual([...rejected].sort());
     // How many of P10's seats the answer keeps is a belief outcome: with `loyalFlowView` on (default), P9 / P10 white the failed R1 team
     // (pushedFail) and P10 reads red (.61), every team keeping none of P10's is "fully reversed" (barred), so the answer keeps the two bluest
     // of P10's team (P5 / P6, .35). The ≤ 1 count is pinned with the belief reading off; on the default the wiring itself still holds:
