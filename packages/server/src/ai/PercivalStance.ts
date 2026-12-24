@@ -24,7 +24,7 @@ export const STANCE_WORLD = 2;
 export const STANCE_EARLY = 4;
 /** 紅方兩勝：要兩張失敗的局可以兩根都帶（沒有別的隊差不多穩時）；2:2 的強制局只比乾不乾淨。 */
 export const STANCE_LAST = 8;
-/** 第 4 局 1:2 的規則（`r4MatchPoint`）不套到梅林、派西模仿忠臣的公開視角。預設不開（#599 的量測）。 */
+/** 第 4 局 1:2 的規則（`r4MatchPoint`）不套到梅林、派西模仿忠臣的公開視角（#599）。 */
 export const STANCE_R4_OWN = 16;
 
 /** 沒有動作可以比時，比較重的那邊要到這裡才算分出來（`percivalStanceTau` 沒給時）。 */

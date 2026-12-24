@@ -2080,7 +2080,7 @@ export interface AgentTuning extends ConsensusTuningRB {
    * 位元：1 = 分不出來時照兩個世界裡比較差的那個挑、兩根都不帶，也不派「把拇指換成自己」的他那一隊；2 = 分得出來時整隊照那個世界挑（強制局也是），
    * 不照抄拇指派過、還沒成功的那一整隊；4 = 第 1、2 局的非強制提議也照這樣（沒有這一位時只有第 1、2 局的強制局、第 3 局以後）；
    * 8 = 紅方兩勝：要兩張失敗、沒有別的隊差不多穩時可以兩根都帶，2:2 的強制局只比乾不乾淨（#602）；
-   * 16 = 第 4 局 1:2 的規則（`r4MatchPoint`）不套到梅林、派西模仿的公開忠臣視角（#599）。0 = 關；預設 15。
+   * 16 = 第 4 局 1:2 的規則（`r4MatchPoint`）不套到梅林、派西模仿的公開忠臣視角（#599）。0 = 關；預設 31（全開）。
    */
   percivalStance: number;
   /** `percivalStance`：沒有可以比較的動作時，比較重的那邊到多少才算分得出來。真人牌譜 .60–.70 之間猜對率都是六成五、.70 以上才往上走；預設 0.65。 */
@@ -2092,7 +2092,7 @@ export interface AgentTuning extends ConsensusTuningRB {
   percivalLeaderReads: number;
   /**
    * 派西怎麼讀兩個拇指世界。位元：1 = 拇指自己的動作照整局一起讀（一個人只有一位莫德雷德：他每次派錯的要是同一個紅；第 1、2 局的外白；投票時也讀）；
-   * 2 = 忠臣做不到的派隊（照當時的任務結果一定藏著紅方）往紅讀；4 = 隊長視角（`viewpoint53`）不把拇指的派隊再當梅林讀一次。0 = 關；預設 7。
+   * 2 = 忠臣做不到的派隊（照當時的任務結果一定藏著紅方）往紅讀；4 = 隊長視角（`viewpoint53`）不把拇指的派隊完整地再當梅林讀一次（`thumbSplitWeights`）。0 = 關；預設 7。
    */
   percivalWorldRead: number;
   /**
@@ -3800,7 +3800,7 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   // 2026-12-23 忠臣讀第 3 局以後的派票與投票（#589；LOYAL_VIEW.md §18）：7 = 第 3–5 局的提議與外白 ＋ 強制局的隊長 ＋ 洗尾／保尾。照百科的讀法預設開，量測照實記錄。
   loyalFlowLate: 7,
   percivalFlowLate: 31, // 派西兩個世界挑隊延伸到第 3～5 局（wiki-176 思考 SOP；紅方兩勝照 wiki-207 一只看開不開藍、第 4 局最多一個不確定的人）＋第 3 局起不看後驗有沒有被改到（8）＋派梅林照 θ 代價（16）；#590
-  percivalStance: 15, // 派西先決定信哪一根拇指、或還分不出來，再挑整隊；#678
+  percivalStance: 31, // 派西先決定信哪一根拇指、或還分不出來，再挑整隊；#678
   percivalStanceTau: 0.65,
   percivalLeaderReads: 0.5,
   percivalWorldRead: 7,
@@ -5063,7 +5063,7 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
   }
   if (name === 'percivalStance' || name === 'percivalWorldRead') {
     const max = name === 'percivalStance' ? 31 : 7;
-    const value = raw === undefined ? (name === 'percivalStance' ? 15 : 7) : /^[0-9]{1,2}$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
+    const value = raw === undefined ? (name === 'percivalStance' ? 31 : 7) : /^[0-9]{1,2}$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
     if (!Number.isInteger(value) || value < 0 || value > max) throw new Error(`${name} needs an integer 0–${max} (bits, see AgentTuning.ts), got "${raw}"`);
     return { [name]: value } as Partial<AgentTuning>;
   }

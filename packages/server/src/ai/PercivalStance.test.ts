@@ -135,7 +135,7 @@ describe('站邊的規則', () => {
     const o = spot('798063', '124, 235, 346, 457, 358, oox', '6');
     expect(sent(o, OFF)).toBe('2346');
     expect(percivalStance(o, tuningOf(OFF))).toBeNull();
-    expect(parseTuningFlag('percivalStance')).toEqual({ percivalStance: 15 });
+    expect(parseTuningFlag('percivalStance')).toEqual({ percivalStance: 31 });
     expect(parseTuningFlag('percivalWorldRead=3')).toEqual({ percivalWorldRead: 3 });
     expect(parseTuningFlag('percivalLeaderReads=0.25')).toEqual({ percivalLeaderReads: 0.25 });
     expect(parseTuningFlag('percivalStanceTau')).toEqual({ percivalStanceTau: 0.65 });
@@ -144,8 +144,8 @@ describe('站邊的規則', () => {
 
   it('位元 16：第 4 局 1:2 的規則不套到模仿用的公開忠臣視角', () => {
     const o = { ...spot('328069', '147, 258, 369, 467, 579, ooo, 5679, 1479, 1568, 4579, 1270, ooox, 0>2 o, 1457, 1257, 3579, 1479, 2579, ooox, 2>8 o', '6'), myRole: 'loyal' as const, publicLoyalView: true };
-    expect(r4MatchPointNow(DEFAULT_AGENT_TUNING, o, 1)).toBe(true);
-    expect(r4MatchPointNow({ ...DEFAULT_AGENT_TUNING, percivalStance: 31 }, o, 1)).toBe(false);
+    expect(r4MatchPointNow({ ...DEFAULT_AGENT_TUNING, percivalStance: 15 }, o, 1)).toBe(true);
+    expect(r4MatchPointNow(DEFAULT_AGENT_TUNING, o, 1)).toBe(false);
   });
 });
 

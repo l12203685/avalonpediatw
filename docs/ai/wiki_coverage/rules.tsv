@@ -91,7 +91,7 @@ W72-2	wiki-72	壞人篇	任務牌	紅方	R2	經驗	第一局開紅、第二局�
 W72-3	wiki-72	壞人篇	投票	紅方	曝光後	經驗	被發現是鐵壞時拿出最後的價值：那顆白球	部分	wcExposedWhiteWC（第 1 批；預設關）	原狀態 未實作
 W72-4	wiki-72	壞人篇	派隊	紅方	全局	經驗	沒有人有正確資訊時不用刻意賣隊友	已實作	沒有賣隊友邏輯	
 W72-5	wiki-72	梅林篇	派隊	梅林	R3+	經驗	自己派過的拇指還是要引導出來	未實作	merlinFlowFollow／照派帶過的拇指之後沒有後續引導	舊表 H13
-W72-6	wiki-72	派西篇	派隊	派西	R1	經驗	沒看派票前雙拇指都不派（雙下）；看完派票再嘗試站邊	已實作	percivalNoThumbsR1、percivalR1ThumbOnThumb；percivalStance=15	舊表 G1／G3
+W72-6	wiki-72	派西篇	派隊	派西	R1	經驗	沒看派票前雙拇指都不派（雙下）；看完派票再嘗試站邊	已實作	percivalNoThumbsR1、percivalR1ThumbOnThumb；percivalStance=31	舊表 G1／G3
 W72-7	wiki-72	觀念篇・湖	讀人	通用	湖後	邏輯	湖中說壞，不代表另一個人就一定是好人	已實作	Certainty（x 湖 y 壞 ⇒ 至少一壞，不推另一人好）	
 W72-8	wiki-72	觀念篇・派票	派隊	派西	派隊	經驗	寧願派到三個壞人，也不要把莫甘娜和梅林派在一起	已實作	percivalCarry39（絕不同時帶兩根）、mustFailGate、percivalBothThumbsReject	舊表 G12
 W72-9	wiki-72	觀念篇・黑白球	投票	通用	全局	經驗	不要隨便外白內黑，尤其你是尾家時	已實作	goodBayesVote 門檻；tailWhiteCore 尾家自己不觸發	
@@ -110,7 +110,7 @@ W72-21	wiki-72	問答・忠臣	讀人	忠臣	R2	經驗	第一局 ABC 兩張失�
 W165-1	wiki-165	藍方大原則	派隊	藍方	派隊	邏輯	盡可能選你視角中的好人	已實作	goodCleanLead=1（聯合 P(乾淨)）、merlinLoyalStyle	
 W165-2	wiki-165	亞瑟的忠臣	投票	忠臣	投票	邏輯	沒被選進任務不要隨便外白（隨便同意沒有自己的組合 = 讓壞人更容易進任務）	已實作	goodBayesVote 不在隊上要 P(乾淨)≥θ_good=0.7	
 W165-3	wiki-165	亞瑟的忠臣	投票	忠臣	投票	邏輯	被選進任務不要亂開內黑（反對有自己的組合 = 減少好人進任務）	已實作	goodBayesVote 在隊上要 P(夠失敗的紅)≥θ_bad=0.8	
-W165-4	wiki-165	派西維爾	派隊	派西	R1	經驗	足夠派票資訊之前不要採雙拇指	已實作	percivalNoThumbsR1；percivalStance=15（PercivalStance.ts）	
+W165-4	wiki-165	派西維爾	派隊	派西	R1	經驗	足夠派票資訊之前不要採雙拇指	已實作	percivalNoThumbsR1；percivalStance=31（PercivalStance.ts）	
 W165-5	wiki-165	梅林	派隊	梅林	全局	經驗	原則上不派看得到的紅；可以順應局勢派拇指，但不是為了躲刺	已實作	merlinLoyalStyle、merlinFlowFollow=3	
 W165-6	wiki-165	常見疑問	讀人	奧伯倫	全局	邏輯	奧伯倫知道：場上只有一位玩家知道他是壞人，那位就是梅林	他案	他案：iron-logic-full	原狀態 部分（刺殺階段紅方翻牌（allEvilRoles）；奧伯倫沒有自己的梅林讀法）；舊表 K10
 W25-1	wiki-25	重點摘要	派隊	忠臣	全局	經驗	讓自己像好人：派隊與投票盡可能讓別人眼中像好人	部分	loyalFlowPick=2、exactCopy93、ownView；他案 #410 的共識層	
@@ -125,7 +125,7 @@ W176-3	wiki-176	重點摘要	派隊	派西	R1–R2	經驗	分不出來時不要�
 W176-4	wiki-176	重點摘要	派隊	派西	全局	經驗	保護梅林：可以照梅林的資訊組隊，但不要每次都和梅林同進同出、不讓人看出資訊從誰來	已實作	目的向量 hidePercival；percivalCarry39（第 2 局只決定帶不帶拇指）；percivalFlowLate 位元 16（第 3 局起帶梅林要付 θ 代價；好人兩勝時只檢查拇指那一格 percivalThumbSeatCheck）；percivalStance（不照抄拇指派過、還沒成功的整隊；分不出來時把他換成自己也算）	舊表 G13；#590。其他座位仍照原本流程
 W176-5	wiki-176	重要任務	派隊	派西	R2+	經驗	幫忙找莫德：任務結果指向、梅林卻沒咬的人，派西要幫忙咬（不派）	已實作	percivalWorldRead 位元 1（那根是梅林的世界裡，派錯的那個紅就是莫德雷德）；percivalStance 照那個世界挑隊、投票	沒有「梅林沒咬但任務指向」的專用規則
 W176-6	wiki-176	玩法	讀人	派西	R1–R2	經驗	梅林會鞏固派對的區間；另創新組合 ⇒ 前面派錯（梅林開能力）	部分	percivalRead39 特徵（誰派了另一根拇指、誰派了我）	舊表 G6
-W176-7	wiki-176	思考 SOP	派隊	派西	R2+	經驗	派 A＝信 A 梅 B 娜的最佳隊；派 B 同理；不派 AB＝兩邊共同資訊的最佳隊（三選一）	已實作	percivalStance=15＋percivalFlowLead（第 1 局起三選一：A 的世界、B 的世界、兩根都不帶）；percivalFlowLate=31（第 3～5 局）	舊表 G5；#590。第 2 局沒有拇指派過隊時仍走 percivalCarry39；好人兩勝的兩格照公開資訊的隊
+W176-7	wiki-176	思考 SOP	派隊	派西	R2+	經驗	派 A＝信 A 梅 B 娜的最佳隊；派 B 同理；不派 AB＝兩邊共同資訊的最佳隊（三選一）	已實作	percivalStance=31＋percivalFlowLead（第 1 局起三選一：A 的世界、B 的世界、兩根都不帶）；percivalFlowLate=31（第 3～5 局）	舊表 G5；#590。第 2 局沒有拇指派過隊時仍走 percivalCarry39；好人兩勝的兩格照公開資訊的隊
 W176-8	wiki-176	實戰順序	派隊	派西	全局	經驗	先用忠臣視角分外面 7 人的好壞，再用拇指資訊判斷梅林	已實作	percivalLoyalVote、percivalRead39、BayesBelief	
 W176-9	wiki-176	先不要預設	讀人	派西	全局	經驗	開始判斷前兩根拇指都當 0 資訊；看不懂時兩條世界線都重跑	已實作	Certainty L0（兩世界各半起算）、Bayes 每步重算	舊表 G4
 W176-10	wiki-176	分得出梅娜	讀人	派西	R2+	經驗	拇指 X 帶過另一根拇指 ⇒ 偏莫甘娜（照派成功隊不算）；上過成功任務 ⇒ 偏梅林；內黑過 ⇒ 偏梅林；帶過你 ⇒ 略偏梅林；上過失敗任務 ⇒ 幾乎沒分辨力	已實作	percivalRead39=2（BlueRound39Percival.ts 真人擬合特徵）	
@@ -443,7 +443,7 @@ W27-3	wiki-27	五	派隊	全體	全局	經驗	派票前先想「這個位置的�
 W27-4	wiki-27	五	讀人	全體	全局	邏輯	沒派某些人可能只是名額不夠，不等於認為他們是壞人	已實作	BayesBelief（派隊概似按名額）	
 W27-5	wiki-27	三層	派隊	梅林	全局	經驗	梅林放資訊意義不超過兩層；第一層不要給錯（全是沒拇指的人）	已實作	梅林不派看得到的紅（預設）	
 W109-1	wiki-109	範例／速算表	讀人	全體	全局	邏輯	派隊與投票用條件機率；加入任務結果刪減事件空間	已實作	BayesBelief＋Certainty（世界枚舉）	
-W109-2	wiki-109	四、五 派西視角	派隊	派西	第 1 局	經驗	等拇指先派票，再選拇指選的人，比直接選拇指好	已實作	percivalStance=15（PercivalStance.ts）：分不出來時從兩個世界都不紅的人裡挑；分得出來時照那個世界挑	
+W109-2	wiki-109	四、五 派西視角	派隊	派西	第 1 局	經驗	等拇指先派票，再選拇指選的人，比直接選拇指好	已實作	percivalStance=31（PercivalStance.ts）：分不出來時從兩個世界都不紅的人裡挑；分得出來時照那個世界挑	
 W109-3	wiki-109	七 使用注意	派隊	全體	全局	經驗	機率拿來比較選項，不拿來當結論；機率最高不一定最好	不適用	—	觀念
 W203-1	wiki-203	一～七 規則	派隊／投票／湖／任務牌／刺殺	全體	全局	邏輯	10 人局規則（配置、夜晚視野、投票過半、湖中、刺殺）	已實作	規則引擎	規則全文由遊戲引擎強制
 W203-2	wiki-203	6.3	投票	全體	n-5	經驗	尾家強制局不投票直接出任務（本站慣例）	已實作	規則引擎	

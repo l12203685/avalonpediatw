@@ -880,8 +880,10 @@ function under(opts: Readonly<BayesOptions>, layer: string, patch: Partial<Bayes
 }
 
 /**
- * 兩根拇指誰是梅林的份量用 `split` 的、每個世界裡面用 `base` 的。隊長視角（`viewpoint53`）把份量乘成幾乎確定，拇指坐了兩次失敗的任務還翻不過來；
- * 拇指自己的派隊派西的梅林資訊（`percivalMerlinInfo1210`）已經讀過，同一個動作不算兩次。
+ * 兩根拇指誰是梅林的份量取 `base` 和 `split` 的中間（幾何平均）、每個世界裡面用 `base` 的。隊長視角（`viewpoint53`）單獨用會把份量乘成幾乎確定，
+ * 拇指坐了兩次失敗的任務還翻不過來；拇指自己的派隊派西的梅林資訊（`percivalMerlinInfo1210`）也讀過，同一個動作兩邊各算一半，不算兩次。
+ * 派隊是任務之前的事：拇指每坐一次失敗的任務，中間點再往 `split` 移四分之一，坐了兩次就全用 `split`。
+ * 真人牌譜的比較見 `docs/ai/PERCIVAL_CALIBRATION.md`。
  */
 function thumbSplitWeights(obs: PlayerObservation, base: Posterior, split: Posterior): Posterior {
   const [a, b] = (obs.knownWizards ?? []).map(base.bitOf);
@@ -891,7 +893,10 @@ function thumbSplitWeights(obs: PlayerObservation, base: Posterior, split: Poste
   split.worlds.forEach((w, i) => { want[side(w)] += split.wts[i]; });
   if (!(now[0] > 0 && now[1] > 0 && want[0] > 0 && want[1] > 0)) return base;
   const both = now[0] + now[1];
-  const f = [0, 1].map((k) => ((want[k] / (want[0] + want[1])) * both) / now[k]);
+  const failed = (id: string): number => (obs.questHistory ?? []).filter((q) => (q.failCount ?? 0) > 0 && q.team.includes(id)).length;
+  const m = Math.min(1, 0.5 + 0.25 * Math.max(...(obs.knownWizards ?? []).map(failed)));
+  const mid = [0, 1].map((k) => (want[k] / (want[0] + want[1])) ** m * (now[k] / both) ** (1 - m));
+  const f = [0, 1].map((k) => ((mid[k] / (mid[0] + mid[1])) * both) / now[k]);
   return { ...base, wts: base.wts.map((x, i) => { const k = side(base.worlds[i]); return k === 2 ? x : x * f[k]; }) };
 }
 
