@@ -3841,6 +3841,7 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   // 百科的大原則先用（站長 12/16）；第 3 局在隊上（位元 4）量到反效果，先關。
   tailFirstVote: 3,
   selfCheck: 6, // 送出前再看一次：前後一致、好人兩勝時先派公開說得通的隊（#678；百科 wiki-90、207）；位元 1 量過變差，關
+  styleNearEqual: 0,
   teamFloor: 15, // 最後送出的隊不能比自己算得最穩的隊差太多（#678；百科 wiki-207「這時派票求的是最穩」；站長 12/16 大原則先用）
 });
 

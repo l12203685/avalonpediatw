@@ -9,7 +9,7 @@ import { teamsWithMe } from '../../ai/LoyalInterval';
 import { merlinSeatLoyalObs } from '../../ai/MerlinLoyalBase';
 import { safeChance } from '../../ai/R4MatchPoint';
 import { observationOf } from '../../ai/scenarios/scenarioSuite';
-import { ids, NAMES, ON_TEAM, randomSpot, spot, TABLES } from '../../ai/scenarios/testSpots';
+import { ids, NAMES, ON_TEAM, randomSpot, spot, TABLES as DEFAULTS } from '../../ai/scenarios/testSpots';
 import { nearRatio, recordView } from '../../ai/SelfCheck';
 import { roundStake } from '../../ai/TeamFloor';
 import type { PlayerObservation } from '../../ai/types';
@@ -18,6 +18,8 @@ import { RESIDUAL_VERSION, ResidualPolicy } from '../residual';
 import { styleVoteOpen } from '../styleGuard';
 
 const SLOW = 300_000;
+/** 三個位元都開，不看預設。 */
+const TABLES: Record<string, AgentTuning> = Object.fromEntries(Object.entries(DEFAULTS).map(([k, t]) => [k, { ...t, styleNearEqual: 7 }]));
 const key = (t: readonly string[]): string => [...t].sort().join(',');
 /** 極端的風格：最喜歡帶最可疑的人；投票永遠和引擎相反。 */
 const extreme = (tuning: AgentTuning): KnightPolicy => Object.assign(Object.create(new ResidualPolicy({ version: RESIDUAL_VERSION }, tuning)) as KnightPolicy, {
