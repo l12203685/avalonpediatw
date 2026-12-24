@@ -82,10 +82,12 @@ function roleClass(game: RecordGame, seat: string): string {
   return role.red ? 'text-red-400' : role.name === '忠臣' ? 'text-sky-300' : 'text-blue-300';
 }
 
-/** names = false：這局沒有名稱（網站對局重播），不給「顯示名稱」。 */
-export function Toggles({ prefs, onChange, names = true }: { prefs: RecordDisplayPrefs; onChange: (key: keyof RecordDisplayPrefs, on: boolean) => void; names?: boolean }): JSX.Element {
+/** names = false：這局沒有名稱（網站對局重播），不給「顯示名稱」；roles = false：沒寫六碼（牌譜轉圖），不給「顯示角色」。 */
+export function Toggles({ prefs, onChange, names = true, roles = true }: {
+  prefs: RecordDisplayPrefs; onChange: (key: keyof RecordDisplayPrefs, on: boolean) => void; names?: boolean; roles?: boolean;
+}): JSX.Element {
   const items: { key: keyof RecordDisplayPrefs; label: string }[] = [
-    { key: 'roles', label: '顯示角色' },
+    ...(roles ? [{ key: 'roles' as const, label: '顯示角色' }] : []),
     ...(names ? [{ key: 'names' as const, label: '顯示名稱' }] : []),
   ];
   return (
@@ -135,7 +137,7 @@ export function MissionTrack({ game }: { game: RecordGame }): JSX.Element {
   );
 }
 
-export function Scoresheet({ game, prefs = HIDDEN_PREFS, fit = false, lineup, highlightSeat, rowExtra }: {
+export function Scoresheet({ game, prefs = HIDDEN_PREFS, fit = false, lineup, highlightSeat, rowExtra, nameLinks = true }: {
   game: RecordGame;
   prefs?: RecordDisplayPrefs;
   /** 桌面版整頁不捲動（牌譜紀錄頁）：列高依可用高度壓縮。 */
@@ -144,6 +146,8 @@ export function Scoresheet({ game, prefs = HIDDEN_PREFS, fit = false, lineup, hi
   /** 「你」的座位（座位號標黃）。 */
   highlightSeat?: string;
   rowExtra?: RecordRowExtraFn;
+  /** false：名字只是字，點了不去看戰績（牌譜轉圖，名字是觀眾自己打的）。 */
+  nameLinks?: boolean;
 }): JSX.Element {
   const openPlayerStats = useGameStore((s) => s.openPlayerStats);
   const boxRef = useRef<HTMLDivElement>(null);
@@ -340,7 +344,10 @@ export function Scoresheet({ game, prefs = HIDDEN_PREFS, fit = false, lineup, hi
                     );
                   })()}
                   {prefs.roles && <div className={`text-[9px] sm:text-[10px] ${roleClass(game, seat)}`}>{seatRole(game, seat).short}</div>}
-                  {prefs.names && seatName(game, seat) && (
+                  {prefs.names && !nameLinks && seatName(game, seat) && (
+                    <div className="w-full truncate px-px text-[8px] font-normal text-zinc-300 sm:text-[10px]" title={seatName(game, seat)}>{seatName(game, seat)}</div>
+                  )}
+                  {prefs.names && nameLinks && seatName(game, seat) && (
                     <button
                       type="button"
                       onClick={() => openPlayerStats(seatName(game, seat))}

@@ -8,11 +8,19 @@ See `C:\Users\admin\CLAUDE.md`.
 
 Redirected: 2026-04-15
 
+## 原則（改任何東西之前先讀）
+
+產品、設計、安全各一頁，下面三行會自動載入；沒載入就自己打開。
+
+@docs/PRODUCT.md
+@docs/DESIGN.md
+@docs/SECURITY.md
+
 ## AvalonPediaTW — cross-AI coordination (2026-11-16)
 
 The original machine-wide startup contract above remains the primary Claude local setup. For this project's **public GitHub task handoff**, also read:
 
-- [`docs/ai/AI_COLLABORATION_OPERATING_MODEL.md`](docs/ai/AI_COLLABORATION_OPERATING_MODEL.md): proposed ChatGPT × Claude × Gemini ownership, Issue ACK and PR merge gate.
+- [`docs/ai/AI_COLLABORATION_OPERATING_MODEL.md`](docs/ai/AI_COLLABORATION_OPERATING_MODEL.md): ChatGPT × Claude × Gemini ownership, Issue ACK and PR merge gate.
 - [`docs/ai/GEMINI_ONBOARDING_PROMPT.md`](docs/ai/GEMINI_ONBOARDING_PROMPT.md): Gemini onboarding; review for realistic task allocation.
 - [Coordination Issue #27](https://github.com/l12203685/avalonpediatw/issues/27) and [Draft PR #26](https://github.com/l12203685/avalonpediatw/pull/26).
 
