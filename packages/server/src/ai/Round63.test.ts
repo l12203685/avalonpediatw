@@ -1,5 +1,5 @@
 /**
- * 第 63 回合：Gemini 第二意見 G1 `innerBlackEvGate63`（Round63.ts）與 G2 `loyalCopyCap63`（BayesBelief 的派隊概似）。
+ * 第 63 回合：Gemini 第二意見 G1 `innerBlackEvGate63`（Round63.ts）與 G2 照派打折（現在是 `evidenceOnce` 位元 1）（BayesBelief 的派隊概似）。
  */
 import { describe, expect, it } from 'vitest';
 import type { PlayerObservation } from './types';
@@ -30,17 +30,14 @@ const r3 = (me: string, team: string[], extra: object = {}) => asObs({
 
 describe('round 63 tuning fields', () => {
   it('off by default and in the legacy table; flags parse and describe', () => {
-    for (const k of ['innerBlackEvGate63', 'innerBlackEvGate63Mode', 'loyalCopyCap63'] as const) {
+    for (const k of ['innerBlackEvGate63', 'innerBlackEvGate63Mode'] as const) {
       expect(DEFAULT_AGENT_TUNING[k]).toBe(0);
       expect(LEGACY_AGENT_TUNING[k]).toBe(0);
     }
     expect(parseTuningFlag('innerBlackEvGate63')).toEqual({ innerBlackEvGate63: 1 });
     expect(parseTuningFlag('innerBlackEvGate63=0.5')).toEqual({ innerBlackEvGate63: 0.5 });
     expect(parseTuningFlag('innerBlackEvGate63Mode=3')).toEqual({ innerBlackEvGate63Mode: 3 });
-    expect(parseTuningFlag('loyalCopyCap63=2')).toEqual({ loyalCopyCap63: 2 });
-    expect(() => parseTuningFlag('loyalCopyCap63=3')).toThrow();
     expect(() => parseTuningFlag('innerBlackEvGate63=4')).toThrow();
-    expect(describeAgentTuning({ ...DEFAULT_AGENT_TUNING, loyalCopyCap63: 1 })).toContain('loyalCopyCap63=1');
   });
 });
 
@@ -94,9 +91,9 @@ describe('innerBlackEvGate63 (G1)', () => {
   });
 });
 
-describe('loyalCopyCap63 (G2)', () => {
+describe('照派只算一份（G2；evidenceOnce 位元 1）', () => {
   // 第 1 局 P1 P3 P4 成功、第 2 局 P2 P5 P8 P9 失敗；第 3 局 P3 派 P3 P1 P4 P6（整隊包含第 1 局的隊）被否決，P4 整隊照派 P3 又被否決；
-  // 觀察者 P10（忠臣）對 P5 的提議投票。真人桌的讀法（`viewpoint53` 關）：基準線的 V3P 在投票時用隊長視角取代一般的派隊概似，那裡這個開關沒有作用。
+  // 觀察者 P10（忠臣）對 P5 的提議投票。真人桌的讀法（`viewpoint53` 關）。
   const all = Object.fromEntries(IDS.map((id) => [id, true]));
   const yes = (t: string[]) => Object.fromEntries(IDS.map((id) => [id, t.includes(id)]));
   const qh = [{ round: 1, team: ['P1', 'P3', 'P4'], result: 'success', failCount: 0 }, { round: 2, team: ['P2', 'P5', 'P8', 'P9'], result: 'fail', failCount: 1 }];
@@ -107,26 +104,24 @@ describe('loyalCopyCap63 (G2)', () => {
     { round: 3, attempt: 2, leader: 'P4', team: ['P4', 'P3', 'P1', 'P6'], approved: false, votes: yes(['P3', 'P1', 'P4', 'P6']) },
   ];
   const o = asObs({ ...r3('P10', []), currentLeader: 'P5', failCount: 2, questResults: ['success', 'fail'], questHistory: qh, voteHistory: vh, proposedTeam: ['P5', 'P9', 'P7', 'P8'] });
-  const H: AgentTuning = { ...DEFAULT_AGENT_TUNING, viewpoint53: 0, viewpointPow53: 0 };
+  const H: AgentTuning = { ...DEFAULT_AGENT_TUNING, viewpoint53: 0, viewpointPow53: 0, evidenceOnce: 0 };
   const diff = (a: Map<string, number>, b: Map<string, number>) => Math.max(...IDS.map((id) => Math.abs((a.get(id) ?? 0) - (b.get(id) ?? 0))));
-  it('human-table reading: off = unchanged; mode 1 and mode 2 change the reading of a table with repeated proposals', () => {
+  it('重複的提議：讀法改變', () => {
     const base = bayesRedShare(o, bayesOptionsOf(H));
-    const m1 = bayesRedShare(o, bayesOptionsOf({ ...H, loyalCopyCap63: 1 }));
-    const m2 = bayesRedShare(o, bayesOptionsOf({ ...H, loyalCopyCap63: 2 }));
+    const m1 = bayesRedShare(o, bayesOptionsOf({ ...H, evidenceOnce: 1 }));
     expect(diff(base, m1)).toBeGreaterThan(1e-4);
-    expect(diff(base, m2)).toBeGreaterThan(1e-4);
     expect(m1.get('P10')).toBe(0);
   });
-  it('a table with no repeated proposal reads the same', () => {
+  it('沒有重複的提議：逐位元相同', () => {
     const fresh = asObs({ ...o, voteHistory: vh.slice(1, 3).map((v, i) => (i === 1 ? { ...v, team: ['P3', 'P6', 'P7', 'P9'], votes: yes(['P3', 'P6', 'P7', 'P9']) } : v)) });
     const a = bayesRedShare(fresh, bayesOptionsOf(H));
-    const b = bayesRedShare(fresh, bayesOptionsOf({ ...H, loyalCopyCap63: 1 }));
+    const b = bayesRedShare(fresh, bayesOptionsOf({ ...H, evidenceOnce: 1 }));
     expect(diff(a, b)).toBeLessThan(1e-12);
   });
   it('red seats are not affected (red frozen)', () => {
     const red = asObs({ ...o, myPlayerId: 'P2', myTeam: 'evil', myRole: 'assassin', knownEvils: ['P5', 'P8', 'P9'], seatTeam: 'evil' });
     const a = bayesRedShare(red, bayesOptionsOf(H));
-    const b = bayesRedShare(red, bayesOptionsOf({ ...H, loyalCopyCap63: 2 }));
+    const b = bayesRedShare(red, bayesOptionsOf({ ...H, evidenceOnce: 1 }));
     expect(diff(a, b)).toBeLessThan(1e-12);
   });
 });

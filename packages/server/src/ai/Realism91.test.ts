@@ -251,13 +251,17 @@ describe('saveTime91 — never in R1–R2 (Issue #488: Merlin\'s private certain
     expect(obs.myRole).toBe('merlin');
     expect(certainlyPasses(obs, buildCertainty(obs), team)).toBe(true);
     expect(certainlyPasses(obs, buildCertainty(loyalViewOf(obs)), team)).toBe(false);
-    const vote = (rules488: number): boolean | null => {
-      const agent = new HeuristicAgent(obs.myPlayerId, undefined, undefined, T({ rules488 }));
+    // 2026-12-24 `evidenceOnce`（#678）開著時，同座位的忠臣自己就會贊成這一隊（下面最後一行）；位元 1 照原本的讀法驗。
+    const vote = (rules488: number, evidenceOnce = 0): boolean | null => {
+      const agent = new HeuristicAgent(obs.myPlayerId, undefined, undefined, T({ rules488, evidenceOnce }));
       agent.onGameStart({ ...obs, gamePhase: 'team_select', currentRound: 1, failCount: 0, proposedTeam: [], voteHistory: [], questHistory: [], questResults: [] });
       const a = withSeededRandom('488-act', () => agent.act(obs));
       return a.type === 'team_vote' ? a.vote : null;
     };
-    expect([0, 1, 14, 15].map(vote)).toEqual([true, false, true, false]);
+    expect([0, 1, 14, 15].map((r) => vote(r))).toEqual([true, false, true, false]);
+    const loyal = new HeuristicAgent(obs.myPlayerId, undefined, undefined, T({}));
+    expect(withSeededRandom('488-act', () => loyal.act(loyalViewOf(obs)))).toEqual({ type: 'team_vote', vote: true });
+    expect(vote(15, T({}).evidenceOnce)).toBe(true);
   });
 
   it('ForwardAgent: the 5-player Merlin rejects an R1 team he is not on (was: approve, "this team cannot fail")', () => {

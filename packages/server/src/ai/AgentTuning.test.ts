@@ -230,6 +230,7 @@ describe('AgentTuning — flags', () => {
       'consensusLayerRB=7', // 站長 2026-12-05（PR #410）
       'earlyGo84=0.3',
       'earlyWhite49=0.5',
+      'evidenceOnce=55',
       'evilLakeFrameHumanRate',
       'evilLakeHumanStrategy',
       'evilVouchFollowUp',
@@ -336,7 +337,7 @@ describe('AgentTuning — flags', () => {
       'redStackRate65=0.5', // 站長 2026-11-23
       'redStackRatio=0.8',
       'redVouchConsistent',
-      'respondLead=46', // 2026-12-24 #678（LOYAL_VIEW.md §19）
+      'respondLead=46', // 2026-12-24 #678（LOYAL_VIEW.md §20）
       'retroWhite91=2.5',
       'returnLake',
       'rule3PostLakeOnly',
