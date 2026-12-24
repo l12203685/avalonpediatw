@@ -204,7 +204,10 @@ function sortedQuests(h: IronHistory): QuestRecord[] {
   return [...h.questHistory].sort((a, b) => a.round - b.round);
 }
 
-function events(h: IronHistory): Ev[] {
+/** 桌上這一隊（還沒有人投票）。 */
+export type Pending = Readonly<{ leader: string; team: readonly string[]; round: number; attempt: number }>;
+
+function events(h: IronHistory, pending?: Pending): Ev[] {
   const quests = sortedQuests(h);
   const lakes = h.lakeHistory ?? [];
   const votes = [...h.voteHistory].sort((a, b) => a.round - b.round || a.attempt - b.attempt);
@@ -227,6 +230,8 @@ function events(h: IronHistory): Ev[] {
       at++;
     });
   }
+  // 桌上這一隊接在最後，用現在看得到的全部任務和湖來讀
+  if (pending) out.push({ kind: 'propose', round: pending.round, attempt: pending.attempt, forced: pending.attempt >= 5, actor: pending.leader, team: pending.team, quests: quests.length, lakes: lakes.length, at });
   return out;
 }
 
@@ -545,7 +550,7 @@ class Reader {
   readonly lean: boolean;
   private readonly belief: IronReadOptions['belief'];
 
-  constructor(h: IronHistory, opts: Readonly<IronReadOptions> = {}) {
+  constructor(h: IronHistory, opts: Readonly<IronReadOptions> = {}, pending?: Pending) {
     this.h = h;
     this.conventions = opts.conventions === true;
     this.lean = opts.lean === true;
@@ -553,7 +558,7 @@ class Reader {
     const mask = (ids: readonly string[] | undefined): number => (ids ?? []).reduce((m, id) => { const i = h.allPlayerIds.indexOf(id); return i < 0 ? m : m | (1 << i); }, 0);
     this.facts = { good: mask(opts.knownGood), red: mask(opts.knownRed), one: mask(opts.oneRed) };
     this.ids = h.allPlayerIds;
-    this.evs = events(h);
+    this.evs = events(h, pending);
     this.quests = sortedQuests(h);
     this.lakes = h.lakeHistory ?? [];
     this.shared = factsReadOf(h);
@@ -782,8 +787,8 @@ class Reader {
  * 讀整段公開紀錄：每一家的鐵紅／鐵藍狀態、原因、每一次違反、回溯的矛盾。
  * 給共識層（PR #410）與網站用；百科AI 的動作閘門（`IronGate.ts`）用同一套規則。
  */
-export function ironRead(h: IronHistory, opts: Readonly<IronReadOptions> = {}): IronReadResult {
-  const reader = new Reader(h, opts);
+export function ironRead(h: IronHistory, opts: Readonly<IronReadOptions> = {}, pending?: Pending): IronReadResult {
+  const reader = new Reader(h, opts, pending);
   const { s, conflicts } = reader.read();
   const ids = h.allPlayerIds;
   // 最後的狀態：確定層（含讀的人自己的內建資訊）∩ 讀出來的鐵紅；沒有內建資訊時和公開的一樣
@@ -828,11 +833,11 @@ function historyKey(h: IronHistory): string {
 }
 
 /** 讀出來、當成事實的鐵紅（遮罩，照 `allPlayerIds`），快取。`opts` 是讀的人的那一把尺（`viewerOptions`）。 */
-function readRequired(h: IronHistory, opts: Readonly<IronReadOptions>): number {
-  const k = `${historyKey(h)}#${optionsKey(opts)}`;
+function readRequired(h: IronHistory, opts: Readonly<IronReadOptions>, pending?: Pending): number {
+  const k = `${historyKey(h)}#${optionsKey(opts)}#${pending ? `${pending.round}.${pending.attempt}.${pending.leader}.${pending.team.join(',')}` : ''}`;
   const hit = stateCache.get(k);
   if (hit !== undefined) return hit;
-  const r = ironRead(h, opts);
+  const r = ironRead(h, opts, pending);
   const ids = h.allPlayerIds;
   const required = r.readRed.reduce((m, id) => m | (1 << ids.indexOf(id)), 0);
   if (stateCache.size >= STATE_CACHE_MAX) stateCache.clear();
@@ -901,16 +906,19 @@ export function ironViewNow(obs: PlayerObservation): IronView {
 const nowViews = new WeakMap<PublicRecord, Map<string, IronView>>();
 
 function viewNow(obs: PlayerObservation): IronView {
-  // 正在投票的這一隊接在紀錄後面（還沒有人投票）：隊長的讀法和讀歷史走同一條路，矛盾時也是一起作廢，不是只丟掉現在這一個。
+  // 正在投票的這一隊接在紀錄後面：隊長的讀法和讀歷史走同一條路，矛盾時也是一起作廢，不是只丟掉現在這一個。
   const team = obs.proposedTeam ?? [];
-  const h: PlayerObservation = obs.gamePhase === 'team_vote' && team.length > 0 && obs.currentLeader
-    ? { ...obs, voteHistory: [...obs.voteHistory, { round: obs.currentRound ?? 1, attempt: (obs.failCount ?? 0) + 1, leader: obs.currentLeader, team: [...team], approved: false, votes: {} }] }
-    : obs;
-  const opts = viewerOptions(h);
-  const reader = new Reader(h, opts);
+  const pending: Pending | undefined = obs.gamePhase === 'team_vote' && team.length > 0 && obs.currentLeader
+    ? { leader: obs.currentLeader, team, round: obs.currentRound ?? 1, attempt: (obs.failCount ?? 0) + 1 } : undefined;
+  // 後驗也要看到這一隊。這一局的任務已經出結果（自我對打挑湖的時候，桌上還留著剛出完的那一隊）→ 它早就在紀錄裡，不重複算。
+  const fresh = pending && !obs.questHistory.some((q) => q.round === pending.round);
+  const opts = viewerOptions(fresh
+    ? { ...obs, voteHistory: [...obs.voteHistory, { round: pending.round, attempt: pending.attempt, leader: pending.leader, team: [...team], approved: false, votes: {} }] }
+    : obs);
+  const reader = new Reader(obs, opts);
   const quests = reader.quests.length;
   const lakes = reader.lakes.length;
-  const view = reader.viewAt(quests, lakes, readRequired(h, opts));
+  const view = reader.viewAt(quests, lakes, readRequired(obs, opts, pending));
   return view.worlds.length > 0 ? view : reader.viewAt(quests, lakes, 0);
 }
 
