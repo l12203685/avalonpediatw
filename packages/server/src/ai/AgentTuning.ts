@@ -2128,7 +2128,7 @@ export interface AgentTuning extends ConsensusTuningRB {
    * 2026-12-24 把每一次派隊當成回應來讀（#678；`belief/leaderReads.ts`、`docs/ai/LOYAL_VIEW.md` §20）：他留誰、換誰、哪個角色會這樣派。只有忠臣，要 `loyalFlowView` 開著。位元：
    * 1 = 修正（換掉的人和上一位隊長至少一個紅，多半是被換掉的隊員）與延伸（認同留下的人）；2 = 只有超出他本來會派的範圍才算；4 = 好幾位隊長各自帶到同一群人；
    * 8 = 奧伯倫不認識隊友、相認的紅只有三個；16 = 大家信的隊只拿掉一個人；32 = 強制局也讀內容、獨自帶上來的人和他同命；64 = 外灑重新校準、沿用成功隊不加疑；
-   * 128 = 第 1、2 局同一個人贊成過的隊和他內黑的隊差在誰（練習房已經有 `neiHeiRepeat98`，不重複讀）。派西挑隊不讀。0 = 關（逐位元和以前相同）。**預設 255**。
+   * 128 = 第 1、2 局同一個人贊成過的隊和他內黑的隊差在誰（練習房已經有 `neiHeiRepeat98`，不重複讀；預設關：這種讀法照 #406 只留在練習房）。派西挑隊不讀。0 = 關（逐位元和以前相同）。**預設 127**。
    */
   leaderReads: number;
   /**
@@ -3796,8 +3796,8 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   loyalInterval: 3,
   // 2026-12-23 忠臣讀第 3 局以後的派票與投票（#589；LOYAL_VIEW.md §18）：7 = 第 3–5 局的提議與外白 ＋ 強制局的隊長 ＋ 洗尾／保尾。照百科的讀法預設開，量測照實記錄。
   loyalFlowLate: 7,
-  // 2026-12-24 把每一次派隊當成回應來讀（#678；LOYAL_VIEW.md §20）。
-  leaderReads: 255,
+  // 2026-12-24 把每一次派隊當成回應來讀（#678；LOYAL_VIEW.md §20）；位元 128（讀內黑差在誰）不開，練習房由 `neiHeiRepeat98` 讀（#406）。
+  leaderReads: 127,
   evidenceOnce: 55,
   percivalFlowLate: 31, // 派西兩個世界挑隊延伸到第 3～5 局（wiki-176 思考 SOP；紅方兩勝照 wiki-207 一只看開不開藍、第 4 局最多一個不確定的人）＋第 3 局起不看後驗有沒有被改到（8）＋派梅林照 θ 代價（16）；#590
   beliefLeadBlend: 0.5,
@@ -5073,7 +5073,7 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     return { loyalInterval: value };
   }
   if (name === 'leaderReads') {
-    const value = raw === undefined ? 255 : /^\d{1,3}$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
+    const value = raw === undefined ? 127 : /^\d{1,3}$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
     if (!Number.isInteger(value) || value < 0 || value > 255) throw new Error(`leaderReads needs 0–255 (bits: see AgentTuning.leaderReads), got "${raw}"`);
     return { leaderReads: value };
   }

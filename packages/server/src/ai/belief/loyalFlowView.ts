@@ -296,6 +296,8 @@ export interface LoyalFlowItem {
   opposed?: readonly string[];
   /** 給人看的白話（覆盤的寫法，只有拇指世界的一致性讀法有；`percivalFlowPlain` 用）。 */
   plain?: string;
+  /** 理由可以接在哪幾次提議後面（「第幾局-第幾次」）；沒有 = `act` 那一次。份量一律算在 `act`。 */
+  tells?: readonly string[];
   /** 這些座位任何一個是紅的世界不讀這一項（派西的「隊長看得到的」；沒有 = 每個世界都讀）。 */
   offIfRed?: readonly string[];
   /**

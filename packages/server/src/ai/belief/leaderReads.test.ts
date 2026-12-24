@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_AGENT_TUNING, LEGACY_AGENT_TUNING, parseTuningFlag } from '../AgentTuning';
-import { explainsSeat, flowItemZh, flowTailZh } from '../explainFlow';
+import { explainsSeat, flowItemZh, flowReadFor, flowTailZh } from '../explainFlow';
 import { overridesForTable, tuningForOpponent } from '../humanProfile';
 import { proposalReads50 } from '../Round50';
 import { answerScenario, buildScenario, observationOf, type ScenarioFixture } from '../scenarios/scenarioSuite';
@@ -37,16 +37,19 @@ const V24A = '138 6+, 278, 150 3+, 490, 135, ooo, 1358 6+, 1570 3+, 1358 6+, 135
 const V24D = '147, 268, 369, 457, 256, ooo, 1678, 2678, 2389, 1679, 1890, ooox, 0>7 o, 1267, 2467, 3670, 4670'.split(', ');
 
 describe('leaderReads：開關', () => {
-  it('預設 255、舊版 0；解析 0–255', () => {
-    expect(DEFAULT_AGENT_TUNING.leaderReads).toBe(255);
+  it('預設 127、舊版 0；解析 0–255', () => {
+    expect(DEFAULT_AGENT_TUNING.leaderReads).toBe(127);
     expect(LEGACY_AGENT_TUNING.leaderReads).toBe(0);
-    expect(parseTuningFlag('leaderReads')).toEqual({ leaderReads: 255 });
+    expect(parseTuningFlag('leaderReads')).toEqual({ leaderReads: 127 });
+    expect(parseTuningFlag('leaderReads=255')).toEqual({ leaderReads: 255 });
     expect(parseTuningFlag('leaderReads=0')).toEqual({ leaderReads: 0 });
     expect(() => parseTuningFlag('leaderReads=256')).toThrow();
   });
-  it('機器人桌、真人桌、練習桌都開；練習桌的內黑差別原本的後驗已經讀了（neiHeiRepeat98），不讀第二次', () => {
-    for (const t of [DEFAULT_AGENT_TUNING, tuningForOpponent('avgHuman')]) expect(bayesOptionsOf(t).loyalFlow?.leader).toBe(255);
-    expect(bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, ...overridesForTable('avgHuman', { practice: true }) }).loyalFlow?.leader).toBe(127);
+  it('機器人桌、真人桌、練習桌都開，都不讀位元 128（#406：讀內黑差在誰只留在練習房的 neiHeiRepeat98）；手動開 255，練習桌也不讀第二次', () => {
+    const practice = { ...DEFAULT_AGENT_TUNING, ...overridesForTable('avgHuman', { practice: true }) };
+    const tables = [DEFAULT_AGENT_TUNING, tuningForOpponent('avgHuman'), practice];
+    for (const t of tables) expect(bayesOptionsOf(t).loyalFlow?.leader).toBe(127);
+    expect(tables.map((t) => bayesOptionsOf({ ...t, leaderReads: 255 }).loyalFlow?.leader)).toEqual([255, 255, 127]);
   });
   it('0 = 沒有這一層：選項裡沒有、清單和原本的一樣；派西不讀（接點在派西那邊）', () => {
     const cfg = bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, leaderReads: 0 }).loyalFlow!;
@@ -231,6 +234,19 @@ describe('位元 4：接力的一群人（〈忠臣〉270／230／234 → 2370�
     }
     expect(n).toBeGreaterThan(3);
   });
+  it('理由掛在真的帶了那個人的提議上：4 派 456、沒有帶 7，7 的理由不接在 456 後面', () => {
+    const obs = obsOf('123890', ['167', '267', '367', '456'], '9');
+    const items = of(read(obs, LEADER_READS_RELAY), 'relay');
+    expect(items.map((x) => `${digit(x.a)} ${x.tells}`)).toEqual(['6 1-1,1-2,1-4', '7 1-1,1-2']); // 1-3 讀成疊，不是自己的理由
+    // 份量還是一件事，掛在同一次提議。
+    expect(new Set(items.map((x) => x.act))).toEqual(new Set(['1-4:P4']));
+    const opts = bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, leaderReads: LEADER_READS_RELAY });
+    const zero = Object.fromEntries(Object.keys(LOYAL_FLOW_VIEW_ONCE).map((t) => [t, 0]));
+    const only = { ...opts, evidenceOnce: 0, loyalFlow: { ...opts.loyalFlow!, strengths: { ...zero, relay: 1 } } } as typeof opts;
+    const said = (i: number, c: string): boolean => /各自帶過/.test(flowReadFor(obs, only, obs.voteHistory[i], undefined, P(c), false, () => 0)?.text ?? '');
+    expect([0, 1, 2, 3].map((i) => said(i, '7'))).toEqual([true, true, false, false]);
+    expect([0, 1, 2, 3].map((i) => said(i, '6'))).toEqual([true, true, false, true]);
+  });
   it('這群人變乾淨', () => {
     const off = reds(st(), 0);
     const on = reds(st(), LEADER_READS_RELAY);
@@ -319,6 +335,20 @@ describe('位元 32：強制局的內容、獨自帶上來的人', () => {
     expect(solo.map((x) => `${digit(x.a)}${digit(x.b!)}`).sort()).toEqual(['65', '75']);
     expect(solo.reduce((a, x) => a + x.w, 0)).toBeCloseTo(-0.5, 9); // 出過任務的局減半
     expect(of(read(obs, 127 & ~LEADER_READS_FORCED), 'putIn').filter((x) => x.act?.startsWith('1-5:'))).toEqual([]);
+  });
+  it('理由只說這一局：0 在第 1 局被帶過，第 2 局第 3 次才又被帶上來 → 「這一局前面沒有人帶過」', () => {
+    let earlier = 0;
+    for (const [roles, rec, me] of [['134890', ['120', '234', '134', '124', '567', 'ooo', '1567', '2567', '3560'], '9'], ['134890', ['123', '234', '134', '124', '567', 'ooo'], '9'], ['670281', D5T, '5'], ['389142', V24D, '5']] as [string, string[], string][]) {
+      const obs = obsOf(roles, rec, me);
+      for (const x of of(read(obs, LEADER_READS_FORCED), 'solo')) {
+        const at = obs.voteHistory.findIndex((v) => x.act === `${v.round}-${v.attempt}:${v.leader}`);
+        const before = obs.voteHistory.slice(0, at).filter((v) => v.team.includes(x.a));
+        expect(before.filter((v) => v.round === x.round), x.why).toEqual([]);
+        expect(flowItemZh(obs, x, -1)?.text).toContain('（這一局前面沒有人帶過）');
+        if (before.length > 0) earlier++;
+      }
+    }
+    expect(earlier).toBeGreaterThan(0);
   });
   it('強制局隊長同一局外白過 246，自己派 135 一個都不帶：前後不一致', () => {
     const [x] = of(read(obsOf('246890', ['178', '246 5+', '378', '480', '135', 'ooo'], '9'), LEADER_READS_FORCED), 'selfContra');
@@ -433,9 +463,9 @@ describe('給人看的理由（#596）', () => {
     expect(say('9')).toEqual(['他懷疑的可能是 3家（9家 也是差的人，他懷疑的也可能是 9家）']);
   });
   const obs = obsOf('678903', ['123', '246'], '9');
-  it('修正：至少有一個壞人，不說每一個都是；要它相信那位隊長才拿來說', () => {
+  it('修正：多半至少有一個壞人，不說一定、也不說每一個都是；要它相信那位隊長才拿來說', () => {
     const [x] = of(read(obs, LEADER_READS_CORRECT), 'correct');
-    expect(flowItemZh(obs, x)?.text).toBe('坐過 1家 的隊，自己派卻換掉 1家、3家：他是好人的話，這裡面至少有一個壞人');
+    expect(flowItemZh(obs, x)?.text).toBe('坐過 1家 的隊，自己派卻換掉 1家、3家：他是好人的話，這裡面多半至少有一個壞人');
     expect(explainsSeat(x, 'P3', true, 1, () => -1)).toBe(true);
     expect(explainsSeat(x, 'P3', true, 1, () => 1)).toBe(false);
     expect(explainsSeat(x, 'P2', true, 1, () => -1)).toBe(false);

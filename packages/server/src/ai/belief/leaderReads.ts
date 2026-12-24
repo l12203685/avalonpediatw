@@ -8,7 +8,7 @@
  *   - 猜他在想什麼，只用他派的那一刻看得到的東西（同一局更早的提議、之前幾局的任務與湖）；不帶被結果點名的人是照著結果走，不讀成懷疑（`lateClasses`）。
  *     唯一看後來結果的是 `keepCore`：替照派的人說話，要那一組到現在都沒有整組失敗過。
  *   - 一個動作只有一份：同一次換人對得上好幾位前面的隊長時，幾種說法平分一份；一模一樣的隊只算一支、照派不算延伸。
- *   - 和 `evidenceOnce` 同一把尺：同一個核心第 k 次提議算 1／√k 份；任務失敗後第一次派隊，那邊已經讀成對失敗的回應（鐵咬、信任、先放掉誰）的，這裡不再讀。
+ *   - 和 `evidenceOnce` 同一把尺（`sourceWeights`）：同一個核心第 k 次提議算 1／√k 份，照派剛開過全藍的隊再乘 0.25；接力和票不打折。任務失敗後第一次派隊，那邊已經讀成對失敗的回應（鐵咬、信任、先放掉誰）的，這裡不再讀。
  *   - 觀察者自己的提議不當「被修正的隊」：我知道自己是藍，不把別人不照我的隊讀成敵意。我也不放進任何「裡面有紅」的名單。
  *   - 那一局出過任務之後，讀法減半，之後每多一局任務再減半（任務結果 > 派票，`LOYAL_FLOW_DONE_ROUND_DECAY`）。
  * 強度照真人牌譜定（2,273 局）；有幾條牌譜看不出方向、是照百科放的，寫在 `docs/ai/LOYAL_VIEW.md` §20。
@@ -148,7 +148,7 @@ export function leaderReadItems(obs: PlayerObservation, bits: number, reads?: re
       const part = (n: number): number => (rarity / fixes.length) * (mine ? n / (n + 1) : 1);
       const also = mine ? [me] : [];
       const rest = mine ? `（${me} 也被換掉，他懷疑的也可能是 ${me}）` : '';
-      add(v, 'correct', { a: A, mode: 'atLeast', group: [A, ...doubt], atLeast: 1, blue: [L], w: part(1 + doubt.length) }, `坐過 ${A} 的隊，自己派卻換掉 ${names([A, ...also, ...doubt])}：他是好人的話，${mine ? `${names([A, ...doubt])} 裡面多半有壞人${rest}` : '這裡面至少有一個壞人'}`);
+      add(v, 'correct', { a: A, mode: 'atLeast', group: [A, ...doubt], atLeast: 1, blue: [L], w: part(1 + doubt.length) }, `坐過 ${A} 的隊，自己派卻換掉 ${names([A, ...also, ...doubt])}：他是好人的話，${mine ? `${names([A, ...doubt])} 裡面多半有壞人${rest}` : '這裡面多半至少有一個壞人'}`);
       add(v, 'correctMate', { a: doubt[0], mode: 'atLeast', group: doubt, atLeast: 1, blue: [L], w: part(doubt.length) }, `坐過 ${A} 的隊，自己派卻換掉 ${names([...also, ...doubt])}：他是好人的話，多半是在說 ${A} 派錯了人${rest}`);
     }
     for (const { A, shared } of kepts) for (const x of shared) add(v, 'extendSeat', { a: x, b: L, mode: 'redBlue', w: -1 / shared.length / kepts.length }, `留下 ${A} 隊上的 ${x}：認同的是 ${x}，不一定是 ${A}`);
@@ -174,7 +174,7 @@ export function leaderReadItems(obs: PlayerObservation, bits: number, reads?: re
     // 6. 他獨自帶上來的人（這一局前面沒有人帶過、也還沒當過隊長）和他同命；強制局再對照他自己開過的外白。
     if (on(LEADER_READS_FORCED) && v.attempt >= 3) {
       const solo = v.team.filter((x) => x !== L && x !== me && !backed.has(x) && !same.some((q) => q.leader === x || q.team.includes(x)));
-      for (const x of solo) add(v, 'solo', { a: x, b: L, mode: 'xor', w: -1 / solo.length }, `獨自帶上 ${x}（前面沒有人帶過）`);
+      for (const x of solo) add(v, 'solo', { a: x, b: L, mode: 'xor', w: -1 / solo.length }, `獨自帶上 ${x}（這一局前面沒有人帶過）`);
       // 第 3 局以後由 `loyalFlowLate` 讀。
       const white = forced && v.round <= 2 ? same.find((q) => q.leader !== L && q.leader !== me && !q.team.includes(L) && q.votes?.[L] === true && !q.team.some((x) => v.team.includes(x))) : undefined;
       if (white) add(v, 'selfContra', { a: L, mode: 'red', w: 1 - LOYAL_FLOW_TABLE_PRIOR.selfContra.r0 }, `外白過 ${tagOf(white)} 的隊，自己派卻一個都不帶`);
@@ -199,11 +199,11 @@ export function leaderReadItems(obs: PlayerObservation, bits: number, reads?: re
 
   // 3. 接力的一群人。
   if (on(LEADER_READS_RELAY)) {
-    // 一群人是一件事，整群掛在看出來的那一次提議上（只算一份）。那位隊長不一定每個人都帶，所以理由講「誰被好幾位隊長帶過」，不說是他帶的。
+    // 一群人是一件事，份量整群掛在看出來的那一次提議上（只算一份）。那位隊長不一定每個人都帶：理由掛在真的帶了這個人的那幾次提議（`tells`），講「誰被好幾位隊長帶過」。
     const seatZh = (id: string): string => `${(obs.allPlayerIds.indexOf(id) + 1) % 10}家`;
     for (const g of relayGroups(obs, (v, x) => copied.has(`${tagOf(v)}:${v.leader}|${x}`))) {
       const text = (seat: (id: string) => string): string => `${g.members.map(seat).join('、')} 都有兩位以上的隊長各自帶過：不是一個人的看法，壞人比較少`;
-      for (const x of g.members) add(g.last, 'relay', { a: x, mode: 'red', w: -1 / g.members.length, plain: text(seatZh) }, text((id) => id));
+      for (const x of g.members) add(g.last, 'relay', { a: x, mode: 'red', w: -1 / g.members.length, plain: text(seatZh), tells: g.by.get(x)!.map(tagOf) }, text((id) => id));
     }
   }
   return out;

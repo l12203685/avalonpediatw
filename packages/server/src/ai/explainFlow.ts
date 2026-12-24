@@ -167,7 +167,7 @@ function flowHit(
   const st = cfg.strengths ?? loyalFlowStrengthsOf(cfg.phases);
   const tag = `${v.round}-${v.attempt}:`;
   const hits = items
-    .filter((x) => typeof x.act === 'string' && (voter !== undefined ? x.act === `${tag}${voter}` : x.act.startsWith(tag)) && touches(x, id))
+    .filter((x) => typeof x.act === 'string' && (voter !== undefined ? x.act === `${tag}${voter}` : x.tells ? x.tells.includes(`${v.round}-${v.attempt}`) : x.act.startsWith(tag)) && touches(x, id))
     .map((x) => ({ x, k: (st[x.term] ?? 0) * x.w }))
     .filter(({ x, k }) => k !== 0 && Number.isFinite(k) && explainsSeat(x, id, up, k, lean))
     .sort((p, q) => Math.abs(q.k) - Math.abs(p.k));
