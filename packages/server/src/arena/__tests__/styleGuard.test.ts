@@ -77,7 +77,7 @@ describe('投票', () => {
     expect(styleVoteOpen(t, vote(at, '267'), true)).toBe(true);
   }, SLOW);
 
-  it('第 3 局起離門檻遠的票不改；同一個公開局面，忠臣、派西、梅林能不能改都一樣', () => {
+  it('第 3 局起忠臣離門檻遠的票不改；派西、梅林離得遠時只准改成那位忠臣的票，一紅就輸時不准', () => {
     let open = 0; let shut = 0;
     for (let seed = 1; open + shut < 60 && seed < 9000; seed++) {
       const b = randomSpot(seed * 32452843, false, 3);
@@ -90,10 +90,15 @@ describe('投票', () => {
       const team = [lead, ...others.filter((id) => id !== lead)].slice(0, ON_TEAM[o.currentRound - 1] - (seed % 2)).concat(seed % 2 ? [o.myPlayerId] : []);
       const v: PlayerObservation = { ...o, gamePhase: 'team_vote', proposedTeam: team, currentLeader: lead };
       const roles: PlayerObservation[] = [v, { ...v, myRole: 'percival', knownWizards: others.slice(0, 2) }, { ...v, myRole: 'merlin', knownEvils: [] }];
-      const got = roles.map((r) => styleVoteOpen(tuning, r, true));
-      expect(new Set(got).size, `seed ${seed}`).toBe(1);
-      if (got[0]) open++; else shut++;
-      if (!got[0]) expect(residualBlueVote(extreme(tuning), tuning, v, false)).toBe(false);
+      const both = (r: PlayerObservation): number => [true, false].filter((e) => styleVoteOpen(tuning, r, e)).length;
+      const near = both(v);
+      expect([0, 2], `seed ${seed}`).toContain(near);
+      if (near) open++; else shut++;
+      for (const r of roles.slice(1)) {
+        if (near) expect(both(r), `seed ${seed}`).toBe(2);
+        else expect(both(r), `seed ${seed}`).toBeLessThanOrEqual(roundStake(v).key ? 0 : 1);
+      }
+      if (!near) for (const e of [true, false]) expect(styleVoteOpen(tuning, v, e)).toBe(false);
     }
     expect(shut).toBeGreaterThan(open);
   }, SLOW);

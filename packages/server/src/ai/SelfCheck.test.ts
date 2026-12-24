@@ -40,6 +40,11 @@ describe('百科與牌譜的局面', () => {
     for (const t of NAMES) expect([...sent(b, t)].filter((c) => '570'.includes(c)).length, t).toBeGreaterThanOrEqual(2);
   }, SLOW);
 
+  it('站長的題：派西 5 家（拇指 2、9）的 1-5 照派 579', () => {
+    const p = spot('324059', '137, 249, 359, 479', '5');
+    for (const t of NAMES) expect(sent(p, t), t).toBe('579');
+  }, SLOW);
+
   it('T47a：345、3450 都過了，一般的 3-1 照派 3450（站長 11/03）', () => {
     const b = spot('672984', '147, 258, 369, 470, 345, ooo, 3456, 3457, 3458, 3459, 3450, oooo, 0>4 o', '1');
     for (const t of NAMES) expect(sent(b, t), t).toBe('3450');
@@ -67,9 +72,12 @@ describe('公開理由', () => {
     expect(reason(ids('4712'), ids('2')[0])).toBeNull();
     expect(reason(ids('4756'), ids('5')[0])).toBeNull();
   });
-  it('讀起來不像好人的隊長帶過的不算', () => {
-    const bad = seatReasons(obs, () => 0.6, 4 / 9);
-    expect(bad(ids('4712'), ids('7')[0])).toBeNull();
+  it('讀起來偏壞的隊長帶過的不算；兩位不偏壞的隊長各自帶過才算', () => {
+    const two = observationOf(spot(A8.roles, '147, 258, 379', '4'));
+    expect(seatReasons(two, () => 0.6, 4 / 9)(ids('4712'), ids('7')[0])).toBeNull();
+    expect(seatReasons(two, () => 0.5, 4 / 9)(ids('4712'), ids('7')[0])).toEqual({ kind: 'agreed', by: ids('13') });
+    // 只有一位、或第二位是照抄的：不算。
+    expect(seatReasons(obs, () => 0.5, 4 / 9)(ids('4712'), ids('7')[0])).toBeNull();
   });
   it('怎麼回應上一支隊：全從裡面挑、換一個人、上一位隊長明顯偏壞才可以一個都不留', () => {
     const prev = { team: ids('369'), leader: seatId(3) };
@@ -107,14 +115,16 @@ describe('隨機的合法局面', () => {
       kinds.add(s.key);
       const { need } = roundStake(obs);
       const opts = bayesOptionsOf(tuning);
+      const red = bayesRedShare(recordView(obs), opts);
       const p = (t: readonly string[]): number => safeChance(recordView(obs), t, need, opts) ?? 0;
       const thumbs = obs.knownWizards ?? [];
       const rejected = need === 1 && obs.failCount < 4 ? (obs.voteHistory ?? []).filter((v) => v.round === obs.currentRound).map((v) => v.team) : [];
       const open = teamsWithMe(tuning, obs, from.length).filter((t) => !rejected.some((r) => same(r, t)) && thumbs.every((x) => t.includes(x) === from.includes(x)));
       expect(p(s.to), `seed ${seed}`).toBeGreaterThanOrEqual(nearRatio(obs) * Math.max(...open.map(p)) - 1e-9);
+      const reds = (t: readonly string[]): number => t.reduce((x, id) => x + (id === obs.myPlayerId ? 0 : red.get(id) ?? 0), 0);
+      expect(reds(s.to), `seed ${seed}`).toBeLessThanOrEqual(reds(from) + (obs.failCount >= 4 ? 1e-9 : 0.05) + 1e-9);
       expect(new Set(s.to).size).toBe(from.length);
       expect(s.to).toContain(obs.myPlayerId);
-      const red = bayesRedShare(recordView(obs), opts);
       expect(s.to.some((id) => id !== obs.myPlayerId && (red.get(id) ?? 0) > 1 - 1e-9), `seed ${seed}`).toBe(false);
       expect(thumbs.filter((x) => s.to.includes(x))).toEqual(thumbs.filter((x) => from.includes(x)));
       expect(provenBlue(obs, from, opts) || (isGoodReuseExact(tuning, obs, from) && s.key !== 'split')).toBe(false);
@@ -126,6 +136,7 @@ describe('隨機的合法局面', () => {
       for (const { id, reason } of s.reasons) {
         if (reason.kind === 'mission') expect(obs.questHistory.some((q) => q.round === reason.round && q.team.includes(id) && q.failCount === 0)).toBe(true);
         if (reason.kind === 'carried') expect(obs.voteHistory.some((v) => v.leader === reason.by && v.leader !== id && v.team.includes(id))).toBe(true);
+        if (reason.kind === 'agreed') { expect(reason.by.length).toBeGreaterThan(1); for (const x of reason.by) expect(obs.voteHistory.some((v) => v.leader === x && x !== id && v.team.includes(id))).toBe(true); }
         if (reason.kind === 'lake') expect(obs.lakeHistory!.some((l) => l.targetId === id && l.holderId === reason.by && l.declaredClaim === 'good')).toBe(true);
         if (reason.kind === 'supports') expect(obs.voteHistory.some((v) => (v.leader === id || (!v.team.includes(id) && v.votes[id])) && reason.with.every((x) => v.team.includes(x)))).toBe(true);
       }

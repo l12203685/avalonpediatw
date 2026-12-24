@@ -386,8 +386,8 @@ describe('exactPick53 3：實際路徑與網站的「為什麼」', () => {
   it('第 4 局 2:1、1、5、6、9 剛成功：五格把帶頭的 5 家排到後面換成 7 家，精確挑隊換回 0、1、5、6、9；坐同一個位置的梅林也派同一隊', () => {
     const o = R4_AHEAD();
     const merlin = { ...o, myRole: 'merlin', knownEvils: P('348') } as PlayerObservation;
-    expect(sent(o, D({ exactPick53: 0, teamFloor: 0 }))).toBe('01679');
-    expect(sent(o, D({ teamFloor: 0 }))).toBe('01569');
+    expect(sent(o, D({ exactPick53: 0, teamFloor: 0, selfCheck: 0 }))).toBe('01679');
+    expect(sent(o, D({ teamFloor: 0, selfCheck: 0 }))).toBe('01569');
     // `teamFloor` 位元 8 開著：照派成功的隊加自己、每一格人數照規則，五格自己就不拆，不用靠精確挑隊換回來。
     expect(sent(o, D({ exactPick53: 0 }))).toBe('01569');
     expect(sent(o, D())).toBe('01569');
@@ -404,16 +404,16 @@ describe('exactPick53 3：實際路徑與網站的「為什麼」', () => {
   }, 30000);
   it('第 4 局 2:1：前向推理派 0、4、5、7、8，換成後驗最可能全好的 0、3、4、7、8（第 3 局成功的隊加自己）；「為什麼」說是這一步、對得上', () => {
     // 2026-12-24 `evidenceOnce`（#678）開著時前向推理自己就派 0、3、4、7、8，不用換；換隊這一步照原本的讀法驗，
-    // `teamFloor` 也關掉（位元 8 開著時五格不拆成功的隊，一樣不用換）。
+    // `teamFloor` 也關掉（位元 8 開著時五格不拆成功的隊，一樣不用換），`selfCheck` 同樣。
     expect(sent(R4_21(), D({ exactPick53: 0 }))).toBe('03478');
     expect(sent(R4_21(), D({ exactPick53: 0, evidenceOnce: 0 }))).toBe('03478');
-    const t = D({ evidenceOnce: 0, teamFloor: 0 });
+    const t = D({ evidenceOnce: 0, teamFloor: 0, selfCheck: 0 });
     const { real, agent } = run(R4_21(), t, 'r53-r4');
     const team = real.type === 'team_select' ? real.teamIds : [];
     const best = Math.max(...cleanScores53(R4_21(), team.length, 'posterior', t)!.map((x) => x.p));
     expect(teamClean53(R4_21(), team, 'posterior', t)!).toBeGreaterThanOrEqual(best - 1e-9);
     expect(seats(team)).toBe('03478');
-    expect(seats((run(R4_21(), D({ exactPick53: 0, evidenceOnce: 0, teamFloor: 0 }), 'r53-r4').real as { teamIds: string[] }).teamIds)).toBe('04578');
+    expect(seats((run(R4_21(), D({ exactPick53: 0, evidenceOnce: 0, teamFloor: 0, selfCheck: 0 }), 'r53-r4').real as { teamIds: string[] }).teamIds)).toBe('04578');
     const why = replayRule(R4_21(), agent, real, { forwardActive: true });
     expect(why?.mismatch).toBe(false);
     expect(why?.rule).toContain('exactPick53');

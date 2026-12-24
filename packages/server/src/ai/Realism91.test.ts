@@ -278,9 +278,9 @@ describe('saveTime91 on the AI knight path (residual layer)', () => {
   it('a residual layer that always rejects cannot turn the engine\'s approve of a team that cannot fail into a reject (bit 1 on); off = it can', () => {
     const { obs } = setup([...SAVE, '12346'], { kind: 'vote', seat: '0', team: '12346' }, DEFAULT_AGENT_TUNING);
     const REJECT: ResidualWeights = { version: 1, vote: { loyal_off: { bias: -20 } } } as ResidualWeights;
-    const offT = T({ saveTime91: 0 });
+    const offT = T({ saveTime91: 0, styleNearEqual: 0 });
     expect(residualBlueVote(new ResidualPolicy(REJECT, offT), offT, obs, true)).toBe(false);
-    const on = T({ saveTime91: 1 });
+    const on = T({ saveTime91: 1, styleNearEqual: 0 });
     expect(residualBlueVote(new ResidualPolicy(REJECT, on), on, obs, true)).toBe(true);
   });
 });

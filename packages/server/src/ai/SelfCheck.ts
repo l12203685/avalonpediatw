@@ -4,11 +4,11 @@
  * 好幾支隊差不多穩時，以前挑哪一支看不出道理。百科〈代入場外的旁觀者〉（wiki-27）「派票前，先把自己當成沒有資訊的忠臣，問：場外的人看到這組，
  * 會怎麼解讀？」、wiki-24「回頭檢查是否合理、是否突兀」。這裡是 `HeuristicAgent.act0` 倒數第二步（之後是整隊的下限 `teamFloor`、鐵邏輯關卡）。
  *
- * 只在「差不多穩」的隊裡換（`nearlyEqual`：會過任務的機會不到最穩那隊的九成就不算；紅方已兩勝要九成五），所以不會為了好看而變髒，
+ * 只在「差不多穩」的隊裡換（`nearlyEqual`：會過任務的機會不到最穩那隊的九成就不算；紅方已兩勝、強制局要九成五），也不能讓隊上的紅期望變多，所以不會為了好看而變髒，
  * `teamFloor` 也不會把它換回去。依序比，前一項一樣才看下一項；全部一樣就留原本的隊：
  *  0. 自己前後一致（位元 4）：這一局自己在隊上、投過反對的隊不再派；派過、外白過的人加起來要放得下四個壞人（wiki-90、148、206）。
  *  1. 好人已兩勝（位元 8）：只看公開紀錄也說得通的隊先（wiki-207 二、三：派「公開推得出來」的隊，不派像照抄梅林的隊）。
- *  2. 隊上每個人都有公開的理由（wiki-71、56）：我讀起來像好人的隊長帶過、上過全藍的任務、可信的湖說是好人、支持過隊上其他人。照抄別人的隊只算原本那一位說的。
+ *  2. 隊上每個人都有公開的理由（wiki-71、56）：我讀起來像好人的隊長帶過（或兩位不偏壞的隊長各自帶過）、上過全藍的任務、可信的湖說是好人、支持過隊上其他人。照抄別人的隊只算原本那一位說的。
  *  3. 看得出我怎麼回應上一支隊（wiki-32）：整隊延伸、換一個人、或上一位隊長明顯偏壞時一個都不留。
  *  4. 旁觀的人（下一位隊長，只看公開紀錄）眼裡比較像壞人的人少（wiki-25、27）。
  *  5. 隊上的紅期望比較少（wiki-12「派紅數期望值最小的隊」）：刺客先刪掉派過紅的隊長，我不被刪掉，梅林就多一個替身。
@@ -50,14 +50,16 @@ const CERTAIN = 0.99;
 const CORE_LEAN = 0.75;
 /** 兩種看法都要有這個份量，才值得拿來比「失敗時分得出哪一種」。 */
 const WORLD_MIN = 0.05;
+/** 換完隊上的紅期望最多多這麼一點（後驗的雜訊）；強制局派了就出，一點都不能多。 */
+const REDS_SLACK = 0.05;
 const STEP = { publicClean: 0.05, reds: 0.1 } as const;
 
 const same = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((id) => b.includes(id));
 const holds = (team: readonly string[], part: readonly string[]): boolean => part.every((id) => team.includes(id));
 const count = (obs: PlayerObservation, r: 'success' | 'fail'): number => (obs.questResults ?? []).filter((x) => x === r).length;
 
-/** 這一局「差不多穩」要幾成。 */
-export const nearRatio = (obs: PlayerObservation): number => (count(obs, 'fail') >= 2 ? NEAR.redTwo : NEAR.usual);
+/** 這一局「差不多穩」要幾成：紅方已兩勝，或強制局（派了就出，沒有人能擋）要嚴一點。 */
+export const nearRatio = (obs: PlayerObservation): number => (count(obs, 'fail') >= 2 || (obs.failCount ?? 0) >= 4 ? NEAR.redTwo : NEAR.usual);
 
 const recordViews = new WeakMap<PlayerObservation, PlayerObservation>();
 /** 只照紀錄讀：第 1 局挑隊的後驗帶著每一家自己抽的偏好（`ownView`，不是證據，還看名字），比「差不多穩」、說「讀起來像好人」都不能算進去。 */
@@ -94,7 +96,7 @@ export interface SelfCheckSwap {
 }
 
 /** 一個人為什麼可以在隊上，公開紀錄說得出來的一件事。 */
-export type SeatReason = { kind: 'mission'; round: number } | { kind: 'lake'; by: string } | { kind: 'carried'; by: string } | { kind: 'supports'; with: string[] };
+export type SeatReason = { kind: 'mission'; round: number } | { kind: 'lake'; by: string } | { kind: 'carried'; by: string } | { kind: 'agreed'; by: string[] } | { kind: 'supports'; with: string[] };
 
 /** 公開紀錄裡的提議，照抄（隊長以外的人全都在前面同一支隊上）的不算新的來源。 */
 function firstHand(obs: PlayerObservation): { leader: string; team: readonly string[] }[] {
@@ -118,6 +120,9 @@ export function seatReasons(obs: PlayerObservation, red: (id: string) => number,
     if (lake) return { kind: 'lake', by: lake.holderId };
     const lead = own.find((v) => v.leader !== id && v.team.includes(id) && good(v.leader));
     if (lead) return { kind: 'carried', by: lead.leader };
+    // 兩位以上不偏壞的隊長各自想到他（wiki-56「挑被最多獨立的隊長帶過的人」）。
+    const leaders = [...new Set(own.filter((v) => v.leader !== id && v.leader !== me && v.team.includes(id) && red(v.leader) < LEAN).map((v) => v.leader))];
+    if (leaders.length >= 2) return { kind: 'agreed', by: leaders };
     const rest = team.filter((x) => x !== id && x !== me);
     const enough = Math.min(2, rest.length);
     // 支持過隊上其他人：自己派過（不是照抄），或不在隊上時也贊成過。
@@ -234,7 +239,9 @@ export function selfCheckSwap(tuning: Readonly<Partial<AgentTuning>>, seen: Play
   const sentNear = near.some((t) => same(t, sent));
   // 原本的隊不在差不多穩的範圍裡：前面的步驟有它的理由，太差的交給 `teamFloor`；只有自己反對過的隊不照送。
   if (!sentNear && !(on(SELF_CHECK_CONSISTENT) && selfRejected(obs, sent))) return null;
-  const cands = near.filter((t) => !same(t, sent) && guard.allowed(t) && (!keepWon || holds(t, lastWon)) && (loyal || ((flow!.scoreOf(t)?.score ?? -1) >= nearRatio(obs) * flowBase && (pointsAtThumb(sent) || !pointsAtThumb(t)))));
+  // 換完隊上的紅期望不能變多：說得出理由的人比較可疑時，還是帶原本的人。
+  const reds = (t: readonly string[]): number => t.reduce((s, id) => s + red(id), 0);
+  const cands = near.filter((t) => !same(t, sent) && reds(t) <= reds(sent) + (roundStake(obs).forced ? 1e-9 : REDS_SLACK) && guard.allowed(t) && (!keepWon || holds(t, lastWon)) && (loyal || ((flow!.scoreOf(t)?.score ?? -1) >= nearRatio(obs) * flowBase && (pointsAtThumb(sent) || !pointsAtThumb(t)))));
   if (cands.length === 0) return null;
 
   const listed = endorsed(obs);
@@ -270,7 +277,7 @@ export function selfCheckSwap(tuning: Readonly<Partial<AgentTuning>>, seen: Play
       { key: 'reason' as const, of: (t: readonly string[]) => bare(t).length },
       ...(prev ? [{ key: 'relation' as const, of: (t: readonly string[]) => (relationTo(obs, prev, t, red) ? 0 : 1) }] : []),
       ...(outside.worlds.length > 0 ? [{ key: 'outside' as const, of: (t: readonly string[]) => t.reduce((s, id) => s + outLook(id), 0) }] : []),
-      { key: 'reds' as const, of: (t: readonly string[]) => Math.round(t.reduce((s, id) => s + red(id), 0) / STEP.reds) },
+      { key: 'reds' as const, of: (t: readonly string[]) => Math.round(reds(t) / STEP.reds) },
       ...(w2 && w2.p >= WORLD_MIN ? [{ key: 'apart' as const, of: (t: readonly string[]) => (tells(t) ? 0 : 1) }] : []),
       ...(obs.currentRound <= 2 ? [{ key: 'later' as const, of: (t: readonly string[]) => t.filter((id) => tails.includes(id)).length }] : []),
     ] : []),
@@ -286,7 +293,9 @@ export function selfCheckSwap(tuning: Readonly<Partial<AgentTuning>>, seen: Play
   const key = keys[to.at].key;
   const out = sent.filter((id) => !to.team.includes(id));
   const add = to.team.filter((id) => !sent.includes(id));
-  const who = key === 'reason' ? bare(sent).filter((id) => !bare(to.team).includes(id)) : key === 'outside' ? out.filter((id) => outLook(id) > 0) : key === 'later' ? out.filter((id) => tails.includes(id)) : add;
+  // 先說換下的人；換下的都說得出理由時，說留下來、原本沒有理由的那幾位。
+  const lone = bare(sent).filter((id) => !bare(to.team).includes(id));
+  const who = key === 'reason' ? (lone.some((id) => out.includes(id)) ? lone.filter((id) => out.includes(id)) : lone) : key === 'outside' ? out.filter((id) => outLook(id) > 0) : key === 'later' ? out.filter((id) => tails.includes(id)) : add;
   return {
     from: [...sent], to: [...to.team], key, who,
     reasons: key === 'reason' ? add.flatMap((id) => { const reason = reasonOf(to.team, id); return reason ? [{ id, reason }] : []; }) : [],

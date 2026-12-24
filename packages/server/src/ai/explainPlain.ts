@@ -895,6 +895,7 @@ function plainSeatReason(obs: PlayerObservation, id: string, r: SeatReason): str
     case 'mission': return `${who} 上過第 ${r.round} 局全藍的任務`;
     case 'lake': return `${who} 被${r.by === obs.myPlayerId ? '它自己' : ` ${plainSeat(obs, r.by)}`}湖過說是好人`;
     case 'carried': return `${who} 被比較像好人的 ${plainSeat(obs, r.by)} 派過`;
+    case 'agreed': return `${who} 被 ${plainSeats(obs, r.by)} 各自派過`;
     case 'supports': return `${who} 自己派過或在隊外贊成過 ${plainSeats(obs, r.with)}`;
   }
 }

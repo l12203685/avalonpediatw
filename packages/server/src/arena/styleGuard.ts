@@ -4,7 +4,8 @@
  * 模仿層照那位真人的習慣重新打分。以前只擋「破了硬規則」的選擇，所以引擎挑好的穩的隊、看過尾家的票，常常被習慣換成明顯比較差的；
  * 忠臣、派西、梅林被換的次數又不一樣，第 3 局起在隊上投反對的比例三種角色分得出來。現在：
  *  - 派隊：只從差不多穩的隊裡挑（`SelfCheck.nearlyEqual`，同一把尺），不能多帶拇指，不換掉自己確定全好的隊、關鍵局照派的隊、第 4 局 1:2 和紅藍紅的保護。
- *  - 投票：引擎的票離門檻很近才能改。門檻三種角色都照「坐在這個位置的忠臣」算，不然能力者改票的時候就露出來。第 1、2 局只能改回正常票（站長 12/08）。
+ *  - 投票：引擎的票離門檻很近才能改。門檻三種角色都照「坐在這個位置的忠臣」算，不然能力者改票的時候就露出來；派西、梅林本來就和那位忠臣投得不一樣時，
+ *    風格可以改成忠臣的票（一紅就輸的局面不行）。第 1、2 局只能改回正常票（站長 12/08）。
  *  - 湖：換成的人對下一隊至少差不多有用（`LakeValue.ts`）。
  * 紅方不管（他的隊、票是偽裝）。心情層（`chatMood`）、簡單判斷換出來的也過這裡。
  */
@@ -61,15 +62,24 @@ export function styleVoteOpen(tuning: Readonly<AgentTuning>, obs: PlayerObservat
   // 第 1、2 局沒有門檻可以比：正常票不改成異常票，異常票可以改回正常票。
   if ((obs.currentRound ?? 1) <= 2) return engine !== on;
   const view = obs.myRole === 'loyal' ? obs : loyalVoteViewOf(obs);
-  if (certaintyFor(obs).minReds(obs.proposedTeam) >= roundStake(obs).need) return false;
+  const gap = loyalGap(tuning, view, on);
+  const stake = roundStake(obs);
+  if (gap === null) return false;
+  // 能力者自己看到的事可以讓他和忠臣投得不一樣；風格要改回忠臣會投的票，等於藏自己，一紅就輸的局面以外都可以。
+  if (obs.myRole !== 'loyal' && !stake.key && (gap > 0) !== engine) return true;
+  return certaintyFor(obs).minReds(obs.proposedTeam) < stake.need && Math.abs(gap) <= STYLE_VOTE_NEAR;
+}
+
+/** 第 3 局起，坐在這個位置的忠臣贊成這一隊離門檻多遠（正的 = 會贊成）；邏輯上只有一種投法、算不出來 = null。 */
+function loyalGap(tuning: Readonly<AgentTuning>, view: PlayerObservation, on: boolean): number | null {
+  if (certaintyFor(view).minReds(view.proposedTeam) >= roundStake(view).need) return null;
   if (tailFirstApplies(tuning, view)) {
     const r = tailFirstRead(tuning, view);
-    if (!r || r.only) return false;
-    const edge = r.key ? TAIL_FIRST.edgeKey : TAIL_FIRST.edge;
-    return Math.abs(r.value - (on ? -edge : edge)) <= STYLE_VOTE_NEAR;
+    const edge = r?.key ? TAIL_FIRST.edgeKey : TAIL_FIRST.edge;
+    return !r || r.only ? null : r.value - (on ? -edge : edge);
   }
-  const p = matchPointSafe(tuning, view, obs.proposedTeam, bayesOptionsOf(tuning));
-  return p !== null && Math.abs(p - goodCleanVoteTau(tuning, view)) <= STYLE_VOTE_NEAR;
+  const p = matchPointSafe(tuning, view, view.proposedTeam, bayesOptionsOf(tuning));
+  return p === null ? null : p - goodCleanVoteTau(tuning, view);
 }
 
 /** 風格想把湖從 `engine` 換成 `other`：對下一隊至少差不多有用才換（梅林不湖自己看得到的紅）。 */
