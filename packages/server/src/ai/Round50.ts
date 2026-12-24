@@ -143,7 +143,7 @@ let baseOpts: BayesOptions | null = null;
  * `evidenceOnce`（2026-12-24，#678）同一個理由不讀：這是擬合過的公開模型，紅方也用同一份。
  */
 function defaultOpts(): BayesOptions {
-  if (!baseOpts) baseOpts = bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, loyalRationality50: 0, lakePickSuspicion50: 0, viewpoint53: 0, viewpointPow53: 0, evidenceOnce: 0 } as AgentTuning);
+  if (!baseOpts) baseOpts = bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, loyalRationality50: 0, lakePickSuspicion50: 0, viewpoint53: 0, viewpointPow53: 0, evidenceOnce: 0, ironReadBelief: 0, missionRole56: 0 } as AgentTuning);
   return baseOpts;
 }
 

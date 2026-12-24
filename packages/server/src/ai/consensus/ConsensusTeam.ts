@@ -5,7 +5,7 @@
  *   鐵紅：不可能選；偏紅：排除；中立：容錯用，能不選就不選；偏藍：在選擇範圍內；鐵藍：必選。
  *
  * 派隊（`consensusTeamRB`）：自己以外的座位照「格子」排：鐵藍 → 偏藍 → 中立 → 偏紅 → 鐵紅；同一格裡，超前未定的人與還沒確定的拇指排後面
- *   （派西 P1、P2、忠臣 L2）。照這個順序補滿 = 規則要的組成（每一格各幾個人）。引擎原本的隊組成一樣就不動；不一樣就換成組成一樣、
+ *   （派西 P1、P2、忠臣 L2；`ironRuler` 位元 2：超前未定的人只在兩隊一樣穩時才排後面，見 `SAME_CLEAN`）。照這個順序補滿 = 規則要的組成（每一格各幾個人）。引擎原本的隊組成一樣就不動；不一樣就換成組成一樣、
  *   和引擎原本的隊重疊最多的隊（再比自己看這隊乾淨的機率）。
  *   人數不夠（鐵藍＋偏藍＋中立不到隊伍人數 − 1）：照同一個順序從偏紅補（後驗最不像紅的先），偏紅也用完才放鐵紅——規則要的組成本身就是這樣。
  *   強制局（第 5 次提議，不能被否決）：一樣照規則派（藍方隊長的強制局更要照規則）。
@@ -13,7 +13,7 @@
  *   都不行就不動並記下來（`ruleBlocked`）。
  * 投票（`consensusVoteRB`）：隊上有鐵紅或偏紅 → 反對；有鐵藍沒被放、隊上卻有可以換掉的非鐵藍隊員（隊長除外）→ 反對。
  *   例外（見 `consensusActRB`）：尾家外白成立（站長 2026-12-10「尾家外白優先」）；自己派、自己也在上面的隊（`rules488` 位元 4，自派自黑）；
- *   第 1、2 局派西維爾在隊上、同座位忠臣的格子不反對（`rules488` 位元 8）。
+ *   第 1、2 局派西維爾在隊上、同座位忠臣的格子不反對（`rules488` 位元 8）；第 1、2 局好人在隊上時只有鐵紅算數（`leanVoteR12`，`earlyOnTeamViolates`）。
  *   其他情況照引擎原本的票（規則只會強迫反對，不會強迫贊成）。強制局沒有投票。第 4 次提議一樣照規則（否決之後是下一家的強制局）。
  * 湖（`consensusLakeRB`）：站長 12/05 裁定（轉述）：「鐵藍必選」只用在派票，湖中照好人資訊最大化。五格的必選、排除都不套；
  *   引擎原本的湖（`goodLakeInfoMax`，預設開）就是資訊最大化，照它。只有它挑到五格裡的鐵藍或鐵紅（湖了沒有資訊）時才換：
@@ -43,7 +43,7 @@ import { hash01 } from '../Realism91';
 import { tailFirstApplies } from '../TailFirstVote';
 import { loyalTailWhiteFires, mpTailWhiteFires } from '../TailWhiteFires';
 import { dirtyIn, type Post } from './ConsensusLayer';
-import { avoids, spectrumMachine, type MachineState, type SeatState } from './SpectrumMachine';
+import { avoids, RULER_EXPOSED, spectrumMachine, type MachineState, type SeatState } from './SpectrumMachine';
 import { r4KeepGuard } from '../R4MatchPoint';
 import { R4_MATCH_POINT_EPS } from '../GoodRound5';
 import { keepOwnTeamApprove488 } from '../GoodLeadConsistent';
@@ -87,23 +87,27 @@ function optsKeyOf(tuning: Readonly<AgentTuning>): string {
 export function machineOf(tuning: Readonly<AgentTuning>, obs: PlayerObservation, kind: Kind): MachineState {
   const opts = bayesOptionsOf(tuning);
   const optsKey = optsKeyOf(tuning);
-  if (kind === 'loyal') return spectrumMachine(obs, opts, optsKey);
-  if (kind === 'percival') return spectrumMachine(obs, opts, optsKey, obs.knownWizards ?? []);
-  return spectrumMachine(publicView93(obs), opts, optsKey);
+  // 位元 4 = `ironReadBelief` 位元 4：鐵紅的人做的事不能替別人撐藍（`supportsOf`）。
+  const ruler = (tuning.ironRuler ?? 0) | ((tuning.ironReadBelief ?? 0) & RULER_EXPOSED);
+  if (kind === 'loyal') return spectrumMachine(obs, opts, optsKey, [], ruler);
+  if (kind === 'percival') return spectrumMachine(obs, opts, optsKey, obs.knownWizards ?? [], ruler);
+  return spectrumMachine(publicView93(obs), opts, optsKey, [], ruler);
 }
 
 const TIER: Readonly<Record<SeatState['bin'], number>> = { ironBlue: 0, leanBlue: 1, neutral: 2, leanRed: 3, ironRed: 4 };
 /** 要避開（超前未定、拇指未定），但結論層或一致的湖說他好時不避開（站長 12/05：任務、湖高於行為，轉述）。 */
 const avoidFlag = (s: SeatState | undefined): number => (avoids(s) ? 1 : 0);
-/** 座位的類別：格子 × 2 ＋ 是否要避開（小 = 先放）。 */
-export const classOf = (s: SeatState | undefined): number => (s ? TIER[s.bin] : 2) * 2 + avoidFlag(s);
+/** 「超前未定」只在兩隊一樣穩時排後面（`ironRuler` 位元 2，`softAvoids`）；還沒定的拇指照舊排後面。 */
+const softAhead = (m: MachineState): boolean => (m.ruler & 2) !== 0;
+/** 座位的類別：格子 × 2 ＋ 是否要避開（小 = 先放）。`soft` = 超前未定不進類別（`softAhead`）。 */
+export const classOf = (s: SeatState | undefined, soft = false): number => (s ? TIER[s.bin] : 2) * 2 + (soft && s?.source === 'unverified' ? 0 : avoidFlag(s));
 
-const vecOf = (m: MachineState, team: readonly string[], me: string): number[] => team.filter((id) => id !== me).map((id) => classOf(m.seats.get(id))).sort((a, b) => a - b);
+const vecOf = (m: MachineState, team: readonly string[], me: string): number[] => team.filter((id) => id !== me).map((id) => classOf(m.seats.get(id), softAhead(m))).sort((a, b) => a - b);
 const vecCmp = (a: readonly number[], b: readonly number[]): number => { for (let i = 0; i < Math.min(a.length, b.length); i++) if (a[i] !== b[i]) return a[i] - b[i]; return a.length - b.length; };
 
 /** 規則要的組成：照類別補滿 size − 1 個（自己以外）。 */
 export function ruleVector(m: MachineState, ids: readonly string[], me: string, size: number): number[] {
-  return ids.filter((id) => id !== me).map((id) => classOf(m.seats.get(id))).sort((a, b) => a - b).slice(0, size - 1);
+  return ids.filter((id) => id !== me).map((id) => classOf(m.seats.get(id), softAhead(m))).sort((a, b) => a - b).slice(0, size - 1);
 }
 
 /** 一隊的格子組成（自己以外，由好到壞；不分同一格裡「超前未定」的先後）。 */
@@ -126,6 +130,9 @@ export function consensusTierGuard(tuning: Readonly<AgentTuning>, obs: PlayerObs
   const base = ownTeam ? tiersOf(m, from, me) : ruleVector(m, obs.allPlayerIds, me, from.length).map((c) => Math.floor(c / 2));
   return (team) => { const t = tiersOf(m, team, me); return t.length === base.length && t.every((v, i) => v <= base[i]); };
 }
+
+/** 兩隊「一樣穩」：自己看會全好的機率差不到這麼多（`ironRuler` 位元 2；和 `TeamFloor.ts` 同一個寬度）。 */
+export const SAME_CLEAN = 0.01;
 
 const logClean = (post: Post | null, team: readonly string[], need: number): number => (post ? Math.log(Math.max(1 - dirtyIn(post, team, need), 1e-6)) : 0);
 
@@ -191,7 +198,10 @@ export function consensusTeamRB(tuning: Readonly<AgentTuning>, obs: PlayerObserv
     chosen = pickBy(obs, opt, (t) => overlap(t) + 0.5 * notCopy(t), 'clr');
   } else {
     const rv = ruleVector(m, obs.allPlayerIds, me, size);
-    if (vecCmp(vecOf(m, action.teamIds, me), rv) === 0) return action;
+    const fits = vecCmp(vecOf(m, action.teamIds, me), rv) === 0;
+    // 超前未定的人（`ironRuler` 位元 2）：照規則的隊裡一個都沒有就不用再比。
+    const ahead = (t: readonly string[]): number => (softAhead(m) ? t.filter((id) => id !== me && m.seats.get(id)?.source === 'unverified' && avoids(m.seats.get(id))).length : 0);
+    if (fits && ahead(action.teamIds) === 0) return action;
     if (kind === 'merlin' && loyalTeam && key(loyalTeam) === k0 && vecCmp(tiersOf(m, action.teamIds, me), rv.map((c) => Math.floor(c / 2))) === 0) return action;
     // 第 3 局起，忠臣照派上一局成功的隊（含「成功的隊＋自己」；站長 11/03），每一格的人數也照規則：同一格裡「超前未定的人排後面」只是先後，不拿來拆它（`teamFloor` 位元 8）。
     if (kind === 'loyal' && round >= 3 && ((tuning.teamFloor ?? 0) & 8) !== 0 && isGoodReuseExact(tuning, obs, action.teamIds)
@@ -201,18 +211,26 @@ export function consensusTeamRB(tuning: Readonly<AgentTuning>, obs: PlayerObserv
     // 紅方兩勝的第 4 局、紅藍紅：不把前面「最多一個不確定」「不整隊照派第 2 局」的隊換回去（R4MatchPoint.ts）
     const r4 = r4KeepGuard(tuning, obs, action.teamIds, bayesOptionsOf(tuning), R4_MATCH_POINT_EPS);
     const opt = all.filter((t) => vecCmp(vecOf(m, t, me), rv) === 0 && iron(t) && hard(t) && (!r4 || r4(t)));
-    if (opt.length === 0) { consensusStats.ruleBlocked++; return action; }
+    if (opt.length === 0) { if (!fits) consensusStats.ruleBlocked++; return action; }
     const pref = opt.filter((t) => allowed(t));
     const pool = pref.length > 0 ? pref : opt;
+    let sure: (t: readonly string[]) => number = (t) => (m.post ? 1 - dirtyIn(m.post, t, need) : 0);
     // 梅林：組成一樣的隊裡挑自己看最乾淨的；其他：和引擎原本的隊重疊最多的
     if (kind === 'merlin') {
       const ow = bayesWorlds(obs, bayesOptionsOf(tuning));
       const own: Post | null = ow.worlds.length > 0 ? { worlds: ow.worlds, wts: ow.wts, bitOf: ow.bitOf } : null;
       const seen = new Set(obs.knownEvils ?? []);
       const clean = (t: readonly string[]): number => (t.some((id) => seen.has(id)) || !own ? 0 : 1 - dirtyIn(own, t, need));
-      chosen = pickBy(obs, pool, (t) => 10 * clean(t) + overlap(t) * 0.01 + notCopy(t) * 0.001, 'clm');
+      sure = clean;
+      chosen = fits ? action.teamIds : pickBy(obs, pool, (t) => 10 * clean(t) + overlap(t) * 0.01 + notCopy(t) * 0.001, 'clm');
     } else {
-      chosen = pickBy(obs, pool, (t) => overlap(t) + 0.5 * notCopy(t) + 0.01 * logClean(m.post, t, need), 'cl');
+      chosen = fits ? action.teamIds : pickBy(obs, pool, (t) => overlap(t) + 0.5 * notCopy(t) + 0.01 * logClean(m.post, t, need), 'cl');
+    }
+    // 一樣穩的隊裡，超前未定的人少的先（位元 2 關著時已經在格子的先後裡排過，`ahead` 都是 0）。
+    if (chosen && ahead(chosen) > 0) {
+      const from = chosen;
+      const same = pool.filter((t) => ahead(t) < ahead(from) && sure(t) >= sure(from) - SAME_CLEAN);
+      chosen = pickBy(obs, same, (t) => -10 * ahead(t) + overlap(t) + 0.5 * notCopy(t), 'cls') ?? from;
     }
   }
   if (!chosen || key(chosen) === k0) return action;
@@ -225,6 +243,14 @@ export function consensusTeamRB(tuning: Readonly<AgentTuning>, obs: PlayerObserv
     }
   }
   return { type: 'team_select', teamIds: chosen };
+}
+
+/**
+ * 第 1、2 局好人在隊上的票（`leanVoteR12`；站長 12/08「第 1、2 局不能有異常票」）：在隊上投反對是異常票，只有自己這個視角推得一定是紅的人（鐵紅）在隊上才投，
+ * 偏紅、「鐵藍沒帶滿」都不是理由。不在隊上本來就是投反對，第 3 局起照 `teamViolates`。
+ */
+export function earlyOnTeamViolates(m: MachineState, team: readonly string[], me: string): boolean {
+  return team.some((id) => id !== me && m.seats.get(id)?.bin === 'ironRed');
 }
 
 /** 這一隊照五格規則有沒有問題（有鐵紅／偏紅；或有鐵藍沒放、隊上卻有可以換掉的人）。 */
@@ -269,7 +295,10 @@ export function consensusActRB(tuning: Readonly<AgentTuning>, obs: PlayerObserva
     consensusStats.vote.seen++;
     const m = machineOf(tuning, obs, kind);
     const leader = obs.currentLeader ?? last?.leader ?? '';
-    if (teamViolates(m, team, leader, obs.myPlayerId)) {
+    const me = obs.myPlayerId;
+    const early = (tuning.leanVoteR12 ?? 0) > 0 && (obs.currentRound ?? 1) <= 2 && team.includes(me);
+    const against = (seen: MachineState): boolean => (early ? earlyOnTeamViolates(seen, team, me) : teamViolates(seen, team, leader, me));
+    if (against(m)) {
       // 尾家外白優先（站長 2026-12-10 裁定：問「尾家外白成立時，共識層還要不要強制反對」，答「尾家外白優先」）：第 1–4 次提議，
       // 忠臣的 `loyalTailWhite`（梅林／派西的 `mpTailWhite`，用同一座位只看公開紀錄的忠臣判斷）在引擎裡真的會投出贊成時，照引擎的贊成、不強制反對。
       // 「真的會投出」= 規則成立且沒被引擎的投票閘門擋下（`goodVoteGate`、第 1–2 局 `teamGateBreach`、梅林 `merlinVoteFatal`；和引擎共用
@@ -281,8 +310,8 @@ export function consensusActRB(tuning: Readonly<AgentTuning>, obs: PlayerObserva
       if (keepOwnTeamApprove488(tuning, obs)) return action;
       // 位元 8：第 1、2 局派西維爾的內黑，要坐在同一個位置、不看拇指的忠臣的格子也反對才投（站長 2026-11-04 D3 第二階段
       // 「忠臣做得到 梅林跟派西維爾才能做」；wiki-148 4.5：派西內黑會被讀成有能力，也間接告訴紅方另一根拇指是梅林）。
-      if (((tuning.rules488 ?? 0) & 8) !== 0 && kind === 'percival' && team.includes(obs.myPlayerId) && (obs.currentRound ?? 1) <= 2
-        && !teamViolates(machineOf(tuning, { ...obs, myRole: 'loyal', knownWizards: undefined }, 'loyal'), team, leader, obs.myPlayerId)) return action;
+      if (((tuning.rules488 ?? 0) & 8) !== 0 && kind === 'percival' && team.includes(me) && (obs.currentRound ?? 1) <= 2
+        && !against(machineOf(tuning, { ...obs, myRole: 'loyal', knownWizards: undefined }, 'loyal'))) return action;
       consensusStats.vote.forcedReject++;
       return { type: 'team_vote', vote: false };
     }

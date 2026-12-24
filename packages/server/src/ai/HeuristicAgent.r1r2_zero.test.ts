@@ -9,7 +9,7 @@ import type { AvalonAgent, PlayerObservation } from './types';
 import { ForwardAgent } from './forward/ForwardAgent';
 import { IRON_TRACE } from './IronGate';
 import { isForwardRoutingActive } from './explain';
-import { consensusActRB, machineOf, teamViolates } from './consensus/ConsensusTeam';
+import { consensusActRB, earlyOnTeamViolates, machineOf } from './consensus/ConsensusTeam';
 import type { AgentTuning } from './AgentTuning';
 import { isPercivalR1SpillLeaderVote } from './PercivalR1Lead';
 import { certainlyPasses } from './Realism91';
@@ -334,7 +334,8 @@ describe('HeuristicAgent · batch 8 R1-R2 zero-anomaly assertion (100 games)', (
 //   - 2026-11-04 改成**分階段解除**：① 忠臣用公開資訊、有把握時可以開（尾家外白 `loyalTailWhite`，軌跡字樣 D3 stage 1）；
 //     ② 梅林／派西維爾只在「同樣公開資訊下的忠臣也會開」的範圍內開（`mpTailWhite`，軌跡字樣 D3 stage 2）。
 //   - 表壞認定規則（2026-11-30）與鐵邏輯（2026-12-05）：公開確定的事實任何人都讀得到，第 1、2 局也成立（例如隊上有公開證明是紅的人就不贊成）。
-//   - 共識層的五格鐵規則（2026-12-05，`consensus/ConsensusTeam.ts`，只有 10 人局）：隊上有鐵紅／偏紅就反對，藍方在隊上也一樣（內黑）。
+//   - 共識層的五格鐵規則（2026-12-05，`consensus/ConsensusTeam.ts`，只有 10 人局）：隊上有鐵紅就反對，藍方在隊上也一樣（內黑）；偏紅不是理由
+//     （`leanVoteR12`，#678；站長 12/08「第 1、2 局不能有異常票」蓋過 12/05 的「隊上有偏紅就反對」）。三個角色都一樣，忠臣坐在那裡不會反對的就不能反對。
 //   - 強制局（第 5 次提議）不投票。
 //   - 派西 1-1 外灑（2026-12-10，`percivalR1Seats`，PercivalR1Lead.ts，docs/ai/PERCIVAL_CALIBRATION.md）：Edward「先決定要不要外灑」
 //     「派法本身就是資訊傳遞的過程」「當然是全套用」——派西隊長 1-1 不派自己時，對自己派的隊投贊成（外白）。只限這一張：
@@ -348,12 +349,12 @@ describe('production path (ForwardAgent) · R1–R2 anomaly votes only where the
     const next = (): number => { a = (a + 0x6d2b79f5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
     return Object.assign(next, { state: () => a });
   }
-  const CONSENSUS = 'consensus layer (consensusLayerRB): a lean-red / iron-red seat on the team';
+  const CONSENSUS = 'consensus layer (consensusLayerRB): an iron-red seat on the team';
   interface Anomaly {
     players: number; game: number; role: string; round: number; attempt: number; kind: 'inner black' | 'outer white'; rule: string; spillLeader: boolean;
     /** 自己派的隊（`leaderSelfApproveReason`：這一次的隊長，或這一局自己派過、又被別人照派）。 */
     ownTeam: boolean;
-    /** 坐在同一個位置、不看拇指／看得到的紅的忠臣，共識層的格子也說這一隊要反對（只在共識層的內黑上算）。 */
+    /** 坐在同一個位置、不看拇指／看得到的紅的忠臣，格子裡這一隊也有鐵紅（只在共識層的內黑上算）。 */
     seatLoyalRejects: boolean | null;
   }
   /** The documented exceptions, by the rule the vote came from (the decision trace of a shadow replay). */
@@ -365,9 +366,9 @@ describe('production path (ForwardAgent) · R1–R2 anomaly votes only where the
     }
     if (a.rule.includes('D3 stage 1')) return a.role === 'loyal' && a.kind === 'outer white';
     if (a.rule.includes('D3 stage 2')) return (a.role === 'merlin' || a.role === 'percival') && a.kind === 'outer white';
-    // 共識層的內黑（`rules488` 位元 4、8，Issue #488 C 的規則面）：不對自己派的隊投（百科 wiki-148〈自派自黑？〉）；派西維爾的要同座位的忠臣的格子也反對
-    // （站長 2026-11-04「忠臣做得到 梅林跟派西維爾才能做」）。位元關著時會犯、開著時不犯的局面，逐格固定在 consensus/ConsensusLayer.test.ts。
-    if (a.rule === CONSENSUS) return a.players === 10 && a.kind === 'inner black' && !a.ownTeam && (['loyal', 'merlin'].includes(a.role) || (a.role === 'percival' && a.seatLoyalRejects === true));
+    // 共識層的內黑（`rules488` 位元 4、8，Issue #488 C 的規則面；`leanVoteR12`，#678）：不對自己派的隊投（百科 wiki-148〈自派自黑？〉）；三個角色都要同座位忠臣的格子裡
+    // 這一隊有鐵紅（站長 2026-11-04「忠臣做得到 梅林跟派西維爾才能做」、12/08「第 1、2 局不能有異常票」）。位元關著時會犯、開著時不犯的局面，逐格固定在 consensus/ConsensusLayer.test.ts。
+    if (a.rule === CONSENSUS) return a.players === 10 && a.kind === 'inner black' && !a.ownTeam && ['loyal', 'merlin', 'percival'].includes(a.role) && a.seatLoyalRejects === true;
     return a.rule.includes(IRON_TRACE) || a.rule.includes('表壞認定規則');
   }
   /** 第 3 局起（非強制）的每一張票：`rule()` = 投出這一張的規則（影子重播）。 */
@@ -412,7 +413,7 @@ describe('production path (ForwardAgent) · R1–R2 anomaly votes only where the
               if (on === action.vote) return action;
               const rule = ruleOf();
               const seatLoyalRejects = rule === CONSENSUS
-                ? teamViolates(machineOf(inner.tuning, merlinSeatLoyalObs(obs), 'loyal'), obs.proposedTeam ?? [], obs.currentLeader ?? '', obs.myPlayerId)
+                ? earlyOnTeamViolates(machineOf(inner.tuning, merlinSeatLoyalObs(obs), 'loyal'), obs.proposedTeam ?? [], obs.myPlayerId)
                 : null;
               anomalies.push({
                 players, game: g, role: obs.myRole, round: obs.currentRound ?? 1, attempt: (obs.failCount ?? 0) + 1, kind: on ? 'inner black' : 'outer white', rule,

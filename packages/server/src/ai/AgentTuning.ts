@@ -2242,6 +2242,27 @@ export interface AgentTuning extends ConsensusTuningRB {
    * 8 = 自己確定全好的隊一定派（紅方兩勝的第 4 局：確定最多一個紅的隊也算）、忠臣強制局差不多穩時照帶過我的隊、照派成功的隊在關鍵時和把自己放進去的隊比，第 3 局 1:1 區間判斷法挑的是剛成功的那隊時照派。0 = 關。
    */
   teamFloor: number;
+  /**
+   * 2026-12-24 一把尺（#678；`consensus/SpectrumMachine.ts`、`docs/ai/consensus_layer.md` §7 第 10、11 點；wiki-50、wiki-125）：好人座位的五格怎麼收尾。位元：
+   * 1 = 鐵紅加偏紅一定不超過 4 家（藍的不超過 5 家），鐵邏輯模組放進來的偏紅也一樣；多出來的從後驗最不像紅的先回中立，一樣像的一起回，不照座位；
+   * 2 = 「超前未定」只有在兩隊一樣穩時才排後面；坐過零失敗任務、給的資訊後來被證實、或自己的後驗在 .25 以下，就是普通的好人候選。
+   *     被任務或湖洗清的人不再算「方向錯」。
+   * 0 = 關。
+   */
+  ironRuler: number;
+  /**
+   * 2026-12-24 鐵讀法進後驗（#678；`belief/ironReads.ts`、`docs/ai/LOYAL_VIEW.md`）：好人座位、10 人局。位元：
+   * 1 = 直接的鐵讀法（派、外白、說得出是誰的內白、湖）把那個人是紅的勝算補到真人局的命中率；2 = 連坐推的讀法補到連坐的命中率；
+   *     同一個動作，後驗已經照派票、投票讀過的份量先扣掉，只補差的；
+   * 4 = 某個人確定是紅之後，他後來的湖、外白、派隊不再讓別人變好。
+   * 0 = 關。
+   */
+  ironReadBelief: number;
+  /**
+   * 2026-12-24 第 1、2 局的票（#678；站長 12/08「第 1、2 局不能有異常票」）：1 = 好人在隊上時，五格只有鐵紅（自己這個視角推得一定是紅的）才讓他投反對，
+   * 偏紅、「鐵藍沒帶滿」都不是理由；派西、梅林還要坐在同一個位置的忠臣也會反對。真人桌、練習房第 2 局的內黑（`r2InnerBlack66`）也照這一條。第 3 局起不變。0 = 關。
+   */
+  leanVoteR12: number;
 }
 
 export type AgentTuningKey = keyof AgentTuning;
@@ -2711,6 +2732,9 @@ export const AGENT_TUNING_KEYS: readonly AgentTuningKey[] = [
   'lakeValue',
   'tailFirstVote',
   'teamFloor',
+  'ironRuler',
+  'ironReadBelief',
+  'leanVoteR12',
 ];
 
 /** 2026-10-12 之前的行為：所有開關關閉。 */
@@ -3181,6 +3205,9 @@ export const LEGACY_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   lakeValue: 0,
   tailFirstVote: 0,
   teamFloor: 0,
+  ironRuler: 0,
+  ironReadBelief: 0,
+  leanVoteR12: 0,
 });
 
 /**
@@ -3557,7 +3584,7 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   viewpoint53: 3, // round 53b V3P, adopted by the site owner 2026-11-20 (勝率優先; confirmed on the current defaults in round 56b)
   missionJoint56: 0,
   goLike56: 0,
-  missionRole56: 0,
+  missionRole56: 1, // 第 56 回合；2026-12-24 機器人桌也開（#678；真人桌第 57 回合就開了）
   viewpointPow53: 0.5, // round 53b V3P (with viewpoint53=3)
   blueVoteTemper57: 0, // round 57: human-table profiles only (humanProfile.ts)
   merlinPublicThumb58: 0.7, // round 58 P7, ON for bot tables by the site owner's 2026-11-23 ruling (human-table profiles set it back to 0)
@@ -3818,6 +3845,10 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   // 百科的大原則先用（站長 12/16）；第 3 局在隊上（位元 4）量到反效果，先關。
   tailFirstVote: 3,
   teamFloor: 15, // 最後送出的隊不能比自己算得最穩的隊差太多（#678；百科 wiki-207「這時派票求的是最穩」；站長 12/16 大原則先用）
+  // 一把尺（#678）：五格最多四紅、超前未定只在一樣穩時排後面；鐵讀法照真人命中率進後驗；第 1、2 局在隊上只有鐵紅才反對。
+  ironRuler: 3,
+  ironReadBelief: 7,
+  leanVoteR12: 1,
 });
 
 /** 環境變數名稱（值：數字開關用數字，布林開關用 1/0/true/false）。 */
@@ -4286,6 +4317,9 @@ export const AGENT_TUNING_ENV: Readonly<Record<AgentTuningKey, string>> = Object
   lakeValue: 'AVALON_TUNING_LAKE_VALUE',
   tailFirstVote: 'AVALON_TUNING_TAIL_FIRST_VOTE',
   teamFloor: 'AVALON_TUNING_TEAM_FLOOR',
+  ironRuler: 'AVALON_TUNING_IRON_RULER',
+  ironReadBelief: 'AVALON_TUNING_IRON_READ_BELIEF',
+  leanVoteR12: 'AVALON_TUNING_LEAN_VOTE_R12',
 });
 
 function parseBool(raw: string): boolean | undefined {
@@ -5632,6 +5666,12 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     const value = raw === undefined ? 1 : Number.parseInt(raw, 10);
     if (!Number.isInteger(value) || value < 0 || value > 2) throw new Error(`loyalMerlinRead needs 0–2, got "${raw}"`);
     return { loyalMerlinRead: value };
+  }
+  if (name === 'ironRuler' || name === 'ironReadBelief' || name === 'leanVoteR12') {
+    const max = { ironRuler: 3, ironReadBelief: 7, leanVoteR12: 1 }[name];
+    const value = raw === undefined ? max : /^\d$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
+    if (!Number.isInteger(value) || value < 0 || value > max) throw new Error(`${name} needs an integer 0–${max}, got "${raw}"`);
+    return { [name]: value };
   }
   if (name === 'teamFloor') {
     const value = raw === undefined ? 15 : /^\d{1,2}$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
