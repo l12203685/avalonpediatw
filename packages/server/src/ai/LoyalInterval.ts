@@ -25,7 +25,7 @@ import { AVALON_CONFIG } from '@avalon/shared';
 import type { AgentTuning } from './AgentTuning';
 import type { AgentAction, PlayerObservation } from './types';
 import { bayesOptionsOf, bayesWorlds } from './belief/BayesBelief';
-import { cleanUnderLikely, INTERVAL_FAR, INTERVAL_PATH, INTERVAL_SAFE_CLEAN, INTERVAL_TIE_TOL, intervalBoundText, intervalPick, intervalPlain, intervalSeats, intervalSideText, intervalView, type IntervalBranches, type IntervalCandidate, type IntervalPickResult, type IntervalPosterior, type IntervalView } from './belief/intervalView';
+import { cleanUnderLikely, INTERVAL_FAR, INTERVAL_PATH, INTERVAL_SAFE_CLEAN, INTERVAL_TIE_TOL, intervalBoundText, intervalLateText, intervalPick, intervalPlain, intervalSeats, intervalSideText, intervalView, type IntervalBranches, type IntervalCandidate, type IntervalPickResult, type IntervalPosterior, type IntervalView } from './belief/intervalView';
 import { keepOwnTeamApprove488 } from './GoodLeadConsistent';
 import { isGoodReuseExact } from './GoodReuseExact';
 import { ironTeamBreach } from './IronGate';
@@ -241,8 +241,7 @@ export function loyalIntervalPick(tuning: Readonly<Partial<AgentTuning>>, obs: P
   const apart = pairs.length > 0 && bestOf(teams.filter((t) => !takes(t))) >= bestOf(teams) * (1 - INTERVAL_TIE_TOL) - 1e-12;
   const copied = g.kind === 'leader' ? (obs.voteHistory ?? []).filter((v) => v.round === 1).map((v) => v.team) : [];
   const fresh = (t: readonly string[]): boolean => answers(t) && !copied.some((x) => sameTeam(x, t));
-  const all = g.kind === 'leader' ? teamsWithMe(tuning, obs, size) : teams;
-  const reply = g.kind === 'leader' && bestOf(all.filter(fresh)) >= bestOf(all) * (1 - INTERVAL_TIE_TOL) - 1e-12;
+  const reply = g.kind === 'leader' && bestOf(teams.filter(fresh)) >= bestOf(teams) * (1 - INTERVAL_TIE_TOL) - 1e-12;
   const barred = (t: readonly string[]): boolean => (apart && takes(t)) || (reply && !fresh(t));
   const late = round >= 5 || (obs.failCount ?? 0) >= 4 || someTwoWins(obs);
   const cands: IntervalCandidate[] = teams.filter((t) => !barred(t)).map((team) => ({ team, byPath: view.cleanIn(team) }));
@@ -367,10 +366,14 @@ export function loyalIntervalPlain(obs: PlayerObservation, p: LoyalIntervalPick)
     const extra = p.result.pick.team.filter((id) => !p.team.includes(id));
     const why = extra.length > 0 ? `要帶${intervalSeats(obs, extra)}` : '';
     return `忠臣照區間判斷：${intervalPlain(obs, p.view, null, null)}。守住兩條路的隊是${intervalSeats(obs, p.result.pick.team)}${why ? `，${why}` : ''}；`
-      + `${intervalSeats(obs, p.team)}只有在${intervalSideText(obs, g, p.bold.side)}時${p.bold.certain ? '一定' : '幾乎一定'}有壞人，兩條路一起看比守得住兩條路的隊可靠${p.late ? '，這一局輸不起' : '得多'}，派${intervalSeats(obs, p.team)}`;
+      + `${intervalSeats(obs, p.team)}只有在${intervalSideText(obs, g, p.bold.side)}時${p.bold.certain ? '一定' : '幾乎一定'}有壞人，兩條路一起看比守得住兩條路的隊可靠${p.late ? `，${intervalLateText(obs)}` : '得多'}，派${intervalSeats(obs, p.team)}${twoFailText(obs)}`;
   }
-  return `忠臣照區間判斷：${intervalPlain(obs, p.view, p.result, p.team)}${pairsText(obs, p)}${fourRedsText(obs, p)}`;
+  return `忠臣照區間判斷：${intervalPlain(obs, p.view, p.result, p.team)}${pairsText(obs, p)}${fourRedsText(obs, p)}${twoFailText(obs)}`;
 }
+
+/** 要兩張失敗的局：每條路比的是「隊上不到兩個壞人」，不是整隊全好。 */
+const twoFailText = (obs: PlayerObservation): string => ((AVALON_CONFIG[obs.playerCount]?.questFailsRequired[(obs.currentRound ?? 1) - 1] ?? 1) >= 2
+  ? '。這一局要兩張失敗才失敗，比的是不讓兩個紅方同車' : '');
 
 /** 分不出的一對。 */
 const pairsText = (obs: PlayerObservation, p: LoyalIntervalPick): string => p.pairs.map((q) => `。${intervalSeats(obs, q)}一定有一個壞人、分不出是誰，兩個都先不帶`).join('');

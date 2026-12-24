@@ -731,6 +731,9 @@ export function intervalBoundText(obs: PlayerObservation, b: IntervalBound): str
   return `${intervalSeats(obs, b.seats)}${b.dir === 'atMost' ? '最多' : '至少'}${CN[b.n] ?? b.n}壞`;
 }
 
+/** 為什麼這一局只看哪隊穩：強制局一定出任務；其他是有一方兩勝或第 5 局。 */
+export const intervalLateText = (obs: PlayerObservation): string => ((obs.failCount ?? 0) >= 4 ? '這隊一定會出任務' : '這一局輸不起');
+
 /** 一條路的條件（「1、4、9家最多一壞（多好）」）。 */
 export function intervalSideText(obs: PlayerObservation, g: TiedGroup, side: 'low' | 'high'): string {
   if (g.k === 0) {
@@ -819,7 +822,7 @@ export function intervalPlain(
       : once !== null && w >= INTERVAL_PATH && once < INTERVAL_PATH
         ? `${sideTxt}這條路比較重，但有一部分份量是同一個動作被讀了好幾次${dupTxt}；每個動作只算一次時，兩條路差不多可能`
         : w >= INTERVAL_PATH ? `${sideTxt}這條路比較可能` : `兩條路差不多可能，${sideTxt}這條路稍微重一點`;
-    const flipHead = pick.because === 'even' ? '兩條路差不多可能' : pick.because === 'late' ? '這一局輸不起，不管哪條路比較可能' : pick.because === 'far' ? `${intervalSideText(obs, g, pick.side === 'low' ? 'high' : 'low')}這條路比較可能，但那條路的隊也不穩` : '';
+    const flipHead = pick.because === 'even' ? '兩條路差不多可能' : pick.because === 'late' ? `${intervalLateText(obs)}，不管哪條路比較可能` : pick.because === 'far' ? `${intervalSideText(obs, g, pick.side === 'low' ? 'high' : 'low')}這條路比較可能，但那條路的隊也不穩` : '';
     if (flipHead) parts.push(`${flipHead}：${intervalSeats(obs, (pick.from ?? pick.pick).team)}兩條路合起來看比較穩`);
     else if (pick.because !== 'same') parts.push(`${likelyTxt}，照這條路走`);
     const from = pick.from;
