@@ -1053,7 +1053,7 @@ function evidencePosterior(obs: PlayerObservation, base: Posterior, opts: Readon
 function ironReadPosterior(obs: PlayerObservation, base: Posterior, opts: Readonly<BayesOptions>): Posterior {
   const bits = opts.ironReads ?? 0;
   if (base.worlds.length === 0 || bits === 0) return base;
-  const acts = ironActs(obs, bits).filter((x) => base.bitOf(x.seat) !== 0);
+  const acts = (bits & IRON_READ_BITS.direct) !== 0 ? ironActs(obs).filter((x) => base.bitOf(x.seat) !== 0) : [];
   const every = base.worlds.reduce((m, w, i) => (base.wts[i] > 0 ? m & w : m), -1);
   const exposed = (bits & IRON_READ_BITS.exposed) !== 0 ? exposedActs(obs, obs.allPlayerIds.filter((id) => id !== obs.myPlayerId && (every & base.bitOf(id)) !== 0)) : [];
   if (acts.length === 0 && exposed.length === 0) return base;

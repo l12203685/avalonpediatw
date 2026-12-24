@@ -43,8 +43,9 @@ const at = (seat: number, proposal: number): PlayerObservation => {
 };
 
 describe('round 56: flags', () => {
-  it('exist, default off, parse', () => {
-    for (const k of ['missionJoint56', 'goLike56', 'missionRole56'] as const) { expect(LEGACY_AGENT_TUNING[k]).toBe(0); expect(DEFAULT_AGENT_TUNING[k]).toBe(0); }
+  it('exist, parse; missionRole56 is on for every table since 2026-12-24 (#678)', () => {
+    expect([LEGACY_AGENT_TUNING.missionRole56, DEFAULT_AGENT_TUNING.missionRole56]).toEqual([0, 1]);
+    for (const k of ['missionJoint56', 'goLike56'] as const) { expect(LEGACY_AGENT_TUNING[k]).toBe(0); expect(DEFAULT_AGENT_TUNING[k]).toBe(0); }
     expect(parseTuningFlag('missionJoint56=0.8')).toEqual({ missionJoint56: 0.8 });
     expect(parseTuningFlag('goLike56=3')).toEqual({ goLike56: 3 });
     expect(parseTuningFlag('missionRole56')).toEqual({ missionRole56: 1 });
@@ -120,11 +121,11 @@ describe('round 56: missionRole56', () => {
   });
   it('changes a blue seat\'s posterior where the missions interact, and leaves red seats as they were', () => {
     const blue = at(1, 10);
-    const d = bayesRedShare(blue, bayesOptionsOf(T()));
+    const d = bayesRedShare(blue, bayesOptionsOf(T({ missionRole56: 0 })));
     const r = bayesRedShare(blue, bayesOptionsOf(T({ missionRole56: 1 })));
     const diff = Math.max(...blue.allPlayerIds.map((id) => Math.abs((d.get(id) ?? 0) - (r.get(id) ?? 0))));
     expect(diff).toBeGreaterThan(0.001); // second-order: one mission alone keeps the table's marginal
     const red = at(3, 10);
-    expect(bayesTeamClean(red, ['P4', 'P5', 'P7'], bayesOptionsOf(T({ missionRole56: 1 })))).toBe(bayesTeamClean(red, ['P4', 'P5', 'P7'], bayesOptionsOf(T())));
+    expect(bayesTeamClean(red, ['P4', 'P5', 'P7'], bayesOptionsOf(T({ missionRole56: 1 })))).toBe(bayesTeamClean(red, ['P4', 'P5', 'P7'], bayesOptionsOf(T({ missionRole56: 0 }))));
   });
 });

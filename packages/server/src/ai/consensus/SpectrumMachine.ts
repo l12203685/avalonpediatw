@@ -195,7 +195,7 @@ function sameTeam(a: readonly string[], b: readonly string[]): boolean {
 /** `ruler` 的第三個位元（`AgentTuning.ironReadBelief` 位元 4）。 */
 export const RULER_EXPOSED = 4;
 
-/** 自己的後驗到這裡以下，「超前未定」就當普通的好人候選（`ironRuler` 位元 2；一開始每個人是 4／9）。 */
+/** 自己的後驗到這裡以下，「超前未定」和鐵邏輯模組的偏紅都不再算，就是普通的好人候選（`ironRuler` 位元 2；一開始每個人是 4／9）。 */
 export const AHEAD_TRUST_RED = 0.25;
 
 /**
@@ -499,7 +499,9 @@ function step(obs: PlayerObservation, e: Ev, k: number, prevState: MachineState,
       }
       if (s.fact) { s.fact = undefined; lostIron = s.bin === 'ironRed' || s.bin === 'ironBlue'; if (lostIron) { setBin(s, 'neutral', '結論層：不再成立'); moved = true; } }
       if (ext) {
-        const verdict = verdicts.get(s.id);
+        const found = verdicts.get(s.id);
+        // `ruler` 位元 2：連坐、說不出是誰的隊內白只是偏紅（真人局差不多一半是紅的）；後來的任務、湖讓自己的後驗回到 `AHEAD_TRUST_RED` 以下，就不再壓著他。
+        const verdict = (ruler & 2) !== 0 && found?.state === 'leanRed' && p <= AHEAD_TRUST_RED ? undefined : found;
         // 模組的鐵紅／鐵藍直接定格；模組的偏紅／偏藍（連坐讀，做法 B）也直接定在那一格（是鐵邏輯推得的，不看後驗）
         if (verdict && verdict.state !== 'fact') { s.moduleBin = true; if (s.bin !== verdict.state) { setBin(s, verdict.state, `鐵邏輯模組：${verdict.reason}`); moved = true; } continue; }
         if (s.moduleBin || s.bin === 'ironRed' || s.bin === 'ironBlue') { s.moduleBin = false; setBin(s, 'neutral', '鐵邏輯模組：不再成立'); moved = true; lostIron = true; }

@@ -2246,16 +2246,15 @@ export interface AgentTuning extends ConsensusTuningRB {
    * 2026-12-24 一把尺（#678；`consensus/SpectrumMachine.ts`、`docs/ai/consensus_layer.md` §7 第 10、11 點；wiki-50、wiki-125）：好人座位的五格怎麼收尾。位元：
    * 1 = 鐵紅加偏紅一定不超過 4 家（藍的不超過 5 家），鐵邏輯模組放進來的偏紅也一樣；多出來的從後驗最不像紅的先回中立，一樣像的一起回，不照座位；
    * 2 = 「超前未定」只有在兩隊一樣穩時才排後面；坐過零失敗任務、給的資訊後來被證實、或自己的後驗在 .25 以下，就是普通的好人候選。
-   *     被任務或湖洗清的人不再算「方向錯」。
+   *     被任務或湖洗清的人不再算「方向錯」；連坐、說不出是誰的隊內白放進來的偏紅，自己的後驗在 .25 以下也不再算。
    * 0 = 關。
    */
   ironRuler: number;
   /**
    * 2026-12-24 鐵讀法進後驗（#678；`belief/ironReads.ts`、`docs/ai/LOYAL_VIEW.md`）：好人座位、10 人局。位元：
-   * 1 = 直接的鐵讀法（派、外白、說得出是誰的內白、湖）把那個人是紅的勝算補到真人局的命中率；2 = 連坐推的讀法補到連坐的命中率；
-   *     同一個動作，後驗已經照派票、投票讀過的份量先扣掉，只補差的；
+   * 1 = 直接的鐵讀法（派、外白、說得出是誰的內白、湖）把那個人是紅的勝算補到真人局的命中率；同一個動作，後驗已經照派票、投票讀過的份量先扣掉，只補差的；
    * 4 = 某個人確定是紅之後，他後來的湖、外白、派隊不再讓別人變好。
-   * 0 = 關。
+   * 沒有位元 2：連坐推的讀法，後驗本來就和真人的命中率一樣，不用補。0 = 關，**預設 5**。
    */
   ironReadBelief: number;
   /**
@@ -3847,7 +3846,7 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   teamFloor: 15, // 最後送出的隊不能比自己算得最穩的隊差太多（#678；百科 wiki-207「這時派票求的是最穩」；站長 12/16 大原則先用）
   // 一把尺（#678）：五格最多四紅、超前未定只在一樣穩時排後面；鐵讀法照真人命中率進後驗；第 1、2 局在隊上只有鐵紅才反對。
   ironRuler: 3,
-  ironReadBelief: 7,
+  ironReadBelief: 5,
   leanVoteR12: 1,
 });
 
@@ -5668,9 +5667,9 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     return { loyalMerlinRead: value };
   }
   if (name === 'ironRuler' || name === 'ironReadBelief' || name === 'leanVoteR12') {
-    const max = { ironRuler: 3, ironReadBelief: 7, leanVoteR12: 1 }[name];
+    const max = { ironRuler: 3, ironReadBelief: 5, leanVoteR12: 1 }[name];
     const value = raw === undefined ? max : /^\d$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
-    if (!Number.isInteger(value) || value < 0 || value > max) throw new Error(`${name} needs an integer 0–${max}, got "${raw}"`);
+    if (!Number.isInteger(value) || value < 0 || value > max || (name === 'ironReadBelief' && (value & 2) !== 0)) throw new Error(`${name} needs ${name === 'ironReadBelief' ? '0, 1, 4 or 5' : `an integer 0–${max}`}, got "${raw}"`);
     return { [name]: value };
   }
   if (name === 'teamFloor') {

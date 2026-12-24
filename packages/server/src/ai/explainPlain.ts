@@ -668,6 +668,7 @@ const TEAM_STEPS: ReadonlyArray<[RegExp, string | StepFn]> = [
   [/^a 1-2 choice drawn at the human rate/, '照真人在這個位置的習慣，留下前一隊的人或整隊換掉'],
   [/^keeps one of the earlier R1 teams/, '保留第 1 局前面某個提議的隊（尊重前人）'],
   [/^a red breaks away from the clean core with a partner/, '帶著一位夥伴離開大家公認的乾淨核心'],
+  [/^consensus layer: equally safe/, '幾支隊一樣穩，先帶沒有疑問的人，不帶派隊和票像多知道了什麼、還沒驗證的人'],
   [/^consensus layer/, '照全桌公開紀錄的共識修正人選'],
   [/^information core/, '在風險、能得到的資訊量和訊號清楚度之間取捨'],
   [/^own-view risk-averse pick/, '照自己的看法挑風險最低的隊'],

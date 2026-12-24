@@ -246,11 +246,28 @@ export function consensusTeamRB(tuning: Readonly<AgentTuning>, obs: PlayerObserv
 }
 
 /**
+ * `consensusTeamRB` 剛把 `before` 換掉：在軌跡裡叫什麼。原本的隊每一格的人數本來就照規則時，換的理由是「一樣穩，少帶一個還沒驗證的人」（`ironRuler` 位元 2），
+ * 不是格子不對。
+ */
+export function consensusSwapLabel(tuning: Readonly<AgentTuning>, obs: PlayerObservation, before: AgentAction): string {
+  const kind = kindOf(consensusMode(tuning), obs);
+  const m = kind && kind !== 'red' ? machineOf(tuning, obs, kind) : null;
+  const tie = m !== null && before.type === 'team_select'
+    && vecCmp(vecOf(m, before.teamIds, obs.myPlayerId), ruleVector(m, obs.allPlayerIds, obs.myPlayerId, before.teamIds.length)) === 0;
+  return tie ? 'consensus layer: equally safe, fewer unverified (ironRuler)' : 'consensus layer (consensusLayerRB)';
+}
+
+/**
  * 第 1、2 局好人在隊上的票（`leanVoteR12`；站長 12/08「第 1、2 局不能有異常票」）：在隊上投反對是異常票，只有自己這個視角推得一定是紅的人（鐵紅）在隊上才投，
  * 偏紅、「鐵藍沒帶滿」都不是理由。不在隊上本來就是投反對，第 3 局起照 `teamViolates`。
  */
 export function earlyOnTeamViolates(m: MachineState, team: readonly string[], me: string): boolean {
   return team.some((id) => id !== me && m.seats.get(id)?.bin === 'ironRed');
+}
+
+/** 這一張票是不是照 `earlyOnTeamViolates`（`leanVoteR12` 開著、第 1、2 局、自己在隊上）；白話理由（explain.ts）問的是同一句。 */
+export function earlyOnTeamVote(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation): boolean {
+  return (tuning.leanVoteR12 ?? 0) > 0 && (obs.currentRound ?? 1) <= 2 && (obs.proposedTeam ?? []).includes(obs.myPlayerId);
 }
 
 /** 這一隊照五格規則有沒有問題（有鐵紅／偏紅；或有鐵藍沒放、隊上卻有可以換掉的人）。 */
@@ -296,7 +313,7 @@ export function consensusActRB(tuning: Readonly<AgentTuning>, obs: PlayerObserva
     const m = machineOf(tuning, obs, kind);
     const leader = obs.currentLeader ?? last?.leader ?? '';
     const me = obs.myPlayerId;
-    const early = (tuning.leanVoteR12 ?? 0) > 0 && (obs.currentRound ?? 1) <= 2 && team.includes(me);
+    const early = earlyOnTeamVote(tuning, obs);
     const against = (seen: MachineState): boolean => (early ? earlyOnTeamViolates(seen, team, me) : teamViolates(seen, team, leader, me));
     if (against(m)) {
       // 尾家外白優先（站長 2026-12-10 裁定：問「尾家外白成立時，共識層還要不要強制反對」，答「尾家外白優先」）：第 1–4 次提議，

@@ -258,6 +258,8 @@ describe('AgentTuning — flags', () => {
       'goodVouchFollowUp',
       'humanQuestCardRules',
       'infoValue92=0.3',
+      'ironReadBelief=5', // 鐵讀法和後驗同一個方向、只付一次（#678；百科 wiki-66、226）
+      'ironRuler=3', // 五格最多四紅、超前未定只分先後（#678；百科 wiki-50、66）
       'knightCopyAny95=1',
       'knightExactCopy95=1',
       'knightRideGuard94=1',
@@ -267,6 +269,7 @@ describe('AgentTuning — flags', () => {
       'leaderOppVote51Delta=0.05',
       'leaderSelfApprove',
       'leaderSelfApproveOffTeam',
+      'leanVoteR12=1', // 第 1、2 局在隊上只有鐵紅才反對（#678；站長 12/08）
       'loyalFlowLate=7',
       'loyalFlowPick=2',
       'loyalFlowView=51',
@@ -293,6 +296,7 @@ describe('AgentTuning — flags', () => {
       'merlinReuseExact',
       'merlinReuseNorm=3',
       'merlinWithinLoyalRB=0.05', // 2026-12-16 梅林忠臣視角（PERCIVAL_CALIBRATION.md）
+      'missionRole56=1', // 任務牌分有沒有奧伯倫：機器人桌也開（#678）
       'mordredHideR1',
       'mordredSoloApprove=1',
       'mpTailWhite=1',

@@ -1,0 +1,267 @@
+/**
+ * 一把尺（`ironRuler`、`ironReadBelief`、`leanVoteR12`；#678）：五格最多四紅、超前未定只在一樣穩時排後面、鐵讀法和後驗同一個方向而且只付一次、
+ * 第 1、2 局在隊上只有鐵紅才反對。局面是百科影片和站長的例子（只有座位；0 = 10 號位），走騎士在房間裡的整條路徑。
+ */
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_AGENT_TUNING, LEGACY_AGENT_TUNING, parseTuningFlag, type AgentTuning } from '../AgentTuning';
+import { HeuristicAgent } from '../HeuristicAgent';
+import { seatId } from '../benchmark/replayObservation';
+import { withSeededRandom } from '../benchmark/agreement';
+import { bayesOptionsOf, bayesRedShare } from '../belief/BayesBelief';
+import { exposedActs, ironActs, ironReadLogs, IRON_READ, lakeAct, voteAct } from '../belief/ironReads';
+import { seatRedsTogether, beliefViewOf } from '../belief/referencePosterior';
+import { replayRule } from '../explain';
+import { overridesForTable } from '../humanProfile';
+import { answerScenario, buildScenario, observationOf, seatChar, type BuiltScenario, type ScenarioAsk, type ScenarioFixture } from '../scenarios/scenarioSuite';
+import type { AgentAction, PlayerObservation } from '../types';
+import { classOf, consensusSwapLabel, earlyOnTeamViolates, machineOf, teamViolates } from './ConsensusTeam';
+import type { MachineState, SeatState } from './SpectrumMachine';
+
+const SLOW = 180_000;
+const OFF: Partial<AgentTuning> = { ironRuler: 0, ironReadBelief: 0, leanVoteR12: 0 };
+const TABLES: Record<string, AgentTuning> = {
+  bot: DEFAULT_AGENT_TUNING,
+  human: { ...DEFAULT_AGENT_TUNING, ...overridesForTable('avgHuman') },
+  practice: { ...DEFAULT_AGENT_TUNING, ...overridesForTable('avgHuman', { practice: true }) },
+};
+const NAMES = Object.keys(TABLES);
+
+const spot = (roles: string, record: string, ask: ScenarioAsk): BuiltScenario => buildScenario({
+  id: 'ruler', cls: 'ruler', title: '', source: '', roles, record: record.split(',').map((x) => x.trim()), ask, expect: [],
+} as ScenarioFixture);
+const id = (c: string): string => seatId(c === '0' ? 10 : Number(c));
+const ids = (team: string): string[] => [...team].map(id);
+const sent = (b: BuiltScenario, table = 'bot', over: Partial<AgentTuning> = {}): string => [...answerScenario(b, { ...TABLES[table], ...over }, '').team!].sort((x, y) => x - y).map(seatChar).join('');
+const act = (obs: PlayerObservation, tuning: AgentTuning): { agent: HeuristicAgent; action: AgentAction } => withSeededRandom('one-ruler', () => {
+  const agent = new HeuristicAgent(obs.myPlayerId, undefined, undefined, tuning);
+  return { agent, action: agent.act(obs) };
+});
+const ballot = (b: BuiltScenario, tuning: AgentTuning): boolean => {
+  const { action } = act(observationOf(b), tuning);
+  if (action.type !== 'team_vote') throw new Error('expected a vote');
+  return action.vote;
+};
+const red = (b: BuiltScenario, seat: string, over: Partial<AgentTuning> = {}): number =>
+  bayesRedShare(observationOf(b), bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, ownView: 0, ownViewKeep: 0, ...over })).get(id(seat))!;
+const redsOf = (m: MachineState): string[] => [...m.seats.values()].filter((s) => s.bin === 'ironRed' || s.bin === 'leanRed').map((s) => s.id);
+
+/** 158 兩張失敗之後 7 派 3578（帶兩個紅不到的 58）；強制局輪到 0。 */
+const T3B = '123, 234, 345, 456, 158, oxx, 2567, 3578, 2468, 2469';
+/** 234 白了失敗的 158；9 又白了一定有紅的 1258（MF1）／沒有紅可指的 2346（MF1c）。 */
+const MF1 = '158 234+, oox, 1258 9+';
+const MF1C = '158 234+, oox, 2346 9+';
+/** 579 兩張失敗、1590 的隊內白說不出是誰，後來 1260 全藍、0 湖 6 好（O6c）。 */
+const O6C = '147, 269, 370, 458, 579, oxx, 1246, 2347, 1268, 1590, 1260, oooo, 0>6 o, 1236';
+const TEAM = (seat: string): ScenarioAsk => ({ kind: 'team', seat });
+const RECORDS: { roles: string; record: string; seat: string }[] = [
+  { roles: '518764', record: T3B, seat: '0' },
+  { roles: '589412', record: '123, 234, 345, 456, 158, oxx, 2567, 3578, 2468, 2369 14+, oooo, 0>7 o', seat: '0' },
+  { roles: '529046', record: MF1, seat: '3' },
+  { roles: '529046', record: MF1C, seat: '3' },
+  { roles: '574836', record: O6C, seat: '2' },
+  { roles: '589402', record: '136, 247, 358, 469, 567, oox, 1236, 2347, 1280, 3469, 1230, oooo, 0>3 o, 1234 50+, ooox, 3>1 o, 12350 6+, oooox, 1>6 o, 12360, 12367, 12367', seat: '6' },
+  { roles: '531082', record: '268 1+, 260, 389, 168 47+, 259, oox, 1468, 1470, 2680, 1490, 1470, ooxx, 0>5 o, 1238 2-, 2690 78+, oooo, 5>3 o, 26890 3457+, ooooo, 3>7 x', seat: '4' },
+  { roles: '690417', record: '160, 123, 245 3+, 458 3+, 125, ooo, 1256, 1258 7+, 1258 7+, 1259, 2340, ooox, 0>3 x, 1257, 1258, 1360 3-, 2478 27-', seat: '5' },
+  { roles: '458706', record: '147, 260, 356, 479, 590, oox, 5690, 5790 6+, 5890, 3590, 4590, oooo, 0>2 o', seat: '1' },
+];
+
+describe('開關', () => {
+  it('預設 3、5、1；舊表都是 0；鐵讀法沒有位元 2', () => {
+    expect([DEFAULT_AGENT_TUNING.ironRuler, DEFAULT_AGENT_TUNING.ironReadBelief, DEFAULT_AGENT_TUNING.leanVoteR12, DEFAULT_AGENT_TUNING.missionRole56]).toEqual([3, 5, 1, 1]);
+    expect([LEGACY_AGENT_TUNING.ironRuler, LEGACY_AGENT_TUNING.ironReadBelief, LEGACY_AGENT_TUNING.leanVoteR12]).toEqual([0, 0, 0]);
+    expect(parseTuningFlag('ironRuler')).toEqual({ ironRuler: 3 });
+    expect(parseTuningFlag('ironReadBelief')).toEqual({ ironReadBelief: 5 });
+    expect(parseTuningFlag('ironReadBelief=4')).toEqual({ ironReadBelief: 4 });
+    expect(parseTuningFlag('leanVoteR12=0')).toEqual({ leanVoteR12: 0 });
+    for (const bad of ['ironRuler=4', 'ironRuler=1.5', 'ironReadBelief=2', 'ironReadBelief=7', 'leanVoteR12=2', 'leanVoteR12=x']) expect(() => parseTuningFlag(bad)).toThrow();
+  });
+});
+
+describe('`ironRuler` 位元 1：鐵紅加偏紅最多四家', () => {
+  it('每一段紀錄、每一個時刻、三種視角都不超過四紅五藍；關著時同一段紀錄會標到七家', () => {
+    let most = 0;
+    for (const r of RECORDS) {
+      const full = observationOf(spot(r.roles, r.record, TEAM(r.seat)));
+      for (let n = 0; n <= full.voteHistory.length; n++) {
+        const votes = full.voteHistory.slice(0, n);
+        const round = votes.length > 0 ? votes[votes.length - 1].round : 1;
+        const done = n === full.voteHistory.length ? full.questHistory.length : round - 1;
+        const obs: PlayerObservation = { ...full, voteHistory: votes, questHistory: full.questHistory.slice(0, done), questResults: full.questResults.slice(0, done), lakeHistory: (full.lakeHistory ?? []).filter((l) => l.round <= done) };
+        for (const kind of ['loyal', 'merlin'] as const) {
+          const bins = [...machineOf(DEFAULT_AGENT_TUNING, obs, kind).seats.values()].map((s) => s.bin);
+          expect(bins.filter((b) => b === 'ironRed' || b === 'leanRed').length, `${r.record} @${n} ${kind}`).toBeLessThanOrEqual(4);
+          expect(bins.filter((b) => b === 'ironBlue' || b === 'leanBlue').length, `${r.record} @${n} ${kind}`).toBeLessThanOrEqual(5);
+          most = Math.max(most, redsOf(machineOf({ ...DEFAULT_AGENT_TUNING, ...OFF }, obs, kind)).length);
+        }
+      }
+    }
+    expect(most).toBeGreaterThan(4);
+  }, SLOW);
+
+  it('一樣像的一起回中立，不照座位挑一個：座位整個輪轉，標紅的還是同樣的人', () => {
+    const base = observationOf(spot('518764', T3B, TEAM('0')));
+    const only: AgentTuning = { ...DEFAULT_AGENT_TUNING, ...OFF, ironRuler: 1 };
+    const want = redsOf(machineOf(only, base, 'loyal')).sort();
+    const turned = { ...base, allPlayerIds: [...base.allPlayerIds.slice(4), ...base.allPlayerIds.slice(0, 4)], gameId: undefined };
+    expect(redsOf(machineOf(only, turned, 'loyal')).sort()).toEqual(want);
+  }, SLOW);
+});
+
+describe('`ironRuler` 位元 2：超前未定、說不出是誰的偏紅', () => {
+  const seat = (over: Partial<SeatState>): SeatState => ({ id: 'x', bin: 'neutral', ahead: 'ahead', source: 'unverified', red: ['A:x'], blue: [], pRed: 0.4, bits: 5, rejected: [], ...over });
+  it('格子一樣時，超前未定不算比較差；還沒定的拇指照舊排後面', () => {
+    expect(classOf(seat({}))).toBe(classOf(seat({ source: 'rational' })) + 1);
+    expect(classOf(seat({}), true)).toBe(classOf(seat({ source: 'rational' }), true));
+    expect(classOf(seat({ source: 'thumbPending' }), true)).toBe(classOf(seat({ source: 'rational' }), true) + 1);
+    // 鐵紅、偏紅照舊比中立差。
+    expect(classOf(seat({ bin: 'leanRed' }), true)).toBeGreaterThan(classOf(seat({}), true));
+  });
+
+  it('O6c：1、0 只是在說不出是誰的隊上贊成過，後來一起出過全藍的 1260：不再是偏紅，忠臣 2 可以再派 1260', () => {
+    const b = spot('574836', O6C, TEAM('2'));
+    const before = redsOf(machineOf({ ...DEFAULT_AGENT_TUNING, ...OFF }, observationOf(b), 'loyal'));
+    const now = redsOf(machineOf(DEFAULT_AGENT_TUNING, observationOf(b), 'loyal'));
+    for (const s of ids('10')) { expect(before).toContain(s); expect(now).not.toContain(s); }
+    for (const s of ids('59')) expect(now).toContain(s);
+    expect(teamViolates(machineOf(DEFAULT_AGENT_TUNING, observationOf(b), 'loyal'), ids('1260'), id('2'), id('2'))).toBe(false);
+    for (const t of NAMES) expect(sent(b, t), t).toBe('1260');
+  }, SLOW);
+
+  it('換隊的名目照真的理由：格子不對才說照共識，組成本來就對時說一樣穩', () => {
+    const obs = observationOf(spot('518764', T3B, TEAM('0')));
+    expect(consensusSwapLabel(DEFAULT_AGENT_TUNING, obs, { type: 'team_select', teamIds: ids('0578') })).toBe('consensus layer (consensusLayerRB)');
+    const mine = answerScenario(spot('518764', T3B, TEAM('0')), DEFAULT_AGENT_TUNING, '').team!.map((s) => seatId(s));
+    expect(consensusSwapLabel(DEFAULT_AGENT_TUNING, obs, { type: 'team_select', teamIds: mine })).toContain('equally safe');
+  }, SLOW);
+});
+
+describe('`ironReadBelief`：鐵讀法進後驗，同一個動作只付一次', () => {
+  const worlds = [0b01, 0b10];
+  const bitOf = (x: string): number => (x === 'a' ? 1 : x === 'b' ? 2 : 0);
+  const post = { worlds, wts: [0.5, 0.5], bitOf };
+  const odds = (lp: readonly number[] | null): number => { const [x, y] = post.wts.map((w, i) => w * Math.exp(lp?.[i] ?? 0)); return Math.log(x / y); };
+
+  it('後驗已經付過的扣掉，總共剛好是命中率那麼多；付得更多就不動', () => {
+    const one = [{ seat: 'a', act: 'x' }];
+    expect(odds(ironReadLogs(one, [], post, () => null))).toBeCloseTo(IRON_READ.direct, 9);
+    // 已經付 0.5：現在的 0 勝算裡有 0.5 是它，補 1.25 − 0.5。
+    expect(odds(ironReadLogs(one, [], post, () => [0.5, 0]))).toBeCloseTo(IRON_READ.direct - 0.5, 9);
+    expect(ironReadLogs(one, [], post, () => [2, 0])).toBeNull();
+    // 投票表把這個動作讀成好人（負的）：先退回再補。
+    expect(odds(ironReadLogs(one, [], post, () => [-0.3, 0]))).toBeCloseTo(IRON_READ.direct + 0.3, 9);
+  });
+
+  it('確定是紅的人做的事：讓別人變乾淨的拿掉，讓別人變紅的留著', () => {
+    const x = [{ seat: 'z', act: 'x', ids: ['a'] }];
+    expect(ironReadLogs([], x, post, () => [-0.4, 0])).toEqual([0.4, 0]);
+    expect(ironReadLogs([], x, post, () => [0.4, 0])).toBeNull();
+    expect(ironReadLogs([], x, post, () => null)).toBeNull();
+  });
+
+  it('158 兩張失敗之後 7 派 3578：7 明顯變紅、不帶 7、不把 6 說成鐵紅；三種桌都一樣', () => {
+    const b = spot('518764', T3B, TEAM('0'));
+    expect(red(b, '7')).toBeGreaterThan(red(b, '7', { ironReadBelief: 0 }) + 0.15);
+    const m = machineOf(DEFAULT_AGENT_TUNING, observationOf(b), 'loyal');
+    expect(m.seats.get(id('6'))!.bin).not.toBe('ironRed');
+    for (const t of NAMES) expect(sent(b, t), t).not.toMatch(/[578]/);
+  }, SLOW);
+
+  it('9 白了一定有紅的 1258 才變紅；白了指不出紅的 2346 不變（MF1、MF1c）', () => {
+    const bad = spot('529046', MF1, TEAM('3'));
+    const fine = spot('529046', MF1C, TEAM('3'));
+    expect(red(bad, '9')).toBeGreaterThan(red(bad, '9', { ironReadBelief: 0 }) + 0.1);
+    expect(ironActs(observationOf(bad)).map((x) => x.act)).toContain(voteAct(2, 1, id('9')));
+    expect(ironActs(observationOf(fine)).map((x) => x.seat)).not.toContain(id('9'));
+    expect(red(fine, '9')).toBeCloseTo(red(fine, '9', { ironReadBelief: 0 }), 6);
+  }, SLOW);
+
+  it('123 兩張失敗之後 6 又帶兩個：後面三次照常投票，6 還是比沒做過的人紅（W226-3）', () => {
+    const b = spot('127834', '145, 256, 367, 478, 123, oxx, 1267, 4579, 4589', TEAM('9'));
+    for (const other of '4580') expect(red(b, '6')).toBeGreaterThan(red(b, other) + 0.15);
+  }, SLOW);
+
+  it('檢查鐵讀法搭不搭得上的後驗不先照它算過；紅方座位不讀', () => {
+    const obs = observationOf(spot('518764', T3B, TEAM('0')));
+    const eyes = beliefViewOf(obs, false);
+    const share = bayesRedShare(eyes, bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, ownView: 0, ownViewKeep: 0, ironReadBelief: 0 })).get(id('7'))!;
+    expect(seatRedsTogether(eyes, [id('7')])).toBeCloseTo(share, 9);
+    const evil: PlayerObservation = { ...obs, myPlayerId: id('5'), myRole: 'assassin', myTeam: 'evil', seatTeam: 'evil', knownEvils: ids('18') };
+    const at = (n: number): number[] => [...bayesRedShare(evil, bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, ironReadBelief: n })).values()];
+    expect(at(5)).toEqual(at(0));
+  }, SLOW);
+
+  it('推得出是紅的之後才算：之前的派票、投票不動，之後的湖、外白、派隊才拿掉', () => {
+    // 236 三張失敗：三個人都確定是紅的；第 1 局的動作在那之前。
+    const obs = observationOf(spot('236478', '145, 257, 367, 478, 236, xxx, 1267, 2478, 1389, 1490, 2356, ooxx, 0>5 o', TEAM('1')));
+    const acts = exposedActs(obs, ids('236'));
+    expect(acts.length).toBeGreaterThan(0);
+    expect(acts.every((x) => !x.act.startsWith('1-'))).toBe(true);
+    expect(lakeAct(2, id('0'))).toBe(`L2:${id('0')}`);
+  });
+});
+
+describe('`leanVoteR12`：第 1、2 局在隊上，只有鐵紅才反對（站長 12/08「第 1、2 局不能有異常票」）', () => {
+  const vote = (seat: string, team: string): ScenarioAsk => ({ kind: 'vote', seat, team });
+  const LEAN = spot('517863', '123, 234, 345, 456, 158, oxx', vote('2', '1267'));
+  it('158 兩張失敗，6 派 1267：忠臣 2 看 1 只是偏紅 → 贊成；關著時會反對', () => {
+    const obs = observationOf(LEAN);
+    expect(machineOf(DEFAULT_AGENT_TUNING, obs, 'loyal').seats.get(id('1'))!.bin).toBe('leanRed');
+    for (const t of NAMES) expect(ballot(LEAN, TABLES[t]), t).toBe(true);
+    expect(ballot(LEAN, { ...DEFAULT_AGENT_TUNING, leanVoteR12: 0 })).toBe(false);
+  }, SLOW);
+
+  it('670 一張失敗，6 派 6890：忠臣 0 在隊上 → 贊成', () => {
+    for (const t of NAMES) expect(ballot(spot('712345', '123, 234, 345, 456, 670, oox', vote('0', '6890')), TABLES[t]), t).toBe(true);
+  }, SLOW);
+
+  it('隊上有一定是紅的人（123 三張失敗的 1）：在隊上照舊反對；不在隊上照舊反對', () => {
+    const sure = spot('123478', '145, 256, 367, 478, 123, xxx', vote('5', '1256'));
+    expect(earlyOnTeamViolates(machineOf(DEFAULT_AGENT_TUNING, observationOf(sure), 'loyal'), ids('1256'), id('5'))).toBe(true);
+    for (const t of NAMES) {
+      expect(ballot(sure, TABLES[t]), t).toBe(false);
+      expect(ballot(spot('517863', '123, 234, 345, 456, 158, oxx', vote('4', '1267')), TABLES[t]), t).toBe(false);
+    }
+  }, SLOW);
+
+  it('派西、梅林坐在同一個位置也一樣：偏紅、拇指、看得到的紅都不是第 2 局內黑的理由', () => {
+    const R = '123, 234, 345, 456, 158, oxx';
+    // 派西 2：拇指 1、6 都在隊上；梅林 2：看得到隊上的 1 是紅的。
+    const percival = spot('518726', R, vote('2', '1267'));
+    const merlin = spot('518732', R, vote('2', '1267'));
+    expect(observationOf(percival).myRole).toBe('percival');
+    expect(observationOf(merlin).myRole).toBe('merlin');
+    for (const t of NAMES) { expect(ballot(percival, TABLES[t]), `派西 ${t}`).toBe(true); expect(ballot(merlin, TABLES[t]), `梅林 ${t}`).toBe(true); }
+  }, SLOW);
+
+  it('第 3 局起不變：偏紅的人在隊上照 `teamViolates`', () => {
+    const m = machineOf(DEFAULT_AGENT_TUNING, observationOf(LEAN), 'loyal');
+    expect(teamViolates(m, ids('1267'), id('6'), id('2'))).toBe(true);
+    expect(earlyOnTeamViolates(m, ids('1267'), id('2'))).toBe(false);
+  }, SLOW);
+});
+
+describe('白話理由和真的走的那一步一樣', () => {
+  const SPOTS: BuiltScenario[] = [
+    ...RECORDS.map((r) => spot(r.roles, r.record, TEAM(r.seat))),
+    spot('517863', '123, 234, 345, 456, 158, oxx', { kind: 'vote', seat: '2', team: '1267' }),
+    spot('123478', '145, 256, 367, 478, 123, xxx', { kind: 'vote', seat: '5', team: '1256' }),
+    spot('574836', `${O6C}, 1269`, { kind: 'vote', seat: '2', team: '1260' }),
+  ];
+  it.each(NAMES)('%s：重播對得上，理由沒有機率的話', (t) => {
+    for (const b of SPOTS) {
+      const obs = observationOf(b);
+      const { agent, action } = act(obs, TABLES[t]);
+      const r = replayRule(obs, agent, action);
+      const label = `${t} ${JSON.stringify(action)} ${r?.rule}`;
+      expect(r?.mismatch, label).toBe(false);
+      expect(r?.plain ?? '', label).not.toMatch(/機率|機會|幾成|%|姆指|我/);
+    }
+  }, SLOW);
+
+  it('第 2 局隊上有鐵紅：說的是確定的那個人，不提偏紅', () => {
+    const obs = observationOf(spot('123478', '145, 256, 367, 478, 123, xxx', { kind: 'vote', seat: '5', team: '1256' }));
+    const { agent, action } = act(obs, DEFAULT_AGENT_TUNING);
+    expect(action).toMatchObject({ type: 'team_vote', vote: false });
+    expect(replayRule(obs, agent, action)?.plain ?? '').not.toContain('比較像紅方的是');
+  }, SLOW);
+});
