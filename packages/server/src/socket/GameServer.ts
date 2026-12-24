@@ -3227,6 +3227,7 @@ export class GameServer implements LiveSnapshotHost {
       failCount:     r.failCount,
       questResults:  r.questResults as ('success' | 'fail')[],
       gamePhase,
+      ...(r.state === 'lady_of_the_lake' ? { atLake: true as const } : {}),
       voteHistory:   r.voteHistory,
       questHistory:  r.questHistory,
       proposedTeam:  r.questTeam,

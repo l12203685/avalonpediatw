@@ -863,6 +863,13 @@ export function plainMissionsOn(obs: PlayerObservation, team: readonly string[])
   return rows.join('，');
 }
 
+/** 派西本來會派的是拇指自己的名單，先拿掉才換成 `now`（`percivalStance` 的不照抄）；後面又被別的一步換掉時，接在那一步的理由前面。 */
+export function plainCopyBan(obs: PlayerObservation, copied: { team: readonly string[]; thumb: string }, now: readonly string[]): string {
+  const { team, thumb } = copied;
+  const exact = (obs.voteHistory ?? []).some((v) => v.leader === thumb && v.team.length === team.length && team.every((id) => v.team.includes(id)));
+  return `照兩個世界挑，本來會派 ${plainSeats(obs, team)}，那是拇指 ${plainSeat(obs, thumb)}${exact ? '自己派過、還沒成功的隊' : '派過、還沒成功的隊，只是把他換成自己'}，照抄等於替他背書，所以先換成 ${plainSeats(obs, now)}`;
+}
+
 /** 最後一步把隊換成比較穩的那一隊（`teamFloor`，TeamFloor.ts）：這一局怕什麼 → 為什麼不派原本那一隊。 */
 export function plainTeamFloor(obs: PlayerObservation, s: TeamFloorSwap): string {
   const to = plainSeats(obs, s.to);
@@ -884,6 +891,11 @@ export function plainTeamFloor(obs: PlayerObservation, s: TeamFloorSwap): string
   // 只看會不會過，兩隊沒有差到下限：換隊是因為原本那隊帶了還分不清的拇指，不能說它明顯危險。
   if (s.thumbCost) {
     const off = (obs.knownWizards ?? []).filter((id) => s.from.includes(id) && !s.to.includes(id));
+    // 兩隊帶同一根拇指：差在新的那一隊整隊留著他上過、沒有失敗牌的任務隊，帶他有公開理由（PercivalFlowLead `cleanRunWith`）。
+    const both = (obs.knownWizards ?? []).filter((id) => s.from.includes(id) && s.to.includes(id));
+    const run = off.length > 0 ? undefined : (obs.questHistory ?? []).find((q) => !missionFailed(q) && !((q.failCount ?? 0) > 0)
+      && q.team.some((id) => both.includes(id)) && q.team.every((id) => s.to.includes(id)) && !q.team.every((id) => s.from.includes(id)));
+    if (run) return `把任務結果、派隊、投票一起看，${to} 和原本想的 ${from} 差不多穩。兩隊都帶拇指 ${plainSeats(obs, both.filter((id) => run.team.includes(id)))}，但 ${to} 整隊留著第 ${run.round} 局成功的 ${plainSeats(obs, run.team)}，看起來只是照派成功的隊，梅林比較藏得住，所以改派 ${to}${missions ? `：${missions}` : ''}`;
     return `把任務結果、派隊、投票一起看，${to} 和原本想的 ${from} 差不多穩，${off.length > 0 ? `不用帶${s.thumbCost === 'unsure' ? '還分不清的' : ''}拇指 ${plainSeats(obs, off)}` : '拇指的風險比較小'}，梅林比較藏得住，所以改派 ${to}${missions ? `：${missions}` : ''}`;
   }
   return `${fear}。把任務結果、派隊、投票一起看，原本想的 ${from} 比 ${to} 明顯危險，所以改派 ${to}${missions ? `：${missions}` : ''}${thumb.length > 0 ? `；拇指 ${plainSeats(obs, thumb)} ${s.stake.fear === 'oneRed' ? '也帶上，這一局先求過任務，再想怎麼藏梅林' : '已經確定是好人，可以帶'}` : ''}`;

@@ -285,7 +285,7 @@ async function act(c: Conn, uuid: string, seat: PlaySeat, g: AgcGame, d: AgcDeci
     }
     case 'lakeTarget': {
       const valid = lakeTargetsAgc(g, seat.me.id);
-      const o = seat.obs(g, 'team_select');
+      const o = seat.obs(g, 'team_select', { atLake: true });
       const a = safe(() => seat.agent.pickLakeTarget(o, valid), valid[0]);
       const pick = valid.includes(a.v) ? a.v : valid[0];
       if (!retry) seat.note({ kind: 'lake', targetId: pick, eligible: valid }, o, g, a.src);
@@ -306,7 +306,7 @@ async function act(c: Conn, uuid: string, seat: PlaySeat, g: AgcGame, d: AgcDeci
       const actual = loyalty === 'evil' || loyalty === 'good' ? loyalty : null;
       if (!actual || target <= 0) { seat.acted.delete(key); return; }
       seat.lake = { targetId: sidOfSeat(target), result: actual };
-      const o = seat.obs(g, 'team_select');
+      const o = seat.obs(g, 'team_select', { atLake: true });
       const a = safe(() => seat.agent.declareLake(o, sidOfSeat(target), actual), actual);
       // 網站一定要宣告（不能不說）：AI 選不宣告時照實說
       const claim = a.v ?? actual;

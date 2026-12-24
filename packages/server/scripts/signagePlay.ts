@@ -198,7 +198,7 @@ async function act(bot: Bot, s: Snap, log: (m: string) => void): Promise<void> {
   if (m.can_lake_to) {
     const valid = validLakeTargets(s);
     await sync();
-    const target = t.agent.pickLakeTarget(t.obs(s, 'team_select'), valid);
+    const target = t.agent.pickLakeTarget(t.obs(s, 'team_select', { atLake: true }), valid);
     log(`${bot.label} 湖 ${target.slice(1)}`);
     await invoke(bot.page, 'Touch', Number(target.slice(1))); later(); return;
   }
@@ -210,7 +210,7 @@ async function act(bot: Bot, s: Snap, log: (m: string) => void): Promise<void> {
       if (!seen) return; // 還沒看到結果
       t.declaredLakes.add(mine);
       await sync();
-      const claim = t.agent.declareLake(t.obs(s, 'team_select'), seen.targetId, seen.result);
+      const claim = t.agent.declareLake(t.obs(s, 'team_select', { atLake: true }), seen.targetId, seen.result);
       log(`${bot.label} 湖宣告 ${claim ?? '不宣告'}`);
       if (claim) await invoke(bot.page, 'LakeResult', claim === 'good');
       later(); return;

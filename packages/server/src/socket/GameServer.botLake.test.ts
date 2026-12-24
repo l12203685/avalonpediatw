@@ -26,6 +26,10 @@ import { RandomAgent } from '../ai/RandomAgent';
 import { DEFAULT_AGENT_TUNING, LEGACY_AGENT_TUNING } from '../ai/AgentTuning';
 import type { AvalonAgent, PlayerObservation } from '../ai/types';
 import type { GameEngine } from '../game/GameEngine';
+import { bayesOptionsOf, bayesWorlds } from '../ai/belief/BayesBelief';
+import { pickingTeam } from '../ai/belief/flowRead1210';
+import { withSeededRandom } from '../ai/benchmark/agreement';
+import { buildScenario, observationOf } from '../ai/scenarios/scenarioSuite';
 
 const EVIL: Role[] = ['assassin', 'morgana', 'mordred', 'oberon'];
 
@@ -295,5 +299,53 @@ describe('GameServer bot lake — fallback to the pre-2026-10-13 behaviour', () 
     const room2 = makeRoom();
     room2.players.p7 = { ...room2.players.p7, team: null } as unknown as Player;
     expect(server.decideBotLakeClaim(room2, 'p1', 'p7', ENGINE)).toBeNull();
+  });
+});
+
+/** 輪到派西湖：[角色（刺娜德奧派梅）, 牌譜]。前四個：湖也讀隊長視角減半（位元 4）時會換一家湖。 */
+const PERCIVAL_LAKES = [
+  ['135609', '138, 257, 369, 460, 350, ooo, 3560, 3570, 3580, 3590, 3560, ooox'],
+  ['456102', '170, 259, 359, 470, 350, oox, 1468, 1790, 7890, 1890, 5780, ooox'],
+  ['261405', '158, 268, 369, 478, 158, oox, 4679, 4678, 4678, 3679, 6790, ooox'],
+  ['478605', '137, 237, 358, 345, 358, oox, 3467, 3467, 3678 3-, 3679, 3470, ooox'],
+  // 第 3 局之後，被 0 家湖過的派西拿湖：拇指派過兩次隊，位元 1 在挑隊時會動到份量。
+  ['527643', '149, 278, 367, 478, 350, ooo, 3560, 3570, 3580, 3590, 3560, ooxx, 0>4 o, 1478 6+ 4-, 2348 6+ 4-, 3479 6+ 49-, 4789 6+, 4579, ooox'],
+  ['104952', '125, 279, 349, 467, 567, ooo, 2567, 2567, 5678, 5679, 5670, ooox, 0>5 x, 1567 5-, 2467, 3567 5-, 4567 5-, 2567, oooo'],
+] as const;
+
+describe('派西的湖：拇指自己的動作、隊長視角減半（percivalWorldRead 位元 1、4）不讀，挑隊照讀', () => {
+  /** 正式對局的房間：任務剛開完、輪到派西湖（`next` = 進到下一局、換派西當隊長）。 */
+  const live = (roles: string, record: string, next = false): PlayerObservation => {
+    const b = buildScenario({ id: 't', cls: 'percival', title: '', source: '', roles, record: record.split(', '), ask: { kind: 'lakeTarget' }, expect: [] } as never);
+    const o = observationOf(b);
+    const round = o.questHistory.length;
+    const players = Object.fromEntries(o.allPlayerIds.map((id, i) => [id, player(id, b.game.seatRoles[i] as Role)]));
+    const room = makeRoom({ players, currentRound: next ? round + 1 : round, state: next ? 'voting' : 'lady_of_the_lake', questResults: o.questResults, questHistory: o.questHistory, voteHistory: o.voteHistory, ladyOfTheLakeHolder: o.myPlayerId, ladyOfTheLakeUsed: [o.myPlayerId],
+      ladyOfTheLakeHistory: (o.lakeHistory ?? []).map((l) => ({ round: l.round, holderId: l.holderId, targetId: l.targetId, result: 'good', declared: true, declaredClaim: l.declaredClaim })) } as Partial<Room>);
+    const server = makeServer() as unknown as { buildBotObservation(r: Room, id: string, e: GameEngine, phase: string): PlayerObservation };
+    const engine = { getCurrentLeaderId: () => o.myPlayerId } as unknown as GameEngine;
+    return { ...server.buildBotObservation(room, o.myPlayerId, engine, 'team_select'), gameId: `lake-${roles}` };
+  };
+  const tuningOf = (bits: number) => ({ ...DEFAULT_AGENT_TUNING, percivalWorldRead: bits });
+  const wts = (o: PlayerObservation, bits: number): number[] => [...bayesWorlds(o, bayesOptionsOf(tuningOf(bits))).wts];
+
+  it.each(PERCIVAL_LAKES)('%s %s', (roles, record) => {
+    const lake = live(roles, record);
+    const lead = live(roles, record, true);
+    expect([lake.myRole, lake.lakeHistory?.length]).toEqual(['percival', record.includes('>') ? 1 : 0]);
+    expect([lake.gamePhase, pickingTeam(lake), pickingTeam(lead)]).toEqual(['team_select', false, true]);
+    const pick = (bits: number): string => withSeededRandom('s', () => new HeuristicAgent(lake.myPlayerId, undefined, undefined, tuningOf(bits)).pickLakeTarget(lake, lake.allPlayerIds.filter((id) => id !== lake.myPlayerId)));
+    // 先問挑隊、再問湖：共用的後驗要分得開。
+    const leadRead = wts(lead, 7);
+    for (const bits of [3, 6, 2]) {
+      expect(wts(lake, 7), `湖 7 對 ${bits}`).toEqual(wts(lake, bits));
+      expect(pick(7), `湖誰 7 對 ${bits}`).toBe(pick(bits));
+    }
+    expect(leadRead).not.toEqual(wts(lead, 2));
+  });
+
+  it('挑隊時各自有作用：位元 4（第 2 局之後）、位元 1（第 3 局之後）', () => {
+    for (const [roles, record] of PERCIVAL_LAKES.slice(0, 4)) { const lead = live(roles, record, true); expect(wts(lead, 7), roles).not.toEqual(wts(lead, 3)); }
+    for (const [roles, record] of PERCIVAL_LAKES.slice(4)) { const lead = live(roles, record, true); expect(wts(lead, 7), roles).not.toEqual(wts(lead, 6)); }
   });
 });
