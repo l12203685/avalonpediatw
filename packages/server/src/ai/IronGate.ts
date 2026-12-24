@@ -127,8 +127,11 @@ export function surelyPasses(obs: PlayerObservation, team: readonly string[]): b
   return worlds.length > 0 && worlds.every((w) => own.idsOf(w & mask).length < need);
 }
 
-/** 換隊時每一個候選隊都要過的檢查（鐵邏輯＋表壞認定規則＋藍方自己的閘門）；同一份給 `ironFixTeam` 與 `ironAnyCompliantTeam`。 */
-function teamChecker(obs: PlayerObservation, view: IronView): (t: readonly string[]) => boolean {
+/**
+ * 換隊時每一個候選隊都要過的檢查（鐵邏輯＋表壞認定規則＋藍方自己的閘門）；同一份給 `ironFixTeam` 與 `ironAnyCompliantTeam`。
+ * `from` = 原本的隊：紅方兩勝、藍方原本的隊自己證明一定會過時，換上的隊也要證明一定會過（派錯一次就輸，wiki-207）；一支都沒有 → 照原本的（私人的真相優先）。
+ */
+function teamChecker(obs: PlayerObservation, view: IronView, from: readonly string[] = []): (t: readonly string[]) => boolean {
   const me = obs.myPlayerId;
   const good = campOf(obs) === 'good';
   const own = good ? buildCertainty(obs) : null;
@@ -137,7 +140,9 @@ function teamChecker(obs: PlayerObservation, view: IronView): (t: readonly strin
   const forced = (obs.failCount ?? 0) >= 4;
   const round = obs.currentRound ?? 1;
   const obsOn = !forced && pub.worlds('L1*').length > 0 && !pub.isCertRed(me);
+  const mustPass = good && from.length > 0 && (obs.questResults ?? []).filter((r) => r === 'fail').length >= 2 && surelyPasses(obs, from);
   return (t) => {
+    if (mustPass && !surelyPasses(obs, t)) return false;
     if (ironTeamBreach(obs, t, view).length > 0) return false;
     if (obsOn && observerTeamBreach(obs, t, pub) !== null) return false;
     if (own) {
@@ -191,7 +196,7 @@ export function ironFixTeam(obs: PlayerObservation, team: readonly string[], fir
   const orig = new Set(team);
   const knownRedsIn = (t: readonly string[]): number => t.filter((id) => id === me || obs.knownEvils.includes(id)).length;
   const origReds = knownRedsIn(team);
-  const ok = teamChecker(obs, view);
+  const ok = teamChecker(obs, view, team);
   const fails = failsRequiredOf(obs, round);
   const search = (keep: ((t: readonly string[]) => boolean) | null): Repair | null => {
     let best: Repair | null = null;
@@ -224,11 +229,11 @@ export function ironFixTeam(obs: PlayerObservation, team: readonly string[], fir
 
 /**
  * 有沒有任何一隊（同樣人數；`withMe` 時要有自己）同時過鐵邏輯與自己的閘門（同 `ironFixTeam` 的候選條件）。
- * 沒有 = 不變量與量測的「沒有任何一隊」例外（鐵邏輯和自己的私人資訊衝突，或根本沒有不違反的隊）。
+ * 沒有 = 不變量與量測的「沒有任何一隊」例外（鐵邏輯和自己的私人資訊衝突，或根本沒有不違反的隊）。`from` = 送出的隊（同 `teamChecker`）。
  */
-export function ironAnyCompliantTeam(obs: PlayerObservation, size: number, withMe: boolean, view: IronView = ironViewNow(obs)): boolean {
+export function ironAnyCompliantTeam(obs: PlayerObservation, size: number, withMe: boolean, view: IronView = ironViewNow(obs), from: readonly string[] = []): boolean {
   const me = obs.myPlayerId;
-  const ok = teamChecker(obs, view);
+  const ok = teamChecker(obs, view, from);
   return combos(obs.allPlayerIds, size).some((t) => (!withMe || t.includes(me)) && ok(t));
 }
 
