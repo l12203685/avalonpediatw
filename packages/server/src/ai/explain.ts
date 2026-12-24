@@ -57,7 +57,7 @@ import { merlinPickFacts } from './redAssassinTalk';
 import { adjustedProbabilities, doomedTierCandidates, tierCandidates, visibleRedEvidence } from './assassin/VisibleRedProposals';
 import {
   type PlainKind, type PlainReason, type SeatWhy, plainActionTxt, plainAlliesOn, plainDoubtOn, plainKnow, plainMismatch, plainMissionsOn, plainMostSuspected, plainReadMerlin, plainReadRed, plainRuleText,
-  plainScored, plainSeat, plainSeatFacts, plainSeats, plainSecondProposal, plainTeamCompare, plainTeamFloor, plainTeamSteps, readBasis, seesAllies, teamStepLabels, unknownTeamSteps,
+  plainCopyBan, plainScored, plainSeat, plainSeatFacts, plainSeats, plainSecondProposal, plainTeamCompare, plainTeamFloor, plainTeamSteps, readBasis, seesAllies, teamStepLabels, unknownTeamSteps,
   voteKindTxt,
 } from './explainPlain';
 import { BayesEvidence, certaintyDrivers, driversSuffice, eventZh, type EvidenceEvent } from './explainEvidence';
@@ -630,9 +630,12 @@ function explainTeamFloor(obs: PlayerObservation, tuning: AgentTuning, engine: A
   if (!swap) return null;
   const sent: AgentAction = { type: 'team_select', teamIds: swap.to };
   const final = ironFinal(obs, sent);
-  const rule = `最後送出的隊不能比自己算得最穩的隊差太多（teamFloor）：${{ proven: '自己確定全好的隊一定派', passes: '紅方兩勝的第 4 局，派自己確定最多一個壞人的隊', follow: '強制局差不多穩時，照帶過自己、沒被推翻的隊', floor: '原本的隊差太多，換成最穩的隊' }[swap.why]}`;
-  if (!sameAction(final, sent)) return { rule: `${rule}；鐵邏輯檢查再換：${ironExplain(obs, final)}`, mismatch: !sameAction(final, real), plain: ironPlain(obs, final) };
-  return { rule, mismatch: !sameAction(sent, real), derived: true, plain: plainTeamFloor(obs, swap) };
+  // 這一步之前，派西已經因為不照抄拇指換過一次隊：兩次都要說。
+  const pick = obs.myRole === 'percival' && percivalFlowLeadRoute(tuning, obs) === 'worlds' ? percivalFlowPick(tuning, obs) : null;
+  const ban = pick?.copied && sameAction({ type: 'team_select', teamIds: pick.team }, { type: 'team_select', teamIds: swap.from }) ? plainCopyBan(obs, pick.copied, swap.from) : '';
+  const rule = `${ban ? `${ban}；` : ''}最後送出的隊不能比自己算得最穩的隊差太多（teamFloor）：${{ proven: '自己確定全好的隊一定派', passes: '紅方兩勝的第 4 局，派自己確定最多一個壞人的隊', follow: '強制局差不多穩時，照帶過自己、沒被推翻的隊', floor: '原本的隊差太多，換成最穩的隊' }[swap.why]}`;
+  if (!sameAction(final, sent)) return { rule: `${rule}；鐵邏輯檢查再換：${ironExplain(obs, final)}`, mismatch: !sameAction(final, real), plain: `${ban ? `${ban}；再換成比較穩的 ${plainSeats(obs, swap.to)}。` : ''}${ironPlain(obs, final)}` };
+  return { rule, mismatch: !sameAction(sent, real), derived: true, plain: `${ban ? `${ban}。` : ''}${plainTeamFloor(obs, swap)}` };
 }
 
 /** 派隊和湖一起想、真的換了隊時的理由；沒換 = null（照原本的理由說）。 */

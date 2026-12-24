@@ -39,7 +39,7 @@ export type RecordPart = FactsPart & Pick<PlayerObservation, 'voteHistory'> & Pa
 const VIEWER_FIELDS: Readonly<Record<Exclude<keyof PlayerObservation, keyof RecordPart>, true>> = {
   myPlayerId: true, myRole: true, myTeam: true, knownEvils: true, knownWizards: true, questTeamSizes: true, allEvilIds: true, allEvilRoles: true,
   publicLoyalView: true, loyalVoteView: true, redLoyalView: true, seatTeam: true, goLikeOwnViewFc: true, currentRound: true, currentLeader: true, failCount: true,
-  gamePhase: true, proposedTeam: true, myLakeResults: true, lobbyRoles: true, gameId: true, lakeStart: true,
+  gamePhase: true, atLake: true, proposedTeam: true, myLakeResults: true, lobbyRoles: true, gameId: true, lakeStart: true,
 };
 const VIEWER_KEYS = Object.keys(VIEWER_FIELDS) as (keyof typeof VIEWER_FIELDS)[];
 const TABLE_KEYS: ReadonlySet<string> = new Set<keyof PlayerObservation>(['currentLeader', 'proposedTeam', 'failCount']);
