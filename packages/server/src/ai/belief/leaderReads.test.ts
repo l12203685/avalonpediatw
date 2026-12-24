@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_AGENT_TUNING, LEGACY_AGENT_TUNING, parseTuningFlag } from '../AgentTuning';
-import { explainsSeat, flowItemZh } from '../explainFlow';
+import { explainsSeat, flowItemZh, flowTailZh } from '../explainFlow';
 import { overridesForTable, tuningForOpponent } from '../humanProfile';
 import { proposalReads50 } from '../Round50';
 import { answerScenario, buildScenario, observationOf, type ScenarioFixture } from '../scenarios/scenarioSuite';
@@ -214,20 +214,17 @@ describe('位元 4：接力的一群人（〈忠臣〉270／230／234 → 2370�
       for (const seed of ['', 's1', 's2']) expect(answerScenario(built, t, seed).team).toEqual([1, 4, 5]);
     }
   });
-  it('理由只講那位隊長真的帶了的人（189／257／347／149：4 剛把 7 換掉）', () => {
+  it('理由說的是真的：講到的每一位都有兩位以上別的隊長帶過；不說是最後那位隊長帶的（189／257／347／149：4 剛把 7 換掉）', () => {
     expect(of(read(obsOf('670283', ['189', '257', '347', '149']), LEADER_READS_RELAY), 'relay')).toEqual([]);
     let n = 0;
     for (const [roles, rec, me] of [['849571', ['148', '270', '230', '234'], '5'], ['389142', V24D, '5'], ['513486', V24A, '0'], ['309864', ['146', '267', '367', '470'], '5']] as [string, string[], string][]) {
       const obs = obsOf(roles, rec, me);
       for (const x of of(read(obs, LEADER_READS_RELAY), 'relay')) {
-        const v = obs.voteHistory.find((q) => `${q.round}-${q.attempt}:${q.leader}` === x.act)!;
-        const said = [...flowItemZh(obs, x, -1)!.text.split('，')[0].matchAll(/(\d)家/g)].map((m) => P(m[1]));
+        const zh = flowItemZh(obs, x, -1)!;
+        expect(flowTailZh(zh)).toBe(`——${zh.whole}`);
+        const said = [...zh.text.matchAll(/(\d)家/g)].map((m) => P(m[1]));
         expect(said).toContain(x.a);
-        for (const y of said) {
-          expect(v.team, x.why).toContain(y);
-          expect(y).not.toBe(v.leader);
-          expect(obs.voteHistory.some((q) => q.round === v.round && q.attempt < v.attempt && q.leader !== y && q.leader !== me && q.team.includes(y)), x.why).toBe(true);
-        }
+        for (const y of said) expect(new Set(obs.voteHistory.filter((q) => q.round === x.round && q.leader !== y && q.leader !== me && q.team.includes(y)).map((q) => q.leader)).size, x.why).toBeGreaterThan(1);
         n++;
       }
     }

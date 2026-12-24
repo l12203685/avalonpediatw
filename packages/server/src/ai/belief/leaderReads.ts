@@ -191,10 +191,11 @@ export function leaderReadItems(obs: PlayerObservation, bits: number, reads?: re
 
   // 3. 接力的一群人。
   if (on(LEADER_READS_RELAY)) {
-    // 每個人掛在最後一位帶他的隊長那一次提議上，理由也只講那位隊長真的帶了的人。
-    for (const g of relayGroups(obs, (v, x) => copied.has(`${tagOf(v)}:${v.leader}|${x}`))) for (const [x, v] of g.last) {
-      const here = g.members.filter((y) => g.last.get(y) === v);
-      add(v, 'relay', { a: x, mode: 'red', w: -1 / g.members.length }, `也帶了 ${names(here)}，前面的隊長已經有自己的理由帶過：好幾個人各自都帶到的人，壞人比較少`);
+    // 一群人是一件事，整群掛在看出來的那一次提議上（只算一份）。那位隊長不一定每個人都帶，所以理由講「誰被好幾位隊長帶過」，不說是他帶的。
+    const seatZh = (id: string): string => `${(obs.allPlayerIds.indexOf(id) + 1) % 10}家`;
+    for (const g of relayGroups(obs, (v, x) => copied.has(`${tagOf(v)}:${v.leader}|${x}`))) {
+      const text = (seat: (id: string) => string): string => `${g.members.map(seat).join('、')} 都有兩位以上的隊長各自帶過：不是一個人的看法，壞人比較少`;
+      for (const x of g.members) add(g.last, 'relay', { a: x, mode: 'red', w: -1 / g.members.length, plain: text(seatZh) }, text((id) => id));
     }
   }
   return out;

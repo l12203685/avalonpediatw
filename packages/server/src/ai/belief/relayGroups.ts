@@ -14,8 +14,8 @@ export interface RelayGroup {
   members: string[];
   /** 各自派隊的隊長（照時間）。 */
   leaders: string[];
-  /** 每個人最後一次被別人帶到的那一次提議（帶他的一定在這一隊上，而且前面已經有別的隊長帶過他）。 */
-  last: ReadonlyMap<string, VoteRecord>;
+  /** 看出這群人的那一次提議：最後一位帶到其中任何一個人的隊長（他不一定每個人都帶，所以理由不能寫成「他帶了這群人」）。 */
+  last: VoteRecord;
 }
 
 /** 至少要幾位隊長各自派過隊，才看得出「一群人」。 */
@@ -44,17 +44,15 @@ export function relayGroups(obs: PlayerObservation, copied: (v: VoteRecord, x: s
     // 坐過有 x 的隊（誰派的都算，他就在上面），自己派卻不帶 x 的隊長。
     const dropped = (x: string): number => new Set(vs.filter((v, i) => v.leader !== me && v.leader !== x && !v.team.includes(x)
       && vs.slice(0, i).some((q) => q.team.includes(x) && q.team.includes(v.leader))).map((v) => v.leader)).size;
-    const last = new Map<string, VoteRecord>();
     const members = obs.allPlayerIds.filter((x) => {
       if (x === me || backed.has(x) || tainted.has(x)) return false;
       const by = own.filter((v) => v.leader !== x && v.team.includes(x) && (led.has(x) || !copied(v, x)));
       const mutual = by.filter((v) => own.some((q) => q.leader === x && q.team.includes(v.leader))).length;
-      if (by.length - mutual / 2 - dropped(x) < 2) return false;
-      last.set(x, by[by.length - 1]);
-      return true;
+      return by.length - mutual / 2 - dropped(x) >= 2;
     });
     // 一個人不成一群。
     if (members.length < 2) continue;
+    const last = own.filter((v) => members.some((x) => x !== v.leader && v.team.includes(x))).pop()!;
     out.push({ round, members, leaders: own.map((v) => v.leader), last });
   }
   return out;
