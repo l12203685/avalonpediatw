@@ -1982,9 +1982,10 @@ function makeBayesOptions(t0: Readonly<Partial<AgentTuning>>): BayesOptions {
     ...((t.recursiveRead92 ?? 0) > 0 ? { recursiveRead92: t.recursiveRead92 } : {}),
     ...((t.r1HideBelief92 ?? 0) > 0 ? { r1HideBelief92: t.r1HideBelief92 } : {}),
     ...(ml90Cfg(t) ? { ml90: ml90Cfg(t) } : {}),
-    // 2026-12-10 `flowRead1210`（位元 = 資訊流各項的階段：1 挑隊、2 投票）／`percivalMerlinInfo`（自己的階段：挑隊；2026-12-11 審查 #1 拆開）。
+    // 2026-12-10 `flowRead1210`（位元 = 資訊流各項的階段：1 挑隊、2 投票）／`percivalMerlinInfo`（自己的階段：只有挑隊；2026-12-11 審查 #1 拆開）。
+    // `percivalWorldRead` 位元 1（`acts`）只改讀法、不加階段：投票也讀時，派西第 3 局改投贊成的隊 74% 有紅（#710）。
     ...((t.flowRead1210 ?? 0) > 0 || (t.percivalMerlinInfo ?? 0) > 0
-      ? { flowRead: { termPhases: Math.max(0, Math.round(t.flowRead1210 ?? 0)), merlinPhases: (t.percivalMerlinInfo ?? 0) > 0 ? (worldRead & 1 ? 3 : 1) : 0, ...(worldRead & 1 ? { acts: true } : {}) } } : {}),
+      ? { flowRead: { termPhases: Math.max(0, Math.round(t.flowRead1210 ?? 0)), merlinPhases: (t.percivalMerlinInfo ?? 0) > 0 ? 1 : 0, ...(worldRead & 1 ? { acts: true } : {}) } } : {}),
     // 2026-12-24 派西的兩個拇指世界（#678）：`percivalWorldRead`（位元 1 拇指自己的動作、2 忠臣做不到的派隊、4 隊長視角不重複讀拇指）、`percivalLeaderReads`（其他人的派隊、外白讀幾成）。
     ...((worldRead & 2) !== 0 || (t.percivalLeaderReads ?? 0) > 0 ? { percivalWorld: { leader: Math.max(0, t.percivalLeaderReads ?? 0), impossible: (worldRead & 2) !== 0 } } : {}),
     // 2026-12-11 `loyalFlowView`（位元：1 挑隊、2 投票、4 派西也讀；8 = ownView 照舊每局都讀；16 = 2026-12-15 Edward Spot 3 的讀法；32 = 同一個動作只算最強的讀法（2026-12-16）；讀第 1–2 局，忠臣的第 3–5 局看 `loyalFlowLate`）。

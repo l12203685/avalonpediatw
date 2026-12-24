@@ -57,6 +57,12 @@ function everywhere(o: PlayerObservation, ok: (team: string, table: string) => v
 }
 const none = (thumbs: string) => (team: string, table: string): void => { for (const t of thumbs) expect(team, `${table} ${team}`).not.toContain(t); };
 
+/** 派西當隊長時，讀不讀拇指自己的動作會派不同隊的局面：[桌, 角色, 牌譜, 派西, 讀, 不讀]。 */
+const ACTS_ONLY_LEAD = [
+  ['bot', '618049', '140, 260, 368, 470, 568, oox, 1246, 2670, 1890, 1890, 1890, ooox, 0>8 o, 1280 2-, 1280, 2380 2-', '4', '1248', '1480'],
+  ['practice', '290341', '170, 279, 359, 470, 359, ooo, 3569, 3579, 3589, 3589, 3590, ooxx, 0>1 o, 1467 67-, 2367, 2367', '4', '1460', '3467'],
+] as const;
+
 describe('分不出來：兩根都不帶（第 1、2 局一般提議要開位元 4）', () => {
   it.each([
     ['T49a 1-5 一張失敗，兩根都說得通', '798063', '124, 235, 346, 457, 358, oox', '6', '39'],
@@ -195,6 +201,27 @@ describe('兩個拇指世界的讀法', () => {
     expect(percivalWorldApplies(p)).toBe(true);
     expect(percivalImpossibleLeads(p, () => false)).toEqual([o.allPlayerIds[5]]);
     expect(percivalImpossibleLeads(p, () => true)).toEqual([]);
+  });
+
+  it('拇指自己的動作（percivalWorldRead 位元 1）只有挑隊時讀，投票不讀（#710）', () => {
+    for (const [table, roles, record, seat, withRead, without] of ACTS_ONLY_LEAD) for (const k of [0, 1, 2]) {
+      const o = renamed(spot(roles, record, seat), k);
+      const at = (phase: 'team_select' | 'team_vote', worldRead: number, team: readonly string[] = []): { wts: number[]; act: unknown } => {
+        const obs = (phase === 'team_select' ? o : { ...o, gamePhase: phase, currentLeader: team[0], proposedTeam: [...team] }) as PlayerObservation;
+        const ov = { ...TABLES[table], percivalWorldRead: worldRead };
+        const act = withSeededRandom('s', () => { const g = new HeuristicAgent(obs.myPlayerId, undefined, undefined, ov); g.onGameStart(obs); return g.act(obs); });
+        return { wts: [...bayesWorlds(obs, bayesOptionsOf(tuningOf(ov))).wts], act };
+      };
+      // 當隊長：讀了，派的隊跟著變。
+      expect(at('team_select', 7).wts, `${table} 挑隊`).not.toEqual(at('team_select', 6).wts);
+      expect([sent(o, { ...TABLES[table] }), sent(o, { ...TABLES[table], percivalWorldRead: 6 })]).toEqual([withRead, without]);
+      // 別人派這兩隊給他投：份量和票都跟沒有這一位時一樣。
+      for (const t of [withRead, without]) {
+        const team = [...t].map((x) => o.allPlayerIds[(Number(x) + 9) % 10]).filter((id) => id !== o.myPlayerId);
+        const four = [...team, ...o.allPlayerIds.filter((id) => id !== o.myPlayerId && !team.includes(id))].slice(0, t.length);
+        expect(at('team_vote', 7, four), `${table} 投票 ${t}`).toEqual(at('team_vote', 6, four));
+      }
+    }
   });
 
   it('讀其他人只在每個拇指世界裡重分配：誰是梅林的份量不變', () => {

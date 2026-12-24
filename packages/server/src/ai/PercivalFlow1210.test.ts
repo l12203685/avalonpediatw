@@ -168,8 +168,8 @@ describe('switches', () => {
   });
 
   it('bayesOptionsOf: the option follows the switches; the recursive reader level 0 never reads it', () => {
-    // `percivalWorldRead` 位元 1（#678，預設開）：派西讀拇指自己的動作，梅林資訊投票時也讀；關著時照舊只在挑隊。
-    expect(bayesOptionsOf(DEFAULT_AGENT_TUNING).flowRead).toEqual({ termPhases: 1, merlinPhases: 3, acts: true });
+    // `percivalWorldRead` 位元 1（#678，預設開）：派西挑隊時讀拇指自己的動作；開著、關著都只在挑隊讀，投票不讀（#710）。
+    expect(bayesOptionsOf(DEFAULT_AGENT_TUNING).flowRead).toEqual({ termPhases: 1, merlinPhases: 1, acts: true });
     const D0 = { ...DEFAULT_AGENT_TUNING, percivalWorldRead: 0 };
     expect(bayesOptionsOf(D0).flowRead).toEqual({ termPhases: 1, merlinPhases: 1 });
     expect(bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, flowRead1210: 0, percivalMerlinInfo: 0 }).flowRead).toBeUndefined();
