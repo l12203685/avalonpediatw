@@ -125,3 +125,33 @@ describe('挑哪一支、什麼時候不管', () => {
     for (const bad of ['4', '-1', 'x']) expect(() => parseTuningFlag(`keepProvenTeam=${bad}`)).toThrow();
   });
 });
+
+describe('梅林的隊帶著看得到的紅、過不了鐵邏輯：先換成一個都不帶的（位元 2）', () => {
+  // 2:1 的第 4 局，5890 剛成功，梅林 4 看得到 3、6、8；照派 5890＋自己過不了鐵邏輯。
+  const obs = (): PlayerObservation => spot('830694', '190, 290, 367, 149, 589, ooo, 4589 6+, 5789, 5689, 1589, 5890, oooo, 0>5 o, 5890 47+, ooox, 5>9 o, 25789, 13590 1-', '4');
+  const seen = (o: PlayerObservation, t: readonly string[]): boolean => t.some((id) => o.knownEvils.includes(id));
+
+  it('開著一個都不帶、也過得了鐵邏輯；關著還留著 8；換名字一樣', () => {
+    const o = obs();
+    expect(ironTeamBreach(o, ids('45890'))).not.toEqual([]);
+    const off = act(o, { ...TABLES.bot, keepProvenTeam: 1 }).team;
+    expect(seen(o, off)).toBe(true);
+    const r = act(o, TABLES.bot);
+    expect(seen(o, r.team)).toBe(false);
+    expect(ironTeamBreach(o, r.team)).toEqual([]);
+    expect(r.why?.mismatch).toBe(false);
+    expect(r.why?.plain ?? '').not.toMatch(/看到|看得到|[%％]|機率/);
+    const n = rename(o);
+    expect(seen(n, act(n, TABLES.bot).team)).toBe(false);
+  }, SLOW);
+
+  it('第 1、2 局非強制的提議（跟忠臣一樣的掩護）、忠臣、沒帶看得到的紅：不動', () => {
+    const o = obs();
+    const a: AgentAction = { type: 'team_select', teamIds: ids('45890') };
+    expect(merlinCleanSwap(TABLES.bot, o, a)).not.toBe(a);
+    expect(merlinCleanSwap(TABLES.bot, { ...o, currentRound: 2, failCount: 1 }, a)).toBe(a);
+    expect(merlinCleanSwap(TABLES.bot, merlinSeatLoyalObs(o), a)).toBe(a);
+    const clean: AgentAction = { type: 'team_select', teamIds: ids('14590') };
+    expect(merlinCleanSwap(TABLES.bot, o, clean)).toBe(clean);
+  });
+});
