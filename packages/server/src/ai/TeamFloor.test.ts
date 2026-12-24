@@ -12,7 +12,7 @@ import { merlinFollowFloor, type MerlinBasePick } from './MerlinLoyalBase';
 import { buildReplayObservation, seatId, seatOfId } from './benchmark/replayObservation';
 import { withSeededRandom } from './benchmark/agreement';
 import { explainSnapshot, replayRule } from './explain';
-import { plainTeamFloor } from './explainPlain';
+import { plainCopyBan, plainTeamFloor } from './explainPlain';
 import { overridesForTable } from './humanProfile';
 import { defaultBot } from '../bots/simulation/aiRead';
 import { answerScenario, buildScenario, observationOf, seatChar, type BuiltScenario, type ScenarioFixture } from './scenarios/scenarioSuite';
@@ -403,7 +403,13 @@ describe('同一條路徑、理由對得上', () => {
     expect(r.mismatch).toBe(false);
     for (const txt of [r.plain, r.rule]) expect(txt).toMatch(/本來會派 1、3、6、7家，那是拇指 1家自己派過、還沒成功的隊，.*先換成 1、3、4、6家/);
     expect(r.plain).toContain('改派 1、3、5、6家');
+    // 兩隊都帶拇指 1：差在 1356 整隊留著派成功的 135。
+    expect(r.plain).toContain('兩隊都帶拇指 1家，但 1、3、5、6家 整隊留著第 1 局成功的 1、3、5家');
+    expect(r.plain).not.toContain('拇指的風險比較小');
     expect(r.rule).toContain('teamFloor');
+    // 拇指派的隊上沒有自己、只是把他換成自己：不說成他自己派過這一隊。
+    const obs = observationOf(b);
+    expect(plainCopyBan(obs, { team: ids('380'), thumb: seatId(4) }, ids('356'))).toContain('那是拇指 4家派過、還沒成功的隊，只是把他換成自己，');
     // 沒有這一步時只說前面那一次。
     expect(why({ teamFloor: 0 }).r.plain).not.toContain('先換成');
   }, SLOW);

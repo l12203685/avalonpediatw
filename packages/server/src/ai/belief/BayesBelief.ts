@@ -47,7 +47,7 @@ import { ml90Applies, ml90Cfg, ml90Weights, type Ml90Cfg } from '../Round90';
 import { bite96, biteLog96 } from './bite96';
 import { contraOnce, EVIDENCE, sourceWeights, voteReadLogs, voteReads, voteWeight, type VoteRead } from './voteReads';
 // 2026-12-10 派西校正（`flowRead1210`、`percivalMerlinInfo`）：純計算，不讀這個檔案。
-import { flowLogs1210, flowReadApplies, flowReadParts, merlinInfoApplies1210, percivalMerlinInfo1210, percivalWorldApplies, percivalWorldWeights, MERLIN_INFO_1210, PERCIVAL_THUMB_WHITE, type FlowReadCfg, type PercivalWorldCfg } from './flowRead1210';
+import { flowLogs1210, flowReadApplies, flowReadParts, pickingTeam, merlinInfoApplies1210, percivalMerlinInfo1210, percivalWorldApplies, percivalWorldWeights, MERLIN_INFO_1210, PERCIVAL_THUMB_WHITE, type FlowReadCfg, type PercivalWorldCfg } from './flowRead1210';
 // 2026-12-11 忠臣視角的資訊流（`loyalFlowView`）：純計算；隊長合理度用 `Round50.proposalReads50` 的 d。
 import { LEADER_READS_CALIBRATE, leaderReadAdjust, leaderReadItems } from './leaderReads';
 import { loyalFlowItems, loyalFlowLogs, loyalFlowOwnViewApplies, percivalConsistencyItems, percivalLeaderVision, loyalFlowViewApplies, percivalReadsOnlyApplies, PERCIVAL_SELF_TERMS, LOYAL_FLOW_READS_1215, LOYAL_FLOW_ACT_DEDUPE, LOYAL_FLOW_RED_OPPOSE, loyalFlowStrengthsOf, LOYAL_FLOW_TERMS, LOYAL_FLOW_VIEW_ONCE, type LoyalFlowItem, type LoyalFlowStrengths, type LoyalFlowViewCfg } from './loyalFlowView';
@@ -873,8 +873,8 @@ function thumbSplitWeights(obs: PlayerObservation, base: Posterior, split: Poste
 function layeredPosterior(obs: PlayerObservation, opts: Readonly<BayesOptions>): Posterior {
   if (opts.thumbOnce) {
     const base = posterior(obs, under(opts, 'thumbOnce', { thumbOnce: undefined }));
-    // 只有自己當隊長挑隊時讀（和位元 1 一樣）：投票也讀時，派西第 3 局會放行有紅的隊（#710 的後續）。
-    if (obs.gamePhase !== 'team_select' || base.worlds.length === 0 || obs.myRole !== 'percival' || obs.publicLoyalView === true || new Set(obs.knownWizards ?? []).size !== 2) return base;
+    // 只有自己當隊長挑隊時讀，投票、湖不讀（和位元 1 一樣）：投票也讀時，派西第 3 局會放行有紅的隊（#710 的後續）。
+    if (!pickingTeam(obs) || base.worlds.length === 0 || obs.myRole !== 'percival' || obs.publicLoyalView === true || new Set(obs.knownWizards ?? []).size !== 2) return base;
     return thumbSplitWeights(obs, base, posterior(obs, under(opts, 'thumbSplit', { thumbOnce: undefined, percivalWorld: undefined, viewpoint53: undefined, ...opts.thumbOnce })));
   }
   // 派西：其他讀法（含 `evidenceOnce`）都算完之後，在兩個拇指世界裡各自讀其他人（兩個世界各佔多少不變；關著：這一段不跑）。
