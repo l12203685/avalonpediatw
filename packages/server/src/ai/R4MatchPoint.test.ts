@@ -143,8 +143,8 @@ describe('A2: good votes at R4 1:2 read P(fewer than two reds)', () => {
     expect(goodKeyVoteReject({ ...OFF, ...X }, o)).toBe(true);
     expect(goodCleanVoteReject(T(X), vote(BRB))).toBe(true);
     // the main loyal vote path (goodBayesVote) reads the same measure: on the team it approves (reason `mp`), off it before
-    expect(bayesVoteCriteria(T(), o)).toEqual({ vote: true, reason: 'mp' });
-    expect(bayesVoteCriteria(OFF, o)).toEqual({ vote: false, reason: 'bad' });
+    expect(bayesVoteCriteria(T(X), o)).toEqual({ vote: true, reason: 'mp' });
+    expect(bayesVoteCriteria({ ...OFF, ...X }, o)).toEqual({ vote: false, reason: 'bad' });
   });
   it('(e) goodTailVote at 1:2 uses the two-red measure (off the team)', () => {
     // P9 off the team; the leader P2 → the forced fifth falls to P6 (on the failed R1 and R3 teams).
