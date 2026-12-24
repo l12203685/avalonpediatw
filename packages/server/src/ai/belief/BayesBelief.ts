@@ -658,7 +658,7 @@ export interface BayesOptions {
   loyalFlow?: LoyalFlowViewCfg;
   /** `percivalLeaderReads`／`percivalWorldRead` 位元 2：派西在每個拇指世界裡讀其他人（`flowRead1210.ts` `percivalWorldWeights`）。Absent = off. */
   percivalWorld?: PercivalWorldCfg;
-  /** `percivalWorldRead` 位元 4：隊長視角（`viewpoint53`）對「誰是梅林」的份量只算一半（和沒有它時的份量取中間，`thumbSplitWeights`）；沒有它的那一份照提議表讀，所以要記住它蓋掉的次方。Absent = off. */
+  /** `percivalWorldRead` 位元 4：隊長視角（`viewpoint53`）對「誰是梅林」的份量只算一半（和沒有它時的份量取中間，`thumbSplitWeights`）；沒有它的那一份照提議表讀，所以要記住它蓋掉的次方。只有挑隊時讀。Absent = off. */
   thumbOnce?: { proposalTemper?: number; leadProposalTemper?: number };
 }
 
@@ -873,7 +873,8 @@ function thumbSplitWeights(obs: PlayerObservation, base: Posterior, split: Poste
 function layeredPosterior(obs: PlayerObservation, opts: Readonly<BayesOptions>): Posterior {
   if (opts.thumbOnce) {
     const base = posterior(obs, under(opts, 'thumbOnce', { thumbOnce: undefined }));
-    if (base.worlds.length === 0 || obs.myRole !== 'percival' || obs.publicLoyalView === true || new Set(obs.knownWizards ?? []).size !== 2) return base;
+    // 只有自己當隊長挑隊時讀（和位元 1 一樣）：投票也讀時，派西第 3 局會放行有紅的隊（#710 的後續）。
+    if (obs.gamePhase !== 'team_select' || base.worlds.length === 0 || obs.myRole !== 'percival' || obs.publicLoyalView === true || new Set(obs.knownWizards ?? []).size !== 2) return base;
     return thumbSplitWeights(obs, base, posterior(obs, under(opts, 'thumbSplit', { thumbOnce: undefined, percivalWorld: undefined, viewpoint53: undefined, ...opts.thumbOnce })));
   }
   // 派西：其他讀法（含 `evidenceOnce`）都算完之後，在兩個拇指世界裡各自讀其他人（兩個世界各佔多少不變；關著：這一段不跑）。

@@ -863,6 +863,13 @@ export function plainMissionsOn(obs: PlayerObservation, team: readonly string[])
   return rows.join('，');
 }
 
+/** 派西本來會派的是拇指自己的名單，先拿掉才換成 `now`（`percivalStance` 的不照抄）；後面又被別的一步換掉時，接在那一步的理由前面。 */
+export function plainCopyBan(obs: PlayerObservation, copied: { team: readonly string[]; thumb: string }, now: readonly string[]): string {
+  const { team, thumb } = copied;
+  const exact = (obs.voteHistory ?? []).some((v) => v.leader === thumb && v.team.length === team.length && team.every((id) => v.team.includes(id)));
+  return `照兩個世界挑，本來會派 ${plainSeats(obs, team)}，那是拇指 ${plainSeat(obs, thumb)}自己派過、還沒成功的隊${exact ? '' : '把他換成自己'}，照抄等於替他背書，所以先換成 ${plainSeats(obs, now)}`;
+}
+
 /** 最後一步把隊換成比較穩的那一隊（`teamFloor`，TeamFloor.ts）：這一局怕什麼 → 為什麼不派原本那一隊。 */
 export function plainTeamFloor(obs: PlayerObservation, s: TeamFloorSwap): string {
   const to = plainSeats(obs, s.to);

@@ -387,4 +387,24 @@ describe('同一條路徑、理由對得上', () => {
     }
     expect(seen).toBeGreaterThan(0);
   }, SLOW * 2);
+
+  it('派西先因為不照抄拇指換過一次、這一步又換一次：兩次都說', () => {
+    const b = spot('290831', '136 2+, 479 2+, 367 2+, 480 2+, 135, ooo, 1356, 1356 7+, 2489 4-, 1359 6+ 3-, 1350, ooox, 0>7 o, 1367, 2367 36-', '3');
+    const why = (over: Partial<AgentTuning> = {}) => {
+      const obs = observationOf(b);
+      const agent = new HeuristicAgent(seatId(3), undefined, undefined, { ...TABLES.bot, ...over });
+      agent.onGameStart(obs);
+      const real = withSeededRandom('explain', () => agent.act(obs));
+      return { real, r: replayRule(explainSnapshot(obs, agent)!, agent, real)! };
+    };
+    const { real, r } = why();
+    expect(real).toMatchObject({ type: 'team_select' });
+    expect(sent(b, 'bot')).toBe('1356');
+    expect(r.mismatch).toBe(false);
+    for (const txt of [r.plain, r.rule]) expect(txt).toMatch(/本來會派 1、3、6、7家，那是拇指 1家自己派過、還沒成功的隊，.*先換成 1、3、4、6家/);
+    expect(r.plain).toContain('改派 1、3、5、6家');
+    expect(r.rule).toContain('teamFloor');
+    // 沒有這一步時只說前面那一次。
+    expect(why({ teamFloor: 0 }).r.plain).not.toContain('先換成');
+  }, SLOW);
 });
