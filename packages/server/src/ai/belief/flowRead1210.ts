@@ -27,7 +27,9 @@
  * 這個檔案只做純計算（不讀 BayesBelief，避免循環 import）；掛點在 `BayesBelief.posterior` 最外層。
  */
 import type { PlayerObservation, VoteRecord } from '../types';
-import { missionFailed } from '../missionFacts';
+import { failCards, missionFailed } from '../missionFacts';
+import { contraOnce } from './voteReads';
+import { loyalFlowItems, loyalFlowLogs, percivalLeaderVision, type LoyalFlowItem, type LoyalFlowStrengths, type LoyalFlowTerm } from './loyalFlowView';
 
 /** 特徵（每個世界一個計數；強度 × 計數 = 對數權重）。順序固定：校正腳本和 `FLOW_1210` 都照這個順序。 */
 export const FLOW_TERMS_1210 = [
@@ -80,7 +82,16 @@ export const FLOW_1210: Readonly<Record<FlowTerm1210, number>> = {
  * 派西梅林資訊的參數：eps = 姆指派到看得到的紅（含另一根姆指）或兩個以上紅的隊時乘的係數；kappa = 姆指分法的一致性強度 κ；
  * temper = 世界內重分配的次方 γ（1 = 照梅林模型整個讀、0 = 不動其他人，只用來分姆指）。
  */
-export interface MerlinInfoParams1210 { eps: number; kappa: number; temper: number }
+export interface MerlinInfoParams1210 {
+  eps: number;
+  kappa: number;
+  temper: number;
+  /** `percivalWorldRead` 位元 1：一個人只有一位莫德雷德——他每一次派錯的都要是同一個紅（關著 = 每一次提議各自可以派錯一個）。 */
+  oneMordred?: boolean;
+  /** 位元 1：拇指第 1、2 局每多一張外白，他是梅林的對數勝算加多少（`PERCIVAL_THUMB_WHITE`）。 */
+  white?: number;
+}
+
 /** Edward 第 1 步（牌譜校正的界線：ε 不低於、κ 和 γ 不高於）。 */
 export const EDWARD_MERLIN_INFO_1210: Readonly<MerlinInfoParams1210> = { eps: 0.03, kappa: 3, temper: 1 };
 /**
@@ -103,6 +114,8 @@ export interface FlowReadCfg {
   termPhases: number;
   /** 派西的梅林資訊（`percivalMerlinInfo`）讀哪些階段（同上；自己的階段，不跟著 `termPhases`——審查 #1）。 */
   merlinPhases: number;
+  /** `percivalWorldRead` 位元 1：拇指自己的動作照整局一起讀（一位莫德雷德、外白）。 */
+  acts?: boolean;
 }
 
 /** 這個決定兩部分各要不要讀（藍方忠臣／派西、10 人局、各自的階段；梅林、紅方、公開忠臣視角都不動）。 */
@@ -391,6 +404,22 @@ function sigmoidPair(z: number): [number, number] {
 /** 一致性取對數時的下限（ε = 0 而且整類都不一致時不會變成 −∞／NaN）。 */
 const MERLIN_INFO_C_FLOOR = 1e-300;
 
+/**
+ * 拇指第 1、2 局的外白比現在的讀法更偏梅林（`percivalWorldRead` 位元 1）。擬合：真人牌譜，派西看到的 875 個局面，疊在現在的後驗上 +0.33 [+0.11, +0.45]
+ * （`docs/ai/PERCIVAL_CALIBRATION.md`〈分不出來就兩根都不帶〉）；內黑、整隊改派、延伸疊上去都沒有多的訊號，不另外加。
+ */
+export const PERCIVAL_THUMB_WHITE = 0.3;
+
+/** 拇指自己做過、另一根沒做（或做得比較少）的外白：thumbs[0] 的次數減 thumbs[1] 的次數。 */
+export function percivalThumbWhites(obs: PlayerObservation): number {
+  const [A, B] = obs.knownWizards ?? [];
+  let d = 0;
+  // 出任務開紅的隊不算：梅林看得到隊上的紅，外白那一隊不會讓他更像梅林（真人牌譜：246 個局面，+0.02 [−0.14, +0.23]）。
+  const red = (v: VoteRecord): boolean => v.approved === true && (obs.questHistory ?? []).some((q) => q.round === v.round && (q.failCount ?? 0) > 0);
+  for (const v of flowRecords1210(obs)) { if (red(v)) continue; const w = outsideWhites(v); if (w.includes(A)) d += 1; if (w.includes(B)) d -= 1; }
+  return d;
+}
+
 export function percivalMerlinInfo1210(
   obs: PlayerObservation,
   worlds: readonly number[],
@@ -411,7 +440,8 @@ export function percivalMerlinInfo1210(
   const n = obs.allPlayerIds.length;
   const own = (t: string): VoteRecord[] => (obs.voteHistory ?? []).filter((v) => v.attempt < 5 && v.leader === t && Array.isArray(v.team) && v.team.includes(t));
   const props: Record<string, VoteRecord[]> = { [A]: own(A), [B]: own(B) };
-  if (props[A].length === 0 && props[B].length === 0) return null;
+  const whites = (params.white ?? 0) * ((params.white ?? 0) !== 0 ? percivalThumbWhites(obs) : 0);
+  if (props[A].length === 0 && props[B].length === 0 && whites === 0) return null;
   const merlinOf = (w: number): string | null => ((w & ba) === 0 && (w & bb) !== 0 ? A : (w & bb) === 0 && (w & ba) !== 0 ? B : null);
   const teams: Record<string, { mask: number; size: number; other: boolean }[]> = {};
   for (const t of [A, B]) {
@@ -434,11 +464,26 @@ export function percivalMerlinInfo1210(
     const K = pop(w);
     let x = 1;
     let y = 1;
+    let none = 1;
     for (const v of teams[M]) {
       const reds = pop(w & v.mask);
       const k = reds === 0 ? 1 : reds === 1 && !v.other ? 1 / Math.max(1, K - 1) : eps;
       x *= k;
       y *= k / baseline(v.size, K);
+      none *= baseline(v.size, K);
+    }
+    if (params.oneMordred && teams[M].length > 1) {
+      // 梅林看不到的紅只有一位：對「誰是莫德雷德」取平均，同一個人要解釋他每一次派錯的隊（基準不變：每一次提議各自的期望值相同）。
+      const others = w & ~(M === A ? bb : ba);
+      let sum = 0;
+      for (let d = others; d; d &= d - 1) {
+        const D = d & -d;
+        let p = 1;
+        for (const v of teams[M]) if ((w & v.mask & ~D) !== 0) p *= eps;
+        sum += p;
+      }
+      x = sum / Math.max(1, pop(others));
+      y = x / none;
     }
     f[i] = x;
     r[i] = y;
@@ -462,11 +507,11 @@ export function percivalMerlinInfo1210(
   const tot = pA + pB;
   const p0 = tot > 0 ? pA / tot : 0.5;
   const consistency: [number, number] = [c[A], c[B]];
-  if (!(pA > 0 && pB > 0) || kappa === 0 || c[A] === c[B]) {
+  if (!(pA > 0 && pB > 0) || ((kappa === 0 || c[A] === c[B]) && whites === 0)) {
     return out.every(Number.isFinite) ? { wts: out, consistency, pFirstBefore: p0, pFirstAfter: p0 } : null;
   }
   // 先驗的對數勝算直接用 ln pA − ln pB（不經過 p0 / (1 − p0)）；一致性有下限。
-  const z = Math.log(pA) - Math.log(pB) + kappa * (Math.log(Math.max(MERLIN_INFO_C_FLOOR, c[A])) - Math.log(Math.max(MERLIN_INFO_C_FLOOR, c[B])));
+  const z = Math.log(pA) - Math.log(pB) + kappa * (Math.log(Math.max(MERLIN_INFO_C_FLOOR, c[A])) - Math.log(Math.max(MERLIN_INFO_C_FLOOR, c[B]))) + whites;
   if (!Number.isFinite(z)) return null;
   const [q, q1] = sigmoidPair(z);
   const fa = (q * tot) / pA;
@@ -474,4 +519,135 @@ export function percivalMerlinInfo1210(
   const final = out.map((x, i) => { const M = merlinOf(worlds[i]); return M === A ? x * fa : M === B ? x * fb : x; });
   if (!final.every(Number.isFinite)) return null;
   return { wts: final, consistency, pFirstBefore: p0, pFirstAfter: q };
+}
+
+// ─── 兩個拇指世界裡讀其他七個人（`percivalWorldRead` 位元 2、`percivalLeaderReads`） ───────────────────────────────
+
+/**
+ * 派西在兩個拇指世界裡讀其他人派隊、外白的那幾項（派西本來就讀的「別人怎麼對待我」`PERCIVAL_SELF_TERMS` 不在裡面）。
+ * 一項一項寫出來，忠臣加了新讀法不會自動跟著讀：`leaderReads`（#706，忠臣才讀）的十一項還沒接到兩個拇指世界，也還沒量。要加 = 加在這份清單，並在 `percivalWorldWeights` 餵進去。
+ */
+export const PERCIVAL_LEADER_TERMS: readonly LoyalFlowTerm[] = [
+  'rat', 'recip', 'recipVictim', 'copy', 'stack', 'snub', 'keep', 'oppose', 'hostileOther', 'whiteRecip', 'pushedFail',
+  'extend', 'extendLeader', 'extendReject', 'contra', 'contraPick', 'merlinReturn', 'morganaReturn', 'redOppose', 'selfContra', 'washTail', 'keepTail',
+];
+
+/**
+ * 忠臣做不到的派隊（位元 2）：他是好人的話，照當時的任務結果，這一隊一定藏著紅方（不管紅方怎麼分配）。
+ * 做得出這種隊的好人只有忠臣算錯，所以往紅讀，不往梅林讀；真人牌譜裡這樣派的人（派西看、不是拇指、還沒確定）約九成是紅，現在的讀法只給七成。
+ */
+export const PERCIVAL_IMPOSSIBLE = 1.2;
+
+export interface PercivalWorldCfg {
+  /** 其他人的派隊、外白讀幾成（忠臣視角 = 1）。 */
+  leader: number;
+  /** 位元 2。 */
+  impossible: boolean;
+}
+
+/** 藍方派西、10 人局、兩根拇指、挑隊或投票。 */
+export function percivalWorldApplies(obs: PlayerObservation): boolean {
+  if (obs.myRole !== 'percival' || (obs.seatTeam ?? obs.myTeam) !== 'good' || obs.redLoyalView === true || obs.publicLoyalView === true) return false;
+  const t = obs.knownWizards ?? [];
+  return (obs.allPlayerIds ?? []).length === 10 && t.length === 2 && t[0] !== t[1] && (obs.gamePhase === 'team_select' || obs.gamePhase === 'team_vote');
+}
+
+/**
+ * 派了忠臣做不到的隊的人。只用他派隊當時已經出來的任務結果；他自己坐過的失敗任務照他的視角算（他知道自己沒出失敗牌）；
+ * 要兩張失敗的局不算（帶一個紅還是會成功）；湖驗過人的不算（他知道的比公開紀錄多）。
+ */
+export function percivalImpossibleLeads(obs: PlayerObservation, twoFails: (round: number) => boolean): string[] {
+  return percivalImpossibleActs(obs, twoFails).map((x) => x.seat);
+}
+
+/** 同上，連同讀到的是哪一次派隊（「第幾局-第幾次:座位」；一個人只讀第一次）：`ironReadBelief` 要知道這個動作付過了。 */
+function percivalImpossibleActs(obs: PlayerObservation, twoFails: (round: number) => boolean): { seat: string; act: string }[] {
+  const vh = obs.voteHistory ?? [];
+  const me = obs.myPlayerId;
+  const thumbs = obs.knownWizards ?? [];
+  const out = new Map<string, string>();
+  vh.forEach((v, j) => {
+    const L = v.leader;
+    if (L === me || thumbs.includes(L) || out.has(L) || twoFails(v.round) || !Array.isArray(v.team)) return;
+    if ((obs.lakeHistory ?? []).some((l) => l.holderId === L && l.round < v.round)) return;
+    const hit = (obs.questHistory ?? []).some((q) => {
+      const at = vh.findIndex((r) => r.round === q.round && r.approved);
+      const fails = failCards(q);
+      return fails > 0 && at >= 0 && at < j && q.team.filter((id) => id !== L && !v.team.includes(id)).length < fails;
+    });
+    if (hit) out.set(L, `${v.round}-${v.attempt}:${L}`);
+  });
+  return [...out].map(([seat, act]) => ({ seat, act }));
+}
+
+/** 派西在兩個拇指世界裡讀的忠臣視角那幾項（`percivalLeaderReads`）。 */
+const percivalWorldItems = (obs: PlayerObservation, st: LoyalFlowStrengths, evidenceOnce: number): LoyalFlowItem[] =>
+  contraOnce(percivalLeaderVision(obs, loyalFlowItems(obs, FLOW_ROUNDS_1210, undefined, st, { reads1215: true, late: 7 })).filter((x) => PERCIVAL_LEADER_TERMS.includes(x.term)), evidenceOnce, st);
+
+/**
+ * `percivalWorldWeights` 照某一個動作，在每個世界乘進去的對數權重（各自的拇指世界裡比；沒讀到 = null）。`ironReadBelief` 補同一個動作之前先扣掉這一份。
+ * `baseOf` 和 `percivalWorldWeights` 給的是同一份。
+ */
+export function percivalWorldActLogs(
+  obs: PlayerObservation,
+  base: { worlds: readonly number[]; wts: readonly number[]; bitOf: (id: string) => number },
+  cfg: PercivalWorldCfg,
+  st: LoyalFlowStrengths,
+  twoFails: (round: number) => boolean,
+  baseOf: (act: string) => readonly number[] | null,
+  evidenceOnce = 0,
+): (act: string) => number[] | null {
+  const items = cfg.leader > 0 ? percivalWorldItems(obs, st, evidenceOnce) : [];
+  const bad = cfg.impossible ? percivalImpossibleActs(obs, twoFails) : [];
+  return (act) => {
+    const read = items.filter((x) => x.act === act);
+    const hit = bad.filter((x) => x.act === act).map((x) => base.bitOf(x.seat));
+    if (read.length === 0 && hit.length === 0) return null;
+    const out = base.worlds.map((w) => PERCIVAL_IMPOSSIBLE * hit.filter((b) => (w & b) !== 0).length);
+    for (const M of obs.knownWizards ?? []) {
+      const on = base.worlds.map((w, i) => (w & base.bitOf(M)) !== 0 && base.wts[i] > 0);
+      const mine = read.filter((x) => !(x.offIfRed ?? []).includes(M)).map((x) => ({ ...x, offIfRed: undefined }));
+      const lp = mine.length > 0 ? loyalFlowLogs(mine, base.worlds, base.bitOf, st, { dedupe: true, baseOf, wts: base.wts.map((x, i) => (on[i] ? x : 0)) }) : null;
+      if (lp) on.forEach((o, i) => { if (o) out[i] += cfg.leader * lp[i]; });
+    }
+    return out;
+  };
+}
+
+/**
+ * 每個拇指世界裡各自重分配其他人的紅藍；兩個世界各佔多少不變（讀其他人不當成拇指的證據）。
+ * `baseOf`：同一個動作在原本的後驗裡已經讀了多少（一個動作只算一次，和忠臣視角同一套）。沒有改到 = null。
+ */
+export function percivalWorldWeights(
+  obs: PlayerObservation,
+  base: { worlds: readonly number[]; wts: readonly number[]; bitOf: (id: string) => number },
+  cfg: PercivalWorldCfg,
+  st: LoyalFlowStrengths,
+  twoFails: (round: number) => boolean,
+  baseOf: (acts: ReadonlySet<string>) => (act: string) => readonly number[] | null,
+  evidenceOnce = 0,
+): number[] | null {
+  const thumbs = obs.knownWizards ?? [];
+  const items = cfg.leader > 0 ? percivalWorldItems(obs, st, evidenceOnce) : [];
+  const bad = cfg.impossible ? percivalImpossibleLeads(obs, twoFails).map(base.bitOf).filter((b) => b !== 0) : [];
+  if (items.length === 0 && bad.length === 0) return null;
+  const of = items.length > 0 ? baseOf(new Set(items.map((x) => x.act).filter((a): a is string => typeof a === 'string'))) : undefined;
+  const wts = [...base.wts];
+  let any = false;
+  for (const [X, M] of [[thumbs[0], thumbs[1]], [thumbs[1], thumbs[0]]] as const) {
+    const bx = base.bitOf(X);
+    const bm = base.bitOf(M);
+    const on = base.worlds.map((w, i) => (w & bx) === 0 && (w & bm) !== 0 && base.wts[i] > 0);
+    const mine = items.filter((x) => !(x.offIfRed ?? []).includes(M)).map((x) => ({ ...x, offIfRed: undefined }));
+    const lp = mine.length > 0 ? loyalFlowLogs(mine, base.worlds, base.bitOf, st, { dedupe: true, baseOf: of, wts: base.wts.map((x, i) => (on[i] ? x : 0)) }) : null;
+    const add = base.worlds.map((w, i) => (lp ? cfg.leader * lp[i] : 0) + PERCIVAL_IMPOSSIBLE * bad.reduce((n, b) => n + ((w & b) !== 0 ? 1 : 0), 0));
+    const mx = Math.max(...add.filter((_, i) => on[i]));
+    if (!Number.isFinite(mx)) continue;
+    let before = 0;
+    let after = 0;
+    on.forEach((o, i) => { if (o) { before += wts[i]; after += wts[i] * Math.exp(add[i] - mx); } });
+    if (!(after > 0) || !Number.isFinite(after)) continue;
+    on.forEach((o, i) => { if (o) { const x = (wts[i] * Math.exp(add[i] - mx) * before) / after; if (x !== wts[i]) any = true; wts[i] = x; } });
+  }
+  return any ? wts : null;
 }

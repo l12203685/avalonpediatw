@@ -121,6 +121,7 @@ function loyalSeatView(obs: PlayerObservation, seat: string, round: number, vote
     allEvilIds: undefined,
     allEvilRoles: undefined,
     publicLoyalView: true,
+    loyalVoteView: undefined, // 結果照公開紀錄共用：不能跟著「誰在問」（梅林、派西投票時模仿的忠臣）改讀法
     redLoyalView: undefined,
     currentRound: round,
     currentLeader: seat,

@@ -33,6 +33,8 @@ export function r4MatchPointCell(obs: PlayerObservation): boolean {
 export function r4MatchPointNow(tuning: Readonly<AgentTuning>, obs: PlayerObservation, bit: 1 | 2): boolean {
   if (((tuning.r4MatchPoint ?? 0) & bit) === 0) return false;
   if (obs.myTeam !== 'good' || (obs.seatTeam ?? obs.myTeam) !== 'good' || obs.redLoyalView === true) return false;
+  // `percivalStance` 位元 16（#599）：梅林、派西模仿的公開忠臣視角不套這一條。
+  if (obs.publicLoyalView === true && (Math.round(tuning.percivalStance ?? 0) & 16) !== 0) return false;
   return r4MatchPointCell(obs);
 }
 

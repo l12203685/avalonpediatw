@@ -23,7 +23,6 @@ import { SelfPlayEngine } from '../src/ai/SelfPlayEngine';
 import { describeAgentTuning, getDefaultAgentTuning, parseTuningFlag, resolveAgentTuning, type AgentTuning } from '../src/ai/AgentTuning';
 import { seededRandom, withSeededRandom } from '../src/ai/benchmark/agreement';
 import type { AgentAction, AvalonAgent, PlayerObservation } from '../src/ai/types';
-import { percivalLinesStats } from '../src/ai/PercivalLines';
 import { merlinLoyalViewStats } from '../src/ai/MerlinLoyalView';
 import { rsiR3Stats } from '../src/ai/RsiRedBlueR3';
 
@@ -171,7 +170,6 @@ async function main(): Promise<void> {
     console.log(`[${arm}] blue win ${ci(t.blue, t.n)} | three blue ${ci(t.threeBlue, t.n)} | Merlin killed | 3 blue ${ci(t.killed, t.threeBlue)}`);
     console.log(`[${arm}] Percival teams ${t.percTeams}: both thumbs ${ci(t.percDouble, t.percTeams)} | with Merlin ${ci(t.percMerlin, t.percTeams)} | R2+ with Merlin ${ci(t.percMerlinR2, t.percTeamsR2)} | with a red ${ci(t.percRed, t.percTeams)}`);
   }
-  console.log(`percivalLines: ${JSON.stringify(percivalLinesStats)}`);
   console.log(`merlinLoyalView: ${JSON.stringify(merlinLoyalViewStats)} | within-loyal votes: kept ${rsiR3Stats.withinKept}, flipped ${rsiR3Stats.withinFlip}, deviated ${rsiR3Stats.withinDeviate}`);
   if (blueDiff.length > 0) {
     const n = blueDiff.length;

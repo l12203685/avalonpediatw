@@ -15,6 +15,7 @@ import { mordredAvoidNow, mordredSeats, offMordredSeats } from './LakeTwoFail';
 import { tuningForOpponent } from './humanProfile';
 import { buildScenario, observationOf, seatChar, seatsOf, type ScenarioAsk } from './scenarios/scenarioSuite';
 import type { AgentAction, PlayerObservation } from './types';
+import { PERCIVAL_STANCE_OFF } from './PercivalStance';
 
 const ON = DEFAULT_AGENT_TUNING;
 const OFF: AgentTuning = { ...ON, lakeValue: 0 };
@@ -99,9 +100,12 @@ describe('湖答案會改變下一隊的人（百科的例子）', () => {
     // 局面是照鐵讀法還沒進後驗（`ironReadBelief`、`missionRole56`，#678）搭的：驗的是兩個人差不多有用時的規則。
     const X = { ...WITH_PERCIVAL, ironReadBelief: 0, missionRole56: 0 };
     const blue = spot('243501', PERCIVAL_BLUE);
-    expect(lake(blue, X)).toBe('5');
-    expect(seats(lakeValueChoice({ ...ON, ironReadBelief: 0, missionRole56: 0 }, blue, deriveValidLakeTargets(blue))!.thumbs.map((s) => s.id))).toBe('1');
-    expect(explainLakeTarget(blue, seatId(5), deriveValidLakeTargets(blue), X).plain!.choice).toContain('湖拇指 1家 也差不多有用，但湖他說好，刺殺時會被讀成梅林，先湖別人');
+    expect(lake(blue, WITH_PERCIVAL)).toBe('5');
+    // 1 家「差不多有用」是站邊（#678）之前的讀法；站邊之後 1 家比較沒用，直接湖 5 家。
+    const before = { ...WITH_PERCIVAL, ...PERCIVAL_STANCE_OFF };
+    expect(lake(blue, before)).toBe('5');
+    expect(seats(lakeValueChoice({ ...ON, ...PERCIVAL_STANCE_OFF }, blue, deriveValidLakeTargets(blue))!.thumbs.map((s) => s.id))).toBe('1');
+    expect(explainLakeTarget(blue, seatId(5), deriveValidLakeTargets(blue), before).plain!.choice).toContain('湖拇指 1家 也差不多有用，但湖他說好，刺殺時會被讀成梅林，先湖別人');
     // 失敗那隊是 125 加 0 家自己：1 是拇指，湖他一次分出下一隊能不能帶他。
     const near = spot('263401', PERCIVAL);
     const split = lakeValueChoice(EACH, near, deriveValidLakeTargets(near))!;

@@ -30,6 +30,7 @@ import { percivalAvoidDisputed, percivalFlowBetter, percivalFlowPick, percivalFl
 import { percivalMerlinInfo1210 } from './belief/flowRead1210';
 import { buildScenario, observationOf } from './scenarios/scenarioSuite';
 import type { PlayerObservation } from './types';
+import { PERCIVAL_STANCE_OFF } from './PercivalStance';
 
 vi.setConfig({ testTimeout: 240_000 });
 
@@ -42,7 +43,7 @@ const PRACTICE = overridesForTable('avgHuman', { practice: true }) as Partial<Ag
  * 2026-12-16 第七輪起預設是 `loyalFlowView` = 51（同一個動作只算一次）、`percivalFlowLead` = 63（區間判斷法）。這個檔案記的是第六輪的機制和答案，
  * 所以固定在第六輪的設定（19／31）；第七輪的答案見 `IntervalView.test.ts`、`docs/ai/PERCIVAL_CALIBRATION.md` 第七輪。
  */
-const R6: Partial<AgentTuning> = { loyalFlowView: 19, percivalFlowLead: 31 };
+const R6: Partial<AgentTuning> = { loyalFlowView: 19, percivalFlowLead: 31, ...PERCIVAL_STANCE_OFF };
 const SETTINGS: [string, Partial<AgentTuning> | undefined][] = [['default', R6], ['practice', { ...PRACTICE, ...R6 }]];
 
 /** roles = 刺 娜 德 奧 派 梅 的座位（`scenarioSuite` 的記法）；ask = 誰的觀察。 */
@@ -52,13 +53,13 @@ function scenario(roles: string, record: string[], ask = '5'): PlayerObservation
   return { ...obs, seatTeam: obs.myTeam };
 }
 function tuningOf(ov: Partial<AgentTuning> | undefined, extra: Partial<AgentTuning> = {}): AgentTuning {
-  return (new HeuristicAgent('P5', undefined, undefined, { ...(ov ?? {}), ...extra }) as unknown as { tuning: AgentTuning }).tuning;
+  return (new HeuristicAgent('P5', undefined, undefined, { ...PERCIVAL_STANCE_OFF, ...(ov ?? {}), ...extra }) as unknown as { tuning: AgentTuning }).tuning;
 }
 function teamsOf(obs: PlayerObservation, ov: Partial<AgentTuning> | undefined, n: number, extra: Partial<AgentTuning> = {}): string[] {
   const out = new Set<string>();
   for (let i = 0; i < n; i++) {
     const a = withSeededRandom(`spot3bayes-${i}`, () => {
-      const agent = new HeuristicAgent(obs.myPlayerId, undefined, undefined, { ...(ov ?? {}), ...extra });
+      const agent = new HeuristicAgent(obs.myPlayerId, undefined, undefined, { ...PERCIVAL_STANCE_OFF, ...(ov ?? {}), ...extra });
       agent.onGameStart(obs);
       return agent.act(obs);
     });
