@@ -76,12 +76,9 @@ describe('r4MatchPoint: the flag', () => {
 
 describe('A1: the loyal leader at R4 1:2', () => {
   it('(a) the team holds the best P(fewer than two reds) within ε among the iron-logic-compliant teams, cleanest among those', () => {
-    // 要一份「最乾淨的隊」和「最不會兩紅同車的隊」不同的紀錄：照鐵讀法還沒進後驗（`ironReadBelief`、`missionRole56`，#678）搭的，現在這一份兩隊剛好一樣。
-    const X = { ironReadBelief: 0, missionRole56: 0 };
-    const opts = bayesOptionsOf(T(X));
     const o = r4(RBR);
-    const dflt = teamOf(goodCleanLeadTeam(T(X), o, START));
-    const clean = teamOf(goodCleanLeadTeam({ ...OFF, ...X }, o, START));
+    const dflt = teamOf(goodCleanLeadTeam(T(), o, START));
+    const clean = teamOf(goodCleanLeadTeam(OFF, o, START));
     const below2 = (t: readonly string[]): number => bayesTeamRedsBelow(o, t, 2, opts)!;
     const cleanP = (t: readonly string[]): number => bayesTeamClean(o, t, opts)!;
     const view = ironViewNow(o);
@@ -132,19 +129,16 @@ describe('A2: good votes at R4 1:2 read P(fewer than two reds)', () => {
   });
   it('(d) a team with one uncertain seat (P(clean) < 0.3, P(<2 reds) high) is not rejected at 1:2; it is at 2:1 or with the setting off', () => {
     const o = vote(RBR);
-    // 「全乾淨」要在門檻 0.3 底下：兩批讀法（`leaderReads`、`ironReadBelief`，#678）都開時剛好是 0.3001，照沒開 `leaderReads` 的讀法考。
-    const X = { leaderReads: 0 };
-    const opts = bayesOptionsOf(T(X));
     expect(bayesTeamClean(o, ONE_UNSURE, opts)!).toBeLessThan(0.3);
     expect(bayesTeamRedsBelow(o, ONE_UNSURE, 2, opts)!).toBeGreaterThan(0.7);
-    expect(goodCleanVoteReject(T(X), o)).toBe(false);
-    expect(goodKeyVoteReject(T(X), o)).toBe(false);
-    expect(goodCleanVoteReject({ ...OFF, ...X }, o)).toBe(true);
-    expect(goodKeyVoteReject({ ...OFF, ...X }, o)).toBe(true);
-    expect(goodCleanVoteReject(T(X), vote(BRB))).toBe(true);
+    expect(goodCleanVoteReject(T(), o)).toBe(false);
+    expect(goodKeyVoteReject(T(), o)).toBe(false);
+    expect(goodCleanVoteReject(OFF, o)).toBe(true);
+    expect(goodKeyVoteReject(OFF, o)).toBe(true);
+    expect(goodCleanVoteReject(T(), vote(BRB))).toBe(true);
     // the main loyal vote path (goodBayesVote) reads the same measure: on the team it approves (reason `mp`), off it before
-    expect(bayesVoteCriteria(T(X), o)).toEqual({ vote: true, reason: 'mp' });
-    expect(bayesVoteCriteria({ ...OFF, ...X }, o)).toEqual({ vote: false, reason: 'bad' });
+    expect(bayesVoteCriteria(T(), o)).toEqual({ vote: true, reason: 'mp' });
+    expect(bayesVoteCriteria(OFF, o)).toEqual({ vote: false, reason: 'bad' });
   });
   it('(e) goodTailVote at 1:2 uses the two-red measure (off the team)', () => {
     // P9 off the team; the leader P2 → the forced fifth falls to P6 (on the failed R1 and R3 teams).

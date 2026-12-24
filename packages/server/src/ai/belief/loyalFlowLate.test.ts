@@ -461,9 +461,7 @@ describe('站長 spot：讀了第 3 局以後的票，任務結果還是排在�
         expect(a.team).toEqual(expect.arrayContaining([3, 4, 5, 6]));
         expect(a.team!.includes(1) && !clean).toBe(false);
         if (clean) expect(a.team).not.toContain(7);
-        // 原題的 1 是鐵紅（上面），後驗也照這樣讀（`ironReadBelief`，#678）：比「一支都沒上過的 1」只問沒有外白的那一份。
-        if (clean) expect(a.pRed![6]).toBeGreaterThan(a.pRed![0]);
-        else expect(a.pRed![0]).toBeGreaterThan(a.pRed![6]);
+        expect(a.pRed![6]).toBeGreaterThan(a.pRed![0]);
       }
     }
   }, 60_000);

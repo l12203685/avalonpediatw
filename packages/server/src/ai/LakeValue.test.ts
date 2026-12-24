@@ -51,11 +51,7 @@ const PERCIVAL_BLUE = '123/234/345/456/158/ooo/1568/1578/1358/1589/1580/oooo';
 
 describe('湖答案會改變下一隊的人（百科的例子）', () => {
   it('wiki-206：派 2490 開一張失敗 → 湖 4（舊規則湖座位比較前面的 2）', () => {
-    // 4、7 的用處差不到 0.002，剛好在「差不多有用」的邊上（`missionRole56` 開著時 4 差 0.0002 沒算進去，改湖 7）：照沒開的讀法驗機制。
-    const obs = spot('893624', `${TAIL25}/2490/ooox`);
-    expect(lake(obs, { ...ON, missionRole56: 0 })).toBe('4');
-    const gain = new Map(values(obs).seats.map((s) => [s.id, s.score]));
-    expect(Math.abs(gain.get(seatId(4))! - gain.get(seatId(7))!)).toBeLessThan(LAKE_SAME / 2);
+    expect(lake(spot('893624', `${TAIL25}/2490/ooox`))).toBe('4');
   }, SLOW);
 
   it('wiki-25 的錯誤示範：1480 一張失敗之後不湖本來就沒人要派的 5', () => {
@@ -99,11 +95,10 @@ describe('湖答案會改變下一隊的人（百科的例子）', () => {
   it('wiki-147 十六（位元 4，預設關）：派西湖拇指有代價——差不多有用時先湖別人，明顯比較有用才湖拇指', () => {
     const blue = spot('243501', PERCIVAL_BLUE);
     expect(lake(blue, WITH_PERCIVAL)).toBe('5');
-    // 1 家「差不多有用」是站邊、鐵讀法進後驗（#678）之前的讀法；之後 1 家比較沒用，直接湖 5 家。兩個都關著，驗差不多有用時的規則。
-    const OLD_READ = { ...PERCIVAL_STANCE_OFF, ironReadBelief: 0, missionRole56: 0 };
-    const before = { ...WITH_PERCIVAL, ...OLD_READ };
+    // 1 家「差不多有用」是站邊（#678）之前的讀法；站邊之後 1 家比較沒用，直接湖 5 家。
+    const before = { ...WITH_PERCIVAL, ...PERCIVAL_STANCE_OFF };
     expect(lake(blue, before)).toBe('5');
-    expect(seats(lakeValueChoice({ ...ON, ...OLD_READ }, blue, deriveValidLakeTargets(blue))!.thumbs.map((s) => s.id))).toBe('1');
+    expect(seats(lakeValueChoice({ ...ON, ...PERCIVAL_STANCE_OFF }, blue, deriveValidLakeTargets(blue))!.thumbs.map((s) => s.id))).toBe('1');
     expect(explainLakeTarget(blue, seatId(5), deriveValidLakeTargets(blue), before).plain!.choice).toContain('湖拇指 1家 也差不多有用，但湖他說好，刺殺時會被讀成梅林，先湖別人');
     // 失敗那隊是 125 加 0 家自己：1 是拇指，湖他一次分出下一隊能不能帶他。
     const near = spot('263401', PERCIVAL);
@@ -513,9 +508,8 @@ describe('理由照覆盤的寫法', () => {
 
   it('說出他是好人、是壞人時下一隊各是哪一隊；不講機率', () => {
     const obs = spot('893624', `${TAIL25}/2490/ooox`);
-    const on: AgentTuning = { ...ON, missionRole56: 0 }; // 同「wiki-206」那一題
-    const target = pickLakeTarget(obs, undefined, on);
-    const ex = explainLakeTarget(obs, target, deriveValidLakeTargets(obs), on);
+    const target = pickLakeTarget(obs, undefined, ON);
+    const ex = explainLakeTarget(obs, target, deriveValidLakeTargets(obs), ON);
     expect(ex.rule).toBe('好人湖：答案會改變下一隊的人');
     expect(ex.plain!.choice).toMatch(/4家 是好人，第 3 局最穩的是 .+；是壞人，就換成 .+/);
     expect(ex.plain!.choice).not.toMatch(/%|機率/);

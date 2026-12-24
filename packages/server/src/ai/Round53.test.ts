@@ -56,8 +56,6 @@ function r3(over: Partial<PlayerObservation> = {}): PlayerObservation {
 const r4 = (): PlayerObservation => r3({ currentRound: 4, questResults: ['fail', 'success', 'fail'], questHistory: [...r3().questHistory, { round: 3, team: ['P8', 'P9', 'P10', 'P4'], result: 'fail', failCount: 1 }], voteHistory: [...r3().voteHistory, vote(3, 1, 'P8', ['P8', 'P9', 'P10', 'P4'], ['P4', 'P8', 'P9', 'P10', 'P5', 'P6'], true)] } as Partial<PlayerObservation>);
 // 現行預設的讀法（不是 Q1／Q2 用的 `T()`）。
 const D = (over: Partial<AgentTuning> = {}): AgentTuning => ({ ...DEFAULT_AGENT_TUNING, ...over });
-/** 幾個合成的局面（五格的格子、換不換隊）是照 #678 第二個 PR 之前的讀法搭的：驗的是精確挑隊和格子的規則，不是現在的格子。 */
-const BEFORE: Partial<AgentTuning> = { ironRuler: 0, ironReadBelief: 0, missionRole56: 0 };
 const seats = (ids: readonly string[]): string => ids.map((id) => (id === 'P10' ? '0' : id.slice(1))).sort().join('');
 /** 12/09 回報的遊戲 A（`ReportedGames1209.test.ts` 同一份）：第 1 局 568 成功、第 2 局 5680 一張失敗，第 3 局第 3 次提議前（3 家忠臣派）。 */
 const PRE_A = ['178', '269', '367', '468', '568', 'ooo', '4568', '5678', '4568', '5689', '5680', 'ooox', '0>5 o', '1458', '2569'];
@@ -235,59 +233,59 @@ describe('exactPick53 3（只給忠臣，2026-12-23）', () => {
   it('五格的組成照守（`consensusLayerRB`）：第 3 局 0:2，最乾淨的 0、2、7、8 要帶兩個偏紅的人 → 不換；五格關著才換', () => {
     const o = R3_LEAN();
     const f = { type: 'team_select' as const, teamIds: P('0457') };
-    expect(exactPick53Team(D(BEFORE), o, f)).toBe(f);
-    const off = D({ ...BEFORE, consensusLayerRB: 0 });
+    expect(exactPick53Team(D(), o, f)).toBe(f);
+    const off = D({ consensusLayerRB: 0 });
     expect(seats((exactPick53Team(off, o, f) as { teamIds: string[] }).teamIds)).toBe('0278');
-    const m = machineOf(D(BEFORE), o, 'loyal');
+    const m = machineOf(D(), o, 'loyal');
     const bins = (t: string): string[] => P(t).filter((id) => id !== 'P10').map((id) => m.seats.get(id)!.bin).sort();
     expect(bins('0457')).toEqual(['neutral', 'neutral', 'neutral']);
     expect(bins('0278')).toEqual(['leanRed', 'leanRed', 'neutral']);
   });
   it('五格同一格裡的先後（超前未定的人排後面）只是排序：明顯比較乾淨時讓開', () => {
     const o = R4_AHEAD();
-    const m = machineOf(D(BEFORE), o, 'loyal');
+    const m = machineOf(D(), o, 'loyal');
     expect(m.seats.get('P5')!.bin).toBe(m.seats.get('P7')!.bin);
     expect([avoids(m.seats.get('P5')), avoids(m.seats.get('P7'))]).toEqual([true, false]);
-    const c = exactPick53Team(D(BEFORE), o, { type: 'team_select', teamIds: P('01679') });
+    const c = exactPick53Team(D(), o, { type: 'team_select', teamIds: P('01679') });
     // 01569 = 剛成功的 1569 加自己：「不會兩紅同車」雖然比較低，第 4 局的保護（#656 第 1 項，`teamFloor` 位元 2）不擋照派（站長 11/03）；照派的規則關著才擋。
     expect(seats((c as { teamIds: string[] }).teamIds)).toBe('01569');
-    const barred = exactPick53Team(D({ ...BEFORE, goodReuseExact: 0 }), o, { type: 'team_select', teamIds: P('01679') });
+    const barred = exactPick53Team(D({ goodReuseExact: 0 }), o, { type: 'team_select', teamIds: P('01679') });
     expect(seats((barred as { teamIds: string[] }).teamIds)).toBe('01679');
   });
   it('五格的檢查（`consensusTierGuard`）：同一格裡換人可以，換成比較差的格不行；原本的隊沒有自己時和規則要的組成比；五格沒開、別的視角不管', () => {
     // 第 3 局 0:2（上面那一題：4、5、7 中立，2、8 偏紅）和第 4 局 2:1（5、7 同一格，5 超前未定）；每一次只換一個人，全部試過。
     const seen = { worse: 0, ahead: 0 };
     for (const [o, from] of [[R3_LEAN(), P('0457')], [R4_AHEAD(), P('01679')]] as const) {
-      const m = machineOf(D(BEFORE), o, 'loyal');
+      const m = machineOf(D(), o, 'loyal');
       const cls = (id: string): number => classOf(m.seats.get(id));
       const tier = (id: string): number => Math.floor(cls(id) / 2);
-      const ok = consensusTierGuard(D(BEFORE), o, from)!;
+      const ok = consensusTierGuard(D(), o, from)!;
       expect(ok(from)).toBe(true);
       for (const out of from.filter((id) => id !== o.myPlayerId)) for (const inn of IDS.filter((id) => !from.includes(id))) {
         expect(ok([...from.filter((id) => id !== out), inn])).toBe(tier(inn) <= tier(out));
         if (tier(inn) > tier(out)) seen.worse++;
         if (tier(inn) === tier(out) && cls(inn) > cls(out)) seen.ahead++;
       }
-      expect(consensusTierGuard(D({ ...BEFORE, consensusLayerRB: 0 }), o, from)).toBeNull();
-      expect(consensusTierGuard(D(BEFORE), { ...o, publicLoyalView: true } as PlayerObservation, from)).toBeNull();
-      expect(consensusTierGuard(D(BEFORE), { ...o, myRole: 'assassin', myTeam: 'evil', seatTeam: 'evil' } as PlayerObservation, from)).toBeNull();
+      expect(consensusTierGuard(D({ consensusLayerRB: 0 }), o, from)).toBeNull();
+      expect(consensusTierGuard(D(), { ...o, publicLoyalView: true } as PlayerObservation, from)).toBeNull();
+      expect(consensusTierGuard(D(), { ...o, myRole: 'assassin', myTeam: 'evil', seatTeam: 'evil' } as PlayerObservation, from)).toBeNull();
     }
     expect(Math.min(seen.worse, seen.ahead)).toBeGreaterThan(0);
     // 別人的隊照派、自己不在上面：和規則自己會挑的組成比，兩個偏紅的隊過不了。
-    expect(consensusTierGuard(D(BEFORE), R3_LEAN(), P('2358'))!(P('0278'))).toBe(false);
+    expect(consensusTierGuard(D(), R3_LEAN(), P('2358'))!(P('0278'))).toBe(false);
   });
   it('五格的檢查：一次換兩個人也不能拿「多一個偏藍」抵「多一個偏紅」——鐵藍、鐵藍＋偏藍不變少，偏紅＋鐵紅、鐵紅不變多', () => {
     setIronProviderRB(() => [{ id: 'P6', state: 'ironBlue', reason: '測試' }, { id: 'P2', state: 'leanRed', reason: '測試' }, { id: 'P8', state: 'leanRed', reason: '測試' }]);
     try {
       const o = R3_LEAN();
-      const m = machineOf(D(BEFORE), o, 'loyal');
+      const m = machineOf(D(), o, 'loyal');
       const bin = (id: string): string => m.seats.get(id)!.bin;
       expect([bin('P6'), bin('P2'), bin('P8')]).toEqual(['ironBlue', 'leanRed', 'leanRed']);
       const count = (t: readonly string[], ...b: string[]): number => t.filter((id) => id !== o.myPlayerId && b.includes(bin(id))).length;
-      const teams = cleanScores53(o, 4, 'posterior', D(BEFORE))!.map((x) => x.team);
+      const teams = cleanScores53(o, 4, 'posterior', D())!.map((x) => x.team);
       let traded = 0;
       for (const from of ['0457', '0467', '0245', '0268'].map(P)) {
-        const ok = consensusTierGuard(D(BEFORE), o, from)!;
+        const ok = consensusTierGuard(D(), o, from)!;
         for (const t of teams) {
           const blue = count(t, 'ironBlue') >= count(from, 'ironBlue') && count(t, 'ironBlue', 'leanBlue') >= count(from, 'ironBlue', 'leanBlue');
           const red = count(t, 'leanRed', 'ironRed') <= count(from, 'leanRed', 'ironRed') && count(t, 'ironRed') <= count(from, 'ironRed');
@@ -296,10 +294,10 @@ describe('exactPick53 3（只給忠臣，2026-12-23）', () => {
         }
       }
       expect(traded).toBeGreaterThan(0);
-      expect(consensusTierGuard(D(BEFORE), o, P('0457'))!(P('0268'))).toBe(false);
-      expect(consensusTierGuard(D(BEFORE), o, P('0457'))!(P('0467'))).toBe(true);
+      expect(consensusTierGuard(D(), o, P('0457'))!(P('0268'))).toBe(false);
+      expect(consensusTierGuard(D(), o, P('0457'))!(P('0467'))).toBe(true);
       // 壞掉的隊（自己重複）：和規則自己會挑的組成比
-      expect(consensusTierGuard(D(BEFORE), o, P('0045'))!(P('0268'))).toBe(false);
+      expect(consensusTierGuard(D(), o, P('0045'))!(P('0268'))).toBe(false);
     } finally { setIronProviderRB(undefined); }
   });
   it('完全照派上一隊（`exactCopy93`，站長 #303 選 C）：最乾淨的隊剛好是照派 → 不拿來換；那條規則關著才換', () => {
@@ -388,34 +386,34 @@ describe('exactPick53 3：實際路徑與網站的「為什麼」', () => {
   it('第 4 局 2:1、1、5、6、9 剛成功：五格把帶頭的 5 家排到後面換成 7 家，精確挑隊換回 0、1、5、6、9；坐同一個位置的梅林也派同一隊', () => {
     const o = R4_AHEAD();
     const merlin = { ...o, myRole: 'merlin', knownEvils: P('348') } as PlayerObservation;
-    expect(sent(o, D({ ...BEFORE, exactPick53: 0, teamFloor: 0 }))).toBe('01679');
-    expect(sent(o, D({ ...BEFORE, teamFloor: 0 }))).toBe('01569');
+    expect(sent(o, D({ exactPick53: 0, teamFloor: 0 }))).toBe('01679');
+    expect(sent(o, D({ teamFloor: 0 }))).toBe('01569');
     // `teamFloor` 位元 8 開著：照派成功的隊加自己、每一格人數照規則，五格自己就不拆，不用靠精確挑隊換回來。
-    expect(sent(o, D({ ...BEFORE, exactPick53: 0 }))).toBe('01569');
-    expect(sent(o, D(BEFORE))).toBe('01569');
-    expect(sent(merlin, D(BEFORE))).toBe('01569');
+    expect(sent(o, D({ exactPick53: 0 }))).toBe('01569');
+    expect(sent(o, D())).toBe('01569');
+    expect(sent(merlin, D())).toBe('01569');
     // 梅林後面還有一次五格的檢查（公開的格子）：照派忠臣的那一隊、格子的組成對 → 留著；不說那是忠臣的隊，就照同一格裡的先後換掉。
     const loyal = { type: 'team_select' as const, teamIds: P('01569') };
     const allow = (): boolean => true;
-    expect(consensusTeamRB(D(BEFORE), merlin, loyal, allow, loyal.teamIds)).toBe(loyal);
-    expect(consensusTeamRB(D(BEFORE), merlin, loyal, allow)).not.toBe(loyal);
-    expect(consensusTeamRB(D(BEFORE), merlin, loyal, allow, P('01269'))).not.toBe(loyal);
+    expect(consensusTeamRB(D(), merlin, loyal, allow, loyal.teamIds)).toBe(loyal);
+    expect(consensusTeamRB(D(), merlin, loyal, allow)).not.toBe(loyal);
+    expect(consensusTeamRB(D(), merlin, loyal, allow, P('01269'))).not.toBe(loyal);
     // 組成不對（0、1、2、4 換掉兩個偏藍）：說是忠臣的隊也照規則換。
     const worse = { type: 'team_select' as const, teamIds: P('02347') };
-    expect(consensusTeamRB(D(BEFORE), merlin, worse, allow, worse.teamIds)).not.toBe(worse);
+    expect(consensusTeamRB(D(), merlin, worse, allow, worse.teamIds)).not.toBe(worse);
   }, 30000);
   it('第 4 局 2:1：前向推理派 0、4、5、7、8，換成後驗最可能全好的 0、3、4、7、8（第 3 局成功的隊加自己）；「為什麼」說是這一步、對得上', () => {
     // 2026-12-24 `evidenceOnce`（#678）開著時前向推理自己就派 0、3、4、7、8，不用換；換隊這一步照原本的讀法驗，
     // `teamFloor` 也關掉（位元 8 開著時五格不拆成功的隊，一樣不用換）。
     expect(sent(R4_21(), D({ exactPick53: 0 }))).toBe('03478');
     expect(sent(R4_21(), D({ exactPick53: 0, evidenceOnce: 0 }))).toBe('03478');
-    const t = D({ ...BEFORE, evidenceOnce: 0, teamFloor: 0 });
+    const t = D({ evidenceOnce: 0, teamFloor: 0 });
     const { real, agent } = run(R4_21(), t, 'r53-r4');
     const team = real.type === 'team_select' ? real.teamIds : [];
     const best = Math.max(...cleanScores53(R4_21(), team.length, 'posterior', t)!.map((x) => x.p));
     expect(teamClean53(R4_21(), team, 'posterior', t)!).toBeGreaterThanOrEqual(best - 1e-9);
     expect(seats(team)).toBe('03478');
-    expect(seats((run(R4_21(), D({ ...BEFORE, exactPick53: 0, evidenceOnce: 0, teamFloor: 0 }), 'r53-r4').real as { teamIds: string[] }).teamIds)).toBe('04578');
+    expect(seats((run(R4_21(), D({ exactPick53: 0, evidenceOnce: 0, teamFloor: 0 }), 'r53-r4').real as { teamIds: string[] }).teamIds)).toBe('04578');
     const why = replayRule(R4_21(), agent, real, { forwardActive: true });
     expect(why?.mismatch).toBe(false);
     expect(why?.rule).toContain('exactPick53');
@@ -440,11 +438,11 @@ describe('exactPick53 3：實際路徑與網站的「為什麼」', () => {
   });
   it('第 3 局 1:1、區間判斷法留著精確挑隊的隊（0、3、4、9 → 第 1 局成功的 3、4、8 加自己）：「為什麼」說是精確挑隊', () => {
     const o = fx(['success', 'fail'], rounds([['3', '348', '023468', 0], ['8', '0789', '013789', 1]]));
-    expect(loyalIntervalApplies(D(BEFORE), o)).toBe(true);
-    const exact = exactPick53Team(D(BEFORE), o, { type: 'team_select', teamIds: P('0349') });
+    expect(loyalIntervalApplies(D(), o)).toBe(true);
+    const exact = exactPick53Team(D(), o, { type: 'team_select', teamIds: P('0349') });
     expect(seats((exact as { teamIds: string[] }).teamIds)).toBe('0348');
-    expect(loyalIntervalTeam(D(BEFORE), o, exact, { record: false })).toBe(exact);
-    const { real, agent } = run(o, D(BEFORE), 'r53-iv');
+    expect(loyalIntervalTeam(D(), o, exact, { record: false })).toBe(exact);
+    const { real, agent } = run(o, D(), 'r53-iv');
     expect(seats((real as { teamIds: string[] }).teamIds)).toBe('0348');
     const why = replayRule(o, agent, real, { forwardActive: true });
     expect(why?.mismatch).toBe(false);

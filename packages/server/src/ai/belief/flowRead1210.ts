@@ -118,6 +118,15 @@ export interface FlowReadCfg {
   acts?: boolean;
 }
 
+/**
+ * 這個座位現在是在挑隊，不是在湖。湖沒有自己的階段：正式對局、真人重播給湖的觀察也寫 `team_select`（自我對打寫 `team_vote`），
+ * 所以看建觀察的人標的 `atLake`。不看 `currentLeader`：共用後驗的觀察沒有這一欄（`obsContentOf(obs, false)`），拿湖的人也可能就是隊長。
+ * 也不看「這一局的任務已經在 `questHistory` 裡」：共識層逐步重看紀錄的視角（SpectrumMachine `prefixOf`）也長那樣，會改到真的挑隊。
+ */
+export function pickingTeam(obs: PlayerObservation): boolean {
+  return obs.gamePhase === 'team_select' && obs.atLake !== true;
+}
+
 /** 這個決定兩部分各要不要讀（藍方忠臣／派西、10 人局、各自的階段；梅林、紅方、公開忠臣視角都不動）。 */
 export function flowReadParts(cfg: FlowReadCfg | undefined, obs: PlayerObservation): { terms: boolean; merlinInfo: boolean } {
   const none = { terms: false, merlinInfo: false };
@@ -126,7 +135,9 @@ export function flowReadParts(cfg: FlowReadCfg | undefined, obs: PlayerObservati
   if (obs.myRole !== 'loyal' && obs.myRole !== 'percival') return none;
   if ((obs.allPlayerIds ?? []).length !== 10) return none;
   const bit = obs.gamePhase === 'team_select' ? 1 : obs.gamePhase === 'team_vote' ? 2 : 0;
-  return { terms: ((cfg.termPhases ?? 0) & bit) !== 0, merlinInfo: ((cfg.merlinPhases ?? 0) & bit) !== 0 };
+  // 梅林資訊的「挑隊」不含湖（`pickingTeam`）；資訊流各項照舊。
+  const own = bit === 1 && !pickingTeam(obs) ? 0 : bit;
+  return { terms: ((cfg.termPhases ?? 0) & bit) !== 0, merlinInfo: ((cfg.merlinPhases ?? 0) & own) !== 0 };
 }
 
 /** 這個決定要不要讀（兩部分任一）。 */

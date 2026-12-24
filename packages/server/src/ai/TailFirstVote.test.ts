@@ -95,23 +95,22 @@ const TRUST_TAIL = (team: string): Row[] => [[1, 1, '123'], [1, 2, '234'], [1, 3
 const CHAIN: Seat['lakes'] = [[2, '0', '5', 'good'], [3, '5', '1', 'good'], [4, '1', '2', 'good']];
 
 /** `r3on`：第 3 局在隊上，要開位元 4 才歸這裡管。 */
-/** `over`：這一題的前提剛好在門檻邊上，照哪個讀法沒開的時候考。 */
-interface Spot { name: string; rows: readonly Row[]; seat: Seat; vote: boolean; why: TailFirstWhy; r3on?: true; over?: Partial<AgentTuning> }
-const tun = (s: Spot): Partial<AgentTuning> => ({ ...(s.r3on ? R3_ON : {}), ...s.over });
+interface Spot { name: string; rows: readonly Row[]; seat: Seat; vote: boolean; why: TailFirstWhy; r3on?: true }
+const tun = (s: Spot): Partial<AgentTuning> => (s.r3on ? R3_ON : {});
 const SPOTS: Spot[] = [
   { name: '保尾：尾家湖過是好人，這隊可疑 → 內黑留給尾家', rows: KEEP('4890'), seat: { me: '0', lakes: [[2, '0', '5', 'good']] }, vote: false, why: 'keepTail', r3on: true },
   { name: '同一隊，尾家湖過是壞人 → 在隊上照正常票贊成', rows: KEEP('4890'), seat: { me: '0', lakes: [[2, '0', '5', 'evil']] }, vote: true, why: 'normalOn' },
   { name: '最後機會：否決就輪到確定是紅的尾家 → 外白', rows: KEEP('4231'), seat: { me: '0', lakes: [[2, '0', '5', 'evil']] }, vote: true, why: 'lastChance' },
   { name: '後面的隊長確定都是紅：等下去就是輸，這隊再可疑也讓它過', rows: NO_ONE_LEFT('3896'), seat: { me: '0', lakes: [[2, '0', '1', 'good']] }, vote: true, why: 'lastChance' },
   { name: '第 3 局在隊上，後面的隊長確定都是紅：不用開位元 4 也贊成', rows: NO_ONE_LEFT('3810'), seat: { me: '0', lakes: [[2, '0', '1', 'good']] }, vote: true, why: 'normalOn' },
-  { name: '第 4 局問兩個紅：看不出兩個紅同車 → 外白放行', rows: [...R4, [4, 3, '41236'], [4, 4, '61234']], seat: { me: '0' }, vote: true, why: 'clear', over: { missionRole56: 0 } },
+  { name: '第 4 局問兩個紅：看不出兩個紅同車 → 外白放行', rows: [...R4, [4, 3, '41236'], [4, 4, '61234']], seat: { me: '0' }, vote: true, why: 'clear' },
   { name: '第 4 局：三個都可疑的人同車 → 外黑', rows: [...R4, [4, 3, '41236'], [4, 4, '56712']], seat: { me: '0' }, vote: false, why: 'notGood' },
   { name: '第 4 局：隊上湊不到兩個紅 → 有一個可疑的人也不內黑', rows: PASSED_TWICE, seat: { me: '2', lakes: [[2, '0', '6', 'good'], [3, '6', '3', 'good']] }, vote: true, why: 'normalOn' },
   { name: '整隊照派成功隊，尾家可疑 → 洗尾，自己這一局後面還會派隊也一樣', rows: REUSE, seat: { me: '6', lakes: [[2, '0', '3', 'good']] }, vote: true, why: 'wash' },
   { name: '第 4 局：後面只剩確定是紅的兩家 → 一個紅湊不到兩張失敗也等不到更好的，外白', rows: ONLY_REDS_LEFT, seat: { me: '0', lakes: [[2, '0', '1', 'good']] }, vote: true, why: 'lastChance' },
   { name: '紅方還沒兩勝，只有派西看得出這隊可疑（拇指 2、4 都在隊上） → 照正常票，不表態', rows: [...R4, [4, 3, '41267']], seat: { me: '1', role: 'percival', thumbs: '24' }, vote: true, why: 'asLoyal' },
   { name: 'S1 決賽 3-4：忠臣 6 家在隊上贊成', rows: FINAL, seat: { me: '6', lakes: [[2, '0', '9', 'good']] }, vote: true, why: 'normalOn', r3on: true },
-  { name: 'S1 決賽 3-4：派西 9 家在隊上贊成', rows: FINAL, seat: { me: '9', role: 'percival', thumbs: '28', lakes: [[2, '0', '9', 'good']] }, vote: true, why: 'normalOn', r3on: true },
+  { name: 'S1 決賽 3-4：派西 9 家在隊上贊成', rows: FINAL, seat: { me: '9', role: 'percival', thumbs: '28', lakes: [[2, '0', '9', 'good']] }, vote: true, why: 'calmOn', r3on: true },
   { name: 'S1 第 6 集 3-3：忠臣 1 家在場外也要幫忙開白', rows: EP6, seat: { me: '1' }, vote: true, why: 'lastChance' },
   { name: 'S1 第 6 集 3-3：派西 2 家在隊上贊成', rows: EP6, seat: { me: '2', role: 'percival', thumbs: '70' }, vote: true, why: 'normalOn', r3on: true },
 ];
@@ -151,7 +150,7 @@ describe('投票先看尾家：百科的四種情況', () => {
     });
 
   // 2026-12-24 照派只算一份（`evidenceOnce`）之後，機器人桌的派西也信得過尾家，和真人桌一樣保尾；三樣都照原本的讀法時走「幾乎一定失敗」那一條。票一樣。
-  it.each([['預設', {}, 'trustTail'], ['站邊、照派打折、leaderReads、鐵讀法進後驗關著', { ...PERCIVAL_STANCE_OFF, evidenceOnce: 0, leaderReads: 0, ironReadBelief: 0, missionRole56: 0 }, 'lostNow']] as const)('2:2、尾家可信（機器人桌，%s）：這隊幾乎一定失敗時內黑留給尾家', (_n, ov, why) => {
+  it.each([['預設', {}, 'trustTail'], ['站邊、照派打折、leaderReads 關著', { ...PERCIVAL_STANCE_OFF, evidenceOnce: 0, leaderReads: 0 }, 'lostNow']] as const)('2:2、尾家可信（機器人桌，%s）：這隊幾乎一定失敗時內黑留給尾家', (_n, ov, why) => {
     const seat: Seat = { me: '1', role: 'percival', thumbs: '36', lakes: CHAIN };
     const o = game(TRUST_TAIL('41238'), seat);
     // `leaderReads: 0`：要「尾家也派不出乾淨的隊」才走到這條理由；`leaderReads` 之後預測尾家（忠臣）派得出乾淨很多的隊，照樣內黑，理由換成等尾家比較好。

@@ -249,10 +249,9 @@ describe('紅方兩勝的第 4 局：在隊上先看尾家（wiki-207 一、投�
 
   it('外白洗尾：過了門檻，但自己就是下一任、派得出明顯更不會兩紅同車的隊 → 不外白，把任務留給自己（wiki-207 一、投票；#604 第 3 點）', () => {
     // `leaderReads: 0`：只有這一題要兩隊差多少照寫題時的後驗（那份紀錄沒有派票的先後，考的是外白的門檻）。
-    // 兩次失敗各出兩張：5、6、7家至少兩壞，1、4、6家（3家是自己）至少兩壞 → 這五家至少三壞，2、8、9、10家最多一壞：3家帶他們四個一定不會兩紅同車。
-    // 這幾個門檻是照鐵讀法還沒進後驗（`ironReadBelief`、`missionRole56`，#678）搭的。
-    const base = { ...BASE, leaderReads: 0, ironReadBelief: 0, missionRole56: 0 };
+    const base = { ...BASE, leaderReads: 0 };
     const opts = bayesOptionsOf(base);
+    // 兩次失敗各出兩張：5、6、7家至少兩壞，1、4、6家（3家是自己）至少兩壞 → 這五家至少三壞，2、8、9、10家最多一壞：3家帶他們四個一定不會兩紅同車。
     const twoEach = {
       questHistory: [
         { round: 1, team: ['s5', 's6', 's7'], result: 'fail', failCount: 2 },

@@ -851,7 +851,7 @@ async function decide(p: Page, seat: Seat, s: Snap, d: Decision, dkey: string, f
     case 'lakeTarget': {
       await sync();
       const valid = validLakeTargets(s);
-      const target = safe(() => seat.agent.pickLakeTarget(look('team_select'), valid), valid[0]);
+      const target = safe(() => seat.agent.pickLakeTarget(look('team_select', { atLake: true }), valid), valid[0]);
       const pick = valid.includes(target) ? target : valid[0];
       // 第 i 次湖（0 起算）在第 i+2 局任務之後
       const lakeRound = s.lake_result.filter((l) => l.to !== null && l.to !== undefined).length + 2;
@@ -866,7 +866,7 @@ async function decide(p: Page, seat: Seat, s: Snap, d: Decision, dkey: string, f
       const seen = seat.myLake.find((x) => x.round === i + 2);
       if (!seen) return null;
       await sync();
-      const claim = safe(() => seat.agent.declareLake(look('team_select'), seen.targetId, seen.result), seen.result);
+      const claim = safe(() => seat.agent.declareLake(look('team_select', { atLake: true }), seen.targetId, seen.result), seen.result);
       seat.draft(dkey, { kind: 'declare', targetId: seen.targetId, claim: claim ?? null, actual: seen.result }, obs, i + 2,
         seat.hist.votes.filter((v) => v.round === i + 2).length, src(), s);
       plog(`${seat.label} 湖宣告 ${seen.targetId} → ${claim ?? '不宣告'}`);
