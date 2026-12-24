@@ -240,6 +240,29 @@ describe('`leanVoteR12`：第 1、2 局在隊上，只有鐵紅才反對（站�
   }, SLOW);
 });
 
+describe('百科影片的局面', () => {
+  const P7 = '123, 234, 345, 456, 158, oxx, 2567, 3578, 2468';
+  const VA2 = '137, 246, 390, 467, 158, oxx, 2460 37+, oooo, 0>4 o, 2467, 3468, 2459, 2460 37+, oooo, 4>2 o, 12460, 24690, 23460';
+  it('五格的鐵紅和後驗、派的隊是同一套：N1412 不派 13458、g41 照樣派得出 1257、N36 只有 6 是鐵紅、N11 留得下 7 和 8', () => {
+    const n1412 = spot(RECORDS[6].roles, RECORDS[6].record, TEAM('4'));
+    expect(sent(n1412)).not.toBe('13458');
+    expect(sent(spot(RECORDS[7].roles, RECORDS[7].record, TEAM('5')))).toBe('1257');
+    const iron = [...machineOf(DEFAULT_AGENT_TUNING, observationOf(spot(RECORDS[8].roles, RECORDS[8].record, TEAM('1'))), 'loyal').seats.values()].filter((s) => s.bin === 'ironRed').map((s) => s.id);
+    expect(iron).toEqual([id('6')]);
+    const n11 = sent(spot('059167', '136, 139 2+, 237 1+, 458, 569, ooo, 2569, 2378, 1237 8+, 5690, 1370, ooox, 0>5 o, 1378, 2569, 1378, 4569 1+, 2569, ooox, 5>9 o, 13678 8-, 34678 8-, 13678 24+, ooooo, 9>1 o, 13689 368- 50+, 13689 368- 50+, 12368 268- 50+, 23678 38- 45+', TEAM('3')));
+    expect(n11).toMatch(/7.*8/);
+  }, SLOW);
+
+  it('派西：158 兩張失敗之後 6 派 1269（1、6 是拇指）不擋；自己派的隊不帶 5、7、8', () => {
+    expect(ballot(spot('857416', P7, { kind: 'vote', seat: '1', team: '1269' }), DEFAULT_AGENT_TUNING)).toBe(true);
+    expect(sent(spot('517096', P7, TEAM('9')))).not.toMatch(/[578]/);
+  }, SLOW);
+
+  it('第 4 局 2:1、隊上有一個確定的紅（VA2a 隊外、VA2b 隊內）：照舊反對', () => {
+    for (const team of ['24560', '12450']) for (const t of NAMES) expect(ballot(spot('589376', VA2, { kind: 'vote', seat: '1', team }), TABLES[t]), `${team} ${t}`).toBe(false);
+  }, SLOW);
+});
+
 describe('白話理由和真的走的那一步一樣', () => {
   const SPOTS: BuiltScenario[] = [
     ...RECORDS.map((r) => spot(r.roles, r.record, TEAM(r.seat))),
