@@ -36,6 +36,9 @@ export const RECORD_INPUT_EXAMPLE = [
   '1.甲', '2.乙', '3.丙', '4.丁', '5.戊', '6.己', '7.庚', '8.辛', '9.壬', '0.癸',
 ].join('\n');
 
+/** 輸入框空著時的灰字例子（編的）。觀眾會照著打，所以測試確認它也沒有任何問題。 */
+export const RECORD_INPUT_SAMPLE = ['257 1+', '146 6- 2890+', 'oox'].join('\n');
+
 export interface RecordInputIssue {
   /** 第幾行（從 1 起）。 */
   line: number;
