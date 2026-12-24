@@ -114,12 +114,12 @@ describe('round 56: goLike56', () => {
     const forced = act(T(alone), goLike56Obs(obs));
     const usual = act(T(alone), obs);
     expect([forced.join(), usual.join()]).toContain(on.join());
-    // 預設：照第 5 次挑的那一隊回應得了上家就照派，不然換成回應得了的。
+    // 預設：最後派的隊回應得了上家、也差不多乾淨（前面挑資訊量的那一步也在同一個集合裡挑，所以不一定是上面那一隊）。
     const t = T({ goLike56: 1 });
     const set = respondSet(t, obs, teamsWithMe(t, obs, 3))!;
     const sent = act(t, obs);
-    if (set.ok(on) && !set.low(on)) expect(sent).toEqual(on);
-    else expect(set.ok(sent) && !set.low(sent)).toBe(true);
+    expect(set.ok(sent)).toBe(true);
+    expect(set.low(sent)).toBe(false);
   });
 });
 
