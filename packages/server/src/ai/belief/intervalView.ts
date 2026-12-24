@@ -127,8 +127,8 @@ export interface IntervalView {
   safe: (team: readonly string[]) => boolean;
   /** 不帶要避開的人（「至少 n 壞」那群人、兩條路都偏壞的人）；不看每條路上乾不乾淨（`safe` 的前一半）。 */
   clear: (team: readonly string[]) => boolean;
-  /** 一條路上四個壞人各在哪一塊（那群人、出過失敗的隊、剩下的人；互不重疊）。 */
-  branchReds: (side: 'low' | 'high') => BranchReds;
+  /** 一條路上四個壞人各在哪一塊（那群人、出過失敗的隊、剩下的人；互不重疊）。`team` 給了：只看整隊全好的放法，沒有 = 空的。 */
+  branchReds: (side: 'low' | 'high', team?: readonly string[]) => BranchReds;
 }
 
 /** 座位在一條路上的 P(紅) 和整體差這麼多以上 = 往那邊偏。 */
@@ -243,8 +243,8 @@ export function branchGroups(obs: PlayerObservation, on: IntervalBranches): Tied
   return out;
 }
 
-/** 一條路上的一塊：這幾家在這條路上最少、最多幾壞（八成把握），和這條路最說得通的那組四壞放了幾個在這裡。 */
-export interface BranchPart { seats: string[]; min: number; max: number; reds: number }
+/** 一條路上的一塊：這條路最說得通的那組四壞放了幾個在這幾家。 */
+export interface BranchPart { seats: string[]; reds: number }
 
 /** 一條路把四個壞人放滿：每一塊幾個，加起來剛好是紅方總數。 */
 export interface BranchReds { parts: BranchPart[]; reds: string[] }
@@ -427,14 +427,14 @@ function intervalViewCore(
     if (P.g.k === 0) return (liveLo && c[0] >= INTERVAL_SAFE_CLEAN) || (liveHi && c[1] >= INTERVAL_SAFE_CLEAN);
     return (!liveLo || c[0] >= INTERVAL_SAFE_CLEAN) && (!liveHi || c[1] >= INTERVAL_SAFE_CLEAN);
   };
-  const branchReds = (side: 'low' | 'high'): BranchReds => redsOf(post, side === 'low' ? P.lo : P.hi, P.g.members, anchors, ids, me, prob);
+  const branchReds = (side: 'low' | 'high', team: readonly string[] = []): BranchReds => redsOf(post, side === 'low' ? P.lo : P.hi, P.g.members, anchors, ids, me, maskOf(team));
   return { anchors, splits, primary, spectrum, invariantLeans, flips, invariants, fixed, cleanIn, safe, clear, branchReds };
 }
 
 /**
  * 一條路上四個壞人在哪裡（〈資訊的來源與驗證〉「你的四壞在哪裡？」、〈任務派票〉「算出了第 5 個壞人，表示至少有一個壞人算錯了」）：
- * 座位切成互不重疊的幾塊——那群人、出過失敗的隊（扣掉已經算過的人；新的在前）、剩下的人。每一塊的最少／最多照這條路，實際的四壞取這條路最說得通的那一組，
- * 所以加起來一定剛好四個。
+ * 座位切成互不重疊的幾塊——那群人、出過失敗的隊（扣掉已經算過的人；新的在前）、剩下的人。四壞取這條路最說得通的那一組
+ * （`clean` 那幾家都是好人的），所以加起來一定剛好四個。
  */
 function redsOf(
   post: IntervalPosterior,
@@ -443,10 +443,10 @@ function redsOf(
   anchors: readonly IntervalAnchor[],
   ids: readonly string[],
   me: string,
-  prob: (s: Weighted, f: (w: number) => boolean) => number,
+  clean: number,
 ): BranchReds {
   let top = -1;
-  for (const i of s.idx) if (top < 0 || post.wts[i] > post.wts[top]) top = i;
+  for (const i of s.idx) if ((post.worlds[i] & clean) === 0 && (top < 0 || post.wts[i] > post.wts[top])) top = i;
   if (top < 0) return { parts: [], reds: [] };
   const world = post.worlds[top];
   const used = new Set<string>([me]);
@@ -456,11 +456,7 @@ function redsOf(
     if (xs.length === 0) return;
     xs.forEach((id) => used.add(id));
     const m = xs.reduce((a, id) => a | post.bitOf(id), 0);
-    let min = xs.length;
-    while (min > 0 && prob(s, (w) => popc(w & m) >= min) < INTERVAL_BOUND_CONF) min--;
-    let max = 0;
-    while (max < xs.length && prob(s, (w) => popc(w & m) <= max) < INTERVAL_BOUND_CONF) max++;
-    parts.push({ seats: xs, min, max, reds: popc(world & m) });
+    parts.push({ seats: xs, reds: popc(world & m) });
   };
   add(members);
   for (const a of [...anchors].reverse()) if (a.kind === 'fail') add(a.team);
@@ -629,7 +625,7 @@ export function intervalPick<T extends IntervalCandidate>(
   view: Pick<IntervalView, 'spectrum' | 'primary'>,
   pool: readonly T[],
   better: (a: T, b: T) => boolean,
-  /** `ownTeams`：兩條路差不多可能時只在兩條路自己的隊裡挑，不為了容錯換成第三支（兩條路的人湊成的隊）。 */
+  /** `ownTeams`：兩條路差不多可能時只在兩條路自己的隊裡挑，不為了容錯、光譜、公開紀錄換成第三支（兩條路的人湊成的隊）。`late`：後面的換隊也不能比較不穩。 */
   opts: { support?: (team: readonly string[]) => number; safe?: (team: readonly string[]) => boolean; ownTeams?: boolean; late?: boolean } = {},
 ): IntervalPickResult<T> | null {
   if (pool.length === 0 || !view.primary) return null;
@@ -672,7 +668,9 @@ export function intervalPick<T extends IntervalCandidate>(
   const sideName: 'low' | 'high' = side === 0 ? 'low' : 'high';
   if (!(s0 > 0)) return { pick: top, side: sideName, proposals, because, from: null, why: null };
   // 換隊只在同一條路上、分數差不多的隊裡（top 守住不變量時，換的也要守住）。
-  const near = (safePool.includes(top) ? safePool : pool).filter((c) => c.byPath[side] >= s0 * (1 - INTERVAL_TIE_TOL) - 1e-12);
+  const own = opts.ownTeams === true && Math.max(wl, wh) < INTERVAL_PATH;
+  const near = (safePool.includes(top) ? safePool : pool).filter((c) => c.byPath[side] >= s0 * (1 - INTERVAL_TIE_TOL) - 1e-12
+    && (!own || proposals.includes(c)) && (!opts.late || avg(c) >= avg(top) - 1e-12));
   let why: IntervalPickResult<T>['why'] = null;
   const r0 = worst(top);
   let pr = r0;

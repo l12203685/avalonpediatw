@@ -5,14 +5,15 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_AGENT_TUNING, parseTuningFlag, type AgentTuning } from './AgentTuning';
 import { bayesOptionsOf, bayesWorlds } from './belief/BayesBelief';
-import { branchGroups, cleanUnderLikely, intervalPick, type IntervalCandidate } from './belief/intervalView';
+import { branchGroups, cleanUnderLikely, INTERVAL_PATH, intervalPick, type IntervalCandidate } from './belief/intervalView';
 import { seatId, seatOfId } from './benchmark/replayObservation';
 import { withSeededRandom } from './benchmark/agreement';
-import { replayRule } from './explain';
+import { explainSnapshot, explainTeamProposal, replayRule } from './explain';
 import { HeuristicAgent } from './HeuristicAgent';
 import { overridesForTable } from './humanProfile';
-import { justSucceededTeam, loyalIntervalPick, loyalIntervalSwap, loyalIntervalSwapPlain } from './LoyalInterval';
+import { intervalOverallClean, justSucceededTeam, LOYAL_INTERVAL_PAIR, loyalIntervalPick, loyalIntervalSwap, loyalIntervalSwapPlain, teamsWithMe } from './LoyalInterval';
 import { answerScenario, buildScenario, observationOf, seatChar, type BuiltScenario, type ScenarioFixture } from './scenarios/scenarioSuite';
+import { percivalFlowPick } from './PercivalFlowLead';
 import type { PlayerObservation } from './types';
 
 const SLOW = 180_000;
@@ -43,10 +44,22 @@ const rename = (o: PlayerObservation, to: (id: string) => string): PlayerObserva
 };
 
 const V03 = '1236, 1237, 0128, 0129, 0123, oooo, 0>1 o, 1234, 1239, 2349, 1246';
+const R4C = '148, 246, 369, 460, 156, ooo, 1256, 1567, 1568, 1569, 1560, ooox, 0>4 x, 1369, 2368, 1359, 3459, 5680, oooo';
+const R5A = '134, 246 1+, 380, 234, 245, ooo, 2456 89+, oooo, 0>6 x, 4570 168+ 4-, ooxx, 6>5 o, 24568 9+, ooxxx, 5>9 o';
+const T2 = '138, 120 8+, 369, 456, 356, oxx, 4680 4-, 1270, 2480, 1790, 1270, ooox, 0>2 o, 1248 5+ 2-, 2480, 2347 9+ 4-';
+const T3 = '179, 234, 340, 246, 458, oox, 2469, 1479, 6890, 2469, 2460, ooox, 0>4 o, 1470, 1247, 3470 47-';
 interface Spot { id: string; roles: string; record: string; seat: string; ok: (t: string) => boolean }
 const SPOTS: Spot[] = [
   // wiki-57〈無奈區間〉：0 家湖說 4 家壞人，兩個裡一定有一個、分不出是誰：1、2、7 加 3、6、8 裡一個，不帶 0（舊的派 1270）。
   { id: 'W57 忠臣 1，3-1', roles: '459327', record: '158 8- 0+, 234 8+, 369, 147, 159, oxx, 3690, 1478, 3489, 3469 8+, 3680, ooox, 0>4 x', seat: '1', ok: (t) => ['1237', '1267', '1278'].includes(t) },
+  // 同一種局面，135 有人藏；0、3 分不出：兩個都不帶（機器人桌讀 0、3 一樣可疑，135 帶兩個也一樣穩）。
+  { id: 'W57b 忠臣 1，3-1', roles: '306894', record: '137, 246, 389, 470, 135, ooo, 1356, 1357, 1358, 1359, 1350, ooox, 0>3 x', seat: '1', ok: (t) => ['1457', '1359'].includes(t) },
+  // 湖說壞人，可是任務已經讀得出是誰：讀成好人的 0 家照帶，不換成比較不穩的隊。
+  { id: 'R4c 忠臣 6，4-1', roles: '149728', record: R4C, seat: '6', ok: (t) => t === '56780' },
+  { id: 'R5a 忠臣 9，5-1', roles: '765213', record: R5A, seat: '9', ok: (t) => t === '13490' },
+  // 紅方兩勝：換上的隊沒有比較穩就不換。
+  { id: 'T2 忠臣 4，3-4', roles: '568013', record: T2, seat: '4', ok: (t) => t === '2480' },
+  { id: 'T3 忠臣 4，3-4', roles: '135026', record: T3, seat: '4', ok: (t) => ['1247', '1470'].includes(t) },
   // 百科回合：開紅的 236 不照帶，2、6 都不在隊上，也不是 1234。
   { id: 'W18 忠臣 3，2-1', roles: '245078', record: '236 1+, 236 190+, oox', seat: '3', ok: (t) => !/[26]/.test(t) },
   // 紅藍紅進第 4 局：不直接沿用第 2 局開藍的 2350（wiki-207）。
@@ -104,11 +117,11 @@ describe('每條路剛好四個壞人；送出的隊在最說得通的幾組四�
         expect(b.reds.length, s.id).toBe(4);
         expect(b.reds).not.toContain(o.myPlayerId);
         expect(b.parts.reduce((n, x) => n + x.reds, 0), s.id).toBe(4);
-        for (const x of b.parts) expect(x.min).toBeLessThanOrEqual(x.max);
+        // 派某一隊的理由列的放法：隊上沒有壞人。
+        expect(p.view.branchReds(side, p.team).reds.filter((id) => p.team.includes(id)), s.id).toEqual([]);
       }
       const post = bayesWorlds(o, bayesOptionsOf(T));
-      const reds = cleanUnderLikely(post, o.allPlayerIds, ids(sent(spot(s.roles, s.record, s.seat), t)));
-      if (reds) expect(reds.length).toBe(4);
+      expect(cleanUnderLikely(post, o.allPlayerIds, ids(sent(spot(s.roles, s.record, s.seat), t))), s.id).not.toBeNull();
     }
     // 真的用到新的分岔點。
     expect([...kinds].some((k) => ['mission', 'lake', 'leader'].includes(k)), [...kinds].join()).toBe(true);
@@ -137,6 +150,30 @@ describe('分岔點', () => {
     expect(digits(pick(0.52, 1, pool).pick.team)).toBe('456');
     expect(digits(pick(0.52, 1, [cand('123', 0.5, 0), cand('456', 0, 0.55), pool[2]]).pick.team)).toBe('123');
   });
+  it('兩條路差不多：光譜、公開紀錄也不換成第三支', () => {
+    const pool = [cand('123', 0.5, 0.1), cand('456', 0.1, 0.5), cand('124', 0.5, 0.1)];
+    const support = (t: readonly string[]): number => (digits(t) === '124' ? 1 : 0);
+    expect(digits(pick(0.52, 1, pool, { support }).pick.team)).toBe('123');
+    expect(digits(pick(0.52, 1, pool, { support, ownTeams: false }).pick.team)).toBe('124');
+    expect(digits(pick(0.6, 1, pool, { support }).pick.team)).toBe('124');
+  });
+  it('兩條路差不多：忠臣、派西挑的都是兩條路自己的隊（真人局面，三張桌）', () => {
+    let seen = 0;
+    for (const t of NAMES) {
+      for (const s of [...SPOTS.filter((x) => obsOf(spot(x.roles, x.record, x.seat)).myRole === 'loyal'), { roles: '381620', record: '178, 249, 368, 470, 157, oox, 1368, 4780 4-, 2380 20-', seat: '9' }]) {
+        const p = loyalIntervalPick(TABLES[t], obsOf(spot(s.roles, s.record, s.seat)));
+        if (!p?.even) continue;
+        seen++;
+        expect(p.result.proposals.map((x) => x && digits(x.team)), s.record).toContain(digits(p.team));
+      }
+      const iv = percivalFlowPick(TABLES[t], obsOf(spot('150964', '148, 256, 380, 468, 456, oox', '6')))?.interval;
+      const P = iv?.views[iv.committed]?.primary;
+      if (!iv || !P || Math.max(P.low.weight, P.high.weight) >= INTERVAL_PATH) continue;
+      seen++;
+      expect(iv.result.proposals.map((x) => x && digits(x.team))).toContain(digits(iv.result.pick.team));
+    }
+    expect(seen).toBeGreaterThan(3);
+  }, SLOW);
   it('一條路比較可能就照它走到底；分岔點是身分、另一支隊穩得多時例外；輸不起的局只看哪一支比較穩', () => {
     const pool = [cand('123', 0.3, 0), cand('456', 0, 0.9)];
     expect(digits(pick(0.6, 1, pool).pick.team)).toBe('123');
@@ -146,7 +183,56 @@ describe('分岔點', () => {
   });
 });
 
+describe('湖說壞人的一對', () => {
+  it.each(NAMES)('%s 桌：兩個人一樣可疑才算分不出、才寫「分不出是誰」', (t) => {
+    const at = (roles: string, record: string, seat: string) => { const o = obsOf(spot(roles, record, seat)); return { o, p: loyalIntervalPick(TABLES[t], o)! }; };
+    const w57 = SPOTS[0];
+    const same = at(w57.roles, w57.record, w57.seat);
+    expect(same.p.pairs.map(digits)).toEqual(['40']);
+    expect(loyalIntervalSwapPlain(same.o, { why: 'path', team: same.p.team, pick: same.p })).toContain('4、0家一定有一個壞人、分不出是誰');
+    for (const [roles, record, seat] of [['149728', R4C, '6'], ['765213', R5A, '9']]) {
+      const { o, p } = at(roles, record, seat);
+      expect(p.pairs).toEqual([]);
+      expect(loyalIntervalSwapPlain(o, { why: 'path', team: p.team, pick: p })).not.toContain('分不出是誰');
+    }
+    expect(LOYAL_INTERVAL_PAIR).toBeLessThan(0.3);
+  });
+});
+
+describe('輸不起的局', () => {
+  it.each(NAMES)('%s 桌：不管原本是哪一隊，換上的都不會比較不穩（分不出的一對最多讓百分之二）', (t) => {
+    let swapped = 0;
+    for (const s of SPOTS) {
+      const o = obsOf(spot(s.roles, s.record, s.seat));
+      if (o.myRole !== 'loyal') continue;
+      const p = loyalIntervalPick(TABLES[t], o);
+      if (!p?.late) continue;
+      for (const c of teamsWithMe(TABLES[t], o, p.team.length)) {
+        const x = loyalIntervalSwap(TABLES[t], o, c);
+        if (x?.why !== 'path') continue;
+        swapped++;
+        const was = intervalOverallClean(x.pick.view, c);
+        expect(intervalOverallClean(x.pick.view, x.team), `${s.id} ${digits(c)}`).toBeGreaterThanOrEqual(was * (x.pick.barred(c) ? 0.98 : 1) - 1e-9);
+      }
+    }
+    expect(swapped).toBeGreaterThan(0);
+  }, SLOW);
+});
+
 describe('第 1 局', () => {
+  // 全場第一次派隊的 `ownView` 是當下抽的：說明要讀當時那一份，不能自己重新抽。
+  it.each(NAMES)('%s 桌：1-1 沒有換過隊就不說被別的規則換掉', (t) => {
+    const o = obsOf(spot('907865', '149', '2'));
+    const first: PlayerObservation = { ...o, voteHistory: [], failCount: 0 };
+    delete (first as { seatTeam?: unknown }).seatTeam;
+    for (let i = 0; i < 80; i++) {
+      const now = { ...first };
+      const agent = new HeuristicAgent(now.myPlayerId, undefined, undefined, TABLES[t]);
+      const real = withSeededRandom(`first${i}`, () => agent.act(now)) as { teamIds: string[] };
+      for (const x of [now, explainSnapshot(now, agent)!]) expect(explainTeamProposal(x, real.teamIds, agent).plain?.choice ?? '', String(i)).not.toContain('另一條規則換掉');
+    }
+  }, SLOW);
+
   it('不照抄前面隊長的隊、也不整隊反過來：原本的隊是這兩種、而回應他的隊差不多穩時換掉', () => {
     const o = obsOf(spot('890651', '147', '2'));
     for (const t of NAMES) {
@@ -184,6 +270,23 @@ describe('「為什麼」', () => {
       expect(why.plain).not.toMatch(/%|機率|機會|幾成|姆指|我|還是是/);
     }
     expect(seen).toBeGreaterThan(0);
+  }, SLOW);
+
+  // 牌譜的兩個第 4 局：原本的隊在最說得通的每一組四壞裡都帶到壞人，換成有一組整隊全好、一樣會過的隊。
+  it.each([
+    ['bot', '980143', '128 7+, 289, 360, 456, 589, ooo, 5689, 5789 1+, 2589 7+, 1589 7+, 5890, ooox, 0>4 o, 1589, 2589, 3469, 3460 6-, 1589, oxxx, 4>7 o', '6', '24670', '34670'],
+    ['practice', '912085', '169, 289, 358, 489, 358, ooo, 3568, 3578, 3589, 3589 12+, ooox, 0>3 o, 3580, 1369, 2360, 3568 0+, 1349, ooox, 3>6 o, 35678, 35680 8-', '7', '36789', '13678'],
+  ])('四壞檢查真的換隊（%s 桌）', (t, roles, record, seat, from, to) => {
+    const b = spot(roles, record, seat);
+    const o = obsOf(b);
+    const s = loyalIntervalSwap(TABLES[t], o, ids(from))!;
+    expect(s).toMatchObject({ why: 'four' });
+    expect(digits(s.team)).toBe(to);
+    const post = bayesWorlds(o, bayesOptionsOf(TABLES[t]));
+    expect(cleanUnderLikely(post, o.allPlayerIds, ids(from))).toBeNull();
+    expect(cleanUnderLikely(post, o.allPlayerIds, s.team)).not.toBeNull();
+    expect(sent(b, t, { loyalInterval: 127 - 16 })).toBe(from);
+    expect(sent(b, t)).toBe(to);
   }, SLOW);
 
   it('四壞檢查換的隊：寫哪一隊每一組都帶到壞人、換上的隊在哪一組整隊全好', () => {
