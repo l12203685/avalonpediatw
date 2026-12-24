@@ -51,6 +51,8 @@ import {
   type LoyalPublicView, type PercivalPublicBlock,
 } from './PercivalFlowLead';
 import { reuseOrFlowKind80 } from './Round80';
+import { safeChance } from './R4MatchPoint';
+import { FLOOR, roundStake } from './TeamFloor';
 
 /** 位元 1：梅林派隊以忠臣視角為地基。 */
 export const MERLIN_BASE_TEAM = 1;
@@ -99,6 +101,8 @@ export interface MerlinBasePick {
   inL: boolean;
   /** 派的隊就是忠臣流程實際會派的那隊。 */
   isLoyalPick: boolean;
+  /** 忠臣走到最後一步（`teamFloor`）之前會派這一隊，最後一步改了、梅林還是派這一隊（`merlinFollowFloor`）。 */
+  loyalBefore?: boolean;
   /** 位元 16：注定被否決的提議照派忠臣流程的隊，一模一樣（第 83／88 回合也不改）。 */
   exact?: boolean;
   /** `mode: 'flow'` 是哪一種：照派成功的隊（`reuse`）、順著全場帶的那根拇指（`flow`）。白話用。 */
@@ -137,6 +141,27 @@ export function merlinBaseDoomed(obs: PlayerObservation): boolean {
 /** 坐在梅林這個位置的忠臣看到的局面（同一份紀錄；沒有看得到的紅、姆指；自己湖到的照留，持湖的忠臣也知道）。 */
 export function merlinSeatLoyalObs(obs: PlayerObservation): PlayerObservation {
   return { ...obs, myRole: 'loyal', myTeam: 'good', seatTeam: 'good', knownEvils: [], knownWizards: undefined, allEvilIds: undefined, publicLoyalView: false } as PlayerObservation;
+}
+
+/**
+ * 忠臣最後那一步（`teamFloor`，TeamFloor.ts；#678）改了忠臣的隊時，梅林跟不跟：照舊跟（梅林派的隊＝坐在這個位置的忠臣會派的隊），
+ * 只有照他自己看到的，跟過去的隊會過任務的機會不到原本那隊的八成五（忠臣關鍵局的同一個比例）時不跟、照沒有那一步時的隊。
+ * 忠臣不知道的事他知道，忠臣眼中比較穩的隊可能正好帶了莫德雷德。`pick(t)` = 照開關 `t` 的忠臣流程挑出來的隊。
+ */
+export function merlinFollowFloor(tuning: Readonly<AgentTuning>, obs: PlayerObservation, pick: (t: Readonly<AgentTuning>) => MerlinBasePick | null): MerlinBasePick | null {
+  const on = pick(tuning);
+  const stake = roundStake(obs);
+  if (!on || (tuning.teamFloor ?? 0) === 0 || !(stake.key || (obs.currentRound ?? 1) >= 3)) return on;
+  const saved = { ...merlinLoyalBaseStats };
+  const off = pick({ ...tuning, teamFloor: 0 });
+  Object.assign(merlinLoyalBaseStats, saved);
+  if (!off) return on;
+  // 兩邊同一隊：沒有跟不跟的問題，理由照現在的流程說；忠臣之前會派這一隊的話，後面五格的那一步照樣留著。
+  if (keyOf(off.team) === keyOf(on.team)) return off.isLoyalPick && !on.isLoyalPick ? { ...on, loyalBefore: true } : on;
+  const own = (t: readonly string[]): number => safeChance(obs, t, stake.need, bayesOptionsOf(tuning)) ?? 0;
+  if (own(on.team) >= FLOOR.loyalKey * own(off.team)) return on;
+  // 不跟：忠臣現在會派別隊，所以理由不說「忠臣也會派這隊」；後面五格的那一步照樣當成忠臣的隊留著（`loyalBefore`）。
+  return { ...off, mode: off.mode === 'loyal' ? 'clean' : off.mode, isLoyalPick: false, loyalBefore: off.isLoyalPick };
 }
 
 function combinations<T>(items: readonly T[], k: number): T[][] {

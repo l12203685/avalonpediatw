@@ -168,10 +168,12 @@ describe('round 85 scenario cases (fixtures.json, cls r85)', () => {
   const pass = (c: ScenarioFixture, tun: AgentTuning) => runScenario(c, buildScenario(c), tun, ['', 'a', 'b']);
   it('seven cases; the default misses only the owner-rule case with the leader on the failed team', () => {
     expect(cases).toHaveLength(7);
+    // 題庫走房間裡的騎士那條路以後（#678），真人桌的區間判斷法派 2357（帶 5）：這一題過了。
+    const human: string[] = ['weakHuman', 'avgHuman', 'strongHuman'];
     for (const type of ['ai', 'weakHuman', 'avgHuman', 'strongHuman'] as const) {
       for (const c of cases) {
         const r = pass(c, tuningForOpponent(type, DEFAULT_AGENT_TUNING));
-        expect({ id: c.id, type, pass: r.pass }).toEqual({ id: c.id, type, pass: c.id === 'R85-fail-r1-loyal-on' ? 0 : 1 });
+        expect({ id: c.id, type, pass: r.pass }).toEqual({ id: c.id, type, pass: c.id === 'R85-fail-r1-loyal-on' && !human.includes(type) ? 0 : 1 });
       }
     }
   }, 120_000);
@@ -245,11 +247,11 @@ describe('round 85 模擬瓦 reveal (site owner 11/26「模擬瓦的非尾派忠
     expect(revealed).toEqual({ ...tuningForOpponent('avgHuman', DEFAULT_AGENT_TUNING), failTest85: 0.01 });
   });
 
-  it('「百科AI 會派的組合」 and /區間 now test part of the failed team; the plain bot sends 2789 (2346 before loyalFlowView)', async () => {
+  it('「百科AI 會派的組合」 and /區間 now test part of the failed team; the plain bot sends 2357 (the interval method, on the room path since #678)', async () => {
     const { aiPickOnce, aiReading, defaultBot, decisionObservation } = await import('../bots/simulation/aiRead');
     const { withSeededRandom } = await import('./benchmark/agreement');
     const plain = withSeededRandom(`${game.id}|${built.seat}|team-${point.proposal}`, () => defaultBot(game, built.seat).agent.act(decisionObservation(game, built.seat, point)));
-    expect(plain.type === 'team_select' ? plain.teamIds.map((id) => Number(id.replace(/\D/g, ''))).sort((a, b) => a - b) : []).toEqual([2, 7, 8, 9]);
+    expect(plain.type === 'team_select' ? plain.teamIds.map((id) => Number(id.replace(/\D/g, ''))).sort((a, b) => a - b) : []).toEqual([2, 3, 5, 7]);
     for (const k of [0, 1, 2]) {
       const pick = aiPickOnce(game, built.seat, point, k)!;
       expect(pick).toContain(2);

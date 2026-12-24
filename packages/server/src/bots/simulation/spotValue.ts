@@ -182,7 +182,7 @@ function teamRead(game: SimGame, spot: Spot & { proposal: number }): { best: num
 /** 刺殺題：百科AI 刺殺排序（分數換成機率）的最高梅林機率、真人刺的那一家的機率。 */
 function killRead(game: SimGame, seat: number): { top: number; real: number } | null {
   const obs = decisionObservation(game, seat, { kind: 'assassination' });
-  const readout = defaultBot(game, seat).base.assassinationReadout(obs);
+  const readout = defaultBot(game, seat).agent.assassinationReadout(obs);
   if (!readout || readout.candidates.length === 0) return null;
   const raw = readout.candidates.map((id) => readout.scores.get(id) ?? 0);
   const max = Math.max(...raw);
