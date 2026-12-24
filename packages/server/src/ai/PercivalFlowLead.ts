@@ -963,7 +963,7 @@ function flowPickOnce(
     return thumbListOf(obs, s.team, byWorse);
   };
   if (finiteAll.length === 0) return null;
-  const canRefuse = finiteAll.some((s) => listed(s) === null);
+  const canRefuse = false as boolean; // 量測用：不照抄關掉
   const copyOf = (team: readonly string[]): string | null => (canRefuse && legal(team) ? listed(evaluate(team)) : null);
   // 2026-12-15 第六輪的位元（`percivalFlowLead`；Edward「只會有兩種世界 3梅 or 6梅」「6 忠臣怎麼可能鐵咬 3」）。
   const flowBits = Math.round(tuning.percivalFlowLead ?? 0);
