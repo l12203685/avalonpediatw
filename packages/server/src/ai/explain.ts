@@ -735,7 +735,9 @@ function replayPath(
     // act0 的順序重播（它們的計數先存起來、重播完放回去）：最後換掉的是後面那一步時，說是哪一步，不說成資訊流挑的隊。
     if (obs.gamePhase === 'team_select' && action.type === 'team_select') {
       const flow = percivalFlowLeadTeam(shadow.tuning, obs, action, { record: false });
-      if (flow !== action) {
+      // 前面的層剛好挑到同一隊時，決定的還是兩個世界這一步：照樣用它的理由，不看有沒有換過隊。
+      const samePick = flow === action && percivalFlowLeadRoute(shadow.tuning, obs) === 'worlds' && percivalFlowPick(shadow.tuning, obs) !== null;
+      if (flow !== action || samePick) {
         const linesSaved = { ...percivalLinesStats };
         let afterLines: AgentAction = flow;
         try { afterLines = percivalLinesTeam(shadow.tuning, obs, flow); } finally { Object.assign(percivalLinesStats, linesSaved); }
