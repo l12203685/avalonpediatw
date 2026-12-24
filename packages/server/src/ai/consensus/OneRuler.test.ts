@@ -14,7 +14,7 @@ import { replayRule } from '../explain';
 import { overridesForTable } from '../humanProfile';
 import { answerScenario, buildScenario, observationOf, seatChar, type BuiltScenario, type ScenarioAsk, type ScenarioFixture } from '../scenarios/scenarioSuite';
 import type { AgentAction, PlayerObservation } from '../types';
-import { classOf, consensusSwapLabel, earlyOnTeamViolates, machineOf, teamViolates } from './ConsensusTeam';
+import { classOf, consensusSwapLabel, consensusTeamRB, earlyOnTeamViolates, machineOf, teamViolates, unverifiedOn } from './ConsensusTeam';
 import type { MachineState, SeatState } from './SpectrumMachine';
 
 const SLOW = 180_000;
@@ -129,9 +129,44 @@ describe('`ironRuler` 位元 2：超前未定、說不出是誰的偏紅', () =>
 
   it('換隊的名目照真的理由：格子不對才說照共識，組成本來就對時說一樣穩', () => {
     const obs = observationOf(spot('518764', T3B, TEAM('0')));
-    expect(consensusSwapLabel(DEFAULT_AGENT_TUNING, obs, { type: 'team_select', teamIds: ids('0578') })).toBe('consensus layer (consensusLayerRB)');
+    expect(consensusSwapLabel(DEFAULT_AGENT_TUNING, obs, { type: 'team_select', teamIds: ids('0578') }, { type: 'team_select', teamIds: ids('0234') })).toBe('consensus layer (consensusLayerRB)');
     const mine = answerScenario(spot('518764', T3B, TEAM('0')), DEFAULT_AGENT_TUNING, '').team!.map((s) => seatId(s));
-    expect(consensusSwapLabel(DEFAULT_AGENT_TUNING, obs, { type: 'team_select', teamIds: mine })).toContain('equally safe');
+    expect(consensusSwapLabel(DEFAULT_AGENT_TUNING, obs, { type: 'team_select', teamIds: mine }, { type: 'team_select', teamIds: mine })).toContain('equally safe');
+  }, SLOW);
+
+  // 兩局真人牌譜（練習房）：名額不夠把超前未定的人全部換掉，換完還有剩。
+  const LEFT = [
+    { roles: '901472', record: '146, 389 2+, 378, 470, 345, ooo, 3456, 3457, 1578, 5679, 2690, ooox, 0>6 o, 1245, 2567, 3578 8-, 1456 6-', seat: '5' },
+    { roles: '352074', record: '148, 256, 368 8-, 469, 258, ooo, 2568, 1379 8+, 2578 7-, 2589 46+, ooox, 0>2 o, 2560 5-, 1258 28-, 2469, 2379 2-, 2469, ooox, 2>9 o, 15789 89-, 12369 29-, 56789 5689-', seat: '8' },
+  ];
+  it('理由照換上的隊說：說一個都沒帶，隊上就真的沒有；還有剩，就說少帶', () => {
+    const seen = { none: 0, fewer: 0 };
+    for (const r of LEFT) for (const t of NAMES) {
+      const obs = observationOf(spot(r.roles, r.record, TEAM(r.seat)));
+      const me = obs.myPlayerId;
+      const m = machineOf(TABLES[t], obs, 'loyal');
+      const size = r.record.includes('ooox, 2>9') ? 5 : 4;
+      const pick = (from: readonly string[], n: number): string[][] => (n === 0 ? [[]] : from.flatMap((x, i) => pick(from.slice(i + 1), n - 1).map((y) => [x, ...y])));
+      for (const rest of pick(obs.allPlayerIds.filter((x) => x !== me), size - 1)) {
+        const before: AgentAction = { type: 'team_select', teamIds: [me, ...rest] };
+        const after = consensusTeamRB(TABLES[t], obs, before, () => true);
+        if (after === before || after.type !== 'team_select') continue;
+        const label = consensusSwapLabel(TABLES[t], obs, before, after);
+        if (!label.includes('equally safe')) continue;
+        const left = unverifiedOn(m, after.teamIds, me);
+        expect(left, label).toBeLessThan(unverifiedOn(m, before.teamIds, me));
+        expect(label.includes('none unverified'), `${t} ${after.teamIds.join()} ${label}`).toBe(left === 0);
+        seen[left === 0 ? 'none' : 'fewer']++;
+      }
+      // 走整條路徑：給人看的那句和送出的隊一樣。
+      const { agent, action } = act(obs, TABLES[t]);
+      const plain = replayRule(obs, agent, action)?.plain ?? '';
+      if (action.type !== 'team_select') throw new Error('expected a team');
+      if (plain.includes('沒有帶「派隊和票')) expect(unverifiedOn(m, action.teamIds, me), plain).toBe(0);
+      if (plain.includes('少帶「派隊和票')) expect(unverifiedOn(m, action.teamIds, me), plain).toBeGreaterThan(0);
+    }
+    expect(seen.none).toBeGreaterThan(0);
+    expect(seen.fewer).toBeGreaterThan(0);
   }, SLOW);
 });
 
@@ -254,7 +289,7 @@ describe('百科影片的局面', () => {
     expect(n11).toMatch(/7.*8/);
   }, SLOW);
 
-  it('派西：158 兩張失敗之後 6 派 1269（1、6 是拇指）不擋；自己派的隊不帶 5、7、8', () => {
+  it('派西：158 兩張失敗之後 6 派 1269（派西是 1，拇指 5、6）不擋；自己派的隊不帶 5、7、8', () => {
     expect(ballot(spot('857416', P7, { kind: 'vote', seat: '1', team: '1269' }), DEFAULT_AGENT_TUNING)).toBe(true);
     expect(sent(spot('517096', P7, TEAM('9')))).not.toMatch(/[578]/);
   }, SLOW);

@@ -1007,7 +1007,7 @@ export class ForwardAgent implements AvalonAgent {
           if (ec !== act) { act = ec; summary = `${summary} → information core: lower risk / more information / clearer signal (round 97)`; }
           // 共識層 `consensusLayerRB`（consensus/ConsensusTeam.ts；預設關）：照五格決策鐵規則（鐵藍 → 偏藍 → 中立，不放偏紅、鐵紅）在同樣的關卡裡換隊。
           const cs = consensusTeamRB(this.baseline.tuning, obs, act, allowed, this.merlinLoyalTeamNow(obs));
-          if (cs !== act) { summary = `${summary} → ${consensusSwapLabel(this.baseline.tuning, obs, act)}`; act = cs; }
+          if (cs !== act) { summary = `${summary} → ${consensusSwapLabel(this.baseline.tuning, obs, act, cs)}`; act = cs; }
           // Round 98 `engineCopyGuard98` (default off): not exactly an earlier proposal of this round unless the alternatives are clearly riskier.
           const cg = engineCopyGuardTeam98(this.baseline.tuning, obs, act, allowed);
           if (cg !== act) { act = cg; summary = `${summary} → not a repeat of an earlier team this round (round 98)`; }
@@ -1204,7 +1204,7 @@ export class ForwardAgent implements AvalonAgent {
         if (ec !== d.action) return { ...d, action: ec, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → information core: lower risk / more information / clearer signal (round 97)` } };
         // 共識層 `consensusLayerRB`（consensus/ConsensusTeam.ts；預設關）：同上。
         const cs = consensusTeamRB(this.baseline.tuning, obs, d.action, allowed93, this.merlinLoyalTeamNow(obs));
-        if (cs !== d.action) return { ...d, action: cs, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → ${consensusSwapLabel(this.baseline.tuning, obs, d.action)}` } };
+        if (cs !== d.action) return { ...d, action: cs, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → ${consensusSwapLabel(this.baseline.tuning, obs, d.action, cs)}` } };
         // Round 98 `engineCopyGuard98` (Round98.ts; practice 12/03: the engine itself re-proposes an earlier team of the round): a blue leader's
         // non-forced team that repeats an earlier proposal of this round → the cleanest unused team within δ of it (off: unchanged).
         const cg = keepThumb ? d.action : engineCopyGuardTeam98(this.baseline.tuning, obs, d.action, allowed93);

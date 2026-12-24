@@ -102,6 +102,10 @@ const softAhead = (m: MachineState): boolean => (m.ruler & 2) !== 0;
 /** 座位的類別：格子 × 2 ＋ 是否要避開（小 = 先放）。`soft` = 超前未定不進類別（`softAhead`）。 */
 export const classOf = (s: SeatState | undefined, soft = false): number => (s ? TIER[s.bin] : 2) * 2 + (soft && s?.source === 'unverified' ? 0 : avoidFlag(s));
 
+/** 隊上（自己以外）「超前未定、要避開」的有幾個人：兩隊一樣穩時少的先，給人看的理由也照這個數（`ironRuler` 位元 2；關著時已經在格子的先後裡排過，都是 0）。 */
+export const unverifiedOn = (m: MachineState, team: readonly string[], me: string): number =>
+  (softAhead(m) ? team.filter((id) => id !== me && m.seats.get(id)?.source === 'unverified' && avoids(m.seats.get(id))).length : 0);
+
 const vecOf = (m: MachineState, team: readonly string[], me: string): number[] => team.filter((id) => id !== me).map((id) => classOf(m.seats.get(id), softAhead(m))).sort((a, b) => a - b);
 const vecCmp = (a: readonly number[], b: readonly number[]): number => { for (let i = 0; i < Math.min(a.length, b.length); i++) if (a[i] !== b[i]) return a[i] - b[i]; return a.length - b.length; };
 
@@ -200,7 +204,7 @@ export function consensusTeamRB(tuning: Readonly<AgentTuning>, obs: PlayerObserv
     const rv = ruleVector(m, obs.allPlayerIds, me, size);
     const fits = vecCmp(vecOf(m, action.teamIds, me), rv) === 0;
     // 超前未定的人（`ironRuler` 位元 2）：照規則的隊裡一個都沒有就不用再比。
-    const ahead = (t: readonly string[]): number => (softAhead(m) ? t.filter((id) => id !== me && m.seats.get(id)?.source === 'unverified' && avoids(m.seats.get(id))).length : 0);
+    const ahead = (t: readonly string[]): number => unverifiedOn(m, t, me);
     if (fits && ahead(action.teamIds) === 0) return action;
     if (kind === 'merlin' && loyalTeam && key(loyalTeam) === k0 && vecCmp(tiersOf(m, action.teamIds, me), rv.map((c) => Math.floor(c / 2))) === 0) return action;
     // 第 3 局起，忠臣照派上一局成功的隊（含「成功的隊＋自己」；站長 11/03），每一格的人數也照規則：同一格裡「超前未定的人排後面」只是先後，不拿來拆它（`teamFloor` 位元 8）。
@@ -246,15 +250,16 @@ export function consensusTeamRB(tuning: Readonly<AgentTuning>, obs: PlayerObserv
 }
 
 /**
- * `consensusTeamRB` 剛把 `before` 換掉：在軌跡裡叫什麼。原本的隊每一格的人數本來就照規則時，換的理由是「一樣穩，少帶一個還沒驗證的人」（`ironRuler` 位元 2），
- * 不是格子不對。
+ * `consensusTeamRB` 剛把 `before` 換成 `after`：在軌跡裡叫什麼。原本的隊每一格的人數本來就照規則時，換的理由是「一樣穩，少帶還沒驗證的人」（`ironRuler` 位元 2），
+ * 不是格子不對；換完一個都沒帶、還是只是比較少，照換上的隊說。
  */
-export function consensusSwapLabel(tuning: Readonly<AgentTuning>, obs: PlayerObservation, before: AgentAction): string {
+export function consensusSwapLabel(tuning: Readonly<AgentTuning>, obs: PlayerObservation, before: AgentAction, after: AgentAction): string {
   const kind = kindOf(consensusMode(tuning), obs);
   const m = kind && kind !== 'red' ? machineOf(tuning, obs, kind) : null;
-  const tie = m !== null && before.type === 'team_select'
+  const tie = m !== null && before.type === 'team_select' && after.type === 'team_select'
     && vecCmp(vecOf(m, before.teamIds, obs.myPlayerId), ruleVector(m, obs.allPlayerIds, obs.myPlayerId, before.teamIds.length)) === 0;
-  return tie ? 'consensus layer: equally safe, fewer unverified (ironRuler)' : 'consensus layer (consensusLayerRB)';
+  if (!tie) return 'consensus layer (consensusLayerRB)';
+  return `consensus layer: equally safe, ${unverifiedOn(m, after.teamIds, obs.myPlayerId) === 0 ? 'none' : 'fewer'} unverified (ironRuler)`;
 }
 
 /**
