@@ -118,7 +118,8 @@ describe('C1／C2 — commit to one thumb world, then the best team inside it (S
 
   it('plain reason (forced 6-Merlin): which world, the gate on 1578, the pick, then why 8 and not 7 — in public-record words', () => {
     const obs = S3();
-    const p = withSeededRandom('pick', () => percivalFlowPick(tuningOf(undefined, R6), obs, { params: { commit: 1 } }))!;
+    // 被擋掉的那一隊是照鐵讀法還沒進後驗（#678）的讀法記的：這一條驗說明文字。
+    const p = withSeededRandom('pick', () => percivalFlowPick(tuningOf(undefined, { ...R6, ironReadBelief: 0, missionRole56: 0 }), obs, { params: { commit: 1 } }))!;
     const txt = percivalFlowPlain(obs, p).plain;
     // 6 梅的世界只看隱藏資訊最好的 1578 被 C6 擋掉（帶了失敗的 378 的 7、8 = 鐵咬 3），說明裡寫出來。
     expect(p.gatedOut).not.toBeNull();
