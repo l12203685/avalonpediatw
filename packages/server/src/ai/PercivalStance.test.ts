@@ -63,6 +63,13 @@ const ACTS_ONLY_LEAD = [
   ['practice', '290341', '170, 279, 359, 470, 359, ooo, 3569, 3579, 3589, 3589, 3590, ooxx, 0>1 o, 1467 67-, 2367, 2367', '4', '1460', '3467'],
 ] as const;
 
+/** 機器人桌，隊長視角那一位（位元 4）會讓派西派不同隊的局面：[角色, 牌譜, 派西, 讀, 不讀]。 */
+const VIEW_ONLY_LEAD = [
+  ['087639', '147, 247, 360, 348, 157, oox, 1469, 1678, 2478, 1469, 2780, ooox, 0>7 o, 1678, 1267 1-', '3', '1347', '1349'],
+  ['875129', '160, 245, 137, 247, 245, oox, 1367, 1367, 1378, 1379, 1370, ooxx, 0>5 x, 1680 60-', '2', '2460', '2490'],
+  ['697214', '167, 248, 234, 234, 245, oox, 3689, 1678, 3689, 3689, 1670, ooox, 0>4 o', '1', '1689', '1234'],
+] as const;
+
 describe('分不出來：兩根都不帶（第 1、2 局一般提議要開位元 4）', () => {
   it.each([
     ['T49a 1-5 一張失敗，兩根都說得通', '798063', '124, 235, 346, 457, 358, oox', '6', '39'],
@@ -220,6 +227,27 @@ describe('兩個拇指世界的讀法', () => {
         const team = [...t].map((x) => o.allPlayerIds[(Number(x) + 9) % 10]).filter((id) => id !== o.myPlayerId);
         const four = [...team, ...o.allPlayerIds.filter((id) => id !== o.myPlayerId && !team.includes(id))].slice(0, t.length);
         expect(at('team_vote', 7, four), `${table} 投票 ${t}`).toEqual(at('team_vote', 6, four));
+      }
+    }
+  });
+
+  it('隊長視角減半（percivalWorldRead 位元 4）只有挑隊時讀，投票不讀', () => {
+    for (const [roles, record, seat, withRead, without] of VIEW_ONLY_LEAD) for (const k of [0, 1, 2]) {
+      const o = renamed(spot(roles, record, seat), k);
+      const at = (worldRead: number, obs: PlayerObservation): { wts: number[]; act: unknown } => {
+        const ov = { percivalWorldRead: worldRead };
+        const act = withSeededRandom('s', () => { const g = new HeuristicAgent(obs.myPlayerId, undefined, undefined, ov); g.onGameStart(obs); return g.act(obs); });
+        return { wts: [...bayesWorlds(obs, bayesOptionsOf(tuningOf(ov))).wts], act };
+      };
+      expect(at(7, o).wts).not.toEqual(at(3, o).wts);
+      expect([sent(o, {}), sent(o, { percivalWorldRead: 3 })]).toEqual([withRead, without]);
+      // 別人派這兩隊給他投：份量和票都跟沒有這一位時一樣。
+      const id = (x: string): string => o.allPlayerIds[(Number(x) + 9) % 10];
+      for (const t of [withRead, without]) {
+        const team = [...t].map(id);
+        const leader = team.find((x) => x !== o.myPlayerId)!;
+        const vote = { ...o, gamePhase: 'team_vote', currentLeader: leader, proposedTeam: team } as PlayerObservation;
+        expect(at(7, vote), `投票 ${t}`).toEqual(at(3, vote));
       }
     }
   });
