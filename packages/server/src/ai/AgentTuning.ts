@@ -2107,8 +2107,10 @@ export interface AgentTuning extends ConsensusTuningRB {
    * 第 1、2 局先判斷上家是誰，再決定延伸、尊重、修正還是反對（`RespondLead.ts`，#678；wiki-24、wiki-26、wiki-90、wiki-205）：10 人局忠臣、派西當隊長的
    * 第 1–4 次提議，每一步用同一個候選集合（不照派、不只換隊長、照上家的身分留人、不帶已經被三個隊長帶過的人）。位元：1 = 機器人桌；2 = 真人桌、練習房；
    * 4 = 區間判斷法、派西的候選也篩；8 = 成功的隊加人先加支持過它的人；16 = 1-1 把座位切成差不多大的區間；32 = 第 4 次提議對 5、0 表態、
-   * 隊員自己反對的隊當成隊長像紅方。0 = 關。**預設 46**（2026-12-24）：位元 1 關——真人重播機器人桌改到的隊，
-   * 忠臣、派西的優勢差都整段在 0 以下（−0.58 個百分點 [−0.96, −0.20]、−1.52 [−2.35, −0.70]）；真人桌都含 0，練習房設定的自我對戰也含 0，所以 2 開著。位元 16 關（位元 16 單獨開（17 對 0，8008 局配對）藍勝 −1.40 個百分點 [−2.63, −0.17]、三藍局梅林被刺中 +1.71 [+0.21, +3.60]）。
+   * 隊員自己反對的隊當成隊長像紅方。0 = 關。**預設 44 = 兩種桌都關**（1、2 沒開，其他位元不會走到；要開就用 47）。2026-12-24 照先定好的規則量的（LOYAL_VIEW.md §20）：
+   * 1 關——真人重播機器人桌，忠臣、派西改到的隊優勢差都整段在 0 以下（−0.44 個百分點 [−0.81, −0.07]、−1.59 [−2.44, −0.72]）；
+   * 2 關——練習房設定的自我對戰，藍勝 −1.17 [−2.05, −0.29]、三藍局梅林被刺中 +1.56 [+0.11, +2.93]；
+   * 16 關——單獨開（17 對 0，8008 局配對）藍勝 −1.40 [−2.63, −0.17]。
    */
   respondLead: number;
   /**
@@ -3775,7 +3777,7 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   merlinLoyalBaseR: 0.7,
   // 2026-12-17 站長「忠臣的區間判斷法 打開 並且同時修正」：忠臣派隊、投票照區間判斷法（LOYAL_VIEW.md §15、§16）；不看量測決定，量測照實記錄。
   loyalInterval: 3,
-  respondLead: 46, // 2026-12-24 #678（LOYAL_VIEW.md §20）：真人桌、練習房開，機器人桌（1）和 1-1 切區間（16）關
+  respondLead: 44, // 2026-12-24 #678（LOYAL_VIEW.md §20）：機器人桌（1）、真人桌和練習房（2）、1-1 切區間（16）量起來都變差，關著
   // 2026-12-23 忠臣讀第 3 局以後的派票與投票（#589；LOYAL_VIEW.md §18）：7 = 第 3–5 局的提議與外白 ＋ 強制局的隊長 ＋ 洗尾／保尾。照百科的讀法預設開，量測照實記錄。
   loyalFlowLate: 7,
   evidenceOnce: 55,
@@ -5049,7 +5051,7 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     return { loyalInterval: value };
   }
   if (name === 'respondLead') {
-    const value = raw === undefined ? 46 : Number(raw);
+    const value = raw === undefined ? 47 : Number(raw);
     if (!Number.isInteger(value) || value < 0 || value > 63) throw new Error(`respondLead needs 0–63 (bits: 1 = bot tables, 2 = human / practice tables, 4 = interval and Percival pools, 8 = core supporters first, 16 = 1-1 regions, 32 = 5/0 stance and own-team rejects), got "${raw}"`);
     return { respondLead: value };
   }
