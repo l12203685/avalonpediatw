@@ -1,6 +1,8 @@
 /**
  * 第 56 回合：任務結果合起來看（`missionJoint56`）、第 1–4 次提議照強制局派（`goLike56`）、任務牌分有沒有奧伯倫（`missionRole56`），都預設關。
  */
+import { respondSet } from './RespondLead';
+import { teamsWithMe } from './LoyalInterval';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_AGENT_TUNING, LEGACY_AGENT_TUNING, parseTuningFlag, type AgentTuning } from './AgentTuning';
 import { bayesOptionsOf, bayesRedShare, bayesTeamClean, MISSION_OBERON_56 } from './belief/BayesBelief';
@@ -106,10 +108,18 @@ describe('round 56: goLike56', () => {
       const r = withSeededRandom('go56', () => a.act(o));
       return r.type === 'team_select' ? [...r.teamIds].sort() : [];
     };
-    const on = act(T({ goLike56: 1 }), obs);
-    const forced = act(T(), goLike56Obs(obs));
-    const usual = act(T(), obs);
+    // 單看這一步：`respondLead`（#678，goLike56 開著的桌預設開）之後還會用真的這一次提議再看一次，兩邊都關掉才比得出來。
+    const alone = { respondLead: 0 };
+    const on = act(T({ goLike56: 1, ...alone }), obs);
+    const forced = act(T(alone), goLike56Obs(obs));
+    const usual = act(T(alone), obs);
     expect([forced.join(), usual.join()]).toContain(on.join());
+    // 預設：照第 5 次挑的那一隊回應得了上家就照派，不然換成回應得了的。
+    const t = T({ goLike56: 1 });
+    const set = respondSet(t, obs, teamsWithMe(t, obs, 3))!;
+    const sent = act(t, obs);
+    if (set.ok(on) && !set.low(on)) expect(sent).toEqual(on);
+    else expect(set.ok(sent) && !set.low(sent)).toBe(true);
   });
 });
 
