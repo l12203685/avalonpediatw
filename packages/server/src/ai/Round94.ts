@@ -16,11 +16,6 @@
  *   `redBreakScope94`（位元）：1 = 相認的隊友、2 = 自己的後驗確定（P(紅) ≥ 0.99）的奧伯倫也算夥伴；0 = 兩個都算。
  * - `knightRideGuard94`（0／1；練習房的 AI騎士 那一層）：紅方座位的殘差層／模仿層不能把引擎「沒有騎著核心」的隊換成騎著核心的隊
  *   （練習房兩個以上相認的紅當隊長的局，全部騎著核心 84–85%、真人 16–20%、引擎 17.5%；`arena/knightAgent.ts` 的 `residualTeam` 用）。
- * - `r12Respect94` = δ：藍方隊長第 1 局非強制；1-2 的隊和 1-1 的隊沒有共同的人（完全相反；`r12RespectScope94` 位元 1），
- *   或 1-3 的隊和 1-1、1-2 都沒有共同的人（第三條路；位元 2）→ 在「剛好留一個前面隊上的人（尊重）、這一局沒派過」的隊裡，
- *   挑乾淨機率最高、而且 ≥ δ × 原本那一隊的（1-1 的隊在自己的後驗裡看起來不紅時才換得到；百科 wiki-24 的尊重／延伸）。
- *   梅林用公開視角、候選不放他看得到的紅；派西第 1 局的候選不放拇指（同 `exactCopy93`）。
- *   `r12RespectRoles94`（位元）：1 = 忠臣、2 = 派西、4 = 梅林；0 = 三個都算。`r12RespectScope94`：0 = 只有 1-2。
  * - `r12Mix94` = δ（站長 12/2：「從真人牌譜裡 1-1 => 1-2 這段的選法去分類分組，還有根據 1家跟 2家的角色＆內建資訊去思考為什麼這樣派」的轉述）：
  *   1-2 的隊長（2家）先照「真人同一種角色、同一種私人資訊」的分類比例抽一類（`R12_MIX_94`，`scripts/r12classes94.py`，全部真人 2,223 局），
  *   引擎的隊已經是這一類就不換；不是 → 這一類裡最好的隊（藍方：自己的後驗乾淨機率最高、≥ δ × 原本那一隊；梅林用公開視角、不放看得到的紅；
@@ -41,7 +36,7 @@ import { camp, cleanOf, combos, failsRequired, key, publicView93, redAllowed93 }
 export const OBERON_SURE_94 = 0.99;
 
 /** 診斷計數（自我對打拆解用；不影響決策）。 */
-export const round94Stats = { breakSeen: 0, breakMate: 0, breakOberon: 0, breakNoAlt: 0, respectSeen: 0, respect: 0, respectNoAlt: 0, mixSeen: 0, mixSame: 0, mix: 0, mixNoAlt: 0 };
+export const round94Stats = { breakSeen: 0, breakMate: 0, breakOberon: 0, breakNoAlt: 0, mixSeen: 0, mixSame: 0, mix: 0, mixNoAlt: 0 };
 
 type Allowed = (team: readonly string[]) => boolean;
 
@@ -273,63 +268,5 @@ export function redBreakTeam94(tuning: Readonly<AgentTuning>, obs: PlayerObserva
   }
   if (!best) { round94Stats.breakNoAlt++; return action; }
   if (best.team.some((id) => known.has(id))) round94Stats.breakMate++; else round94Stats.breakOberon++;
-  return { type: 'team_select', teamIds: best.team };
-}
-
-/** 第 1 局前面的提議（照順序）。 */
-function r1Earlier(obs: PlayerObservation): string[][] {
-  return (obs.voteHistory ?? []).filter((v) => v.round === 1 && v.team.length > 0).map((v) => [...v.team]);
-}
-
-/** `r12Respect94` 的參考隊：1-2 → 1-1 的隊；1-3 → 1-1 與 1-2 的隊合起來；不適用 = null。 */
-export function respectRef94(tuning: Readonly<AgentTuning>, obs: PlayerObservation): string[] | null {
-  if ((obs.currentRound ?? 1) !== 1 || (obs.failCount ?? 0) >= 4) return null;
-  const scope = (tuning.r12RespectScope94 ?? 0) || 1;
-  const prev = r1Earlier(obs);
-  if (prev.length === 1 && (scope & 1) !== 0) return prev[0];
-  if (prev.length === 2 && (scope & 2) !== 0) return [...new Set([...prev[0], ...prev[1]])];
-  return null;
-}
-
-/**
- * `r12Respect94`：見檔頭。不適用或沒有可換的隊時回傳原本的動作（同一個物件）。
- */
-export function r12RespectTeam94(tuning: Readonly<AgentTuning>, obs: PlayerObservation, action: AgentAction, allowed: Allowed): AgentAction {
-  const delta = tuning.r12Respect94 ?? 0;
-  if (!(delta > 0) || action.type !== 'team_select' || camp(obs) !== 'good' || obs.publicLoyalView === true) return action;
-  const rb = (tuning.r12RespectRoles94 ?? 0) || 7;
-  const role = obs.myRole;
-  const bit = role === 'loyal' ? 1 : role === 'percival' ? 2 : role === 'merlin' ? 4 : 0;
-  if ((rb & bit) === 0) return action;
-  const ref = respectRef94(tuning, obs);
-  if (!ref || action.teamIds.some((id) => ref.includes(id))) return action;
-  round94Stats.respectSeen++;
-  const me = obs.myPlayerId;
-  const merlin = role === 'merlin';
-  const banned = new Set<string>(merlin ? obs.knownEvils : []);
-  if (role === 'percival' && (obs.knownWizards ?? []).length === 2) {
-    const keep = percivalR1IncludedThumb(obs);
-    for (const id of obs.knownWizards ?? []) if (id !== keep) banned.add(id);
-  }
-  const clean = cleanOf(merlin ? publicView93(obs) : obs, tuning, failsRequired(obs, 1));
-  if (!clean) return action;
-  const size = action.teamIds.length;
-  const p0 = clean(action.teamIds);
-  const used = new Set(r1Earlier(obs).map(key));
-  let best: { team: string[]; p: number; h: number } | null = null;
-  for (const fill of combos(obs.allPlayerIds.filter((id) => id !== me && !banned.has(id)), size - 1)) {
-    const team = [me, ...fill];
-    if (fill.filter((id) => ref.includes(id)).length !== 1) continue;
-    const k = key(team);
-    if (used.has(k)) continue;
-    const p = clean(team);
-    if (!(p >= delta * p0)) continue;
-    const h = hash01(`${me}|1|${obs.failCount ?? 0}|${k}|respect94`);
-    if (best && (p < best.p - 1e-12 || (Math.abs(p - best.p) <= 1e-12 && h >= best.h))) continue;
-    if (!allowed(team)) continue;
-    best = { team, p, h };
-  }
-  if (!best) { round94Stats.respectNoAlt++; return action; }
-  round94Stats.respect++;
   return { type: 'team_select', teamIds: best.team };
 }

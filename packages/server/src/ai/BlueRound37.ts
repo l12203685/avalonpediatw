@@ -14,6 +14,7 @@
  *     （整支照派成功任務的隊不動）。
  * 兩個都預設關。
  */
+import { respondReversed } from './RespondLead';
 import type { AgentAction, PlayerObservation } from './types';
 import type { AgentTuning } from './AgentTuning';
 import { bayesOptionsOf, bayesRedShare, bayesTeamClean } from './belief/BayesBelief';
@@ -54,7 +55,7 @@ export function r2ViewCandidates(tuning: Readonly<AgentTuning>, obs: PlayerObser
     const team = [me, ...fill];
     const p = bayesTeamClean(obs, team, opts);
     if (p === null) return null;
-    const reversed = seen.size > 0 && fill.every((id) => !seen.has(id));
+    const reversed = respondReversed(tuning, obs, seen.size > 0 && fill.every((id) => !seen.has(id)));
     const same = keys.has([...team].sort().join(','));
     cands.push({ team, p, kept: fill.filter((id) => prevTeam.has(id)).length, leaderIn: fill.includes(prev.leader), barred: reversed || same });
   }

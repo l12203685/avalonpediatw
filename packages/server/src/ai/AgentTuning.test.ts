@@ -342,6 +342,8 @@ describe('AgentTuning — flags', () => {
       'redStackRate65=0.5', // 站長 2026-11-23
       'redStackRatio=0.8',
       'redVouchConsistent',
+      'respondLead=47', // 2026-12-24 #678（LOYAL_VIEW.md §22）
+      'respondLeadOff=135',
       'retroWhite91=2.5',
       'returnLake',
       'rule3PostLakeOnly',

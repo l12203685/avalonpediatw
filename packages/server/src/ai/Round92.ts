@@ -14,10 +14,6 @@
  *   分數 = P(乾淨)/P(上一步) + τ × 期望資訊／最大期望資訊；τ > 0 偏向「結果出來會把讀法分得很開」的隊（極化），τ < 0 偏向「不管結果怎樣讀法都差不多」的隊（平滑）。
  *   `branch92Rule`：0 = 每個分支點都用 τ；1 = 只在第 2 局（第 1 局結果出來之後）；2 = 只在第 1 局；3 = 第 1 局失敗之後的第 2 局用 τ、第 1 局成功之後的第 2 局用 −τ。
  * - `infoScope92` 位元 2：梅林也用同一套（公開視角的後驗算分數，排除他看得到的紅），不讓他因為「不做資訊計畫」被認出來。
- * - `tablePlan92` = δ（0 關；站長 12/01「現在的AI騎士都沒有大局觀 很像各玩各的」）：忠臣／派西當隊長、第 1–3 局第 1–4 次提議：
- *   先用公開視角模擬「這一局接下來到第 5 次為止的每一個隊長」會派的隊（坐在他位置的忠臣看公開紀錄算出來最乾淨、含自己的隊），
- *   再在乾淨機率 ≥ δ × 正式流程那一隊的隊裡，挑讓「這一局全部提議（之前的＋自己的＋模擬的）合起來看過的座位」最多的（整桌一起搜，不是每一家各自算同一支隊）；
- *   同分比乾淨機率，再比固定雜湊。硬規則照舊（`allowed`）。
  * - `redPlan92`（紅方大局觀；站長 12/01「紅方也要有大局觀 不只藍方」「紅方湖中也要考慮下一湖交給誰」；位元，0 關）：
  *   1 = 湖：紅方持湖（不是奧伯倫）把「湖給誰＝下一個持湖者」算進去——後面還有湖時，只有 `RED_LAKE_MATE_NEXT_92` 的機會交給看得到的隊友
  *   （讓下一湖也在紅方手上），其他照公開視角的忠臣挑；最後一湖 `RED_LAKE_MATE_LAST_92`；剛從隊友手上拿到湖的紅方不再用「紅湖紅」洗隊友
@@ -43,7 +39,7 @@ export const RED_LAKE_MATE_NEXT_92 = 0.25;
 export const RED_LAKE_MATE_LAST_92 = 0.15;
 
 /** 診斷計數（自我對打拆解用；不影響決策）。 */
-export const round92Stats = { info: 0, branch: 0, merlin: 0, considered: 0, plan: 0, planConsidered: 0, redLake: 0 };
+export const round92Stats = { info: 0, branch: 0, merlin: 0, considered: 0, redLake: 0 };
 
 type Allowed = (team: readonly string[]) => boolean;
 
@@ -66,7 +62,7 @@ const popcount = (x: number): number => { let c = 0; while (x) { x &= x - 1; c++
  * 站長 10/14 第 1 局派西不帶拇指（INV-R1NT；D5 拇指疊拇指的例外照舊）：派西第 1 局的候選隊不放這些人。
  * 照這一桌的開關（`percivalNoThumbsR1`、`percivalR1ThumbOnThumb`），和正式流程一樣（站長裁定 2026-12-02 開成預設時補上）。
  */
-function percivalR1Banned(obs: PlayerObservation, tuning: Readonly<AgentTuning>): Set<string> {
+export function percivalR1Banned(obs: PlayerObservation, tuning: Readonly<AgentTuning>): Set<string> {
   if (!percivalNoThumbsR1Active(tuning, obs)) return new Set();
   const keep = percivalR1ThumbException(tuning, obs);
   return new Set((obs.knownWizards ?? []).filter((id) => id !== keep));
@@ -203,81 +199,6 @@ export function infoTeam92(tuning: Readonly<AgentTuning>, obs: PlayerObservation
   if (pick.k === curKey || why === null) return action;
   if (why === 'info') round92Stats.info++; else round92Stats.branch++;
   if (merlin) round92Stats.merlin++;
-  return { type: 'team_select', teamIds: pick.team };
-}
-
-/** 公開視角：坐在 `viewer` 的忠臣只看公開紀錄（沒有自己的先驗、沒有私人資訊）。 */
-function publicView92(obs: PlayerObservation, viewer: string): PlayerObservation {
-  return { ...obs, myPlayerId: viewer, myRole: 'loyal', myTeam: 'good', seatTeam: 'good', knownEvils: [], knownWizards: undefined, allEvilIds: undefined, myLakeResults: [], publicLoyalView: true, gamePhase: 'team_vote' } as PlayerObservation;
-}
-
-/**
- * `tablePlan92`：見檔頭。不適用或沒有更好的隊時回傳原本的動作（同一個物件）。
- */
-export function tablePlanTeam92(tuning: Readonly<AgentTuning>, obs: PlayerObservation, action: AgentAction, allowed: Allowed): AgentAction {
-  const delta = tuning.tablePlan92 ?? 0;
-  if (!(delta > 0) || action.type !== 'team_select' || (obs.seatTeam ?? obs.myTeam) !== 'good' || obs.publicLoyalView === true) return action;
-  if (obs.myRole !== 'loyal' && obs.myRole !== 'percival') return action;
-  const round = obs.currentRound ?? 1;
-  const attempt = (obs.failCount ?? 0) + 1;
-  const ids = obs.allPlayerIds;
-  if (round > 3 || attempt >= 5 || ids.length !== 10) return action;
-  const size = action.teamIds.length;
-  if (size !== SIZE_BY_ROUND[round - 1]) return action;
-  const me = obs.myPlayerId;
-  const opts = bayesOptionsOf(tuning);
-  const cleanIn = (post: ReturnType<typeof bayesWorlds>, team: readonly string[]): number => {
-    const m = team.reduce((x, id) => x | post.bitOf(id), 0);
-    const need = NEED_BY_ROUND[round - 1] ?? 1;
-    let c = 0;
-    for (let j = 0; j < post.worlds.length; j++) if (popcount(post.worlds[j] & m) < need) c += post.wts[j];
-    return c;
-  };
-  // 這一局之前的提議，與接下來到第 5 次為止的隊長（模擬他們公開視角的隊）。
-  const earlier = obs.voteHistory.filter((v) => v.round === round && v.team.length > 0).map((v) => v.team);
-  const at = ids.indexOf(me);
-  const future: string[][] = [];
-  for (let k = 1; attempt + k <= 5; k++) {
-    const leader = ids[(at + k) % ids.length];
-    const post = bayesWorlds(publicView92(obs, leader), opts);
-    if (post.worlds.length === 0) continue;
-    let best: string[] | null = null;
-    let bc = -1;
-    let bh = 2;
-    for (const fill of combos(ids.filter((id) => id !== leader), size - 1)) {
-      const team = [leader, ...fill];
-      const c = cleanIn(post, team);
-      const h = hash01(`plan|${leader}|${round}|${key(team)}`);
-      if (c > bc + 1e-12 || (Math.abs(c - bc) <= 1e-12 && h < bh)) { best = team; bc = c; bh = h; }
-    }
-    if (best) future.push(best);
-  }
-  round92Stats.planConsidered++;
-  const base = new Set([...earlier.flat(), ...future.flat()]);
-  const cover = (team: readonly string[]): number => new Set([...base, ...team]).size;
-  const own = bayesWorlds(obs, opts);
-  if (own.worlds.length === 0) return action;
-  const p0 = cleanIn(own, action.teamIds);
-  if (!(p0 > 0)) return action;
-  const c0 = cover(action.teamIds);
-  const curKey = key(action.teamIds);
-  let pick: { team: string[]; c: number; p: number; h: number } | null = null;
-  const banned = percivalR1Banned(obs, tuning);
-  for (const fill of combos(ids.filter((id) => id !== me && !banned.has(id)), size - 1)) {
-    const team = [me, ...fill];
-    if (key(team) === curKey) continue;
-    const c = cover(team);
-    if (c <= c0) continue;
-    const p = cleanIn(own, team);
-    if (p < delta * p0) continue;
-    const h = hash01(`${me}|${round}|${obs.failCount ?? 0}|${key(team)}`);
-    if (!pick || c > pick.c || (c === pick.c && (p > pick.p + 1e-12 || (Math.abs(p - pick.p) <= 1e-12 && h < pick.h)))) {
-      if (!allowed(team)) continue;
-      pick = { team, c, p, h };
-    }
-  }
-  if (!pick) return action;
-  round92Stats.plan++;
   return { type: 'team_select', teamIds: pick.team };
 }
 

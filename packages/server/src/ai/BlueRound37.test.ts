@@ -108,7 +108,8 @@ describe('loyalR2ViewKeep (round 37: the soft answer — every kept member of th
       const mine = open.find((c) => [...c.team].sort().join(',') === key)!;
       expect(mine.p * Math.pow(gamma, mine.kept)).toBeCloseTo(best, 9);
     }
-    const none = loyalR2ViewTeam({ ...on(1), loyalR2ViewKeep: 0.01 }, r2, copy);
+    // `respondLead` 開著時完全反向由它的 b、c 決定（RespondLead.ts），這裡看關著時的規則。
+    const none = loyalR2ViewTeam({ ...on(1), loyalR2ViewKeep: 0.01, respondLead: 0 }, r2, copy);
     if (none.type !== 'team_select') throw new Error(none.type);
     expect(kept(none.teamIds)).toBe(1); // keeping nobody of the only earlier R2 team would be the fully reversed team (barred)
     // without loyalR2View the soft knob alone does nothing
