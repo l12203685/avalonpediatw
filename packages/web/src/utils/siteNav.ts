@@ -9,7 +9,8 @@
  * 所以上層六格，沒有下拉選單：首頁｜戰績統計｜數據分析｜牌譜紀錄｜百科攻略｜問題回報。
  *  - 首頁：「一起玩阿瓦隆」（含社群連結、直播回放）「一起做AI研究」（含 AI騎士團、AI 擂台）。從這兩塊進去的頁面
  *    （直播回放、AI騎士團的各分頁、與 AI 練習）導覽列亮「首頁」；舊網址 #play、#join 打開首頁並捲到那一塊。
- *  - 牌譜紀錄：分頁 全部牌譜｜有問題的局｜ID 認領（ID 認領還是 gameState 'idClaim'，#id-claim 照樣打開它）。
+ *  - 牌譜紀錄：分頁 全部牌譜｜牌譜轉圖｜有問題的局｜ID 認領（ID 認領還是 gameState 'idClaim'，#id-claim 照樣打開它；
+ *    牌譜轉圖是 'recordDraw'，#draw）。
  *  - 百科主控台搬到 GitHub：#console 只剩一段說明和 GitHub 連結（pages/ConsoleMovedPage.tsx），不掛在任何一格。
  * 頁面本身、gameState 與舊網址都不變。
  */
@@ -41,7 +42,7 @@ export function siteTabOf(state: GameState): SiteTab | null {
   if (FROM_START.has(state)) return 'start';
   if (state === 'analytics' || state === 'leaderboard') return 'stats';
   if (state === 'analysis') return 'analysis';
-  if (state === 'records' || state === 'idClaim') return 'records';
+  if (state === 'records' || state === 'idClaim' || state === 'recordDraw') return 'records';
   if (state === 'wiki') return 'wiki';
   if (state === 'reports') return 'reports';
   return null;
@@ -53,13 +54,14 @@ export function hasSiteNav(state: GameState): boolean {
 }
 
 /** 牌譜紀錄的分頁（站長：「[有問題的局] & [ID認領] 併到 [牌譜紀錄] 裡面」）。 */
-export type RecordsTab = 'all' | 'problems' | 'claim';
+export type RecordsTab = 'all' | 'draw' | 'problems' | 'claim';
 
-export const RECORDS_TABS: readonly RecordsTab[] = ['all', 'problems', 'claim'];
+export const RECORDS_TABS: readonly RecordsTab[] = ['all', 'draw', 'problems', 'claim'];
 
 /** 現在是牌譜紀錄的哪個分頁；不是牌譜紀錄的頁面是 null。 */
 export function recordsTabOf(state: GameState, problemsOn: boolean): RecordsTab | null {
   if (state === 'idClaim') return 'claim';
+  if (state === 'recordDraw') return 'draw';
   if (state === 'records') return problemsOn ? 'problems' : 'all';
   return null;
 }

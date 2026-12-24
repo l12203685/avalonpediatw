@@ -17,6 +17,8 @@
  *      #records=<Discord 貼文 id>                    → 牌譜紀錄，打開那一局（同 #study：打開時留在網址列、
  *        關閉時由 RecordsPage 清掉）
  *      #id-claim (#claim)                           → ID 認領（Edward 2026-11-03；不用登入。2026-12-02 起是牌譜紀錄的分頁）
+ *      #draw (#牌譜轉圖)                              → 牌譜轉圖：貼上文字牌譜畫成牌譜圖（牌譜紀錄的分頁；不用登入）
+ *      #draw=<編碼>                                  → 同上，帶著那一局（RecordDrawPage 讀完把網址換成 #draw。見 utils/recordInput.ts）
  *      #practice                                    → 與機器人練習（自己 + 9 個機器人；不用登入，背景自動拿訪客身分）
  *      #my-practice (#我的練習局)                     → 與機器人練習的「我的練習局」：自己打過的練習局（站長 2026-11-30）
  *      #my-practice=<局號>.<讀取碼>                   → 打開那一局（局後回顧給的連結；見 utils/practiceLinks.ts）
@@ -46,6 +48,7 @@
 import type { GameState } from '../store/gameStore';
 import { parseStatsQuery } from '../stats/statsFilter';
 import { parseRecordsHash } from './records';
+import { parseDrawHash } from './recordInput';
 import { parseAiGamesHash } from './aiGames';
 import { isAiHistoryHash } from './aiHistory';
 import { parseWikiHash } from './wikiHash';
@@ -63,6 +66,8 @@ export const PUBLIC_STATS_STATES: ReadonlySet<GameState> = new Set<GameState>([
   'records',
   // ID 認領（玩家說「這幾個 ID 是我」，送到 DC 論壇等站長核准；Edward 2026-11-03：不要登入頁）
   'idClaim',
+  // 牌譜轉圖（2026-12-24 觀眾回饋：貼上牌譜、畫成網站的牌譜圖）
+  'recordDraw',
   // 與機器人練習的設定頁（站長 2026-11-03：「我希望自己跟 9 個機器人玩」）。頁面先顯示，訪客身分／伺服器喚醒在頁內等。
   'practice',
   // 百科AI 對局（遊玩頁上百科AI 打的每一局＋每個決定的理由，可以按「這步怪怪的」；Edward 2026-11-05）
@@ -91,6 +96,7 @@ export type StatsLink =
   | { kind: 'study'; loopId: string }
   | { kind: 'records'; id: string | null }
   | { kind: 'claim' }
+  | { kind: 'recordDraw' }
   | { kind: 'practice'; log?: true | { id: string; key: string }; duo?: true | string }
   | { kind: 'reports' }
   | { kind: 'aiGames'; id: string | null }
@@ -135,6 +141,7 @@ export function parseStatsHash(hash: string | null | undefined): StatsLink | nul
   const records = parseRecordsHash(raw);
   if (records) return { kind: 'records', id: records.id };
   if (/^(id-?)?claim$/i.test(raw)) return { kind: 'claim' };
+  if (parseDrawHash(raw)) return { kind: 'recordDraw' };
   if (/^practice$/i.test(raw)) return { kind: 'practice' };
   // 雙人瓦（站長 2026-12-03）：#duo 開練習頁的「雙人瓦」分頁；#duo=邀請碼 直接加入那一組
   const duo = /^(?:duo|%E9%9B%99%E4%BA%BA%E7%93%A6|雙人瓦)(?:[=/]([A-Za-z0-9]{6}))?$/i.exec(raw);

@@ -157,7 +157,7 @@ export function parseRecordGames(text: string): RecordTextGame[] | null {
 }
 
 /** 各人數每輪出任務的人數（8～10 人一樣）。 */
-const TEAM_SIZES: ReadonlyArray<readonly [number, readonly number[]]> = [
+export const TEAM_SIZES: ReadonlyArray<readonly [number, readonly number[]]> = [
   [10, [3, 4, 4, 5, 5]], [5, [2, 3, 2, 3, 3]], [6, [2, 3, 4, 3, 4]], [7, [2, 3, 3, 4, 4]],
 ];
 

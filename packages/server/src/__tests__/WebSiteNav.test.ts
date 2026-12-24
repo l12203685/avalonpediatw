@@ -39,6 +39,7 @@ describe('導覽列：六格、沒有下拉選單（站長 2026-12-02 第三輪�
     expect(siteTabOf('analysis')).toBe('analysis');
     expect(siteTabOf('records')).toBe('records');
     expect(siteTabOf('idClaim')).toBe('records');
+    expect(siteTabOf('recordDraw')).toBe('records');
     expect(siteTabOf('wiki')).toBe('wiki');
     expect(siteTabOf('reports')).toBe('reports');
     for (const s of ['siteConsole', 'home', 'lobby', 'playing', 'settings', 'adminClaims', 'replayQuiz', 'resetPassword'] as GameState[]) {
@@ -68,12 +69,15 @@ describe('導覽列：六格、沒有下拉選單（站長 2026-12-02 第三輪�
     for (const f of files) expect(readFileSync(join(WEB, ...f), 'utf8')).not.toMatch(/bg-(zinc|slate)-9\d0\/9\d/);
   });
 
-  it('牌譜紀錄的分頁：全部牌譜｜有問題的局｜ID 認領', () => {
-    expect(RECORDS_TABS).toEqual(['all', 'problems', 'claim']);
+  it('牌譜紀錄的分頁：全部牌譜｜牌譜轉圖｜有問題的局｜ID 認領', () => {
+    expect(RECORDS_TABS).toEqual(['all', 'draw', 'problems', 'claim']);
     expect(recordsTabOf('records', false)).toBe('all');
     expect(recordsTabOf('records', true)).toBe('problems');
     expect(recordsTabOf('idClaim', false)).toBe('claim');
+    expect(recordsTabOf('recordDraw', false)).toBe('draw');
     expect(recordsTabOf('wiki', false)).toBeNull();
+    for (const h of ['#draw', '#draw=MjU3', '#牌譜轉圖']) expect(parseStatsHash(h)).toEqual({ kind: 'recordDraw' });
+    expect(readFileSync(join(WEB, 'pages', 'RecordDrawPage.tsx'), 'utf8')).toMatch(/<RecordsTabs active="draw" \/>/);
     expect(parseStatsHash('#id-claim')).toEqual({ kind: 'claim' });
     expect(parseStatsHash('#claim')).toEqual({ kind: 'claim' });
     expect(readFileSync(join(WEB, 'pages', 'RecordsPage.tsx'), 'utf8')).toMatch(/<RecordsTabs active=\{problems \? 'problems' : 'all'\} \/>/);
