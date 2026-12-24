@@ -20,6 +20,7 @@ import { HeuristicAgent } from '../ai/HeuristicAgent';
 import { buildPublicCertainty } from '../ai/belief/Certainty';
 import { enforceObserverRules, exposedRed, observerLakeBreach } from '../ai/ObserverRules';
 import { enforceIronRules, ironFixDeclare, ironFixLake } from '../ai/IronGate';
+import { dropsProven } from '../ai/KeepProven';
 import { saveTimeKeepsApprove91, saveTimeWithheld91 } from '../ai/Realism91';
 import { merlinSeatLoyalObs } from '../ai/MerlinLoyalBase';
 import { percivalSeatRulesBreach } from '../ai/PercivalR1Lead';
@@ -168,6 +169,7 @@ export function blueTeamBreach(tuning: Readonly<AgentTuning>, obs: PlayerObserva
   if ((obs.seatTeam ?? obs.myTeam) !== 'good') return false;
   if (blueGateBreach(obs, team) !== null) return true;
   if (percivalSeatRulesBreach(tuning, obs, team, engineTeam)) return true;
+  if (engineTeam && dropsProven(tuning, obs, engineTeam, team)) return true;
   const view = certaintyFor(obs);
   return !!engineTeam && view.minReds(team, 'L1*') > view.minReds(engineTeam, 'L1*');
 }

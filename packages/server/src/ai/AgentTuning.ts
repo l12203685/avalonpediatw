@@ -2250,6 +2250,11 @@ export interface AgentTuning extends ConsensusTuningRB {
    * 8 = 自己確定全好的隊一定派（紅方兩勝的第 4 局：確定最多一個紅的隊也算）、忠臣強制局差不多穩時照帶過我的隊、照派成功的隊在關鍵時和把自己放進去的隊比，第 3 局 1:1 區間判斷法挑的是剛成功的那隊時照派。0 = 關。
    */
   teamFloor: number;
+  /**
+   * 2026-12-25 紅方兩勝時，自己證明一定會過的隊不能在後面的步驟弄丟（`KeepProven.ts`；百科 wiki-207），10 人局。位元：1 = 忠臣、派西、梅林手上有證明的隊就派它
+   * （第 4 局 = 確定最多一個紅；梅林先派坐在他位置的忠臣會派的那支，AI騎士 模仿那一層也不能換掉）；2 = 梅林的隊帶著看得到的紅、過不了鐵邏輯時，先換成一個都不帶的。0 = 關。
+   */
+  keepProvenTeam: number;
 }
 
 export type AgentTuningKey = keyof AgentTuning;
@@ -2719,6 +2724,7 @@ export const AGENT_TUNING_KEYS: readonly AgentTuningKey[] = [
   'lakeValue',
   'tailFirstVote',
   'teamFloor',
+  'keepProvenTeam',
 ];
 
 /** 2026-10-12 之前的行為：所有開關關閉。 */
@@ -3189,6 +3195,7 @@ export const LEGACY_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   lakeValue: 0,
   tailFirstVote: 0,
   teamFloor: 0,
+  keepProvenTeam: 0,
 });
 
 /**
@@ -3827,6 +3834,7 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   // 百科的大原則先用（站長 12/16）；第 3 局在隊上（位元 4）量到反效果，先關。
   tailFirstVote: 3,
   teamFloor: 15, // 最後送出的隊不能比自己算得最穩的隊差太多（#678；百科 wiki-207「這時派票求的是最穩」；站長 12/16 大原則先用）
+  keepProvenTeam: 3, // 紅方兩勝，證明一定會過的隊不換掉；梅林過不了鐵邏輯的隊換成不帶看得到的紅的（百科 wiki-207「任務 > 隱藏」）
 });
 
 /** 環境變數名稱（值：數字開關用數字，布林開關用 1/0/true/false）。 */
@@ -4295,6 +4303,7 @@ export const AGENT_TUNING_ENV: Readonly<Record<AgentTuningKey, string>> = Object
   lakeValue: 'AVALON_TUNING_LAKE_VALUE',
   tailFirstVote: 'AVALON_TUNING_TAIL_FIRST_VOTE',
   teamFloor: 'AVALON_TUNING_TEAM_FLOOR',
+  keepProvenTeam: 'AVALON_TUNING_KEEP_PROVEN_TEAM',
 });
 
 function parseBool(raw: string): boolean | undefined {
@@ -5657,6 +5666,11 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     const value = raw === undefined ? 15 : /^\d{1,2}$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
     if (!Number.isInteger(value) || value < 0 || value > 15) throw new Error(`teamFloor needs 0–15 (bits: 1 = loyal round 5 / forced / one red loses, 2 = loyal rounds 3–4 otherwise, 4 = Percival, 8 = proven teams, forced follow, re-sends), got "${raw}"`);
     return { teamFloor: value };
+  }
+  if (name === 'keepProvenTeam') {
+    const value = raw === undefined ? 3 : /^\d$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
+    if (!Number.isInteger(value) || value > 3) throw new Error(`keepProvenTeam needs 0–3 (bits: 1 = proven teams with two red wins, 2 = Merlin's iron-gate repair without a seen red), got "${raw}"`);
+    return { keepProvenTeam: value };
   }
   if (name === 'tailFirstVote') {
     const value = raw === undefined ? 3 : Number.parseInt(raw, 10);
