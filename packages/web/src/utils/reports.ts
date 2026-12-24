@@ -222,6 +222,7 @@ const PAGE_LABELS: readonly [RegExp, string][] = [
   [/^(ai-?games?|seat-?filler|fill)\b/i, 'AI騎士 對局'],
   [/^practice\b/i, '與機器人練習'],
   [/^(id-?)?claim\b|^idClaim\b/i, 'ID 認領'],
+  [/^(draw|recordDraw)\b/i, '牌譜轉圖'],
   [/^(reports?|feedback)\b/i, '回報與修正'],
 ];
 
