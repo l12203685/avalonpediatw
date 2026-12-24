@@ -24,6 +24,7 @@ import { bayesOptionsOf, bayesWorlds } from './belief/BayesBelief';
 import { PERCIVAL_R1_SELF_WEIGHTS } from './PercivalR1Lead';
 import { missionFailed } from './missionFacts';
 import { provenReds } from './ProvenRed';
+import { ironFixTeam } from './IronGate';
 import { hash01 } from './Realism91';
 import { goLike56Applies } from './Round56';
 import { certaintyFor } from './LogicGates';
@@ -37,6 +38,24 @@ export const RESPOND_POOLS = 4;
 export const RESPOND_SUPPORT = 8;
 export const RESPOND_REGIONS = 16;
 export const RESPOND_STANCE = 32;
+
+/** 每一條規則一個位元：`respondLeadOff` 是關掉的那幾條（量測用；0 = 全開、`RULES_ALL` = 全關）。`respondLead` 沒開時不會走到。 */
+export const RULE_IDENTICAL = 1; // a：不重派這一局提過的隊
+export const RULE_SWAP = 2; // a：不是「上家的隊把隊長換成我」
+export const RULE_IDENTITY = 4; // b
+export const RULE_UNNAMED = 8; // c
+export const RULE_CARRIED = 16; // d
+export const RULE_SUPPORT = 32; // e
+export const RULE_STANCE = 64; // f
+export const RULE_REJECTED = 128; // g（b 關著時：只對這種隊長照「像紅方」回應）
+export const RULE_CORE = 256; // 派西坐在成功的隊上，留得住整隊就留
+export const RULE_FLOOR = 512; // 原本的隊合規則、但不到最乾淨的合格隊 `RESPOND_BAND` 倍也換（因為別條而換的隊不管這一位都守下限）
+export const RULES_ALL = 1023;
+/** 會說「這一隊不行」的那幾條（其他只排先後、或只看下限）。 */
+const RULES_REJECT = RULE_IDENTICAL | RULE_SWAP | RULE_IDENTITY | RULE_UNNAMED | RULE_CARRIED | RULE_REJECTED | RULE_CORE;
+const hasRule = (tuning: Readonly<Partial<AgentTuning>>, rule: number): boolean => (rule & ~(tuning.respondLeadOff ?? 0)) !== 0;
+/** 坐在梅林位置的忠臣有沒有規則會拿掉隊。 */
+export const respondRejects = (tuning: Readonly<Partial<AgentTuning>>): boolean => hasRule(tuning, RULES_REJECT);
 
 /**
  * 上家是誰，和「這個位置現在的底」比（還沒分出來的人平均有多紅：忠臣開局 4/9，已知兩個紅之後 2/7；派西的兩根拇指自成一組，底是一半）：
@@ -59,6 +78,8 @@ export interface RespondLeaderRead {
   /** 他隊上除了他自己和我以外的人。 */
   picks: string[];
   identity: RespondIdentity;
+  /** g：隊上兩個以上的人反對自己這一隊。 */
+  rejected: boolean;
 }
 
 type Allowed = (team: readonly string[]) => boolean;
@@ -119,7 +140,7 @@ export function respondIdentities(obs: PlayerObservation, share: ReadonlyMap<str
 /** 適用：10 人局的忠臣、派西當隊長，第 1、2 局第 1–4 次提議。 */
 export function respondApplies(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation): boolean {
   const bits = tuning.respondLead ?? 0;
-  if (!(bits > 0) || obs.gamePhase !== 'team_select' || obs.currentLeader !== obs.myPlayerId || obs.publicLoyalView === true) return false;
+  if (!(bits > 0) || !hasRule(tuning, RULES_ALL) || obs.gamePhase !== 'team_select' || obs.currentLeader !== obs.myPlayerId || obs.publicLoyalView === true) return false;
   if ((obs.seatTeam ?? obs.myTeam) !== 'good' || (obs.myRole !== 'loyal' && obs.myRole !== 'percival')) return false;
   if ((obs.allPlayerIds ?? []).length !== 10 || (obs.currentRound ?? 1) > 2 || (obs.failCount ?? 0) >= 4) return false;
   return (bits & pathBit(tuning, obs)) !== 0;
@@ -158,12 +179,12 @@ function evidenceWorlds(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObser
 export function respondRead(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, share = sharesOf(obs, evidenceWorlds(tuning, obs))): RespondLeaderRead[] {
   const me = obs.myPlayerId;
   const proven = new Set(provenReds(obs));
-  const g = ((tuning.respondLead ?? 0) & RESPOND_STANCE) !== 0;
+  const g = ((tuning.respondLead ?? 0) & RESPOND_STANCE) !== 0 && hasRule(tuning, RULE_REJECTED);
   const who = respondIdentities(obs, share);
   return earlierOf(obs).filter((v) => v.leader !== me).map((v) => {
     const picks = v.team.filter((id) => id !== me && id !== v.leader);
-    const identity: RespondIdentity = g && rejectedByOwnTeam(v, proven) ? 'red' : who(v.leader);
-    return { leader: v.leader, team: [...v.team], picks, identity };
+    const rejected = g && rejectedByOwnTeam(v, proven);
+    return { leader: v.leader, team: [...v.team], picks, identity: rejected ? 'red' : who(v.leader), rejected };
   });
 }
 
@@ -183,8 +204,13 @@ function regionOf(obs: PlayerObservation, team: readonly string[], id: string): 
   return null;
 }
 
+/** 對這個隊長照不照他的身分回應：b；b 關著時只有 g 認出來的隊長。 */
+function answers(tuning: Readonly<Partial<AgentTuning>>, r: RespondLeaderRead): boolean {
+  return hasRule(tuning, RULE_IDENTITY) || r.rejected;
+}
+
 /** b、c 的骨架：這一隊對上家的回應說不說得通。 */
-function answerWhy(obs: PlayerObservation, reads: readonly RespondLeaderRead[], who: Identify, reachable: ReadonlySet<string>, team: readonly string[]): RespondWhy | null {
+function answerWhy(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, reads: readonly RespondLeaderRead[], who: Identify, reachable: ReadonlySet<string>, team: readonly string[]): RespondWhy | null {
   const me = obs.myPlayerId;
   const prev = reads[reads.length - 1];
   if (!prev) return null;
@@ -193,7 +219,9 @@ function answerWhy(obs: PlayerObservation, reads: readonly RespondLeaderRead[], 
   const kept = prev.picks.filter((id) => team.includes(id));
   // 他帶的人裡留得下來的：讀起來不像紅方，而且帶得出去（派西第 1 局不帶的拇指、已經被三個人帶過的人不算）。
   const usable = prev.picks.filter((id) => who(id) !== 'red' && reachable.has(id));
-  if (prev.identity === 'red') {
+  if (!answers(tuning, prev)) {
+    // b 關著：不照身分回應。
+  } else if (prev.identity === 'red') {
     if (him || kept.length > 1 || kept.some((id) => who(id) !== 'good')) return 'oppose';
   } else if (prev.identity === 'good') {
     if ((usable.length > 0 || reachable.has(prev.leader)) && kept.length === 0 && !him) return 'reversed';
@@ -204,6 +232,7 @@ function answerWhy(obs: PlayerObservation, reads: readonly RespondLeaderRead[], 
     const regions = mates.filter((id) => !prev.team.includes(id)).map((id) => regionOf(obs, prev.team, id));
     if (new Set(regions).size < regions.length) return 'span';
   }
+  if (!hasRule(tuning, RULE_UNNAMED)) return null;
   const named = new Set(reads.flatMap((r) => r.team));
   if (reads.some((r) => r.identity !== 'red') && mates.every((id) => !named.has(id)) && [...named].some((id) => id !== me && reachable.has(id) && who(id) !== 'red')) return 'unnamed';
   return null;
@@ -252,8 +281,9 @@ export function respondSet(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerOb
   const used = new Set(earlier.map((v) => key(v.team)));
   const others = earlier.filter((v) => v.leader !== me);
   const swapFrom = obs.myRole === 'percival' ? others.slice(-1) : others;
+  const [same, swap] = [hasRule(tuning, RULE_IDENTICAL), hasRule(tuning, RULE_SWAP)];
   const copied = (team: readonly string[]): boolean => !coreAndMe(team)
-    && (used.has(key(team)) || swapFrom.some((v) => isExactCopy93(team, me, v)));
+    && ((same && used.has(key(team))) || (swap && swapFrom.some((v) => isExactCopy93(team, me, v))));
   const cands: Cand[] = teams.map((t) => {
     const mi = missionInfo92(round, post.worlds, post.wts, t.reduce((m, id) => m | post.bitOf(id), 0));
     const ev = missionInfo92(round, evidence.worlds, evidence.wts, t.reduce((m, id) => m | evidence.bitOf(id), 0));
@@ -267,7 +297,7 @@ export function respondSet(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerOb
 
   // d
   const blue = new Set((obs.questHistory ?? []).filter((q) => !missionFailed(q)).flatMap((q) => q.team));
-  const carried = new Set(obs.allPlayerIds.filter((id) => id !== me && !blue.has(id)
+  const carried = new Set(!hasRule(tuning, RULE_CARRIED) ? [] : obs.allPlayerIds.filter((id) => id !== me && !blue.has(id)
     && new Set(earlier.filter((v) => v.leader !== me && v.team.includes(id)).map((v) => v.leader)).size >= RESPOND_CARRIED
     && Math.max(0, ...free.filter((c) => !c.team.includes(id)).map((c) => c.evid)) >= RESPOND_BAND * top));
 
@@ -278,7 +308,7 @@ export function respondSet(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerOb
     if (copied(team)) return 'copy';
     if (level >= 2) return null;
     if (level < 1 && team.some((id) => carried.has(id))) return 'carried';
-    return holds(team) ? null : answerWhy(obs, reads, who, reachable, team);
+    return holds(team) ? null : answerWhy(tuning, obs, reads, who, reachable, team);
   };
   let level: 0 | 1 | 2 = 2;
   for (const l of [0, 1] as const) {
@@ -286,24 +316,24 @@ export function respondSet(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerOb
     if (set.length > 0 && Math.max(...set.map((c) => c.evid)) >= RESPOND_BAND * top) { level = l; break; }
   }
   if (level > 0) respondStats.relaxed++;
-  const answers = whyAt(level);
-  const fits = free.filter((c) => answers(c.team) === null);
+  const whyNot = whyAt(level);
+  const fits = free.filter((c) => whyNot(c.team) === null);
   // 派西坐在成功的隊上：留得住整隊、又差不多乾淨的隊還在，就留著它。
-  const sat = obs.myRole === 'percival' ? cores.filter((c) => c.includes(me)) : [];
+  const sat = obs.myRole === 'percival' && hasRule(tuning, RULE_CORE) ? cores.filter((c) => c.includes(me)) : [];
   const keeps = (team: readonly string[]): boolean => sat.some((c) => c.every((id) => team.includes(id)));
   const cleanest = (cs: readonly Cand[]): number => Math.max(0, ...cs.map((c) => c.clean));
   const kept = fits.filter((c) => keeps(c.team));
   const stay = kept.length > 0 && cleanest(kept) >= RESPOND_BAND * cleanest(fits) - 1e-12;
-  const why = (team: readonly string[]): RespondWhy | null => answers(team) ?? (stay && !keeps(team) && !proven(team) ? 'core' : null);
+  const why = (team: readonly string[]): RespondWhy | null => whyNot(team) ?? (stay && !keeps(team) && !proven(team) ? 'core' : null);
   const set = stay ? fits.filter((c) => keeps(c.team) || proven(c.team)) : fits;
 
   // e、f
-  const supporters = (bits & RESPOND_SUPPORT) !== 0 ? cores.map((c) => ({ core: c, by: supportersOf(obs, c) })) : [];
+  const supporters = (bits & RESPOND_SUPPORT) !== 0 && hasRule(tuning, RULE_SUPPORT) ? cores.map((c) => ({ core: c, by: supportersOf(obs, c) })) : [];
   const support = (team: readonly string[]): number => (supporters.some(({ core, by }) => core.every((id) => team.includes(id))
     && team.some((id) => id !== me && !core.includes(id)) && team.every((id) => id === me || core.includes(id) || (by.has(id) && who(id) !== 'red'))) ? 1 : 0);
   const n = obs.allPlayerIds.length;
   const at = obs.allPlayerIds.indexOf(me);
-  const ends = (bits & RESPOND_STANCE) !== 0 && (obs.failCount ?? 0) === 3 ? [obs.allPlayerIds[(at + 1) % n], obs.allPlayerIds[(at + 6) % n]] : [];
+  const ends = (bits & RESPOND_STANCE) !== 0 && hasRule(tuning, RULE_STANCE) && (obs.failCount ?? 0) === 3 ? [obs.allPlayerIds[(at + 1) % n], obs.allPlayerIds[(at + 6) % n]] : [];
   const stance = (team: readonly string[]): number => {
     const on = ends.filter((id) => team.includes(id));
     if (on.length === 2) return cores.some((c) => on.every((id) => c.includes(id))) ? 0 : -1;
@@ -367,9 +397,35 @@ export function respondPool<T>(tuning: Readonly<Partial<AgentTuning>>, obs: Play
   return ok.length === 0 ? all : { items: first.length > 0 ? first : ok, why: set.why };
 }
 
-/** `loyalFlowPick`、`loyalR2View` 的「完全反向」：這個開關開著時由 b、c 決定可不可以反對，這裡不擋。 */
+/** `loyalFlowPick`、`loyalR2View` 的「完全反向」：這個開關開著時由 b、c 決定可不可以反對，這裡不擋。b 關著時只有 g 認出來的上家不擋。 */
 export function respondReversed(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, reversed: boolean): boolean {
-  return reversed && !respondApplies(tuning, obs);
+  if (!reversed || !respondApplies(tuning, obs)) return reversed;
+  if (hasRule(tuning, RULE_IDENTITY)) return false;
+  const last = hasRule(tuning, RULE_REJECTED) ? respondRead(tuning, obs).slice(-1)[0] : undefined;
+  return last?.rejected !== true;
+}
+
+/** `loyalFresh43`：第 1 家讀起來像紅方（而且那一條開著）→ 可以整組反對，不必留他的人。 */
+export function respondOpposesFirst(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation): boolean {
+  if (!respondApplies(tuning, obs)) return false;
+  const first = respondRead(tuning, obs)[0];
+  return first !== undefined && first.identity === 'red' && answers(tuning, first);
+}
+
+/**
+ * 梅林照派成功的隊（隊上有他看得到的紅，站長准的例外）、但鐵邏輯閘門會換掉其中一個人 → 換完就不是照派了，不變量 INV-M1 不准再帶看得到的紅。
+ * 第 1、2 局的回應一變，自我對戰就走得到這種局面（種子 7102 的第 4 局），所以這個開關在這張桌開著時，閘門之前先換成不帶看得到的紅、也過得了閘門的隊；
+ * 找不到就照舊。關著時不動（和以前一樣）：只差在第 4 局，那一局要兩張失敗，帶一個看得到的紅不一定會輸；拿掉他量起來梅林被刺中的比較多。
+ */
+export function respondMerlinSwap(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, action: AgentAction): AgentAction {
+  const table = (tuning.goLike56 ?? 0) > 0 ? RESPOND_HUMAN : RESPOND_BOT;
+  if (((tuning.respondLead ?? 0) & table) === 0 || !hasRule(tuning, RULES_ALL) || (obs.allPlayerIds ?? []).length !== 10) return action;
+  if (action.type !== 'team_select' || obs.gamePhase !== 'team_select' || obs.myRole !== 'merlin' || (obs.seatTeam ?? obs.myTeam) !== 'good') return action;
+  const cover = (obs.currentRound ?? 1) <= 2 && (obs.failCount ?? 0) < 4;
+  const seen = (t: readonly string[]): boolean => t.some((id) => obs.knownEvils.includes(id));
+  if (cover || !seen(action.teamIds)) return action;
+  const t = ironFixTeam(obs, action.teamIds, (x) => !seen(x));
+  return seen(t) ? action : { type: 'team_select', teamIds: t };
 }
 
 /**
@@ -411,7 +467,7 @@ export function respondLeadTeam(tuning: Readonly<AgentTuning>, obs: PlayerObserv
   if (!set) return same;
   respondStats.seen++;
   if (set.proven(action.teamIds)) return same;
-  const why = set.why(action.teamIds) ?? (set.low(action.teamIds) ? 'clean' : null) ?? (set.prefWhy && set.pref(action.teamIds) < set.maxPref
+  const why = set.why(action.teamIds) ?? (hasRule(tuning, RULE_FLOOR) && set.low(action.teamIds) ? 'clean' : null) ?? (set.prefWhy && set.pref(action.teamIds) < set.maxPref
     && (set.prefWhy !== 'support' || succeededTeams(obs).some((c) => c.every((id) => action.teamIds.includes(id)))) ? set.prefWhy : null);
   if (why === null || set.best.k === key(action.teamIds)) return same;
   respondStats.changed++;

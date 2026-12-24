@@ -164,19 +164,15 @@ function percivalR1ThumbFilters(obs: PlayerObservation, team: readonly string[])
  * 隊長的提議違反鐵邏輯 → 換成同樣人數、不違反的隊：原本有放自己就放自己，和原本的隊重疊最多，同分照局面雜湊（固定、不用亂數）。
  * 換的隊也要過表壞認定規則（非強制）與藍方自己的閘門（一定失敗、湖鏈支配、證明的紅、梅林看到的紅）。找不到就照原本的（計數）——
  * 那是鐵邏輯（公開＋自己是好人）和自己的私人資訊（自己的湖、梅林的視野）衝突：私人的真相優先（A0），不派自己證明的紅。
+ * `first`：先只在這種隊裡找，沒有才照上面的順序（閘門自己不傳；`respondMerlinSwap` 用）。
  */
-export function ironFixTeam(obs: PlayerObservation, team: readonly string[]): string[] {
+export function ironFixTeam(obs: PlayerObservation, team: readonly string[], first?: (t: readonly string[]) => boolean): string[] {
   const view = ironViewNow(obs);
   if (view.worlds.length === 0 || ironTeamBreach(obs, team, view).length === 0) return [...team];
   const me = obs.myPlayerId;
   const good = campOf(obs) === 'good';
+  const keepSeen = team.some((id) => obs.knownEvils.includes(id));
   const round = obs.currentRound ?? 1;
-  // 梅林原本的隊帶著看得到的紅：第 1、2 局注定被否決的提議（掩護）換隊時可以照樣帶；其他時候帶他是因為照派成功的隊，
-  // 隊一換就不是照派了，先找不帶看得到的紅的隊，找不到才照原本可以帶（鐵邏輯優先）。
-  const seen = (t: readonly string[]): boolean => t.some((id) => obs.knownEvils.includes(id));
-  const merlin = good && obs.myRole === 'merlin';
-  const cover = round <= 2 && (obs.failCount ?? 0) < 4;
-  const keepSeen = seen(team);
   const withMe = team.includes(me);
   const orig = new Set(team);
   const knownRedsIn = (t: readonly string[]): number => t.filter((id) => id === me || obs.knownEvils.includes(id)).length;
@@ -186,7 +182,7 @@ export function ironFixTeam(obs: PlayerObservation, team: readonly string[]): st
     let best: { t: string[]; s: number; h: number } | null = null;
     for (const t of combos(obs.allPlayerIds, team.length)) {
       if (withMe && !t.includes(me)) continue;
-      if (merlin && !keepSeen && seen(t)) continue;
+      if (good && obs.myRole === 'merlin' && !keepSeen && t.some((id) => obs.knownEvils.includes(id))) continue;
       if (keep && !keep(t)) continue;
       if (!ok(t)) continue;
       // 紅方：盡量保留原本帶的紅（同分時）。
@@ -198,8 +194,7 @@ export function ironFixTeam(obs: PlayerObservation, team: readonly string[]): st
   };
   // 派西第 1 局的姆指規則先守（依序放寬）；沒有任何一隊守得住才只看鐵邏輯（鐵邏輯優先）。
   let best: { t: string[]; s: number; h: number } | null = null;
-  const unseen = merlin && keepSeen && !cover ? [(t: readonly string[]): boolean => !seen(t)] : [];
-  for (const keep of [...unseen, ...percivalR1ThumbFilters(obs, team), null]) {
+  for (const keep of [...(first ? [first] : []), ...percivalR1ThumbFilters(obs, team), null]) {
     best = search(keep);
     if (best) break;
   }

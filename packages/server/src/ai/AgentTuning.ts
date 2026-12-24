@@ -2114,6 +2114,12 @@ export interface AgentTuning extends ConsensusTuningRB {
    */
   respondLead: number;
   /**
+   * 關掉 `respondLead` 的哪幾條規則（位元；0 = 一條都不關。只有 `respondLead` 開著的桌才走到；量哪一條變差用的）：1 = a 不重派一模一樣的隊；2 = a 不只換隊長；4 = b 照上家的身分回應；
+   * 8 = c 不只拿沒有人提過的人；16 = d 不帶第四次；32 = e 支持者優先（還要 `respondLead` 位元 8）；64 = f 第 4 次提議表態、128 = g 隊員自己反對的隊長像紅方
+   * （這兩條還要 `respondLead` 位元 32）；256 = 派西留成功的隊；512 = 合規則、但不到最乾淨的合格隊 .8 倍的隊也換。1023 = 全部關 = 沒有開 `respondLead`。**預設 0。**
+   */
+  respondLeadOff: number;
+  /**
    * 2026-12-23 忠臣讀第 3 局以後的派票與投票（#589；`belief/loyalFlowView.ts` 的 `late`、`docs/ai/LOYAL_VIEW.md` §18）：`loyalFlowView` 原本只讀第 1–2 局的非強制提議，
    * 這個開關把同一套「每一次提議都是對前面提議的回應」讀到第 3–5 局（只有忠臣；派西第 3 局以後是 `percivalFlowLate`）。位元：
    * 1 = 第 3–5 局第 1–4 次提議的隊長與隊外白球照既有的讀法讀（只配同一局；照著任務、湖的結果走的選擇不算派票資訊——帶有結果撐腰的人不算帶回／延伸、
@@ -2682,6 +2688,7 @@ export const AGENT_TUNING_KEYS: readonly AgentTuningKey[] = [
   'merlinLoyalBaseR',
   'loyalInterval',
   'respondLead',
+  'respondLeadOff',
   'loyalFlowLate',
   'evidenceOnce',
   'beliefLeadBlend',
@@ -3148,6 +3155,7 @@ export const LEGACY_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   merlinLoyalBaseR: 0,
   loyalInterval: 0,
   respondLead: 0,
+  respondLeadOff: 0,
   loyalFlowLate: 0,
   evidenceOnce: 0,
   beliefLeadBlend: 0,
@@ -3778,6 +3786,7 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   // 2026-12-17 站長「忠臣的區間判斷法 打開 並且同時修正」：忠臣派隊、投票照區間判斷法（LOYAL_VIEW.md §15、§16）；不看量測決定，量測照實記錄。
   loyalInterval: 3,
   respondLead: 44, // 2026-12-24 #678（LOYAL_VIEW.md §20）：機器人桌（1）、真人桌和練習房（2）、1-1 切區間（16）量起來都變差，關著
+  respondLeadOff: 0,
   // 2026-12-23 忠臣讀第 3 局以後的派票與投票（#589；LOYAL_VIEW.md §18）：7 = 第 3–5 局的提議與外白 ＋ 強制局的隊長 ＋ 洗尾／保尾。照百科的讀法預設開，量測照實記錄。
   loyalFlowLate: 7,
   evidenceOnce: 55,
@@ -4245,6 +4254,7 @@ export const AGENT_TUNING_ENV: Readonly<Record<AgentTuningKey, string>> = Object
   merlinLoyalBaseR: 'AVALON_TUNING_MERLIN_LOYAL_BASE_R',
   loyalInterval: 'AVALON_TUNING_LOYAL_INTERVAL',
   respondLead: 'AVALON_TUNING_RESPOND_LEAD',
+  respondLeadOff: 'AVALON_TUNING_RESPOND_LEAD_OFF',
   loyalFlowLate: 'AVALON_TUNING_LOYAL_FLOW_LATE',
   evidenceOnce: 'AVALON_TUNING_EVIDENCE_ONCE',
   beliefLeadBlend: 'AVALON_TUNING_BELIEF_LEAD_BLEND',
@@ -5054,6 +5064,11 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     const value = raw === undefined ? 47 : Number(raw);
     if (!Number.isInteger(value) || value < 0 || value > 63) throw new Error(`respondLead needs 0–63 (bits: 1 = bot tables, 2 = human / practice tables, 4 = interval and Percival pools, 8 = core supporters first, 16 = 1-1 regions, 32 = 5/0 stance and own-team rejects), got "${raw}"`);
     return { respondLead: value };
+  }
+  if (name === 'respondLeadOff') {
+    const value = raw === undefined ? 1023 : /^\d+$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
+    if (!Number.isInteger(value) || value < 0 || value > 1023) throw new Error(`respondLeadOff needs 0–1023 (rules to switch off, bits: 1 = no identical team, 2 = no leader-swap copy, 4 = answer by identity, 8 = not only unnamed seats, 16 = no fourth carry, 32 = supporters first, 64 = 5/0 stance, 128 = leader rejected by his own team, 256 = Percival keeps the succeeded team, 512 = clean floor), got "${raw}"`);
+    return { respondLeadOff: value };
   }
   if (name === 'evidenceOnce') {
     const value = raw === undefined ? 55 : /^\d+$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;

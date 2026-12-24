@@ -24,7 +24,7 @@
  *   - 位元 1024「第 3 家起尊重」：前面每一個提議的隊員、以及這一局還沒人派過的人，各區（自己以外）最多選一個（百科的「尊重」）。
  *   這幾條用 `minimalSwapTeam` 換最少的人；沒設的那一家照原本的規則（位元 256／512 的第 3 家起、位元 128 的第 3 家起）。
  */
-import { respondApplies, respondRead } from './RespondLead';
+import { respondOpposesFirst } from './RespondLead';
 import type { AgentAction, PlayerObservation } from './types';
 import type { AgentTuning } from './AgentTuning';
 import { bayesOptionsOf, bayesRedShare, bayesTeamClean } from './belief/BayesBelief';
@@ -86,7 +86,7 @@ export function loyalFresh43Team(tuning: Readonly<AgentTuning>, obs: PlayerObser
     if (thisRound.length === 1 && (mode & (256 | 512)) !== 0) {
       const first = thisRound[0];
       // `respondLead`：第 1 家讀起來像紅方時可以整組反對，不必留他的人（RespondLead.ts 的 b）。
-      if (respondApplies(tuning, obs) && respondRead(tuning, obs)[0]?.identity === 'red') return action;
+      if (respondOpposesFirst(tuning, obs)) return action;
       const firstTeam = new Set(first.team);
       const mateOf = (team: readonly string[]): string[] => team.filter((id) => id !== me);
       // 256「延伸」（1AB → 2BC；12A → 2AB；13A → 23B／2AB）：至少留一個第 1 家的隊員（第 1 家隊長以外），也至少放一個第 1 家沒派過、自己後驗不差的人。

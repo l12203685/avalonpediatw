@@ -15,7 +15,7 @@ import { teamsWithMe } from './LoyalInterval';
 import { merlinSeatLoyalObs } from './MerlinLoyalBase';
 import { bayesOptionsOf, bayesTeamClean, shareOwnViewOffsets } from './belief/BayesBelief';
 import { percivalFlowPick, percivalFlowPlain } from './PercivalFlowLead';
-import { RESPOND_BAND, respondApplies, respondLeadTeam, respondRead, respondSet } from './RespondLead';
+import { RESPOND_BAND, RULES_ALL, RULE_CARRIED, RULE_CORE, RULE_FLOOR, RULE_IDENTICAL, RULE_IDENTITY, RULE_REJECTED, RULE_STANCE, RULE_SUPPORT, RULE_SWAP, RULE_UNNAMED, respondApplies, respondLeadTeam, respondRead, respondSet } from './RespondLead';
 import { buildScenario, observationOf } from './scenarios/scenarioSuite';
 import type { PlayerObservation } from './types';
 
@@ -385,5 +385,56 @@ describe('說明', () => {
       expect(r.plain).not.toMatch(/%|\d\.\d|respond/);
     }
     expect(shown).toBeGreaterThan(5);
+  });
+});
+
+describe('每一條規則各自的位元（respondLeadOff 關掉其他的）', () => {
+  const NONE = RULES_ALL;
+  const teamsOf = (obs: PlayerObservation): string[][] => teamsWithMe(TABLES.機器人桌, obs, obs.currentRound === 1 ? 3 : 4);
+  const whys = (s: Spot, rules: number, table = '機器人桌'): Set<string> => {
+    const { obs } = observe(s);
+    const set = respondSet({ ...TABLES[table], respondLeadOff: RULES_ALL & ~rules }, obs, teamsOf(obs));
+    return new Set(teamsOf(obs).map((t) => set?.why(t) ?? 'ok'));
+  };
+  const spot = (record: string[], seat: string, roles = '642305'): Spot => ({ roles, record, seat });
+  it('只開一條：說得出來的原因就只有那一條的', () => {
+    const cases: [number, Spot, string[]][] = [
+      [RULE_IDENTICAL, T15c, ['copy']],
+      [RULE_SWAP, T15a, ['copy']],
+      [RULE_IDENTITY, T26a, ['oppose', 'reversed', 'extend', 'respect', 'span']],
+      [RULE_UNNAMED, T26a, ['unnamed']],
+      [RULE_CARRIED, T15e, ['carried']],
+      [RULE_CORE, { roles: '174896', record: ['147', '258', '369', '480', '569', 'ooo', '3569', '1679', '5689'], seat: '9' }, ['core']],
+    ];
+    for (const [rule, s, may] of cases) {
+      const got = [...whys(s, rule)].filter((w) => w !== 'ok');
+      expect(got.every((w) => may.includes(w)), `${rule} ${got.join()}`).toBe(true);
+      expect(got.length, String(rule)).toBeGreaterThan(0);
+      for (const w of whys(s, RULES_ALL & ~rule)) if (rule === RULE_UNNAMED || rule === RULE_CARRIED || rule === RULE_CORE) expect(may, String(rule)).not.toContain(w);
+    }
+    for (const rule of [RULE_SUPPORT, RULE_STANCE, RULE_FLOOR]) for (const s of [T26a, T15a, T15c, T15e]) expect([...whys(s, rule)], String(rule)).toEqual(['ok']);
+  });
+  it('重派一模一樣、只換隊長分得開', () => {
+    const { obs } = observe(T15a);
+    const seats = (d: string): string[] => [...d].map((c) => obs.allPlayerIds[(Number(c) + 9) % 10]);
+    const at = (rules: number, team: string): string | null => respondSet({ ...TABLES.機器人桌, respondLeadOff: RULES_ALL & ~rules }, obs, teamsOf(obs))!.why(seats(team));
+    expect(at(RULE_SWAP, '2679')).toBe('copy'); // 2678 把隊長 8 換成 9
+    expect(at(RULE_IDENTICAL, '2679')).toBe(null);
+  });
+  it('g 單獨開：只對自己的隊員反對的隊長照「像紅方」回應', () => {
+    const s: Spot = { roles: '390651', record: ['169 69-'], seat: '2' };
+    const { obs } = observe(s);
+    expect(respondRead({ ...TABLES.機器人桌, respondLeadOff: RULES_ALL & ~RULE_REJECTED }, obs)[0].rejected).toBe(true);
+    expect([...whys(s, RULE_REJECTED)].filter((w) => w !== 'ok')).toEqual(['oppose']);
+    expect([...whys(T26a, RULE_REJECTED)]).toEqual(['ok']);
+  });
+  it('全部關 = 整個沒開；預設 = 一條都不關', () => {
+    expect(DEFAULT_AGENT_TUNING.respondLeadOff).toBe(0);
+    expect(parseTuningFlag('respondLeadOff=5')).toEqual({ respondLeadOff: 5 });
+    expect(() => parseTuningFlag('respondLeadOff=1024')).toThrow();
+    for (const t of Object.values(TABLES)) for (const s of [T26a, T15a, T15c]) {
+      expect(respondApplies({ ...t, respondLeadOff: NONE }, observe(s).obs)).toBe(false);
+      expect(send(s, { ...t, respondLeadOff: NONE })).toBe(send(s, { ...t, respondLead: 0 }));
+    }
   });
 });
