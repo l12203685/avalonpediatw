@@ -17,6 +17,11 @@ import { bayesTeamClean, bayesTeamRedsBelow, type BayesOptions } from './belief/
 import { failsRequired47 } from './BlueRound47';
 import type { PlayerObservation } from './types';
 
+/** 一隊會過任務的機會：隊上的紅不到 `need` 個（自己的後驗）。派隊、投票、換隊的守門都用這一個；沒有說得通的紅方組合 = null。 */
+export function safeChance(obs: PlayerObservation, team: readonly string[], need: number, opts: Readonly<BayesOptions>): number | null {
+  return need >= 2 ? bayesTeamRedsBelow(obs, team, need, opts) : bayesTeamClean(obs, team, opts);
+}
+
 /** 局面：第 4 局、要兩張失敗、比分 1:2（只看公開比分，不看座位）。 */
 export function r4MatchPointCell(obs: PlayerObservation): boolean {
   if ((obs.currentRound ?? 1) !== 4 || failsRequired47(obs) !== 2) return false;
@@ -43,7 +48,7 @@ export function matchPointSafe(
   team: readonly string[],
   opts: Readonly<BayesOptions>,
 ): number | null {
-  return r4MatchPointNow(tuning, obs, 2) ? bayesTeamRedsBelow(obs, team, 2, opts) : bayesTeamClean(obs, team, opts);
+  return safeChance(obs, team, r4MatchPointNow(tuning, obs, 2) ? 2 : 1, opts);
 }
 
 /**
@@ -66,7 +71,7 @@ export function r4KeepGuard(
   const rbr = (tuning.wcRbrR4WC ?? 0) > 0 && (obs.myRole === 'loyal' || obs.myRole === 'percival')
     && q.length === 3 && q[0] === 'fail' && q[1] === 'success' && q[2] === 'fail' && r2.length > 0 && !r2.every((id) => team.includes(id));
   if (!mp && !rbr) return null;
-  const p0 = mp ? bayesTeamRedsBelow(obs, team, 2, opts) : null;
+  const p0 = mp ? safeChance(obs, team, 2, opts) : null;
   return (t) => (!rbr || !r2.every((id) => t.includes(id)))
-    && (p0 === null || (bayesTeamRedsBelow(obs, t, 2, opts) ?? 0) >= p0 - eps);
+    && (p0 === null || (safeChance(obs, t, 2, opts) ?? 0) >= p0 - eps);
 }

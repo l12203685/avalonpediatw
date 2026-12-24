@@ -4,7 +4,7 @@
  * 站長 11/18：「每日一題 我希望 你先讓百科AI去跑個答案出來給我 我順便可以修正百科AI的思考和盲點」。
  *
  * 做法：用牌譜把題目那一家在出題那一刻的觀察重建出來（aiRead.decisionObservation → buildReplayObservation，只放那一家
- * 當下看得到的資訊，大廳角色不照座位），交給正式的百科AI（ForwardAgent 包 HeuristicAgent，DEFAULT_AGENT_TUNING），問它會怎麼做：
+ * 當下看得到的資訊，大廳角色不照座位），交給正式的百科AI（HeuristicAgent，和房間裡的騎士同一條路，DEFAULT_AGENT_TUNING），問它會怎麼做：
  *   - pick：它會派的隊（或刺殺的目標）；
  *   - top：派隊題＝每一種同人數的隊在它的貝氏信念下「隊上沒有紅」（第 4 局要 2 張失敗：紅少於 2 人）的機率，前 5 名；
  *          刺殺題＝它刺殺排序用的分數（模型＋投票＋派隊＋重派讀法）換算成機率，照它真的排序（先看分層，再看分數）；
@@ -267,7 +267,7 @@ export function threadsAiAnswer(game: SimGame, target: AiAnswerTarget, opts: AiA
 
 function policyOf(opts: AiAnswerOptions, seed: string): ThreadsAiAnswer['policy'] {
   return {
-    agent: 'ForwardAgent(HeuristicAgent)',
+    agent: 'HeuristicAgent',
     tuning: 'DEFAULT_AGENT_TUNING',
     tuningHash: tuningHash(),
     gitSha: opts.gitSha ?? null,
@@ -295,9 +295,8 @@ function answerTeam(game: SimGame, target: AiAnswerTarget, opts: AiAnswerOptions
   const proposal = game.proposals[target.proposal as number];
   const point: DecisionPoint = { kind: 'team_select', proposal: proposal.globalIndex };
   const obs = decisionObservation(game, target.seat, point);
-  const { agent, base, tuning } = defaultBot(game, target.seat);
-  const decision = agent.decide(obs);
-  const action = decision.action;
+  const { agent, tuning } = defaultBot(game, target.seat);
+  const action = agent.act(obs);
   const aiSeats = action.type === 'team_select' ? sorted(action.teamIds.map(seatOfId)) : [];
   const realSeats = sorted(proposal.teamSeats);
   const round = proposal.round;
@@ -338,10 +337,11 @@ function answerTeam(game: SimGame, target: AiAnswerTarget, opts: AiAnswerOptions
   const reasons: AiAnswerReason[] = [];
   const knowledge = describeKnowledge(obs);
   if (knowledge) reasons.push({ source: 'knowledge', label: '角色資訊', text: knowledge });
-  const replay = action.type === 'team_select' ? withSeededRandom(seed, () => replayRule(obs, base, action, { forwardActive: true })) : undefined;
+  const replay = action.type === 'team_select' ? withSeededRandom(seed, () => replayRule(obs, agent, action, { forwardActive: true })) : undefined;
   if (replay) reasons.push({ source: 'rule', label: '決策路徑（explain 對照前向推理軌跡）', text: replay.mismatch ? `${replay.rule}（重算和實際不同，僅供參考）` : replay.rule });
-  const tr = decision.reasoningTrace;
-  reasons.push({ source: 'trace', label: '前向推理軌跡（內部標籤原文，座位換成 N家）', text: traceText(tr.summary, aiSeats, tr.usedFallback ? tr.fallbackReason ?? '未知' : null) });
+  const fwd = agent.lastForward?.forward.last;
+  const tr = fwd?.reasoningTrace;
+  if (tr) reasons.push({ source: 'trace', label: '前向推理軌跡（內部標籤原文，座位換成 N家）', text: traceText(tr.summary, aiSeats, tr.usedFallback ? tr.fallbackReason ?? '未知' : null) });
   if (action.type === 'team_select') {
     const review = explainTeamProposal(obs, action.teamIds);
     reasons.push({ source: 'review', label: '網站賽後回顧的說明（嫌疑分是金字塔分數，跟 belief 的貝氏機率是不同的量）', text: review.reason });
@@ -383,6 +383,8 @@ function answerTeam(game: SimGame, target: AiAnswerTarget, opts: AiAnswerOptions
     : proposal.wentOnMission
       ? `${proposal.approveCount} 票贊成通過 → ${mission ? `${mission.failCount} 張失敗，任務${mission.failed ? '失敗' : '成功'}` : '（沒有任務紀錄）'}`
       : `${proposal.approveCount} 票贊成，沒過`;
+  // 前向推理的分數只在最後派的就是它挑的那一隊時才有意義（後面的步驟可能換了隊）。
+  const fwdKept = fwd?.action.type === 'team_select' && action.type === 'team_select' && fwd.action.teamIds.every((id) => (action as { teamIds: string[] }).teamIds.includes(id));
   const aiReds = redsOn(game, aiSeats);
   const realReds = redsOn(game, realSeats);
 
@@ -397,7 +399,7 @@ function answerTeam(game: SimGame, target: AiAnswerTarget, opts: AiAnswerOptions
       text: `派 ${teamDigits(aiSeats)}`,
       p: aiP === null ? null : r3(aiP),
       rank: aiP === null ? null : rankOf(allP, aiP),
-      forwardScore: tr.usedFallback ? null : r3(tr.chosenScore),
+      forwardScore: !tr || tr.usedFallback || !fwdKept ? null : r3(tr.chosenScore),
     },
     top: {
       metric,
@@ -429,14 +431,14 @@ function answerTeam(game: SimGame, target: AiAnswerTarget, opts: AiAnswerOptions
 
 function answerAssassination(game: SimGame, target: AiAnswerTarget, opts: AiAnswerOptions, seed: string): ThreadsAiAnswer {
   const obs = decisionObservation(game, target.seat, { kind: 'assassination' });
-  const { agent, base, tuning } = defaultBot(game, target.seat);
+  const { agent, tuning } = defaultBot(game, target.seat);
   const action: AgentAction = agent.act(obs);
   const aiTarget = action.type === 'assassinate' ? seatOfId(action.targetId) : 0;
   const realTarget = game.assassinTargetSeat ?? 0;
   const merlinSeat = game.seatRoles.indexOf('merlin') + 1;
 
   // 刺殺排序用的分數（模型路徑）→ 機率（softmax）；前排＝分層之後真的會被刺的那一群。
-  const readout = base.assassinationReadout(obs);
+  const readout = agent.assassinationReadout(obs);
   const probs = new Map<number, number>();
   const items: AiAnswerOption[] = [];
   let order: number[] = [];
@@ -469,7 +471,7 @@ function answerAssassination(game: SimGame, target: AiAnswerTarget, opts: AiAnsw
   const knowledge = describeKnowledge(obs);
   if (knowledge) reasons.push({ source: 'knowledge', label: '角色資訊', text: knowledge });
   if (action.type === 'assassinate') {
-    const replay = replayRule(obs, base, action, { forwardActive: true });
+    const replay = replayRule(obs, agent, action, { forwardActive: true });
     if (replay) reasons.push({ source: 'rule', label: '決策路徑（explain 對照前向推理軌跡）', text: replay.mismatch ? `${replay.rule}（重算和實際不同，僅供參考）` : replay.rule });
     const review = explainAssassination(obs, action.targetId, undefined, tuning);
     if (review.rule) reasons.push({ source: 'rule', label: '刺殺分層規則', text: review.rule });

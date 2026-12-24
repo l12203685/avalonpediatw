@@ -31,7 +31,7 @@ import { estimateMerlinLikenessFromHistory, estimateSuspicionFromHistory, goodLa
 import { claimPossibleForGoodHolder, returnLakeOptions } from './belief/Certainty';
 import { anyGate, certaintyFor, gateOptionsFrom, teamGateBreach } from './LogicGates';
 import { analyzeGoodLake } from './GoodLakeInfo';
-import { LAKE_SAME, lakePlanNow, lakePlanSwap, teamIdsOf, type LakeSeat, type NextTeam } from './LakeValue';
+import { LAKE_SAME, lakePlanNow, lakePlanSwap, lakePlanTeam, teamIdsOf, type LakeSeat, type NextTeam } from './LakeValue';
 import { mordredAvoidNow, mordredSeats, type TwoFailTeam } from './LakeTwoFail';
 import { getDefaultAgentTuning, type AgentTuning } from './AgentTuning';
 import { withSeededRandom } from './benchmark/agreement';
@@ -49,13 +49,14 @@ import { IRON_TRACE, enforceIronRules, ironFixDeclare, ironGateStats, ironLakeTa
 import { consensusActRB, consensusStats, machineOf } from './consensus/ConsensusTeam';
 import type { MachineState } from './consensus/SpectrumMachine';
 import { exactPick53Team } from './Round53';
+import { teamFloorNow, teamFloorSwap } from './TeamFloor';
 import { clearInfo97, infoText97, lastInfo97 } from './info/core97';
 import { scoreAssassinCandidates } from './assassin/AssassinModel';
 import { merlinPickFacts } from './redAssassinTalk';
 import { adjustedProbabilities, doomedTierCandidates, tierCandidates, visibleRedEvidence } from './assassin/VisibleRedProposals';
 import {
   type PlainKind, type PlainReason, type SeatWhy, plainActionTxt, plainAlliesOn, plainDoubtOn, plainKnow, plainMismatch, plainMissionsOn, plainMostSuspected, plainReadMerlin, plainReadRed, plainRuleText,
-  plainScored, plainSeat, plainSeatFacts, plainSeats, plainSecondProposal, plainTeamCompare, plainTeamSteps, readBasis, seesAllies, teamStepLabels, unknownTeamSteps,
+  plainScored, plainSeat, plainSeatFacts, plainSeats, plainSecondProposal, plainTeamCompare, plainTeamFloor, plainTeamSteps, readBasis, seesAllies, teamStepLabels, unknownTeamSteps,
   voteKindTxt,
 } from './explainPlain';
 import { BayesEvidence, certaintyDrivers, driversSuffice, eventZh, type EvidenceEvent } from './explainEvidence';
@@ -615,13 +616,28 @@ function scoredTxt(obs: PlayerObservation, d: ForwardDecision): string {
   return plainScored(obs, d.action, { candidatesEvaluated, purposes: purposes as unknown as Record<string, number>, summary: typeof summary === 'string' ? summary : '' });
 }
 
-/**
- * 派隊和湖一起想、真的換了隊時的理由；沒換 = null（照原本的理由說）。`engine` = 前向推理（連同精確挑隊）那一步的隊：
- * 照 act0 的順序接區間判斷（忠臣）或派西那一步、再接這一步，不重做一次決定、不抽亂數。
- */
+/** `engine` = 前向推理（連同精確挑隊）那一步的隊：照 act0 的順序接區間判斷（忠臣）、派西那一步，不重做一次決定、不抽亂數。 */
+function teamAfterRoleSteps(obs: PlayerObservation, tuning: AgentTuning, engine: AgentAction): AgentAction {
+  return percivalFlowLeadTeam(tuning, obs, loyalIntervalTeam(tuning, obs, engine, { record: false }), { record: false });
+}
+
+/** 最後一步（`teamFloor`，TeamFloor.ts）真的換了隊時的理由；沒換 = null（照前面的步驟說）。 */
+function explainTeamFloor(obs: PlayerObservation, tuning: AgentTuning, engine: AgentAction, real: AgentAction): ReplayResult | null {
+  if (engine.type !== 'team_select' || !teamFloorNow(tuning, obs)) return null;
+  const base = lakePlanTeam(tuning, obs, teamAfterRoleSteps(obs, tuning, engine));
+  const swap = base.type === 'team_select' ? teamFloorSwap(tuning, obs, base.teamIds) : null;
+  if (!swap) return null;
+  const sent: AgentAction = { type: 'team_select', teamIds: swap.to };
+  const final = ironFinal(obs, sent);
+  const rule = `最後送出的隊不能比自己算得最穩的隊差太多（teamFloor）：${{ proven: '自己確定全好的隊一定派', passes: '紅方兩勝的第 4 局，派自己確定最多一個壞人的隊', follow: '強制局差不多穩時，照帶過自己、沒被推翻的隊', floor: '原本的隊差太多，換成最穩的隊' }[swap.why]}`;
+  if (!sameAction(final, sent)) return { rule: `${rule}；鐵邏輯檢查再換：${ironExplain(obs, final)}`, mismatch: !sameAction(final, real), plain: ironPlain(obs, final) };
+  return { rule, mismatch: !sameAction(sent, real), derived: true, plain: plainTeamFloor(obs, swap) };
+}
+
+/** 派隊和湖一起想、真的換了隊時的理由；沒換 = null（照原本的理由說）。 */
 function explainLakePlan(obs: PlayerObservation, tuning: AgentTuning, engine: AgentAction, real: AgentAction): ReplayResult | null {
   if (engine.type !== 'team_select' || !lakePlanNow(tuning, obs)) return null;
-  const base = percivalFlowLeadTeam(tuning, obs, loyalIntervalTeam(tuning, obs, engine, { record: false }), { record: false });
+  const base = teamAfterRoleSteps(obs, tuning, engine);
   const swap = base.type === 'team_select' ? lakePlanSwap(tuning, obs, base.teamIds) : null;
   if (!swap) return null;
   const planned: AgentAction = { type: 'team_select', teamIds: [...swap.to.team] };
@@ -672,7 +688,10 @@ function replayPath(
     const desc = consensusNo ? LATER_VOTE : trace.chosen.description;
     const summary = typeof trace.summary === 'string' ? trace.summary : '';
     seen(action, desc, summary);
-    // `lakeValue` 位元 2（LakeValue.ts）：派完自己拿湖的尾家為了湖換了隊（HeuristicAgent.act0 最外面那一步）。
+    // `teamFloor`（TeamFloor.ts）：HeuristicAgent.act0 最外面那一步，換了隊就說是它。
+    const floored = explainTeamFloor(obs, shadow.tuning, action, real);
+    if (floored) return floored;
+    // `lakeValue` 位元 2（LakeValue.ts）：派完自己拿湖的尾家為了湖換了隊（act0 再裡面一步）。
     const planned = explainLakePlan(obs, shadow.tuning, action, real);
     if (planned) return planned;
     // 2026-12-10 `percivalR1Seats`（PercivalR1Lead.ts）：派西 1-1 當隊長的隊在所有層之後換過（HeuristicAgent.act0），前向推理的軌跡看不到。

@@ -26,7 +26,7 @@ import { isGoodReuseExact } from './GoodReuseExact';
 import { anyGate, certaintyFor, gateOptionsFrom, teamGateBreach } from './LogicGates';
 import { LOYAL_INTERVAL_VOTE_NEAR, teamsWithMe } from './LoyalInterval';
 import { provenRedBar } from './ProvenRed';
-import { r4KeepGuard } from './R4MatchPoint';
+import { r4KeepGuard, safeChance } from './R4MatchPoint';
 import { r1Split85Applies, r1SplitCore85 } from './Round85';
 import { exactCopyTeam93, round93Stats } from './Round93';
 import { engineCopyGuardTeam98, round98Stats } from './Round98';
@@ -122,6 +122,8 @@ export function exactPick53Team(tuning: Readonly<Partial<AgentTuning>>, obs: Pla
  * 大小照量測（docs/ai/LOYAL_VIEW.md §17）：差在這裡面的隊，照自己的後驗換了也只多 4pp，加起來是全部好處的 5%；好處都在差得更多的那些。
  */
 export const EXACT_PICK_NEAR = LOYAL_INTERVAL_VOTE_NEAR;
+/** 第 4 局要兩張失敗：換上的隊「不會兩紅同車」的機會最多比原本低這麼多（`teamFloor` 位元 2；#656）。 */
+const EXACT_PICK_R4_DROP = 0.05;
 
 const key = (team: readonly string[]): string => [...team].sort().join(',');
 
@@ -150,6 +152,8 @@ function copyRulesKeep(tuning: Readonly<AgentTuning>, obs: PlayerObservation, te
  *   「換掉一個、放自己」永遠比較乾淨，照乾淨挑的話每一家忠臣都會把自己換進去，只剩梅林還在照派。
  * - 紅方兩勝的第 4 局（`r4MatchPoint` 位元 1；wiki-207「不讓兩個壞人同車」：目標是隊上不到兩個紅，不是全好）、紅藍紅（`wcRbrR4WC`）：
  *   這一步不換（`r4KeepGuard`，共識層換隊時同一條）。
+ * - 第 4 局 2:1（一樣要兩張失敗）：這一步比的是「一個紅都沒有」，換上的隊「不會兩紅同車」的機會不能明顯變低（wiki-207 二；#656）；換回
+ *   剛成功的隊（加自己）不在此限（站長 11/03）。
  * - 五格規則（`consensusLayerRB`，站長 12/05：鐵藍必選、偏紅排除、中立能不選就不選）：換上的隊格子組成不能比原本的差（`consensusTierGuard`）。
  *   共識層在同一格裡再把「超前未定」的人（派隊、投票比公開資訊超前、還沒驗證）排到最後；這個先後只是排序，自己讀到的公開紀錄明顯比較乾淨時不照它。
  * - 少照派（`exactCopy93`，站長 #303 選 C；練習房 `engineCopyGuard98`，#406）：那兩條規則會換掉的隊不拿來換（`copyRulesKeep`），往下找。
@@ -175,7 +179,10 @@ function exactPickLoyal(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObser
     return p;
   };
   // 最乾淨的在前；同分照候選的順序（座位順序）。
-  const scored = teamsWithMe(tuning, obs, size).filter(guard.allowed).map((team) => ({ team, p: clean(team) }))
+  const r4 = obs.currentRound === 4 && ((tuning.teamFloor ?? 0) & 2) !== 0 && validTeam(obs, action.teamIds) ? (safeChance(obs, action.teamIds, 2, opts) ?? 0) - EXACT_PICK_R4_DROP : null;
+  // 照派成功的隊（含「成功的隊＋自己」；站長 11/03）不受這一條擋：前面的步驟換掉成功隊上的人時，這一步還是可以換回來。
+  const holdsR4 = (t: readonly string[]): boolean => r4 === null || isGoodReuseExact(tuning as Readonly<AgentTuning>, obs, t) || (safeChance(obs, t, 2, opts) ?? 0) >= r4;
+  const scored = teamsWithMe(tuning, obs, size).filter((t) => guard.allowed(t) && holdsR4(t)).map((team) => ({ team, p: clean(team) }))
     .sort((x, y) => y.p - x.p);
   // 原本的隊：在候選裡用候選的分數，差不多乾淨就留；不在（沒有自己、帶確定的紅、過不了上面的關）照它自己的 P(沒有紅) 算、有更乾淨的就換；
   // 壞掉的隊（重複或不在場的人）一定換。

@@ -117,7 +117,7 @@ import { merlinCover77Now, merlinCover77TeamOk, round77Stats } from '../Round77'
 import { loyalFree80Applies, loyalFree80Team } from '../Round80';
 import { merlinLvTraceOf, merlinLoyalViewApplies, merlinLoyalViewGates80, merlinLoyalViewPick, type MerlinLoyalViewPick } from '../MerlinLoyalView';
 import { exactPick53Applies } from '../Round53';
-import { MERLIN_BASE_NO_THUMB, MERLIN_BASE_TRACE, merlinLoyalBaseApplies, merlinLoyalBasePick, merlinSeatLoyalObs, type MerlinBasePick } from '../MerlinLoyalBase';
+import { MERLIN_BASE_NO_THUMB, MERLIN_BASE_TRACE, merlinFollowFloor, merlinLoyalBaseApplies, merlinLoyalBasePick, merlinSeatLoyalObs, type MerlinBasePick } from '../MerlinLoyalBase';
 import { tailFirstApplies, tailFirstMerlinKeeps, tailFirstRead, tailFirstVote } from '../TailFirstVote';
 import { tierCover82Applies, tierCover82Team } from '../Round82';
 import { gatedThumb83Applies, gatedThumb83Team } from '../Round83';
@@ -135,7 +135,7 @@ import type {
   AgentAction,
 } from '../types';
 import { HeuristicAgent } from '../HeuristicAgent';
-import { humanQuestCardRule } from '../AgentTuning';
+import { humanQuestCardRule, type AgentTuning } from '../AgentTuning';
 import { beliefOptionsFrom, defaultBeliefOptions, type BeliefOptions } from '../belief/BeliefOptions';
 import { beliefFailCards } from '../missionFacts';
 import { evilVouchFollowUpActive, evilVouchTeamConstraint, evilVouchVoteRule } from '../RedLakeFollowUp';
@@ -1033,7 +1033,7 @@ export class ForwardAgent implements AvalonAgent {
    */
   private merlinLoyalTeamNow(obs: PlayerObservation): readonly string[] | null {
     const mb = this.merlinLoyalBaseLast;
-    if (obs.myRole !== 'merlin' || !mb || !mb.isLoyalPick) return null;
+    if (obs.myRole !== 'merlin' || !mb || !(mb.isLoyalPick || mb.loyalBefore)) return null;
     return exactPick53Applies(this.baseline.tuning, merlinSeatLoyalObs(obs), { type: 'team_select', teamIds: [...mb.team] }) ? mb.team : null;
   }
 
@@ -1041,13 +1041,13 @@ export class ForwardAgent implements AvalonAgent {
    * Round 64 G4 (`Round64.ts`): the team the bot's own loyal policy would send from `view` (another seat, public record only) —
    * a fresh agent so this agent's per-decision state is untouched, under its own seeded random so this decision's draws do not move.
    */
-  private forecastTeam64(view: PlayerObservation): string[] | null {
+  private forecastTeam64(view: PlayerObservation, tuning: Readonly<AgentTuning> = this.baseline.tuning): string[] | null {
     const original = Math.random;
     let s = 0x9e3779b9;
     for (const ch of `${view.myPlayerId}|${view.currentRound}|${view.failCount}|${view.voteHistory.length}|forecast64`) s = Math.imul(s ^ ch.charCodeAt(0), 0x01000193) >>> 0;
     Math.random = (): number => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
     try {
-      const agent = new HeuristicAgent(view.myPlayerId, undefined, undefined, this.baseline.tuning);
+      const agent = new HeuristicAgent(view.myPlayerId, undefined, undefined, tuning);
       agent.onGameStart(view);
       const a = agent.act(view);
       return a.type === 'team_select' ? a.teamIds : null;
@@ -1920,10 +1920,10 @@ export class ForwardAgent implements AvalonAgent {
       if (chosen.type === 'team_select' && merlinLoyalBaseApplies(this.baseline.tuning, obs)) {
         const seenB = new Set(obs.knownEvils);
         const barredB = [...this.lakeBar39, ...merlinBarredReds54(this.baseline.tuning, obs), ...[...merlinKnownReds(obs)].filter((id) => !seenB.has(id))];
-        const mb = merlinLoyalBasePick(this.baseline.tuning, obs, {
+        const mb = merlinFollowFloor(this.baseline.tuning, obs, (t) => merlinLoyalBasePick(this.baseline.tuning, obs, {
           cur: chosen.teamIds, allowed: gateOk, publicAllowed: publicGateOk, barred: barredB,
-          loyalPick: () => this.forecastTeam64(merlinSeatLoyalObs(obs)),
-        });
+          loyalPick: () => this.forecastTeam64(merlinSeatLoyalObs(obs), t),
+        }));
         this.merlinLoyalBaseLast = mb;
         if (mb) {
           // 位元 8（完全不帶看得到的紅）：第 83 回合的門檻內拇指、第 88 回合也不走。

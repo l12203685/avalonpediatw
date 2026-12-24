@@ -17,6 +17,7 @@ import type { AgentAction, PlayerObservation } from './types';
 import { bayesOptionsOf, bayesWorlds } from './belief/BayesBelief';
 import { INTERVAL_PATH, INTERVAL_SAFE_CLEAN, intervalBoundText, intervalPick, intervalPlain, intervalSeats, intervalSideText, intervalView, type IntervalCandidate, type IntervalPickResult, type IntervalView } from './belief/intervalView';
 import { keepOwnTeamApprove488 } from './GoodLeadConsistent';
+import { isGoodReuseExact } from './GoodReuseExact';
 import { ironTeamBreach } from './IronGate';
 import { ironViewNow } from './IronRead';
 import { provenRedBar } from './ProvenRed';
@@ -191,7 +192,9 @@ export function loyalIntervalTeam(
   }
   // 原本的隊照同一套方法也說得通（守住不變量、在走的那條路上和方法挑的隊差不多乾淨）→ 留著（和投票同一條：自己會投同意的隊就不換；
   // 平滑：方法只在原本的隊說不通時才改。2026-12-16 真人重播：一律換成方法的隊，忠臣派隊顯著變差）。
-  if (loyalIntervalKeeps(p, action.teamIds)) {
+  // 第 3 局 1:1，方法挑的就是剛成功的那一隊：照派（站長 11/03），不因為原本的隊也說得通就留著一支更動過的隊（`teamFloor` 位元 8；#656）。
+  const resend = ((tuning.teamFloor ?? 0) & 8) !== 0 && obs.currentRound === 3 && isGoodReuseExact(tuning as Readonly<AgentTuning>, obs, p.team);
+  if (!resend && loyalIntervalKeeps(p, action.teamIds)) {
     if (record) loyalIntervalStats.kept += 1;
     return action;
   }
