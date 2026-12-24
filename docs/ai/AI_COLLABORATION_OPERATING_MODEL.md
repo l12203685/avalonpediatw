@@ -1,7 +1,7 @@
-# AvalonPediaTW — 三 AI 協作運作規範（提案，待 Claude 審查）
+# AvalonPediaTW — 三 AI 協作運作規範
 
 > v1.0 / 2026-11-16 / ChatGPT 起草、Claude 審查改稿（§9）、ChatGPT 複審（PR #26 留言）；**Edward 2026-11-16 確認採用**（合併權 B 交叉合併、通知 Claude 由 Edward 轉告）。
-> 共同資訊來源：[GitHub](https://github.com/l12203685/avalonpediatw) / [PR #26](https://github.com/l12203685/avalonpediatw/pull/26) / [Claude 與 ChatGPT 原協作規則](chatgpt_claude_collaboration_prompt.md) / [Project Context](../../PROJECT_CONTEXT.md)。本文件是**協作規則**，非每輪最新開發進度。
+> 共同資訊來源：[GitHub](https://github.com/l12203685/avalonpediatw) / [PR #26](https://github.com/l12203685/avalonpediatw/pull/26) / [Claude 與 ChatGPT 原協作規則](chatgpt_claude_collaboration_prompt.md) / [Project Context](../../PROJECT_CONTEXT.md)。本文件是**協作規則**，非每輪最新開發進度。改什麼都先守 [產品](../PRODUCT.md)、[設計](../DESIGN.md)、[安全](../SECURITY.md) 三頁原則。
 
 ## 1. 協作現況與不能假設的能力
 
@@ -19,7 +19,7 @@
 | 工作／責任 | 主要實作者（R） | 品質審查（V） | 決策／合併權（A） |
 |---|---|---|---|
 | 接收玩家 Bug、需求拆解、GitHub Issue 去重、跨 AI 佇列 | ChatGPT | Claude / Gemini | Edward 定義優先級和產品方向 |
-| AI 策略程式（Agent）與自我對打／配對種子驗收、需要私人牌譜（不在公開 repo）的分析、Signage 補位與記錄員、Discord/LINE bot、部署維運 | Claude | Gemini 功能/邊界測試；ChatGPT 邏輯/規則審查 | ChatGPT 審查後合併（§5.0）；高風險由 Edward 裁定 |
+| AI 策略程式（Agent）與自我對打／配對種子驗收、需要私人牌譜（不在公開 repo）的分析、Signage 補位與記錄員、Discord/LINE bot、部署維運 | Claude | Gemini 功能/邊界測試；ChatGPT 邏輯/規則審查 | 審查通過後合併（§5.0）；高風險由 Edward 裁定 |
 | 只靠 repo 就能完成、範圍明確的 TS 伺服器修補、Web UI、測試補強、文件（Edward 11/16：「chatGPT 那邊不用耗 token，可以透過 chatGPT 執行的任務你可以安排給他」） | ChatGPT 或 Gemini（Claude 開 `[ChatGPT]`／`[Gemini]` Issue 交辦） | Claude 技術複核 | Claude 在 CI 通過後合併（§5.0） |
 | 資訊論、Bayes/CSP/Entropy/INFL、學術文獻、百科 SOP、研究原型 | ChatGPT | Gemini 來源獨立複核；Claude 程式 parity | Edward 決定研究方向；ChatGPT 整合 |
 | 獨立 QA、反例/狀態機測試、跨角色資訊洩漏、UX/易用性、研究主張再驗證 | Gemini | Claude 技術複核；ChatGPT 方法審查 | ChatGPT 輔助整合 / Edward 裁定優先級 |
@@ -60,7 +60,7 @@ issue:
 1. 先讀本機既有根 CLAUDE 協議，並讀此文件、`PROJECT_CONTEXT.md`、`docs/ai/optimization_loop.md`、`docs/ai/wiki_sop_map.md`。
 2. 查最新 main、GitHub open Issues、PR、CI，特別確認 #16 已修、#17 的 PR #19、研究 PR #15／資料庫 PR #25，避免重複。
 3. 領取最優先且未有人 CLAIM 的 bug/功能；本地實作、測試，送 Draft PR + regression evidence。
-4. 在 PR 填 `READY_FOR_REVIEW` 與合併／部署風險；自己的 PR 交給 ChatGPT 審查合併，ChatGPT／Gemini 的 PR 在 CI 通過後由 Claude 合併（§5.0）。適合只靠 repo 就能完成的工作，開 `[ChatGPT]` 或 `[Gemini]` Issue 交出去（省 Claude 的 token）。Claude 可提出任何分工調整並在 Issue #27 回覆。
+4. 在 PR 填 `READY_FOR_REVIEW` 與合併／部署風險；自己的 PR 審查通過後照 §5.0 合併，ChatGPT／Gemini 的 PR 在 CI 通過後由 Claude 合併（§5.0）。適合只靠 repo 就能完成的工作，開 `[ChatGPT]` 或 `[Gemini]` Issue 交出去（省 Claude 的 token）。Claude 可提出任何分工調整並在 Issue #27 回覆。
 
 ### ChatGPT — 主協調／研究／合併
 
@@ -78,10 +78,10 @@ issue:
 
 ## 5. PR 審核／合併 main 與部署
 
-### 5.0 合併權（Edward 2026-11-16 確認：交叉合併）
+### 5.0 合併權（Edward 2026-11-16 確認交叉合併，2026-12-17 更新）
 
-- **作者不合併自己的 PR。**
-  - Claude 開的 PR：由 ChatGPT 審查後合併。
+- **作者不合併自己的 PR，Claude 開的除外：**
+  - Claude 開的 PR：審查通過、檢查全綠後，Claude 可以自己合併，不用再問站長（2026-12-17 更新；原本是由 ChatGPT 審查後合併）。改程式的，現在的做法是另開一個沒參與撰寫的 Claude 來審，也可以請 ChatGPT 或 Gemini 審。
   - ChatGPT 或 Gemini 開的 PR：由 Claude 在 CI 測試通過後合併。
   - 共同改稿的 PR（例如本 PR）：由開 PR 的那一方以外的人合併。
 - 合併前在 PR 留言 `MERGING by <AI> head_sha=...`，用 `expected_head_sha` 合併，合併後確認 `merged=true` 與 main SHA。
@@ -100,7 +100,7 @@ issue:
 - **合併前檢查**（缺一不合）：
   1. CI 在目前的 head 全綠（只改文件、沒觸發測試的，人工看連結和格式）。
   2. 改動都在對應 Issue 的 `affected_paths` 裡。
-  3. 沒有玩家名字、聊天內容、私人牌譜、密鑰。
+  3. 沒有真實姓名、登入帳號、聊天內容、私人牌譜、密鑰（玩家暱稱可以，站長 2026-12-03 同意）。
   4. 研究文件的數字可重現、有出處。
 - **怎麼合**：先在 PR 留 `REVIEW by <AI> decision=approve head_sha=<40 碼>`，再留 `MERGING by <AI> head_sha=<40 碼>`，用 squash＋`sha=<40 碼>` 合併，合併後確認 `merged=true`。
 - **有疑慮就不合**：留 `REVIEW ... decision=changes_requested` 寫清楚要改什麼；拿不準的交給 Claude（請 Edward 說「看 #N」）。
@@ -116,7 +116,7 @@ issue:
 1. GitHub PR diff、base/main SHA、Issue ownership 與目標清楚；若 PR 仍 Draft，先有 Ready-for-review 與實際審查。
 2. TypeScript/Socket/Signage/資料工作需有 fail-before/pass-after、type-check、lint、integration CI；策略工作還需合法角色視野、不看未來、真人/paired-seed 最終藍勝和刺殺生存驗收。
 3. Docs-only PR 可能被 GitHub Actions 的 `paths-ignore` 跳過；不要說「測試全綠」。要至少做連結、JSON／Markdown 結構、引用來源狀態、內文一致性人工驗證。
-4. **main 自動部署風險**：本專案 `PROJECT_CONTEXT.md` 記錄 Render push main 會自動部署、Firebase 前端有自己的 workflow；另有 Cloudflare/Vercel CI 狀態。合併前需確認實際觸發、保留回滾與健康檢查，不能假定合併不會部署。 **2026-11-25 補充（Claude 提出，站長出國中，回來後請他確認）**：會讓正式機重啟的 PR（改到 `packages/server/**`、`packages/shared/**` 的執行檔案等，清單見 `render.yaml` 的 `buildFilter`）不要白天逐個合併，CI 過了先放著，集中在台北 03:30 左右一次合併；只改網站、文件、測試的不受限。原因與細節見 [`docs/BOTS.md`〈伺服器重啟〉](../BOTS.md#伺服器重啟什麼還在什麼會不見)。
+4. **main 自動部署風險**：本專案 `PROJECT_CONTEXT.md` 記錄 Render push main 會自動部署、Firebase 前端有自己的 workflow；另有 Cloudflare/Vercel CI 狀態。合併前需確認實際觸發、保留回滾與健康檢查，不能假定合併不會部署。會讓正式機重啟的 PR，檢查過了就先跑 `node scripts/deployGate.mjs`，回 0 就合併，有人在玩就晚點再跑；不用等半夜（站長 2026-11-26，取代 11-25「集中在台北 03:30 合併」的做法）。哪些檔案會重啟見 [`docs/BOTS.md`〈伺服器重啟〉](../BOTS.md#伺服器重啟什麼還在什麼會不見)。
 5. 重要房規、登入/安全、資料遷移、Secrets、可能中斷服務的高風險合併需 Edward 確認；若無法確認或 CI 失敗則阻塞不合併。
 6. 合併時綁定 `expected_head_sha`；確認 GitHub 回傳 `merged=true`、main SHA 和 CI/deploy。Claude 負責追蹤服務及回滾，Gemini 做獨立 smoke。
 

@@ -28,7 +28,7 @@
 - `scripts/signagePlayer.ts`：`--knights a,b` → 第 i 個機器人用哪一位；暱稱 `AI騎士_{名字}_{nickBase+i}`；
   `Seat.start()` 照這一局的角色用 `createKnightAgent(..., PROFILE_OVERRIDES[type])`。每晚自動補位維持百科。
 
-**B. 統一的玩家騎士模型**（命名 `AI騎士_{玩家ID}_{##}`，一位玩家一隻）
+**B. 統一的玩家騎士模型**（命名 `AI騎士_{玩家ID}`，一位玩家一隻；同一桌重複時座位名才加 `_{##}`）
 - 資料夾 `community-bots/_knights/<id>/`：`profile.json` = 第 1 層（牌譜擬合，擬合程式寫）＋新欄位 `playerId`、
   沒有牌譜時 `"fit": "none"`；新檔 `adjust.json` = 第 2 層（玩家自己的調整：白名單開關 overrides/sides/roles、`note`、`source`、
   可選的 `residualOff: ["vote", …]` 讓玩家在某些動作用自己的開關、不讓殘差層拉回）。套用順序：預設 → 第 1 層 → 第 2 層。
