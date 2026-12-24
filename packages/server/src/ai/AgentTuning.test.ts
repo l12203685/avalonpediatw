@@ -265,6 +265,7 @@ describe('AgentTuning — flags', () => {
       'lakeValue=3', // 站長 2026-12-23（百科 wiki-147、wiki-206）
       'leaderOppVote51=1',
       'leaderOppVote51Delta=0.05',
+      'leaderReads=127',
       'leaderSelfApprove',
       'leaderSelfApproveOffTeam',
       'loyalFlowLate=7',
@@ -337,7 +338,7 @@ describe('AgentTuning — flags', () => {
       'redStackRate65=0.5', // 站長 2026-11-23
       'redStackRatio=0.8',
       'redVouchConsistent',
-      'respondLead=44', // 2026-12-24 #678（LOYAL_VIEW.md §21）
+      'respondLead=44', // 2026-12-24 #678（LOYAL_VIEW.md §22）
       'retroWhite91=2.5',
       'returnLake',
       'rule3PostLakeOnly',

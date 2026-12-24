@@ -12,7 +12,7 @@
 | Cloudflare Pages | 保留現有網站部署／備援設定；以該 workflow 與 `render.yaml` 的 CORS 清單為準 |
 | 帳號、對局及資料 | 依現行專案設定；部署機密只在平台環境變數或 GitHub Secrets 管理 |
 
-Render Free 閒置可能休眠；部署可能中斷記憶體內狀態。後端或 shared 等變更合併前需執行 `node scripts/deployGate.mjs`，確認回傳 0，或排在台北時間 03:30 低峰並依協作規範確認。不要把合併 main 當作無部署風險的動作。
+Render Free 閒置可能休眠；部署可能中斷記憶體內狀態。後端或 shared 等變更合併前需執行 `node scripts/deployGate.mjs`，確認回傳 0；有人在玩就晚點再跑。不要把合併 main 當作無部署風險的動作。
 
 ## 主要自動化流程
 

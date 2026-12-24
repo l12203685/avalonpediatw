@@ -143,10 +143,14 @@ describe('A2: good votes at R4 1:2 read P(fewer than two reds)', () => {
   it('(e) goodTailVote at 1:2 uses the two-red measure (off the team)', () => {
     // P9 off the team; the leader P2 → the forced fifth falls to P6 (on the failed R1 and R3 teams).
     const o = vote(RBR, { myPlayerId: 'P9', currentLeader: 'P2' });
-    expect(bayesTeamClean(o, ONE_UNSURE, opts)!).toBeLessThan(DEFAULT_AGENT_TUNING.goodTailVote);
-    expect(bayesTeamRedsBelow(o, ONE_UNSURE, 2, opts)!).toBeGreaterThanOrEqual(DEFAULT_AGENT_TUNING.goodTailVote);
-    expect(goodTailVote(OFF, o)).toBe(false);
-    expect(goodTailVote(T(), o)).toBe(true);
+    // 門檻放在兩把尺中間，考的是「1:2 換哪一把尺」：`leaderReads` 之後這隊「少於兩紅」是 0.699，剛好在預設門檻 0.7 底下一點點，拿預設值考會變成考運氣。
+    const clean = bayesTeamClean(o, ONE_UNSURE, opts)!;
+    const two = bayesTeamRedsBelow(o, ONE_UNSURE, 2, opts)!;
+    expect(two).toBeGreaterThan(clean + 0.4);
+    const bar = (clean + two) / 2;
+    expect(goodTailVote(T({ r4MatchPoint: 0, goodTailVote: bar }), o)).toBe(false);
+    expect(goodTailVote(T({ goodTailVote: bar }), o)).toBe(true);
+    expect(goodTailVote(T({ goodTailVote: two + 0.01 }), o)).toBe(false);
   });
   it('(f) off the team: the two-red measure only adds outer whites; below the bar the old path decides (no `mp` reject)', () => {
     // P9 off a team holding the whole failed R1 team (P5 P6 P7: one certain red) and P1 from the failed R3 team

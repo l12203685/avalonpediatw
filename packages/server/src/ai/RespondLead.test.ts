@@ -123,8 +123,8 @@ describe('第 1、2 局對上家的回應（完整路徑）', () => {
   it('578 成功之後 7 加人：不加沒支持過這一隊的 2，加自己 5678 裡沒有的支持者（位元 8）', () => {
     const s: Spot = { roles: '234906', record: ['139', '246', '390', '460', '578 1+', 'ooo', '5678'], seat: '7' };
     every(s, (t, w) => { expect(t, w).not.toBe('2578'); });
-    // 對照：沒有位元 8 會加 2。照 `evidenceOnce` 之前的讀法看（新的讀法裡 2 本來就比較紅，關掉也不加他）。
-    const before = { ...TABLES.機器人桌, evidenceOnce: 0 };
+    // 對照：沒有位元 8 會加 2。照 `evidenceOnce`、`leaderReads` 之前的讀法看（新的讀法裡 2 本來就比較紅，關掉也不加他）。
+    const before = { ...TABLES.機器人桌, evidenceOnce: 0, leaderReads: 0 };
     expect(send(s, { ...before, respondLead: 47 - 8 })).toBe('2578');
     expect(send(s, before)).not.toBe('2578');
   });

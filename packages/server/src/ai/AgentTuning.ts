@@ -2107,7 +2107,7 @@ export interface AgentTuning extends ConsensusTuningRB {
    * 第 1、2 局先判斷上家是誰，再決定延伸、尊重、修正還是反對（`RespondLead.ts`，#678；wiki-24、wiki-26、wiki-90、wiki-205）：10 人局忠臣、派西當隊長的
    * 第 1–4 次提議，每一步用同一個候選集合（不照派、不只換隊長、照上家的身分留人、不帶已經被三個隊長帶過的人）。位元：1 = 機器人桌；2 = 真人桌、練習房；
    * 4 = 區間判斷法、派西的候選也篩；8 = 成功的隊加人先加支持過它的人；16 = 1-1 把座位切成差不多大的區間；32 = 第 4 次提議對 5、0 表態、
-   * 隊員自己反對的隊當成隊長像紅方。0 = 關。**預設 44 = 兩種桌都關**（1、2 沒開，其他位元不會走到；要開就用 47）。2026-12-24 照先定好的規則量的（LOYAL_VIEW.md §21）：
+   * 隊員自己反對的隊當成隊長像紅方。0 = 關。**預設 44 = 兩種桌都關**（1、2 沒開，其他位元不會走到；要開就用 47）。2026-12-24 照先定好的規則量的（LOYAL_VIEW.md §22）：
    * 1 關——真人重播機器人桌，忠臣、派西改到的隊優勢差都整段在 0 以下（−0.44 個百分點 [−0.81, −0.07]、−1.59 [−2.44, −0.72]）；
    * 2 關——練習房設定的自我對戰，藍勝 −1.17 [−2.05, −0.29]、三藍局梅林被刺中 +1.56 [+0.11, +2.93]；
    * 16 關——單獨開（17 對 0，8008 局配對）藍勝 −1.40 [−2.63, −0.17]。
@@ -2132,6 +2132,13 @@ export interface AgentTuning extends ConsensusTuningRB {
    * 2、4 要有 1 才有作用。每個動作仍然只算一次（`loyalFlowView` 位元 32：同一層＋跨層 `baseActLogs`）。0 = 關（只讀第 1–2 局，和 2026-12-23 之前逐位元相同）。**預設 7**。
    */
   loyalFlowLate: number;
+  /**
+   * 2026-12-24 把每一次派隊當成回應來讀（#678；`belief/leaderReads.ts`、`docs/ai/LOYAL_VIEW.md` §21）：他留誰、換誰、哪個角色會這樣派。只有忠臣，要 `loyalFlowView` 開著。位元：
+   * 1 = 修正（換掉的人和上一位隊長至少一個紅，多半是被換掉的隊員）與延伸（認同留下的人）；2 = 只有超出他本來會派的範圍才算；4 = 好幾位隊長各自帶到同一群人；
+   * 8 = 奧伯倫不認識隊友、相認的紅只有三個；16 = 大家信的隊只拿掉一個人；32 = 強制局也讀內容、獨自帶上來的人和他同命；64 = 外灑重新校準、沿用成功隊不加疑；
+   * 128 = 第 1、2 局同一個人贊成過的隊和他內黑的隊差在誰（練習房已經有 `neiHeiRepeat98`，不重複讀；預設關：這種讀法照 #406 只留在練習房）。派西挑隊不讀。0 = 關（逐位元和以前相同）。**預設 127**。
+   */
+  leaderReads: number;
   /**
    * 2026-12-24 一份證據只算一次（#678；`belief/voteReads.ts`、`docs/ai/LOYAL_VIEW.md` §19）。只有好人座位的信念讀，三種桌都開；位元 1 任何人數，其他只在 10 人局。位元：
    * 1 = 照派：同一個核心（同一支隊，或同樣那幾個人只換一個）第 k 次提議、和它的正常票只算 1／√k 份；照派剛開過全藍的隊再乘 0.25；
@@ -2697,6 +2704,7 @@ export const AGENT_TUNING_KEYS: readonly AgentTuningKey[] = [
   'respondLead',
   'respondLeadOff',
   'loyalFlowLate',
+  'leaderReads',
   'evidenceOnce',
   'beliefLeadBlend',
   'goodBayesR4Mix',
@@ -3165,6 +3173,7 @@ export const LEGACY_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   respondLead: 0,
   respondLeadOff: 0,
   loyalFlowLate: 0,
+  leaderReads: 0,
   evidenceOnce: 0,
   beliefLeadBlend: 0,
   goodBayesR4Mix: false,
@@ -3794,10 +3803,12 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   merlinLoyalBaseR: 0.7,
   // 2026-12-17 站長「忠臣的區間判斷法 打開 並且同時修正」：忠臣派隊、投票照區間判斷法（LOYAL_VIEW.md §15、§16）；不看量測決定，量測照實記錄。
   loyalInterval: 3,
-  respondLead: 44, // 2026-12-24 #678（LOYAL_VIEW.md §21）：機器人桌（1）、真人桌和練習房（2）、1-1 切區間（16）量起來都變差，關著
+  respondLead: 44, // 2026-12-24 #678（LOYAL_VIEW.md §22）：機器人桌（1）、真人桌和練習房（2）、1-1 切區間（16）量起來都變差，關著
   respondLeadOff: 0,
   // 2026-12-23 忠臣讀第 3 局以後的派票與投票（#589；LOYAL_VIEW.md §18）：7 = 第 3–5 局的提議與外白 ＋ 強制局的隊長 ＋ 洗尾／保尾。照百科的讀法預設開，量測照實記錄。
   loyalFlowLate: 7,
+  // 2026-12-24 把每一次派隊當成回應來讀（#678；LOYAL_VIEW.md §21）；位元 128（讀內黑差在誰）不開，練習房由 `neiHeiRepeat98` 讀（#406）。
+  leaderReads: 127,
   evidenceOnce: 55,
   percivalFlowLate: 31, // 派西兩個世界挑隊延伸到第 3～5 局（wiki-176 思考 SOP；紅方兩勝照 wiki-207 一只看開不開藍、第 4 局最多一個不確定的人）＋第 3 局起不看後驗有沒有被改到（8）＋派梅林照 θ 代價（16）；#590
   beliefLeadBlend: 0.5,
@@ -4266,6 +4277,7 @@ export const AGENT_TUNING_ENV: Readonly<Record<AgentTuningKey, string>> = Object
   respondLead: 'AVALON_TUNING_RESPOND_LEAD',
   respondLeadOff: 'AVALON_TUNING_RESPOND_LEAD_OFF',
   loyalFlowLate: 'AVALON_TUNING_LOYAL_FLOW_LATE',
+  leaderReads: 'AVALON_TUNING_LEADER_READS',
   evidenceOnce: 'AVALON_TUNING_EVIDENCE_ONCE',
   beliefLeadBlend: 'AVALON_TUNING_BELIEF_LEAD_BLEND',
   goodBayesR4Mix: 'AVALON_TUNING_GOOD_BAYES_R4_MIX',
@@ -5080,6 +5092,11 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     const value = raw === undefined ? 1023 : /^\d+$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
     if (!Number.isInteger(value) || value < 0 || value > 1023) throw new Error(`respondLeadOff needs 0–1023 (rules to switch off, bits: 1 = no identical team, 2 = no leader-swap copy, 4 = answer by identity, 8 = not only unnamed seats, 16 = no fourth carry, 32 = supporters first, 64 = 5/0 stance, 128 = leader rejected by his own team, 256 = Percival keeps the succeeded team, 512 = clean floor), got "${raw}"`);
     return { respondLeadOff: value };
+  }
+  if (name === 'leaderReads') {
+    const value = raw === undefined ? 127 : /^\d{1,3}$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
+    if (!Number.isInteger(value) || value < 0 || value > 255) throw new Error(`leaderReads needs 0–255 (bits: see AgentTuning.leaderReads), got "${raw}"`);
+    return { leaderReads: value };
   }
   if (name === 'evidenceOnce') {
     const value = raw === undefined ? 55 : /^\d+$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;

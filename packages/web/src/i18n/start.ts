@@ -30,6 +30,7 @@ const zhTW = {
   recordsTabs: {
     label: '牌譜紀錄的分頁',
     all: '全部牌譜',
+    draw: '牌譜轉圖',
     problems: '有問題的局',
     claim: 'ID 認領',
     search: '玩家、配置或局號，空格／逗號可組合',
@@ -153,6 +154,7 @@ const en: Bundle = {
   recordsTabs: {
     label: 'Game records sections',
     all: 'All games',
+    draw: 'Draw a record',
     problems: 'Games to check',
     claim: 'Claim your ID',
     search: 'Player, config or game id; combine with spaces / commas',
