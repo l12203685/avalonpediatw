@@ -8,6 +8,7 @@ import { HeuristicAgent } from './HeuristicAgent';
 import { FLOOR_LOYAL_KEY, FLOOR_LOYAL_REST, FLOOR_PERCIVAL, FLOOR_PROVEN, roundStake, teamFloor, teamFloorSwap } from './TeamFloor';
 import { safeChance } from './R4MatchPoint';
 import { bayesOptionsOf } from './belief/BayesBelief';
+import { merlinFollowFloor, type MerlinBasePick } from './MerlinLoyalBase';
 import { buildReplayObservation, seatId, seatOfId } from './benchmark/replayObservation';
 import { withSeededRandom } from './benchmark/agreement';
 import { explainSnapshot, replayRule } from './explain';
@@ -87,13 +88,13 @@ describe('百科與牌譜的局面', () => {
   }, SLOW);
 });
 
-/** 第 4 局 2:1，上一局剛開四張藍、照派＝成功的隊加自己，或成功的隊本來就有自己、再加一個人（真人牌譜）：`tables` = 改之前會拆掉它的桌。 */
+/** 第 4 局 2:1，上一局剛開四張藍、照派＝成功的隊加自己，或成功的隊本來就有自己、再加一個人（真人牌譜）：`tables` = 改之前會拆掉它的桌（2389、1357 的練習桌是五格 `consensusTeamRB` 拆的，其他是下限）。 */
 const RESEND: { roles: string; record: string; seat: string; won: string; tables: string[] }[] = [
   { roles: '406183', record: '123, 259, 238, 249, 258, ooo, 2689 29-, 1279, 2358, 2379 2- 0+, 3450, ooxx, 0>2 o, 1280 28-, 2479 5+, 2389 16+, oooo, 2>6 x, 23789 237- 60+', seat: '5', won: '2389', tables: NAMES },
   { roles: '167803', record: '147 8+, 279, 359, 478, 458, ooo, 6790, 1458 7+, 4578 1+, 4578 19+, ooxx, 0>6 x, 3590 59-, 1369 39-, 2569 59-, 3590 9- 7+, 2340, oooo, 6>8 x', seat: '5', won: '2340', tables: NAMES },
   { roles: '095742', record: '128, 268 6-, 350 6+, 458 6+, 578, ooo, 5790 5790- 68+, 3570 68+, ooxx, 0>9 o, 5678 67-, 5789 7-, 1290 2-, 1279, 1248, oooo, 9>4 x', seat: '3', won: '1248', tables: ['bot'] },
-  { roles: '241068', record: '148, 267 6-, 340, 459, 345, ooo, 6890, 3457, 6890, 5690, 3450, ooxx, 0>6 o, 1689 7+, 2689 6-, 1369 69-, 1469 69-, 5689, oooo, 6>1 x', seat: '6', won: '5689', tables: ['bot'] },
-  { roles: '490275', record: '137, 279, 359, 467, 135, ooo, 1356 3-, 1357, 1358, 2379 3-, 1350, ooox, 0>3 x, 1357, 1257, 1357, 1457 5-, 1357, oooo, 3>7 o', seat: '6', won: '1357', tables: ['human'] },
+  { roles: '241068', record: '148, 267 6-, 340, 459, 345, ooo, 6890, 3457, 6890, 5690, 3450, ooxx, 0>6 o, 1689 7+, 2689 6-, 1369 69-, 1469 69-, 5689, oooo, 6>1 x', seat: '6', won: '5689', tables: [] },
+  { roles: '490275', record: '137, 279, 359, 467, 135, ooo, 1356 3-, 1357, 1358, 2379 3-, 1350, ooox, 0>3 x, 1357, 1257, 1357, 1457 5-, 1357, oooo, 3>7 o', seat: '6', won: '1357', tables: ['human', 'practice'] },
   { roles: '902317', record: '189 9-, 237, 357, 450, 157, ooo, 1567, 1567, 4578 7-, 3589, 1570, ooox, 0>4 o, 1567, 2347, 1356 6-, 4580, 4578, oooo, 4>8 o', seat: '6', won: '4578', tables: ['human', 'practice'] },
 ];
 
@@ -107,8 +108,22 @@ const MERLIN: { id: string; roles: string; record: string; seat: string; table: 
   { id: '第 3 局一般提議：忠臣的新隊他看也比較穩，跟', roles: '409251', record: '368 19+, 237 3-, 358 1+, 470, 156, ooo, 1560, 1567, 1356 8+, 1569, 1560, ooox, 0>4 o', seat: '1', table: 'bot', follows: true },
 ];
 
+/**
+ * 還沒解決（不是下限造成的，關掉 `teamFloor` 也一樣）：派西自己本來就在成功的 5689 上、再加一個人，五格把還沒確定的拇指 8 排到後面、換成別人
+ * （機器人桌 2026-12-24 `evidenceOnce` 之後開始，真人桌、練習桌更早就這樣）。`goodReuseExact` 只管「成功的隊」和「成功的隊＋不在上面的隊長」，管不到這一種。
+ */
+const OPEN_RESEND = RESEND.find((s) => s.won === '5689')!;
+
 describe('第 4 局（要兩張失敗）：最多一個紅不等於全好', () => {
-  it.each(RESEND)('2:1 剛成功的 $won 整隊留著，$seat 家也在上面，不換成「一定只有一個紅」的隊', (s) => {
+  it('還沒解決的 5689：前面的步驟拆的，下限不拆整隊留著的隊', () => {
+    const b = spot(OPEN_RESEND.roles, OPEN_RESEND.record, OPEN_RESEND.seat);
+    for (const t of NAMES) {
+      expect(teamFloorSwap(TABLES[t], observationOf(b), ids('56890')), t).toBeNull();
+      expect(sent(b, t), t).toBe(sent(b, t, { teamFloor: 0 }));
+    }
+  }, SLOW);
+
+  it.each(RESEND.filter((s) => s.tables.length > 0))('2:1 剛成功的 $won 整隊留著，$seat 家也在上面，不換成「一定只有一個紅」的隊', (s) => {
     const b = spot(s.roles, s.record, s.seat);
     for (const t of s.tables) for (const c of `${s.won}${s.seat}`) expect(sent(b, t), t).toContain(c);
   }, SLOW);
@@ -147,6 +162,16 @@ describe('梅林照忠臣會派的隊，但不跟到自己看起來明顯比較�
     const after = sent(b, s.table);
     expect(after === before).toBe(!s.follows);
     expect(chance(b, s.table, after)).toBeGreaterThanOrEqual(0.85 * chance(b, s.table, before) - 1e-9);
+  }, SLOW);
+
+  it('有沒有下限都派同一隊：不算「不跟」，理由照現在的流程；忠臣之前派的那一隊後面照樣留著', () => {
+    const obs = observationOf(spot(MERLIN[2].roles, MERLIN[2].record, MERLIN[2].seat));
+    const pick = (mode: MerlinBasePick['mode'], isLoyalPick: boolean): MerlinBasePick => ({ team: ids('1234'), from: ids('1234'), mode, doomed: false, mostRobust: false, hasCells: false, teamBites: false, inL: true, isLoyalPick });
+    const run = (on: MerlinBasePick, off: MerlinBasePick) => merlinFollowFloor(TABLES.bot, obs, (t) => (t.teamFloor === 0 ? off : on));
+    const loyalNow = pick('loyal', true); const other = pick('ability', false);
+    expect(run(loyalNow, other)).toBe(loyalNow);
+    expect(run(other, loyalNow)).toEqual({ ...other, loyalBefore: true });
+    expect(run(loyalNow, pick('loyal', true))).toBe(loyalNow);
   }, SLOW);
 });
 

@@ -620,14 +620,14 @@ describe('跨層只算一次：真的紀錄上原本的後驗那一份有接上�
   });
 });
 
-describe('跨層只算一次：抄成功隊的提議（copyDiscount55）每一份照那筆紀錄的折扣（Gemini 審查第 6 輪）', () => {
-  // 第 1 局 126 成功（全成功）；第 2 局 1267 抄它、被否決。copyDiscount55 = 0.75 → 這一筆紀錄讀 0.25 倍：隊長、每一票（包括最後一票）那一份都正好 0.25 倍。
+describe('跨層只算一次：抄成功隊的提議（evidenceOnce 位元 1）每一份照那筆紀錄的折扣（Gemini 審查第 6 輪）', () => {
+  // 第 1 局 126 成功（全成功）；第 2 局 1267 抄它、被否決。它是這個核心的第 2 次 → 這一筆紀錄讀 0.25／√2 倍：隊長、每一票（包括最後一票）那一份都正好這麼多。
   const obs = (): PlayerObservation => obsOf('764983', ['126 0349+', 'ooo', '1267', '2489', '3489']);
   const base: Partial<AgentTuning> = { ...overridesForTable('avgHuman', { practice: true }), loyalMerlinRead: 0 };
-  it('抄的那一筆紀錄：每一個動作那一份 = 0.25 × 不打折的那一份', () => {
+  it('抄的那一筆紀錄：每一個動作那一份 = 份數 × 不打折的那一份', () => {
     const o = obs();
-    const full = baseActValues(o, bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, ...base, copyDiscount55: 0 }));
-    const cut = baseActValues(o, bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, ...base, copyDiscount55: 0.75 }));
+    const full = baseActValues(o, bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, ...base, evidenceOnce: 0 }));
+    const cut = baseActValues(o, bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, ...base, evidenceOnce: 1 }));
     const acts = [...full.keys()].filter((k) => k.startsWith('2-1:'));
     expect(acts.length).toBeGreaterThan(5);
     let moved = 0;
@@ -637,7 +637,7 @@ describe('跨層只算一次：抄成功隊的提議（copyDiscount55）每一�
       a.forEach((x, i) => {
         if (!Number.isFinite(x)) return;
         if (Math.abs(x) > 1e-9) moved++;
-        expect({ k, i, v: Number(b[i].toFixed(6)) }).toEqual({ k, i, v: Number((0.25 * x).toFixed(6)) });
+        expect({ k, i, v: Number(b[i].toFixed(6)) }).toEqual({ k, i, v: Number(((0.25 / Math.SQRT2) * x).toFixed(6)) });
       });
     }
     expect(moved).toBeGreaterThan(0);

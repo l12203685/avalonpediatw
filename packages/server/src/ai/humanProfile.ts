@@ -56,7 +56,7 @@ export const OPPONENT_LABEL: Readonly<Record<OpponentType, string>> = {
  * 2026-12-16 梅林以忠臣視角為地基（`MerlinLoyalBase.ts`；站長「把梅林預設打開」）：`merlinLoyalFree80=0.5` 換成地基的 `merlinLoyalBase=13`（地基＋忠臣流程的隊＋完全不帶看得到的紅）、
  * `merlinLoyalBaseR=0.5`（同一個「說得通」的倍數）；`merlinLoyalFree80` 留在清單裡（地基關掉時的舊做法）。
  */
-export const PROFILE_KEYS: readonly AgentTuningKey[] = ['copyDiscount55', 'copyRepeat55b', 'copyFreq55b', 'viewpoint53', 'viewpointPow53', 'blueVoteTemper57', 'missionRole56', 'merlinOwnRank58', 'onTeamVote59', 'assassinPath61', 'redR2Lead61', 'merlinPublicThumb58', 'goLike56', 'oberonNormalVote', 'r2InnerBlack66', 'redStackRate65', 'lakeChain68', 'redKeyCrowd69', 'redR5Red71', 'thumbBlend74', 'assassinWorldLine75', 'redRankOrderR2Fix45', 'redPairOne78', 'merlinLoyalFree80', 'merlinLoyalBase', 'merlinLoyalBaseR', 'merlinGatedThumb83', 'earlyGo84', 'mlBelief90'];
+export const PROFILE_KEYS: readonly AgentTuningKey[] = ['viewpoint53', 'viewpointPow53', 'blueVoteTemper57', 'missionRole56', 'merlinOwnRank58', 'onTeamVote59', 'assassinPath61', 'redR2Lead61', 'merlinPublicThumb58', 'goLike56', 'oberonNormalVote', 'r2InnerBlack66', 'redStackRate65', 'lakeChain68', 'redKeyCrowd69', 'redR5Red71', 'thumbBlend74', 'assassinWorldLine75', 'redRankOrderR2Fix45', 'redPairOne78', 'merlinLoyalFree80', 'merlinLoyalBase', 'merlinLoyalBaseR', 'merlinGatedThumb83', 'earlyGo84', 'mlBelief90'];
 
 /**
  * 「不會過度」（第 57 回合）：三種真人桌共用 `HUMAN_READING`，每一層最多再改 `TIER_MAX_KEYS` 個開關、每個開關最多偏離共用值 `TIER_MAX_STEP`
@@ -73,9 +73,7 @@ export const TIER_SWITCH_KEYS: readonly AgentTuningKey[] = ['assassinWorldLine75
 
 /**
  * 真人桌的讀法（三種真人桌共用；第 56b 回合 C、第 57 回合；`scripts/humanProfileStudy.ts`，真人局 2,241 局，逐角色 × 逐強度層）：
- * - 照派的提議（被否決、非強制、整隊包含最近一次乾淨成功任務隊）以 1 − 0.75 的權重讀（`copyDiscount55=0.75`）。真人的照派幾乎不帶資訊
- *   （第 55b 回合：第 2 局好人照派的概似比約 1.25），機器人忠臣只在自己後驗說乾淨時才照派，所以自我對打量不到好處（第 55、55b 回合）。
- *   第 57 回合分層再量（偶數局擬合、奇數局驗證）：弱桌改 0.9／1、強桌改 0.5 在擬合的一半變好、驗證的一半變差，所以三層照舊 0.75。
+ * - 照派的提議：每種桌都用 `evidenceOnce` 位元 1（同一個核心第 k 次只算 1／√k 份）；這裡原本的 `copyDiscount55=0.75` 已經併進去。
  * - 隊長視角讀法（`viewpoint53`／`viewpointPow53`，第 53b 回合 V3P）不用：真人局的 Brier 變差（強桌、派西最多）。第 57 回合試了只開一部分（次方 0.1／0.25），每一層都比不讀差。
  * - 讀「票」的次方 0.4（`blueVoteTemper57`；基準線 `beliefTemper=73` 的投票那一半是 0.7，派隊那一半 0.3 不變；只給藍方座位）：第 57 回合，
  *   真人的票比基準線讀的少帶資訊——驗證的一半全部 ΔBrier −14.7e-4，弱／一般／強／S 不明 × 忠臣／派西／梅林每一格都變好。
@@ -173,7 +171,7 @@ export const TIER_SWITCH_KEYS: readonly AgentTuningKey[] = ['assassinWorldLine75
  *   （實際的局開始前不知道隊友在哪、也不知道自己是不是紅方）。`overFail98a` 是座位約定；`overFail98b` 讓殘差層的牌照機率抽，
  *   同一個人這一局出過失敗、下一次可能改藏（模型的特徵裡沒有自己之前出過什麼），和「出者恆出、藏者恆藏」衝突。鍵都留著、預設 0。
  */
-const HUMAN_READING: Readonly<Partial<AgentTuning>> = { copyDiscount55: 0.75, viewpoint53: 0, viewpointPow53: 0, blueVoteTemper57: 0.4, missionRole56: 1, merlinOwnRank58: 0.5, onTeamVote59: 0.55, assassinPath61: 1, redR2Lead61: 1, merlinPublicThumb58: 0, goLike56: 31, oberonNormalVote: true, r2InnerBlack66: 0.9, redStackRate65: 0, lakeChain68: 0.25, redKeyCrowd69: 1, redR5Red71: 1, thumbBlend74: 0.25, redRankOrderR2Fix45: 1, redPairOne78: 0, merlinLoyalBase: 45, merlinLoyalBaseR: 0.5, merlinGatedThumb83: 0, earlyGo84: 0, mlBelief90: 3 };
+const HUMAN_READING: Readonly<Partial<AgentTuning>> = { viewpoint53: 0, viewpointPow53: 0, blueVoteTemper57: 0.4, missionRole56: 1, merlinOwnRank58: 0.5, onTeamVote59: 0.55, assassinPath61: 1, redR2Lead61: 1, merlinPublicThumb58: 0, goLike56: 31, oberonNormalVote: true, r2InnerBlack66: 0.9, redStackRate65: 0, lakeChain68: 0.25, redKeyCrowd69: 1, redR5Red71: 1, thumbBlend74: 0.25, redRankOrderR2Fix45: 1, redPairOne78: 0, merlinLoyalBase: 45, merlinLoyalBaseR: 0.5, merlinGatedThumb83: 0, earlyGo84: 0, mlBelief90: 3 };
 
 /**
  * 分層的小調整（第 57 回合；每層最多一個開關、偏離共用值最多 0.1）：
@@ -211,19 +209,22 @@ export const HUMAN_TABLE_READING: Readonly<Partial<AgentTuning>> = HUMAN_READING
  * - `loneRedR1Card99=1`（#495；站長 2026-12-09 確認練習房開 1，轉述）：第 1 局落單的紅（隊上沒有自己認得的紅），AI騎士 殘差層的任務牌照殘差層的 p
  *   抽（自己座位的固定雜湊），不再取最大值。練習房第 1 局落單的紅出成功 4.7% → 22.3%（真人 25.9%）、紅方勝率 +0.50 [−0.90, +1.90]（雜訊內）。
  *   只動殘差層（AI騎士），百科（沒有殘差層）不受影響；基準線、真人桌照舊 0。
- * - `r1Split85=0.5`、`r1Split85Scope=2`（百科回報 #RNJ9B5DRC，2026-12-18；11/26 同一則回報的第 85 回合開關，`Round85.ts`）：第 1 局成功的隊之後
+ * - `r1Split85=0.5`、`r1Split85Scope=10`（位元 2＋8；百科回報 #RNJ9B5DRC，2026-12-18；11/26 同一則回報的第 85 回合開關，`Round85.ts`）：第 1 局成功的隊之後
  *   只要有一局整隊在任務隊上又開紅，忠臣／派西當隊長就不再整隊照派（除非「拆開的隊」裡最乾淨的不到原本的一半乾淨）。位元 2 = 之前任何一局開紅都算；
  *   梅林不在範圍內（位元 1 關）——梅林本來就比忠臣常拆，開了反而讓「拆的人＝能力者」更明顯。練習房自我對打（600 局同種子）：這一格忠臣整隊照派
- *   44% → 22%、派西 32% → 20%、梅林 25% → 21%（三種好人拆的比例拉平，拆車不再等於能力者），紅方勝率差 +0.2 個百分點（雜訊內）。量測腳本 `scripts/r1Anchor1218.ts`。
- *   位元 8（拆開的隊拿整隊當尺，拆得更多）2026-12-23 量過，不比現在好，沒開（#623；數字在 `docs/ai/LOYAL_VIEW.md` §16）。
+ *   44% → 22%、派西 32% → 20%、梅林 25% → 21%，紅方勝率差 +0.2 個百分點（雜訊內）；這是當時只有位元 2 的數字，量測腳本 `scripts/r1Anchor1218.ts`。
+ *   位元 8（沒坐過那一隊的隊長，拆開的隊拿整隊當尺）2026-12-23 在舊的後驗上量過，三藍略差（−0.30 [−0.54, −0.06]）、沒開（#623，§16）；2026-12-24 照派只算一份（`evidenceOnce`）之後
+ *   所有隊乾淨的機率一起變低，絕對門檻又讓 235＋0 這幾種整隊照派，所以打開。
+ *   在新的後驗上重新量過練習房自我對打 4,004 局：只差這個位元三藍 −0.02 [−0.27, +0.22]，和 main 的練習房比 +0.65 [−0.63, +1.93]（§19）。
+ *   代價：沒坐過第 1 局那一隊、第 3 局又整隊照派的好人，main 是忠臣 74、派西 71、梅林 34 次，現在是忠臣 1、派西 49、梅林 30 次（各 4,004 局）——好人這樣派幾乎就是能力者。
  *   基準線、真人桌照舊 0（第 85 回合真人桌量尺是負的）。
- * - `goodCleanVoteOnce=0.29`（#621 第三次審查，2026-12-19）：忠臣讀「每個動作只算一次」時乾淨票的門檻（`AgentTuning.goodCleanVoteOnce`）。
+ * - `goodCleanVoteOnce=0.28`（#621 第三次審查，2026-12-19 時是 0.29）：忠臣讀「每個動作只算一次」時乾淨票的門檻（`AgentTuning.goodCleanVoteOnce`）。
  *   0.3 是在每個讀法各算一次的後驗上定的；只算一次之後拆開的隊剛好掉到 0.3 下面，上面的 `r1Split85` 整個失效（第 1 局 235、245 之後又整隊照派）。
- *   門檻照真人 10 人局 11604 個忠臣票對齊（只算一次之下投黑的票數和原本 0.3 一樣）。隊長自己的票（`ownVoteRejects`）和實際投票用同一個門檻。
+ *   門檻照真人 10 人局 11604 個忠臣票對齊（只算一次之下投黑的票數和原本 0.3 一樣）。2026-12-24 `evidenceOnce` 之後重新對齊：0.28（11616 票投黑 8641）。隊長自己的票（`ownVoteRejects`）和實際投票用同一個門檻。
  * 數字與其他選項：`docs/ai/optimization_loop.md` 第 98 回合（`loneRedR1Card99` 在第 98 回合之後那一節）。
  */
 export const PRACTICE_ROOM_KEYS: readonly AgentTuningKey[] = ['engineCopyGuard98', 'neiHeiRepeat98', 'loneRedR1Card99', 'r1Split85', 'r1Split85Scope', 'goodCleanVoteOnce'];
-export const PRACTICE_ROOM_READING: Readonly<Partial<AgentTuning>> = { engineCopyGuard98: 0.9, neiHeiRepeat98: 1, loneRedR1Card99: 1, r1Split85: 0.5, r1Split85Scope: 2, goodCleanVoteOnce: 0.29 };
+export const PRACTICE_ROOM_READING: Readonly<Partial<AgentTuning>> = { engineCopyGuard98: 0.9, neiHeiRepeat98: 1, loneRedR1Card99: 1, r1Split85: 0.5, r1Split85Scope: 10, goodCleanVoteOnce: 0.28 };
 
 /**
  * 這一桌機器人的策略層：對手類型的讀法（`PROFILE_OVERRIDES`），練習房再加 `PRACTICE_ROOM_READING`。

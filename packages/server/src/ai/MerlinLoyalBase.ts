@@ -101,7 +101,7 @@ export interface MerlinBasePick {
   inL: boolean;
   /** 派的隊就是忠臣流程實際會派的那隊。 */
   isLoyalPick: boolean;
-  /** 忠臣走到最後一步（`teamFloor`）之前會派這一隊，最後一步改了、梅林不跟（`merlinFollowFloor`）。 */
+  /** 忠臣走到最後一步（`teamFloor`）之前會派這一隊，最後一步改了、梅林還是派這一隊（`merlinFollowFloor`）。 */
   loyalBefore?: boolean;
   /** 位元 16：注定被否決的提議照派忠臣流程的隊，一模一樣（第 83／88 回合也不改）。 */
   exact?: boolean;
@@ -155,11 +155,13 @@ export function merlinFollowFloor(tuning: Readonly<AgentTuning>, obs: PlayerObse
   const saved = { ...merlinLoyalBaseStats };
   const off = pick({ ...tuning, teamFloor: 0 });
   Object.assign(merlinLoyalBaseStats, saved);
-  if (!off || on.isLoyalPick === off.isLoyalPick && keyOf(off.team) === keyOf(on.team)) return on;
+  if (!off) return on;
+  // 兩邊同一隊：沒有跟不跟的問題，理由照現在的流程說；忠臣之前會派這一隊的話，後面五格的那一步照樣留著。
+  if (keyOf(off.team) === keyOf(on.team)) return off.isLoyalPick && !on.isLoyalPick ? { ...on, loyalBefore: true } : on;
   const own = (t: readonly string[]): number => safeChance(obs, t, stake.need, bayesOptionsOf(tuning)) ?? 0;
-  if (keyOf(off.team) !== keyOf(on.team) && own(on.team) >= FLOOR.loyalKey * own(off.team)) return on;
+  if (own(on.team) >= FLOOR.loyalKey * own(off.team)) return on;
   // 不跟：忠臣現在會派別隊，所以理由不說「忠臣也會派這隊」；後面五格的那一步照樣當成忠臣的隊留著（`loyalBefore`）。
-  return { ...off, mode: off.mode === 'loyal' ? 'clean' : off.mode, isLoyalPick: on.isLoyalPick && keyOf(off.team) === keyOf(on.team), loyalBefore: off.isLoyalPick };
+  return { ...off, mode: off.mode === 'loyal' ? 'clean' : off.mode, isLoyalPick: false, loyalBefore: off.isLoyalPick };
 }
 
 function combinations<T>(items: readonly T[], k: number): T[][] {

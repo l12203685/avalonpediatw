@@ -328,8 +328,8 @@ describe('loyalFlowLate：一個動作只算一次', () => {
   /** 真正的後驗（這一層不讀第 3 局以後）每個世界的對數權重，減掉改過的那一個後驗；最高的世界當 0（後驗只差一個常數）。 */
   type Opts = Partial<ReturnType<typeof bayesOptionsOf>>;
   const realShare = (obs: PlayerObservation, without: { obs?: PlayerObservation; opts?: Opts }, both: Opts = {}): number[] => {
-    // 只看原本的後驗：忠臣視角這一層整個關掉（它的「這一桌多常這樣做」會跟著拿掉的票變）。
-    const o = { ...bayesOptionsOf(tuned(0)), loyalFlow: undefined, ...both };
+    // 只看原本的後驗：最上面的黑白球、鐵咬那一層（`evidenceOnce`）和忠臣視角這一層整個關掉（它的「這一桌多常這樣做」會跟著拿掉的票變）。
+    const o = { ...bayesOptionsOf(tuned(0)), loyalFlow: undefined, ...both, evidenceBase: true };
     const a = bayesWorlds(obs, o);
     const b = bayesWorlds(without.obs ?? obs, { ...o, ...without.opts });
     expect(b.worlds).toEqual(a.worlds);

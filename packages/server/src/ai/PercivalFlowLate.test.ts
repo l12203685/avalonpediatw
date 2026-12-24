@@ -190,17 +190,19 @@ describe('R4 1:2 (red two wins, two fails needed): only whether this mission suc
   });
 
   it('when a team as steady as the steadiest is sent instead, the text says why: its people are cleaner, or it does without the thumb', () => {
-    const opts = bayesOptionsOf(T());
+    // 兩個局面照「一份證據只算一次」（`evidenceOnce`，#678）之前的後驗搭的：要驗的是理由和換的原因對得上，不是哪一隊最穩。
+    const X = T({ evidenceOnce: 0 });
+    const opts = bayesOptionsOf(X);
     // 一樣穩、隊上的人比較乾淨。
     const a = obsQ(RBR, 'P2', ['P1', 'P7']);
-    const pa = percivalFlowPick(T(), a)!;
+    const pa = percivalFlowPick(X, a)!;
     expect(pa.steadiest).not.toBeNull();
     expect(pa.steadiest!.hideThumb).toBeNull();
     expect(bayesTeamRedsBelow(a, pa.team, 1, opts)!).toBeGreaterThan(bayesTeamRedsBelow(a, pa.steadiest!.team, 1, opts)!);
     expect(percivalFlowPlain(a, pa).plain).toContain('而且隊上的人比較乾淨');
     // 一樣穩、沒有比較乾淨：是為了不帶最穩那隊上的拇指（9 家）才改的，不能說成比較乾淨。
     const b = obsQ(SFF, 'P7', ['P2', 'P9']);
-    const pb = percivalFlowPick(T(), b)!;
+    const pb = percivalFlowPick(X, b)!;
     expect(pb.steadiest!.hideThumb).toBe('P9');
     expect(pb.steadiest!.team).toContain('P9');
     expect(pb.kind).toBe('smooth');
