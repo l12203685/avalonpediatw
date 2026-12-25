@@ -28,6 +28,8 @@ import { missionFailed } from './missionFacts';
 import { provenReds } from './ProvenRed';
 import { ironFixTeam } from './IronGate';
 import { hash01 } from './Realism91';
+import { merlinReuseProposal } from './MerlinLoyalStyle';
+import { gatedThumb83Exempt } from './Round83';
 import { goLike56Applies } from './Round56';
 import { certaintyFor } from './LogicGates';
 import { missionInfo92, percivalR1Banned } from './Round92';
@@ -512,6 +514,8 @@ export function respondOpposesFirst(tuning: Readonly<Partial<AgentTuning>>, obs:
 /**
  * 梅林照派成功的隊（隊上有他看得到的紅，站長准的例外）、但鐵邏輯閘門會換掉其中一個人 → 換完就不是照派了，不變量 INV-M1 不准再帶看得到的紅。
  * 第 1、2 局的回應一變，自我對戰就走得到這種局面（種子 7102 的第 4 局），所以這個開關在這張桌開著時，閘門之前先換成不帶看得到的紅、也過得了閘門的隊；
+ * `merlinSwapNarrow`（預設開）：閘門換完的隊本來就准（不帶看得到的紅；還是照派成功的隊；第 83 回合的把關，站長 11/26 准梅林非強制的第 3、4 局帶一個）就照閘門的，
+ * 只有真的會違反 INV-M1 時才先換。
  * 找不到就照舊。關著時不動（和以前一樣）：只差在第 4 局，那一局要兩張失敗，帶一個看得到的紅不一定會輸；拿掉他量起來梅林被刺中的比較多。
  */
 export function respondMerlinSwap(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, action: AgentAction): AgentAction {
@@ -521,6 +525,10 @@ export function respondMerlinSwap(tuning: Readonly<Partial<AgentTuning>>, obs: P
   const cover = (obs.currentRound ?? 1) <= 2 && (obs.failCount ?? 0) < 4;
   const seen = (t: readonly string[]): boolean => t.some((id) => obs.knownEvils.includes(id));
   if (cover || !seen(action.teamIds)) return action;
+  if ((tuning.merlinSwapNarrow ?? 0) > 0) {
+    const gate = ironFixTeam(obs, action.teamIds);
+    if (!seen(gate) || merlinReuseProposal(obs, gate) || gatedThumb83Exempt(tuning as Readonly<AgentTuning>, obs, gate)) return action;
+  }
   const t = ironFixTeam(obs, action.teamIds, (x) => !seen(x));
   return seen(t) ? action : { type: 'team_select', teamIds: t };
 }
