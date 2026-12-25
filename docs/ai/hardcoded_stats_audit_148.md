@@ -2,6 +2,7 @@
 
 - **對應議題**：`l12203685/avalonpediatw#148`
 - **稽核基準**：`main`（`8ee9ee98d189f9a3e48ca023846281e9e555fd1c`）
+- **後續**：`wiki-147` 兩列已由 #731 處理：改為每晚重算的 `lake.r2Split` 區塊，沒有對應動態數字的舊值已移除。
 - **稽核範圍**：`packages/server/wiki_data.json`、`docs/avalon-wiki/**`、`packages/web/src/**`（含 `i18n/locales/{zh-TW,en}/common.json`、`data/**`、`components/**`、`pages/**`）、`packages/web/index.html`、`packages/server/src/bots/threads/concepts.json`。
 
 ## 稽核結論
