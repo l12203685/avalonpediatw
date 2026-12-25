@@ -13,8 +13,9 @@ import { HeuristicAgent } from './HeuristicAgent';
 import { overridesForTable } from './humanProfile';
 import { intervalOverallClean, justSucceededTeam, LOYAL_INTERVAL_PAIR, loyalIntervalPick, loyalIntervalPlain, loyalIntervalSwap, loyalIntervalSwapPlain, teamsWithMe } from './LoyalInterval';
 import { answerScenario, buildScenario, observationOf, seatChar, type BuiltScenario, type ScenarioFixture } from './scenarios/scenarioSuite';
-import { percivalFlowPick } from './PercivalFlowLead';
+import { percivalFlowPick, percivalFlowPlain, percivalIntervalLeaves } from './PercivalFlowLead';
 import { respondSet } from './RespondLead';
+import { selfCheckSwap } from './SelfCheck';
 import type { PlayerObservation } from './types';
 
 const SLOW = 180_000;
@@ -290,6 +291,113 @@ describe('站長 11/03：派西的新分岔點（位元 64）也不拆剛成功�
   }, SLOW);
 });
 
+// 自對戰的派西局面（只有座位）：只看「某幾家全好」那條路時，拇指換成了那條路上才安全的人，整體比較髒。
+const STEADY: [string, string, string, string, string, string][] = [
+  ['practice', '570931', '128, 128, 238, 140, 156, ooo, 1256, 1567, 1568, 1569, 1560, ooox, 0>2 o, 1268 2-, 1258 1-', '3', '1236', '2356'],
+  ['practice', '245839', '129, 259, 123, 489, 356, ooo, 2356, 3567, 3568, 3569, 3560, ooox, 0>3 o, 1235 3-, 2356', '3', '3569', '2356'],
+  ['practice', '798536', '137, 235, 357, 459, 456, ooo, 2346, 4678, 4589, 4569, 4560, ooox, 0>5 x, 1468 46-, 2467 46-', '3', '3468', '3458'],
+  ['practice', '597436', '159, 279, 237, 458, 560, ooo, 1680, 5670, 5680, 5690, 5680, ooox, 0>1 o, 1670, 1260 1-', '3', '1360', '1350'],
+  ['bot', '530946', '168, 289, 139, 149, 459, oox, 2689, 2789, 2689, 2689, 2360, oooo, 0>2 x, 1390, 2689 68-, 1368 9+ 1-', '4', '1468', '1480'],
+  ['bot', '527013', '169, 245, 139, 458, 359, ooo, 3569, 3579, 3589, 1359, 3590, ooox, 0>3 o', '1', '1359', '1579'],
+];
+describe('派西的新分岔點：換上的隊在選定的世界裡沒有比較乾淨就不換（位元 128）', () => {
+  it.each(STEADY)('%s 桌 %s：%s，%s 家派 %s，不換成 %s', (t, roles, record, seat, want, before) => {
+    const b = spot(roles, record, seat);
+    expect(sent(b, t)).toBe(want);
+    expect(sent(b, t, { percivalFlowLead: 127 })).toBe(before);
+    const o = observationOf(b);
+    const to = (id: string): string => `玩家${(seatOfId(id) * 7) % 11}`;
+    const back = new Map(o.allPlayerIds.map((id) => [to(id), id]));
+    const x = rename(o, to);
+    const team = withSeededRandom('p', () => (new HeuristicAgent(x.myPlayerId, undefined, undefined, TABLES[t]).act(x) as { teamIds: string[] }).teamIds);
+    expect(digits(team.map((n) => back.get(n)!))).toBe(want);
+  }, SLOW);
+
+  // 站長 11/03：剛成功的隊照派。只有新分岔點那一次整隊留著時，不因為比較髒就換回去。
+  it.each([
+    ['214573', '169, 280, 236, 470, 569, ooo, 1569', '7', '569', { bot: '5679', human: '5679', practice: '5679' }, ['bot', 'human', 'practice']],
+    ['248769', '137, 250, 235, 479, 157, ooo', '6', '157', { bot: '1567', human: '1567', practice: '1567' }, ['bot']],
+    ['543176', '130, 238, 357, 248, 590, ooo, 5690', '7', '590', { bot: '5790', human: '5790', practice: '5790' }, ['bot', 'human', 'practice']],
+    ['276184', '178, 279, 367, 249, 259, ooo, 2569, 2579', '8', '259', { bot: '2589', human: '2589', practice: '2589' }, ['human', 'practice']],
+  ] as const)('%s：%s，派西 %s 留著剛成功的 %s', (roles, record, seat, core, want, dirtier) => {
+    const b = spot(roles, record, seat);
+    for (const t of NAMES) {
+      const team = sent(b, t);
+      expect(team, t).toBe(want[t as keyof typeof want]);
+      for (const c of core) expect(team, t).toContain(c);
+      const o = obsOf(b);
+      const p = percivalFlowPick(TABLES[t], o)!;
+      const q = percivalFlowPick({ ...TABLES[t], percivalFlowLead: 63 }, o)!;
+      // 這幾張桌真的是「留著的隊照讀法比較髒」，門檻要讓開才會過。
+      if ((dirtier as readonly string[]).includes(t)) expect(p.scoreOf(q.team)!.clean[p.committed!], t).toBeGreaterThan(p.scoreOf(p.team)!.clean[p.committed!]);
+    }
+  }, SLOW);
+
+  it('新分岔點那一次沒有挑出區間的隊時，門檻一樣有用（真人桌、練習桌 1678，不換成 1468）', () => {
+    const b = spot('134587', '178, 278, 345, 478, 580, oox, 4678, 1467', '8');
+    for (const t of ['human', 'practice']) {
+      const raw = percivalFlowPick({ ...TABLES[t], percivalFlowLead: 127 }, obsOf(b))!;
+      expect(raw.interval?.result ?? null, t).toBeNull();
+      expect(digits(raw.team), t).toBe('1468');
+      expect(sent(b, t), t).toBe('1678');
+    }
+  }, SLOW);
+
+  it('後面的 `selfCheck` 不把門檻換回去：沒有選的那一隊不行，剛成功的隊也不拆', () => {
+    let compared = 0;
+    const more = ['178, 278, 345, 478, 580, oox, 4678, 1467'].map((r) => ['', '134587', r, '8']);
+    for (const t of NAMES) for (const [, roles, record, seat] of [...STEADY, ...more]) {
+      const b = spot(roles, record, seat);
+      const o = obsOf(b);
+      const p = percivalFlowPick(TABLES[t], o)!;
+      if (!p.passedOver) continue;
+      compared++;
+      expect(percivalIntervalLeaves(TABLES[t], o, p.team)(p.passedOver), `${t} ${roles}`).toBe(false);
+      expect(selfCheckSwap(TABLES[t], o, p.team)?.to ?? p.team, `${t} ${roles}`).not.toEqual(p.passedOver);
+    }
+    expect(compared).toBeGreaterThan(5);
+    for (const t of NAMES) for (const [roles, record, seat, core] of [
+      ['214573', '169, 280, 236, 470, 569, ooo, 1569', '7', '569'], ['248769', '137, 250, 235, 479, 157, ooo', '6', '157'],
+      ['543176', '130, 238, 357, 248, 590, ooo, 5690', '7', '590'], ['276184', '178, 279, 367, 249, 259, ooo, 2569, 2579', '8', '259'],
+    ]) {
+      const o = obsOf(spot(roles, record, seat));
+      const team = percivalFlowPick(TABLES[t], o)!.team;
+      const after = digits(selfCheckSwap(TABLES[t], o, team)?.to ?? team);
+      for (const c of core) expect(after, `${t} ${roles}`).toContain(c);
+    }
+  }, SLOW);
+
+  it('三張桌：換了隊，選定的世界裡一定比沒有新分岔點的那一隊乾淨；「最好的是」真的是那條路最乾淨的隊', () => {
+    let best = 0;
+    let picked = 0;
+    for (const t of NAMES) for (const [, roles, record, seat] of STEADY) {
+      const o = obsOf(spot(roles, record, seat));
+      const p = percivalFlowPick(TABLES[t], o)!;
+      const q = percivalFlowPick({ ...TABLES[t], percivalFlowLead: 63 }, o)!;
+      if (p.committed === null) continue;
+      expect(p.committed).toBe(q.committed);
+      if (digits(p.team) !== digits(q.team)) expect(p.scoreOf(p.team)!.clean[p.committed]).toBeGreaterThan(p.scoreOf(q.team)!.clean[p.committed]);
+      for (const f of [p, percivalFlowPick({ ...TABLES[t], percivalFlowLead: 127 }, o)!]) {
+        const iv = f.interval;
+        if (!iv?.result || iv.result.because === 'same') continue;
+        const v = iv.views[f.committed!]!;
+        const text = percivalFlowPlain(o, f).plain;
+        const said = [...text.matchAll(/這條路(最好的是|挑的是)([\d、]+)家/g)];
+        iv.result.proposals.filter((c) => c !== null).forEach((c, n) => {
+          const j = iv.result!.proposals.indexOf(c);
+          expect(digits(seatsIn(said[n][2]))).toBe(digits(c.team));
+          const top = Math.max(...allTeams(o, c.team.length).filter((x) => f.scoreOf(x) !== null).map((x) => v.cleanIn(x)[j]));
+          const isTop = v.cleanIn(c.team)[j] >= top - 1e-9;
+          expect(said[n][1], text).toBe(isTop ? '最好的是' : '挑的是');
+          if (isTop) best++; else picked++;
+        });
+      }
+    }
+    expect(best).toBeGreaterThan(0);
+    expect(picked).toBeGreaterThan(0);
+  }, SLOW);
+});
+
 describe('站長 11/03：忠臣自己就在剛成功的隊上，第 4 局多帶一個人', () => {
   const RECORDS = ['147, 258, 369, 470, 278, oox, 1234, 1235, 1236, 1356, 1356, oooo, 0>6 o, 1357, 1358, 1359, 1350, 1356, oooo, 6>2 o',
     '147, 258, 369, 470, 156, ooo, 2378, 2379, 2370, 2489, 2480, ooox, 0>6 o, 1357, 1358, 1359, 1350, 1356, oooo, 6>2 o'];
@@ -378,6 +486,7 @@ describe('理由寫的和重算的一樣', () => {
           const on = (reds: string[]): boolean => reds.includes(seatsIn(m[1])[0]) === (m[2] === '壞人');
           const top = Math.max(...teams.map((x) => share(x, on)));
           const mine = share(seatsIn(m[4]), on);
+          if (m[3] === '挑的是' && m[5] === undefined) { expect(mine, text).toBeLessThan(Math.max(...allTeams(o, 3).map((x) => share(x, on)))); continue; }
           if (m[3] === '最好的是') { best++; expect(mine, text).toBeGreaterThanOrEqual(top - 1e-9); continue; }
           left++;
           const x = seatsIn(m[5]);
@@ -465,7 +574,7 @@ describe('「為什麼」', () => {
 
 it('參數：預設 127；關掉新位元 = 3', () => {
   expect(DEFAULT_AGENT_TUNING.loyalInterval).toBe(127);
-  expect(DEFAULT_AGENT_TUNING.percivalFlowLead).toBe(127);
+  expect(DEFAULT_AGENT_TUNING.percivalFlowLead).toBe(255);
   expect(parseTuningFlag('loyalInterval=3')).toEqual({ loyalInterval: 3 });
   expect(() => parseTuningFlag('loyalInterval=128')).toThrow();
 });

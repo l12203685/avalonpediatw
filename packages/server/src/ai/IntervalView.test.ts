@@ -372,14 +372,14 @@ describe('區間判斷法：派西＝同一套方法＋拇指的兩個世界（S
   });
 });
 
-describe('現在的預設（percivalFlowLead=127）與練習房：Spot 2、Spot 3 的答案', () => {
+describe('現在的預設（percivalFlowLead=255）與練習房：Spot 2、Spot 3 的答案', () => {
   const PRACTICE = overridesForTable('avgHuman', { practice: true }) as Partial<AgentTuning>;
   for (const [name, ov] of [['default', {}], ['practice', PRACTICE]] as const) {
     // 指定 6 梅：2026-12-18 跨層只算一次之後預設、練習房都是「149 最多一壞」稍微重 → 1567（另一條路 5670）；兩邊都不到 0.55（兩條路差不多可能）。
     // 兩隊都是 Edward 6 梅的合法路徑（「156 ＋ 7／8／0 選一，或 15 ＋ 7／8 選一 ＋ 0」；PERCIVAL_CALIBRATION.md）。
     it(`${name}: Spot 2 579；Spot 3 1235；指定 3 梅 1235；指定 6 梅 1567（另一條路 5670）`, () => {
       const tun = tuningOf(ov);
-      expect(tun.percivalFlowLead).toBe(127);
+      expect(tun.percivalFlowLead).toBe(255);
       const S2 = { ...scenario('324059', SPOT2), currentLeader: 'P5' };
       expect(seats(withSeededRandom('pick', () => percivalFlowPick(tun, S2))!.team)).toBe('579');
       expect(seats(withSeededRandom('pick', () => percivalFlowPick(tun, S3()))!.team)).toBe('1235');

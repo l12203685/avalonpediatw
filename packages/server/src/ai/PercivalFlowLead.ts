@@ -66,6 +66,7 @@ import { percivalNoThumbsR1Active, percivalR1ThumbException, percivalThetaLate }
 import { R4_MATCH_POINT_EPS } from './GoodRound5';
 import { LOYAL_FLOW_ACT_DEDUPE, LOYAL_FLOW_RED_OPPOSE, LOYAL_FLOW_READS_1215, loyalFlowViewApplies, percivalConsistencyItems, percivalReadsOnlyApplies, type LoyalFlowItem } from './belief/loyalFlowView';
 import { publicView93 } from './Round93';
+import { sameTeam } from './belief/relayGroups';
 import { intervalPick, intervalPlain, intervalView, type IntervalCandidate, type IntervalPickResult, type IntervalView } from './belief/intervalView';
 import { missionFailed } from './missionFacts';
 
@@ -117,6 +118,12 @@ export const PERCIVAL_FLOW_ROBUST = 16;
 export const PERCIVAL_FLOW_INTERVAL = 32;
 /** 64 = 區間判斷法的新分岔點和「兩條路差不多時只挑兩條路自己的隊」（#678；和忠臣 `loyalInterval` 位元 4、16、64 同一套，`docs/ai/LOYAL_VIEW.md` §23）。要 32 開著。 */
 export const PERCIVAL_FLOW_BRANCHES = 64;
+/**
+ * 128 = 新分岔點（位元 64）換隊的門檻：選定的世界裡，換上的隊整體（兩條路合起來）沒有比原本的乾淨就不換，一樣乾淨也不換（#678；和忠臣 `loyalIntervalKeeps` 的 k = 0 同一條）。只有換上的隊留著剛成功的隊時不比（站長 11/03）。
+ * 新分岔點把「某幾家全好」當成一條路，走進去之後那幾家都不用再擔心，剩下的差別只有派梅林的代價——於是常常把拇指換成只在那條路上才安全的人，
+ * 整體反而比較髒（極化）。`docs/ai/LOYAL_VIEW.md` §25。
+ */
+export const PERCIVAL_FLOW_STEADY = 128;
 /**
  * C7（Edward 2026-12-15：「極化的決策又是正確的，要嘛剛好賭對，要嘛你就是能力者……所以才會說盡可能平滑、容錯率高
  * （假設錯誤或過程錯誤但結果可能還是對的）」）：選定的世界裡分數差在這個比例以內的隊，選「最壞的那個子假設裡也最乾淨」的隊
@@ -468,6 +475,8 @@ export interface PercivalScored {
 }
 
 export interface PercivalFlowPick {
+  /** 門檻（`percivalFlowLead` 位元 128）比過、沒有選的那一隊；後面的步驟不換回去。沒有比 = 沒有這一格。 */
+  passedOver?: string[];
   team: string[];
   score: number;
   kind: PercivalTeamKind;
@@ -589,6 +598,8 @@ export interface PercivalFlowPick {
      * 位元 32 已經開著、沒有忠臣視角的資訊流、或沒有 primary 時 null。#618 第二位審查：份量有一部分來自同一個動作被讀好幾次時，白話不能只說「比較可能」。
      */
     once: number | null;
+    /** [low, high] 每條路上比提的隊更乾淨的隊（照所有能派的隊；沒有 = null，那時才說「最好的是」）。 */
+    left: [string[] | null, string[] | null];
   } | null;
 }
 
@@ -749,6 +760,7 @@ function validLean(x: number | undefined): boolean { return typeof x === 'number
 /**
  * 兩個世界的讀法與每一隊的分數（不檢查閘門以外的條件）；沒有可以派的隊、或兩個世界都沒有質量時 null。
  * 新分岔點（位元 64）不拆剛成功的隊（或加上自己；站長 11/03，和忠臣同一條）：沒有它時會整隊留著的，照沒有它的那一次挑。
+ * 反過來，只有換上的隊留著剛成功的隊時就換，不比乾淨。其他的：換上的隊在選定的世界裡沒有比較乾淨（一樣乾淨也算），照沒有它的那一次挑（位元 128；和忠臣同一條）。
  */
 export function percivalFlowPick(
   tuning: Readonly<Partial<AgentTuning>>,
@@ -758,9 +770,18 @@ export function percivalFlowPick(
 ): PercivalFlowPick | null {
   const p = flowPickAnswered(tuning, obs, opts);
   const bits = Math.round(tuning.percivalFlowLead ?? 0);
-  if (!p || (bits & PERCIVAL_FLOW_BRANCHES) === 0 || succeededCore(tuning, obs) === null || keepsSucceeded(tuning, obs, p.team)) return p;
+  if (!p || (bits & PERCIVAL_FLOW_BRANCHES) === 0) return p;
+  const steady = (bits & PERCIVAL_FLOW_STEADY) !== 0;
+  const keeps = keepsSucceeded(tuning, obs, p.team);
+  if (!steady && (keeps || succeededCore(tuning, obs) === null)) return p;
   const before = flowPickAnswered({ ...tuning, percivalFlowLead: bits & ~PERCIVAL_FLOW_BRANCHES }, obs, opts);
-  return before && keepsSucceeded(tuning, obs, before.team) ? before : p;
+  if (!before || sameTeam(before.team, p.team)) return p;
+  if (keeps !== keepsSucceeded(tuning, obs, before.team)) return keeps ? p : before;
+  if (!steady) return p;
+  // 選定的世界裡整體的乾淨（不算派梅林的代價：不帶他不能當成比較髒的理由）。沒有挑出區間隊的時候也比；兩次選的世界不一樣才看兩個世界合起來。
+  const world = p.committed !== null && p.committed === before.committed ? p.committed : null;
+  const clean = (team: readonly string[]): number => { const s = p.scoreOf(team); return s ? (world === null ? s.whole : s.clean[world]) : 0; };
+  return clean(p.team) > clean(before.team) + 1e-9 ? { ...p, passedOver: before.team } : { ...before, passedOver: p.team };
 }
 
 /** 照讀法挑，再看回應得了上家沒有（`respondLead`）。 */
@@ -1255,6 +1276,7 @@ function flowPickOnce(
   let ivRes: IntervalPickResult<IntervalCandidate & { s: PercivalScored }> | null = null;
   let ivScore: ((s: PercivalScored) => number) | null = null;
   let ivOnce: number | null = null;
+  let ivLeft: [string[] | null, string[] | null] = [null, null];
   // 有一方兩勝的局不走（和忠臣的 `loyalIntervalState` 一樣；wiki-207）：第 5 局 2:2 開紅就輸，照那個世界整體的讀法挑最乾淨的隊，不只照比較重的那條路。
   const ivOn = (flowBits & PERCIVAL_FLOW_INTERVAL) !== 0 && committed !== null && both2 && !onlyWin && !someoneOnTwoWins(obs);
   if (ivOn) {
@@ -1300,11 +1322,16 @@ function flowPickOnce(
           return c[pathIdx] * slotOn(s.team, committed!) * s.bonus;
         };
         chosen = { ...ivRes.pick.s, score: ivScore(ivRes.pick.s) };
+        // 說明用：每條路上比提的隊更乾淨的隊裡最乾淨的（照所有能派的隊）；沒有 = 提的隊就是那條路最乾淨的。
+        ivLeft = ivRes.proposals.map((c, j) => (c ? finiteAll.reduce<PercivalScored | null>((m, s) => {
+          const x = v.cleanIn(s.team)[j];
+          const y = v.cleanIn((m ?? c).team)[j];
+          return x > y + 1e-9 || (m !== null && x >= y - 1e-9 && better(s, m)) ? s : m;
+        }, null)?.team ?? null : null)) as [string[] | null, string[] | null];
         // 區間格子（說明、R3／C7 用）只在區間判斷法真的挑出隊時才換上（#619 第 1 點：候選隊全被濾掉時，後面照原本的格子）。
         cells.length = 0;
         cellIdx.length = 0;
         cellMass.length = 0;
-        const sameT = (x: readonly string[], y: readonly string[]): boolean => x.length === y.length && x.every((id) => y.includes(id));
         for (const k of [0, 1] as const) {
           const vk = ivViews[k];
           if (!vk || !vk.primary) continue;
@@ -1315,7 +1342,7 @@ function flowPickOnce(
             post.worlds.forEach((w, i) => { if (cls[i] === k && (popc(w & gm) <= vk.primary!.group.k) === (side === 'low')) { idx.push(i); m += post.wts[i]; } });
             if (!(m > 0)) continue;
             const iv = vk.primary[side];
-            const best = iv.best ? open.find((s) => sameT(s.team, iv.best!)) ?? null : null;
+            const best = iv.best ? open.find((s) => sameTeam(s.team, iv.best!)) ?? null : null;
             cells.push({ world: k, kind: side, read: null, share: weight[k] * (m / mass[k]), red: iv.red, best, ranking: vk.spectrum ?? [], exclusive: false });
             cellIdx.push(idx);
             cellMass.push(m);
@@ -1449,7 +1476,7 @@ function flowPickOnce(
     noneBy,
     bothFor,
     keyWorld,
-    interval: ivOn ? { views: ivViews, result: ivRes, once: ivOnce } : null,
+    interval: ivOn ? { views: ivViews, result: ivRes, once: ivOnce, left: ivLeft } : null,
   };
 }
 
@@ -1499,17 +1526,25 @@ export function percivalFlowLeadTeam(
 
 /**
  * 後面的步驟（`selfCheck`）想把區間判斷法挑的隊（位元 64）再換一次時，哪些隊換了不算推翻它：選定的世界裡照同一套方法也說得通
- * （`loyalIntervalKeeps`，和忠臣同一份），兩條路合起來也不比它不穩。這個決定沒有走兩個世界挑隊、或沒有用上區間判斷法：都可以。
+ * （`loyalIntervalKeeps`，和忠臣同一份），兩條路合起來也不比它不穩；門檻（位元 128）比過、沒有選的那一隊不能換回去。
+ * 這個決定沒有走兩個世界挑隊：都可以。沒有用上區間判斷法：門檻比過的只換成選定的世界裡不比較髒的，其他都可以。
  */
 export function percivalIntervalLeaves(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, sent: readonly string[]): (team: readonly string[]) => boolean {
   const on = (Math.round(tuning.percivalFlowLead ?? 0) & PERCIVAL_FLOW_BRANCHES) !== 0 && percivalFlowLeadRoute(tuning, obs) === 'worlds';
   const p = on ? percivalFlowPick(tuning, obs) : null;
   const result = p?.interval?.result;
   const view = p && p.committed !== null ? p.interval?.views[p.committed] : null;
-  if (!p || !result || !view) return () => true;
+  if (!p) return () => true;
+  const back = (t: readonly string[]): boolean => !!p.passedOver && sameTeam(t, p.passedOver);
+  if (!result || !view) {
+    const world = p.committed;
+    if (!p.passedOver || world === null) return (t) => !back(t);
+    const clean = (t: readonly string[]): number => p.scoreOf(t)?.clean[world] ?? 0;
+    return (t) => !back(t) && clean(t) >= clean(sent) - 1e-9;
+  }
   const mine = { team: p.team, view, result, late: false, even: false, barred: () => false, shy: () => false };
   const floor = intervalOverallClean(view, sent) - 1e-9;
-  return (t) => loyalIntervalKeeps(mine, t) && intervalOverallClean(view, t) >= floor;
+  return (t) => !back(t) && loyalIntervalKeeps(mine, t) && intervalOverallClean(view, t) >= floor;
 }
 
 /** 拇指那一格的檢查（`percivalThumbSeatCheck`）的結果。 */
@@ -1694,7 +1729,8 @@ function lessCertainText(obs: PlayerObservation, p: PercivalFlowPick, k: 0 | 1, 
 /** C6 的說明：只看隱藏資訊最好的隊為什麼不派（忠臣只看公開資訊派不出來）。 */
 function gateText(obs: PlayerObservation, g: PercivalPublicBlock | null, where: string): string {
   if (!g) return '';
-  const head = `只看隱藏資訊，${where}最好的是${seatsText(obs, g.team)}`;
+  // 走一條路時（區間判斷法）比的還算進派梅林的代價，不一定是那條路最乾淨的隊：只說「會挑」。
+  const head = `只看隱藏資訊，${where}${where === '這條路' ? '會挑' : '最好的是'}${seatsText(obs, g.team)}`;
   if (g.bites.length > 0) {
     const b = g.bites[0];
     // 留下的人自己湖過、已經確定是紅：咬他沒有問題，說不通的是「帶的人都是好人」（#669 第 1 輪審查）。
@@ -1768,8 +1804,7 @@ function robustText(obs: PlayerObservation, p: PercivalFlowPick, from: readonly 
     return `不過${seatsText(obs, from)}${cond ? `在${cond}時容易失敗` : '要靠一種讀法剛好對'}；${seatsText(obs, to)}${atWorst}也比較乾淨（一個假設錯了還可能對），整體也差不多安全，所以改派${seatsText(obs, to)}`;
   };
   if (!R.every((j) => ct[j] >= PERCIVAL_FLOW_ROBUST_SOME)) return fallback();
-  const same = (x: readonly string[], y: readonly string[]): boolean => x.length === y.length && x.every((id) => y.includes(id));
-  const rivals = from ? [from] : R.map((j) => p.cells[j].best?.team ?? null).filter((t): t is string[] => !!t && !same(t, to));
+  const rivals = from ? [from] : R.map((j) => p.cells[j].best?.team ?? null).filter((t): t is string[] => !!t && !sameTeam(t, to));
   for (const X of rivals) {
     const cx = p.cellClean(X);
     const good = R.filter((j) => cx[j] >= PERCIVAL_FLOW_ROBUST_SOME);
@@ -1885,14 +1920,14 @@ function percivalCommitPlain(obs: PlayerObservation, p: PercivalFlowPick): { rul
     ? `不過${seatsText(obs, s2.team.filter((id) => p.disputed.includes(id) && !s3.team.includes(id)))}在這個世界的不同讀法裡一下偏好、一下偏壞；${seatsText(obs, s3.team)}差不多安全、又避開他，所以改派${seatsText(obs, s3.team)}`
     : '';
   const exTxt = p.explainedFor ? explainText(obs, p.explainedFor, p.team) : '';
-  const gTxt = [gateText(obs, p.gatedOut, '這個世界'), respondOutText(obs, p.respondOut)].filter((x) => x.length > 0).join('；');
+  const gTxt = [gateText(obs, p.gatedOut, p.interval?.result ? '這條路' : '這個世界'), respondOutText(obs, p.respondOut)].filter((x) => x.length > 0).join('；');
   const tail = [robTxt, avoidTxt, exTxt].filter((x) => x.length > 0).join('；');
   const head = `派西維爾把兩根拇指分成兩個世界來讀（${seatText(obs, A)}是梅林，或${seatText(obs, B)}是梅林）。`;
   // 區間判斷法（位元 32）：選定的世界裡照錨點、區間、光譜、不變量讀，照比較可能的那條路挑隊（覆盤的寫法，不寫機率）。
   const iv = p.interval;
   const ivView = iv ? iv.views[k] : null;
   if (iv && iv.result && ivView && ivView.primary) {
-    const ivTxt = intervalPlain(obs, ivView, iv.result, p.team, { once: iv.once });
+    const ivTxt = intervalPlain(obs, ivView, iv.result, p.team, { once: iv.once, cleanest: iv.left.map((x) => x === null) });
     const thumbTxt = p.team.includes(K)
       ? `${seatText(obs, K)}也上${sentText(p, rep)}`
       : `不派${seatText(obs, K)}本人（派梅林等於多丟一個忠臣在外面，也幫刺客認人；算進這個代價，${noK}）`;
@@ -2011,7 +2046,6 @@ export function percivalFlowPlain(obs: PlayerObservation, pIn: PercivalFlowPick)
     const better = percivalFlowBetter(obs);
     const rawBetter = (a: PercivalScored, b: PercivalScored): boolean => better({ ...a, score: rawScoreOf(a) }, { ...b, score: rawScoreOf(b) });
     const mine = p.fromCommon ? null : p.scoreOf(p.team);
-    const sameTeam = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((id) => b.includes(id));
     const pool = [p.bestRaw.smooth, p.bestRaw.polarA, p.bestRaw.polarB, p.best.smooth, p.best.polarA, p.best.polarB, p.bestCommon ?? undefined, p.bestCommonRaw ?? undefined]
       .filter((x): x is PercivalScored => !!x && !!mine && !sameTeam(x.team, mine.team));
     const rival = pool.reduce<PercivalScored | null>((m, x) => (!m || rawBetter(x, m) ? x : m), null);

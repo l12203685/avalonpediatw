@@ -199,12 +199,14 @@ describe('區間判斷法挑好的隊', () => {
     ['忠臣 7，1670 → 4670：比它挑的不穩', false, 39785, 'bot', '1670', '1670', '4670'],
     ['忠臣 4，234 → 249：比它挑的不穩很多', false, 36693, 'practice', '124', '234', '249'],
     ['派西 8，2680 → 2890：比它挑的不穩', true, 37372, 'practice', '2680', '2680', '2890'],
-    ['派西 4，240 → 480：比它挑的不穩', true, 38547, 'practice', '240', '240', '480'],
+    // 位元 128（LOYAL_VIEW.md §25）之後它自己改派 450，不派 240；比 240、480 的那一題釘在之前的位元。
+    ['派西 4，240 → 480：比它挑的不穩', true, 38547, 'practice', '240', '240', '480', 127],
+    ['派西 4，450 → 240：門檻比過、沒有選的隊', true, 38547, 'practice', '240', '450', '240'],
     ['派西 9，3679 → 3689：只在一條路上全好', true, 21562, 'human', '3679', '3679', '3689'],
     ['派西 7，1670 → 1267：只在一條路上全好', true, 39785, 'bot', '1670', '1670', '1267'],
-  ] as const)('不換成它不派的隊、也不換成比較不穩的：%s', (label, percival, seed, table, engine, from, bad) => {
+  ] as [string, boolean, number, keyof typeof TABLES, string, string, string, number?][])('不換成它不派的隊、也不換成比較不穩的：%s', (label, percival, seed, table, engine, from, bad, lead) => {
     const obs = observationOf(randomSpot(seed * 104729, percival, 1)!);
-    const tuning = TABLES[table];
+    const tuning = { ...TABLES[table], ...(lead ? { percivalFlowLead: lead } : {}) };
     const act: AgentAction = { type: 'team_select', teamIds: ids(engine) };
     const made = percival ? percivalFlowLeadTeam(tuning, obs, act, { record: false }) : loyalIntervalTeam(tuning, obs, act, { record: false });
     expect(made.type === 'team_select' && digits(made.teamIds.map(seatOfId))).toBe(from);
