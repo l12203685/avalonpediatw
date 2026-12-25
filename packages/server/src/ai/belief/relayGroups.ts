@@ -23,7 +23,8 @@ export interface RelayGroup {
 /** 至少要幾位隊長各自派過隊，才看得出「一群人」。 */
 export const RELAY_MIN_LEADERS = 3;
 
-const sameTeam = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((x) => b.includes(x));
+/** 同一隊（不看順序）。 */
+export const sameTeam = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((x) => b.includes(x));
 
 /**
  * `copied(v, x)`：這一次提議帶 x 是抄別人、疊別人的（不是自己的理由），不算一份（站長 Spot 2 的 9：3、4 都去疊他，讀成偏紅，不是接力）。

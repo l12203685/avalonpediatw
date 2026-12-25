@@ -32,9 +32,10 @@ import type { AgentTuning } from './AgentTuning';
 import type { AgentAction, PlayerObservation } from './types';
 import { bayesOptionsOf, bayesRedShare, bayesWorlds } from './belief/BayesBelief';
 import { isForcedVoteRecord } from './belief/BeliefOptions';
+import { sameTeam } from './belief/relayGroups';
 import { evilCountFor, popcount } from './worlds';
 import { lakePlanNow } from './LakeValue';
-import { loyalIntervalLeaves, teamsWithMe } from './LoyalInterval';
+import { loyalIntervalLeaves, placeHash, teamsWithMe } from './LoyalInterval';
 import { percivalFlowPick, percivalIntervalLeaves } from './PercivalFlowLead';
 import { r4KeepGuard, safeChance } from './R4MatchPoint';
 import { respondKeeps, respondSet } from './RespondLead';
@@ -42,7 +43,7 @@ import { leadSwapGuard } from './Round53';
 import { publicView93 } from './Round93';
 import { isGoodReuseExact } from './GoodReuseExact';
 import { R4_MATCH_POINT_EPS } from './GoodRound5';
-import { placeHash, provenBlue, roundStake } from './TeamFloor';
+import { provenBlue, roundStake } from './TeamFloor';
 
 export const SELF_CHECK_RANK = 1;
 export const SELF_CHECK_CONSISTENT = 2;
@@ -60,7 +61,6 @@ const WORLD_MIN = 0.05;
 const REDS_SLACK = 0.05;
 const STEP = { publicClean: 0.05, reds: 0.1 } as const;
 
-const same = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((id) => b.includes(id));
 const holds = (team: readonly string[], part: readonly string[]): boolean => part.every((id) => team.includes(id));
 const count = (obs: PlayerObservation, r: 'success' | 'fail'): number => (obs.questResults ?? []).filter((x) => x === r).length;
 
@@ -161,7 +161,7 @@ export function relationTo(obs: PlayerObservation, prev: { team: readonly string
 
 /** 這一局自己在隊上、投過反對的隊（中間不會有新的任務或湖）。 */
 export const selfRejected = (obs: PlayerObservation, team: readonly string[]): boolean => (obs.voteHistory ?? [])
-  .some((v) => v.round === obs.currentRound && v.leader !== obs.myPlayerId && v.team.includes(obs.myPlayerId) && v.votes[obs.myPlayerId] === false && same(v.team, team));
+  .some((v) => v.round === obs.currentRound && v.leader !== obs.myPlayerId && v.team.includes(obs.myPlayerId) && v.votes[obs.myPlayerId] === false && sameTeam(v.team, team));
 
 /** 自己說過好、現在也不覺得偏壞的人（派過、外白過；那一局任務失敗就不算數，`red` 已經偏壞的也不算）。 */
 function endorsed(obs: PlayerObservation, red: (id: string) => number): Set<string> {
@@ -232,9 +232,9 @@ export function selfCheckSwap(tuning: Readonly<Partial<AgentTuning>>, seen: Play
   const lastWon = (obs.questHistory ?? []).find((q) => q.round === obs.currentRound - 1 && obs.questResults[q.round - 1] === 'success' && (q.failCount ?? 0) === 0)?.team ?? [];
   const keepWon = lastWon.length > 0 && holds(sent, lastWon);
   // 最穩的隊從能派的每一支隊裡找（派西：拇指帶法一樣的），再從差不多穩的裡面拿掉不能換的。
-  const all = teamsWithMe(tuning, obs, sent.length).filter((t) => !same(t, sent) && !rejected.some((r) => same(r, t)) && thumbs.every((x) => t.includes(x) === sent.includes(x)));
+  const all = teamsWithMe(tuning, obs, sent.length).filter((t) => !sameTeam(t, sent) && !rejected.some((r) => sameTeam(r, t)) && thumbs.every((x) => t.includes(x) === sent.includes(x)));
   const near = nearlyEqual(obs, tuning, [sent, ...all]);
-  const sentNear = near.some((t) => same(t, sent));
+  const sentNear = near.some((t) => sameTeam(t, sent));
   const redo = on(SELF_CHECK_CONSISTENT) && selfRejected(obs, sent);
   // 原本的隊不在差不多穩的範圍裡：前面的步驟有它的理由，太差的交給 `teamFloor`；只有自己反對過的隊不照送。
   if (!sentNear && !redo) return null;
@@ -260,7 +260,7 @@ export function selfCheckSwap(tuning: Readonly<Partial<AgentTuning>>, seen: Play
   // 好人已兩勝：又比較不穩、公開紀錄又比較說不通的隊，為了前後一致也不換。
   const clean = count(obs, 'success') >= 2 ? publicClean(obs, tuning) : null;
   const worseOnBoth = (t: readonly string[]): boolean => clean !== null && (safeChance(obs, t, need, opts) ?? 0) < sentClean - 1e-9 && clean(t) < clean(sent) - 1e-9;
-  const cands = near.filter((t) => !same(t, sent) && kept(t) >= sent.length - (redo ? 2 : 1) && ((redo && count(obs, 'fail') < 2) || asSteady(t)) && reds(t) <= reds(sent) + (roundStake(obs).forced ? 1e-9 : REDS_SLACK) && guard.allowed(t) && (!keepWon || holds(t, lastWon)) && (loyal || ((flow!.scoreOf(t)?.score ?? -1) >= nearRatio(obs) * flowBase && flow!.copyOf(t) === null)))
+  const cands = near.filter((t) => !sameTeam(t, sent) && kept(t) >= sent.length - (redo ? 2 : 1) && ((redo && count(obs, 'fail') < 2) || asSteady(t)) && reds(t) <= reds(sent) + (roundStake(obs).forced ? 1e-9 : REDS_SLACK) && guard.allowed(t) && (!keepWon || holds(t, lastWon)) && (loyal || ((flow!.scoreOf(t)?.score ?? -1) >= nearRatio(obs) * flowBase && flow!.copyOf(t) === null)))
     .filter((t) => answers(t) && !worseOnBoth(t));
   if (cands.length === 0) return null;
 
@@ -299,7 +299,7 @@ export function selfCheckSwap(tuning: Readonly<Partial<AgentTuning>>, seen: Play
   const better = cands.map((team) => ({ team, v: keys.map((k) => k.of(team)) }))
     .map((c) => ({ ...c, at: c.v.findIndex((x, i) => x !== base[i]) }))
     .filter((c) => c.at >= 0 && c.v[c.at] < base[c.at])
-    .sort((a, b) => { for (let i = 0; i < keys.length; i++) if (a.v[i] !== b.v[i]) return a.v[i] - b.v[i]; return kept(b.team) - kept(a.team) || placeHash(obs, a.team) - placeHash(obs, b.team); });
+    .sort((a, b) => { for (let i = 0; i < keys.length; i++) if (a.v[i] !== b.v[i]) return a.v[i] - b.v[i]; return kept(b.team) - kept(a.team) || placeHash(obs, a.team, 'floor') - placeHash(obs, b.team, 'floor'); });
   if (better.length === 0) return null;
   // 區間判斷法挑的隊、不派的隊：照它自己的規則問。只照紀錄讀（`recordView`）時看不出 `sent` 是不是它挑的，一律當成是。
   const leaves = loyal ? loyalIntervalLeaves(tuning, obs, sent, obs !== seen) : percivalIntervalLeaves(tuning, obs, sent);

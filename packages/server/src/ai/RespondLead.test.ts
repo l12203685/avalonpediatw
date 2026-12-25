@@ -414,8 +414,8 @@ describe('預設（完整路徑）', () => {
     const only = { ...PRESET.機器人桌, respondLeadOff: RULES_ALL & ~RULE_SUPPORT };
     const set = respondSet(only, obs, teamsWithMe(only, obs, 4))!;
     for (const c of ['1', '2', '7', '8', '9', '0']) expect(set.pref(['4', '5', '6', c].map(id)), c).toBe(0);
-    // 區間判斷法補完之後，機器人桌自己會加 9（剛成功的 4 家派過 469），和強制局的贊成無關；這一條釘在補完之前的位元。
-    for (const t of Object.values(PRESET)) for (const seed of SEEDS) expect(send(forced, { ...t, loyalInterval: 3 }, NAMES[0], seed)).not.toMatch(/45.*9/);
+    // 區間判斷法補完之後，機器人桌自己會加 9（剛成功的 4 家派過 469），和強制局的贊成無關；只有這張桌釘在補完之前的位元。
+    for (const [table, t] of Object.entries(PRESET)) for (const seed of SEEDS) expect(send(forced, table === '機器人桌' ? { ...t, loyalInterval: 3 } : t, NAMES[0], seed), table).not.toMatch(/45.*9/);
   });
   it('「成功的隊＋自己」看不出支持：579 成功、6 派 5679 之後，6 不算支持者；自己的隊帶別人、還帶著兩個以上的才算', () => {
     const pref = (s: Spot, team: string): number => {
