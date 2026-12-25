@@ -150,14 +150,12 @@ export function surelyPasses(obs: PlayerObservation, team: readonly string[]): b
  * `from` = 原本的隊：紅方兩勝、藍方原本的隊自己證明一定會過時，換上的隊也要證明一定會過（派錯一次就輸，wiki-207）；一支都沒有 → 照原本的（私人的真相優先）。
  */
 function teamChecker(obs: PlayerObservation, view: IronView, from: readonly string[] = []): (t: readonly string[]) => boolean {
-  const me = obs.myPlayerId;
   const good = campOf(obs) === 'good';
   const own = good ? buildCertainty(obs) : null;
   const proven = good ? provenReds(obs) : [];
   const pub = buildPublicCertainty(obs);
-  const forced = (obs.failCount ?? 0) >= 4;
   const round = obs.currentRound ?? 1;
-  const obsOn = !forced && pub.worlds('L1*').length > 0 && !pub.isCertRed(me);
+  const obsOn = observerTeamRuleApplies(obs, pub);
   const mustPass = good && from.length > 0 && (obs.questResults ?? []).filter((r) => r === 'fail').length >= 2 && surelyPasses(obs, from);
   return (t) => {
     if (mustPass && !surelyPasses(obs, t)) return false;
