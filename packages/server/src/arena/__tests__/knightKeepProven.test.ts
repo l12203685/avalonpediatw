@@ -7,7 +7,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_AGENT_TUNING, type AgentTuning } from '../../ai/AgentTuning';
 import { HeuristicAgent } from '../../ai/HeuristicAgent';
 import { setGatedThumb83InvariantTuning } from '../../ai/Round83';
-import { ironFixTeam, observerTeamRuleApplies, surelyPasses } from '../../ai/IronGate';
+import { isGoodReuseExact } from '../../ai/GoodReuseExact';
+import { hardTeamRules, ironFixTeam, observerTeamRuleApplies, surelyPasses } from '../../ai/IronGate';
 import { teamsWithMe97 } from '../../ai/info/core97';
 import { keepProvenSwap } from '../../ai/KeepProven';
 import { exposedRed, observerFixTeam, observerTeamBreach } from '../../ai/ObserverRules';
@@ -257,5 +258,83 @@ describe('隨機局面：keepProvenTeam 開著，不多違反任何一條不變�
         expect(broken(o, run(t), t).filter((id) => !before.includes(id)), `${n} ${JSON.stringify(o)}`).toEqual([]);
       }
     });
+  });
+});
+
+describe('隨機局面：梅林第 3–5 局的強制局（keepProvenTeam 位元 2、4），不多違反任何一條不變量', () => {
+  /** 梅林當強制局隊長、手上有證明的隊；一半是紅方還沒兩勝的第 3 局（位元 2、4 真的會換隊的地方），六分之一第 4 局 2:1，其餘紅方兩勝（第 5 局一定是）。 */
+  const states = (seed: string, n: number): PlayerObservation[] => {
+    const r = seededRandom(seed);
+    const out: PlayerObservation[] = [];
+    const left: Record<string, number> = { two: Math.floor(n / 3), four: Math.floor(n / 6) };
+    left.three = n - left.two - left.four;
+    for (let i = 0; i < 4_000_000 && out.length < n; i++) {
+      const o = randomState(r, (fails, wins) => fails <= 2 && wins <= 2);
+      if (!o || o.myRole !== 'merlin' || (o.failCount ?? 0) < 4) continue;
+      const kind = o.questResults.filter((x) => x === 'fail').length === 2 ? 'two' : o.currentRound === 4 ? 'four' : 'three';
+      if (left[kind] === 0) continue;
+      if (!teamsWithMe97(o, o.currentRound === 3 ? 4 : 5).some((t) => surelyPasses(o, t))) continue;
+      left[kind]--;
+      out.push(o);
+    }
+    expect(out.length).toBe(n);
+    return out;
+  };
+  const N = Number(process.env.MERLIN_FORCED_STATES ?? 45);
+
+  it('換隊那一步：從任何一隊換過去、過完閘門，都不違反；換過去的隊過完閘門還是有證明', () => {
+    const r = seededRandom('mf-from');
+    let swaps = 0;
+    for (const o of states('mf-swap', N)) {
+      const all = teamsWithMe97(o, o.currentRound === 3 ? 4 : 5);
+      const two = o.questResults.filter((x) => x === 'fail').length === 2;
+      for (const [n, t] of Object.entries(TABLES)) {
+        const from = all[Math.floor(r() * all.length)];
+        const to = keepProvenSwap(t, o, from, () => all[Math.floor(r() * all.length)]);
+        if (!to) continue;
+        swaps++;
+        const sent = ironFixTeam(o, to);
+        if (!two) expect(surelyPasses(o, sent), `${n} ${to} ${JSON.stringify(o)}`).toBe(true);
+        expect(broken(o, sent, t).filter((id) => !broken(o, ironFixTeam(o, from), t).includes(id)), `${n} ${from} -> ${to} ${JSON.stringify(o)}`).toEqual([]);
+      }
+    }
+    if (process.env.MERLIN_FORCED_STATES) process.stderr.write(`merlin forced swaps ${swaps} of ${N * 3}\n`);
+    expect(swaps).toBeGreaterThan(N);
+  });
+
+  it('照派上一局成功的隊（站長 11/03）：沒有證明也照派，不換', () => {
+    const r = seededRandom('mf-reuse');
+    let seen = 0;
+    for (let i = 0; i < 4_000_000 && seen < 4; i++) {
+      const o = randomState(r, (fails, wins) => fails <= 1 && wins <= 2);
+      if (!o || o.myRole !== 'merlin' || (o.failCount ?? 0) < 4 || o.questResults[o.questResults.length - 1] !== 'success') continue;
+      const size = o.currentRound === 3 ? 4 : 5;
+      const last = o.questHistory[o.questHistory.length - 1].team;
+      const t = last.length === size ? last : [o.myPlayerId, ...last];
+      if (!isGoodReuseExact(TABLES.bot, o, t) || surelyPasses(o, t) || !teamsWithMe97(o, size).some((x) => surelyPasses(o, x) && hardTeamRules(o)(x))) continue;
+      seen++;
+      expect(keepProvenSwap(TABLES.bot, o, t, () => null)).toBeNull();
+    }
+    expect(seen).toBe(4);
+  });
+
+  it('整條路徑：HeuristicAgent、KnightAgent 開和關比', () => {
+    const tables = Object.entries(TABLES);
+    const n: Record<string, number> = { decisions: 0, changed: 0, changedByForcedBits: 0 };
+    states('mf-act', N).forEach((o, i) => {
+      const [name, t] = tables[i % tables.length];
+      const two = o.questResults.filter((x) => x === 'fail').length === 2;
+      for (const agent of [(x: AgentTuning) => new HeuristicAgent(o.myPlayerId, undefined, undefined, x), (x: AgentTuning) => knight(o, x)]) {
+        const run = (x: AgentTuning): string[] => teamOf(withSeededRandom(`mf${i}`, () => agent(x).act(o)));
+        const a = run(t);
+        const b = run({ ...t, keepProvenTeam: 0 });
+        n.decisions++;
+        if ([...a].sort().join() !== [...b].sort().join()) { n.changed++; if (!two) n.changedByForcedBits++; }
+        const before = broken(o, b, t);
+        expect(broken(o, a, t).filter((id) => !before.includes(id)), `${name} ${JSON.stringify(o)}`).toEqual([]);
+      }
+    });
+    if (process.env.MERLIN_FORCED_STATES) process.stderr.write(`merlin forced ${JSON.stringify(n)}\n`);
+    expect(n.changedByForcedBits).toBeGreaterThan(N / 15);
   });
 });

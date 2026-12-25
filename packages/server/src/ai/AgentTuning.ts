@@ -2134,8 +2134,7 @@ export interface AgentTuning extends ConsensusTuningRB {
   respondLeadOff: number;
   /**
    * 2026-12-25 梅林的隊帶著看得到的紅、過不了鐵邏輯時（`respondMerlinSwap`，RespondLead.ts）：1 = 閘門換完會違反 INV-M1 才先換成不帶看得到的紅的隊；
-   * 閘門換完本來就准的（沒帶、照派成功的隊、第 83 回合的把關）照閘門的。2 = 閘門換了隊、換完還帶著看得到的紅時，有乾淨又合規則的隊就換成它（剛好是忠臣會派的隊就照閘門的），
-   * **預設 2**。0 = 每次都先換（#700 進來時的樣子）。
+   * 閘門換完本來就准的（沒帶、照派成功的隊、第 83 回合的把關）照閘門的。0 = 每次都先換（#700 進來時的樣子）。
    */
   merlinSwapNarrow: number;
   /**
@@ -2312,7 +2311,7 @@ export interface AgentTuning extends ConsensusTuningRB {
   styleNearEqual: number;
   /**
    * 2026-12-25 紅方兩勝時，自己證明一定會過的隊不能在後面的步驟弄丟（`KeepProven.ts`；百科 wiki-207），10 人局。位元：1 = 忠臣、派西、梅林手上有證明的隊就派它
-   * （第 4 局 = 確定最多一個紅；梅林先派坐在他位置的忠臣會派的那支，AI騎士 模仿那一層也不能換掉）；2 = 藍方 2:0 的強制局，梅林手上有證明全好的隊就派它（過了就三藍）。0 = 關，**預設 3**。
+   * （第 4 局 = 確定最多一個紅；梅林先派坐在他位置的忠臣會派的那支，AI騎士 模仿那一層也不能換掉）；2 = 藍方 2:0 的強制局，梅林手上有證明全好的隊就派它（過了就三藍）；4 = 同一件事，第 3 局起每一個強制局都管（1:1 的第 3 局、2:1 的第 4 局也算）。0 = 關，**預設 7**。
    */
   keepProvenTeam: number;
 }
@@ -3873,7 +3872,7 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   // 2026-12-24 #678（LOYAL_VIEW.md §22）：兩種桌都開，關掉四條：單獨量會變差的三條（不重派一模一樣的隊、不只換隊長、照上家的身分回應），和把反對的人一起不帶的 g；1-1 切區間（16）關著。
   respondLead: 47,
   respondLeadOff: 135,
-  merlinSwapNarrow: 2, // 閘門換了隊還帶著看得到的紅：有乾淨的隊就換乾淨的，和忠臣同一隊的照舊（站長 11/26 准帶、沒有要他帶）
+  merlinSwapNarrow: 1, // 閘門換完會違反 INV-M1 才先換（站長 11/26 准的把關照舊）
   // 2026-12-23 忠臣讀第 3 局以後的派票與投票（#589；LOYAL_VIEW.md §18）：7 = 第 3–5 局的提議與外白 ＋ 強制局的隊長 ＋ 洗尾／保尾。照百科的讀法預設開，量測照實記錄。
   loyalFlowLate: 7,
   // 2026-12-24 把每一次派隊當成回應來讀（#678；LOYAL_VIEW.md §21）；位元 128（讀內黑差在誰）不開，練習房由 `neiHeiRepeat98` 讀（#406）。
@@ -3912,7 +3911,7 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   ironRuler: 11,
   ironReadBelief: 5,
   leanVoteR12: 0, // 第 1、2 局在隊上只有鐵紅才反對（站長 12/08）：自我對打三藍變少，預設關，等站長（#678）
-  keepProvenTeam: 3, // 紅方兩勝，或梅林 2:0 的強制局，證明一定會過的隊不換掉（百科 wiki-207「任務 > 隱藏」）
+  keepProvenTeam: 7, // 紅方兩勝，或梅林第 3 局起的強制局，證明一定會過的隊不換掉（百科 wiki-207「任務 > 隱藏」）
 });
 
 /** 環境變數名稱（值：數字開關用數字，布林開關用 1/0/true/false）。 */
@@ -5184,8 +5183,8 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     return { respondLead: value };
   }
   if (name === 'merlinSwapNarrow') {
-    const value = raw === undefined ? 2 : /^[0-2]$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
-    if (!Number.isInteger(value)) throw new Error(`merlinSwapNarrow needs 0, 1 or 2, got "${raw}"`);
+    const value = raw === undefined ? 1 : /^[01]$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
+    if (!Number.isInteger(value)) throw new Error(`merlinSwapNarrow needs 0 or 1, got "${raw}"`);
     return { merlinSwapNarrow: value };
   }
   if (name === 'respondLeadOff') {
@@ -5772,8 +5771,8 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     return { teamFloor: value };
   }
   if (name === 'keepProvenTeam') {
-    const value = raw === undefined ? 3 : /^[0-3]$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
-    if (!Number.isInteger(value)) throw new Error(`keepProvenTeam needs 0–3 (bits: 1 = red on two wins, 2 = Merlin on the forced proposal at 2:0), got "${raw}"`);
+    const value = raw === undefined ? 7 : /^[0-7]$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
+    if (!Number.isInteger(value)) throw new Error(`keepProvenTeam needs 0–7 (bits: 1 = red on two wins, 2 = Merlin on the forced proposal at 2:0, 4 = Merlin on every forced proposal from round 3), got "${raw}"`);
     return { keepProvenTeam: value };
   }
   if (name === 'tailFirstVote') {

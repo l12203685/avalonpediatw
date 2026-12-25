@@ -51,7 +51,7 @@ import { consensusActRB, consensusStats, earlyOnTeamVote, machineOf } from './co
 import type { MachineState } from './consensus/SpectrumMachine';
 import { exactPick53Team } from './Round53';
 import { roundStake, teamFloor, teamFloorNow, teamFloorSwap } from './TeamFloor';
-import { keepProvenNow, keepProvenSwap } from './KeepProven';
+import { forcedStake, keepProvenNow, keepProvenSwap } from './KeepProven';
 import { selfCheckNow, selfCheckSwap, selfCheckTeam } from './SelfCheck';
 import { clearInfo97, infoText97, lastInfo97 } from './info/core97';
 import { scoreAssassinCandidates } from './assassin/AssassinModel';
@@ -667,11 +667,10 @@ function explainKeepProven(obs: PlayerObservation, tuning: AgentTuning, engine: 
   const rule = '紅方兩勝，派錯一次就輸：後面的步驟不能把一定會過的隊換掉（keepProvenTeam）';
   if (!sameAction(final, sent)) return { rule: `${rule}；鐵邏輯檢查再換：${ironExplain(obs, final)}`, mismatch: !sameAction(final, real), plain: ironPlain(obs, final) };
   const asLoyal = loyal !== null && sameAction({ type: 'team_select', teamIds: loyal }, sent);
-  const redTwo = (obs.questResults ?? []).filter((r) => r === 'fail').length >= 2;
   const plain = merlin
     ? merlinLoyalBasePlain(obs, { team: to, from: base.teamIds, mode: asLoyal ? 'loyal' : 'critical', doomed: false, mostRobust: false, hasCells: false, teamBites: false, inL: false, isLoyalPick: asLoyal })
     : plainTeamFloor(obs, { from: base.teamIds, to, why: roundStake(obs).need >= 2 ? 'passes' : 'proven', stake: roundStake(obs) });
-  return { rule: merlin ? `梅林：${redTwo ? '紅方兩勝' : '藍方 2:0 的強制局，過了就三藍'}，只看這隊能不能過（keepProvenTeam）` : rule, mismatch: !sameAction(sent, real), derived: true, plain };
+  return { rule: merlin ? `梅林：${{ winNow: '藍方 2:0 的強制局，過了就三藍', forced: '強制局，派了就一定出任務', lost: '紅方兩勝' }[forcedStake(obs) ?? 'lost']}，只看這隊能不能過（keepProvenTeam）` : rule, mismatch: !sameAction(sent, real), derived: true, plain };
 }
 
 /** 送出前坐到外面再看一次（`selfCheck`，SelfCheck.ts）真的換了隊時的理由；沒換 = null（照前面的步驟說）。 */

@@ -139,10 +139,37 @@ describe('挑哪一支、什麼時候不管', () => {
     expect(dropsProven(TABLES.bot, obs, ids('5689'), bad)).toBe(true);
   }, SLOW);
 
-  it('開關 0–3', () => {
+  // 真人牌譜的 1:1 第 3 局強制局：派了就出，梅林手上有確定全好的隊。
+  it.each([
+    ['130295', '5', '167, 269, 348, 345, 457, ooo, 4567 1+, 1457, 4578, 4579, 4570, ooox, 0>6 o, 1567, 2567 5-, 3567 5-, 3456'],
+    ['971302', '2', '178, 680 24+, 347, 460 2+, 157, ooo, 1567, 1357 46+, ooox, 0>1 x, 2580, 1579, 3560 5-, 1789 8- 4+'],
+    ['380265', '5', '135, 247, 378, 450, 156, ooo, 1560, 1567 6-, 1890 10-, 1569, 1560, ooox, 0>4 o, 1569, 1256 1-, 1348 18-, 1456'],
+  ])('4：1:1 的強制局 %s，梅林派確定全好的隊；關掉位元 4、一般提議、別的角色不動', (roles, seat, record) => {
+    const obs = spot(roles, record, seat);
+    expect([obs.failCount, obs.currentRound]).toEqual([4, 3]);
+    for (const t of NAMES) {
+      const r = act(obs, TABLES[t]);
+      expect(surelyPasses(obs, r.team), t).toBe(true);
+      expect(r.why?.mismatch, t).toBe(false);
+      expect(r.why?.plain ?? '', t).toContain('這是強制局');
+      expect(r.why?.plain ?? '', t).not.toMatch(/[%％]|機率|看到|看得到|證明|自己確定|全是好人|一定會過|兩勝/);
+      const off = act(obs, { ...TABLES[t], keepProvenTeam: 3 }).team;
+      expect(surelyPasses(obs, off), t).toBe(false);
+      expect(keepProvenSwap(TABLES[t], { ...obs, failCount: 3 }, off, () => null)).toBeNull();
+      expect(keepProvenSwap(TABLES[t], { ...obs, myRole: 'loyal', knownEvils: [] }, off, () => null)).toBeNull();
+      // 有好幾支：忠臣會派的那支先，不然挑重疊最多的。
+      const proven = all(obs, 4).filter((x) => surelyPasses(obs, x));
+      for (const p of proven) expect(keepProvenSwap(TABLES[t], obs, off, () => p)).toEqual(p);
+      const to = keepProvenSwap(TABLES[t], obs, off, () => off)!;
+      const same = (x: readonly string[]): number => x.filter((id) => off.includes(id)).length;
+      expect(same(to)).toBe(Math.max(...proven.map(same)));
+    }
+  }, SLOW);
+
+  it('開關 0–7', () => {
     expect(LEGACY_AGENT_TUNING.keepProvenTeam).toBe(0);
     expect(parseTuningFlag('keepProvenTeam=1')).toEqual({ keepProvenTeam: 1 });
-    for (const bad of ['4', '-1', 'x']) expect(() => parseTuningFlag(`keepProvenTeam=${bad}`)).toThrow();
+    for (const bad of ['8', '-1', 'x']) expect(() => parseTuningFlag(`keepProvenTeam=${bad}`)).toThrow();
   });
 });
 
