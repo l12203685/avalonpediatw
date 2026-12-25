@@ -13,8 +13,9 @@ import { HeuristicAgent } from './HeuristicAgent';
 import { overridesForTable } from './humanProfile';
 import { intervalOverallClean, justSucceededTeam, LOYAL_INTERVAL_PAIR, loyalIntervalPick, loyalIntervalPlain, loyalIntervalSwap, loyalIntervalSwapPlain, teamsWithMe } from './LoyalInterval';
 import { answerScenario, buildScenario, observationOf, seatChar, type BuiltScenario, type ScenarioFixture } from './scenarios/scenarioSuite';
-import { percivalFlowPick, percivalFlowPlain } from './PercivalFlowLead';
+import { percivalFlowPick, percivalFlowPlain, percivalIntervalLeaves } from './PercivalFlowLead';
 import { respondSet } from './RespondLead';
+import { selfCheckSwap } from './SelfCheck';
 import type { PlayerObservation } from './types';
 
 const SLOW = 180_000;
@@ -339,6 +340,30 @@ describe('派西的新分岔點：換上的隊在選定的世界裡沒有比較�
       expect(raw.interval?.result ?? null, t).toBeNull();
       expect(digits(raw.team), t).toBe('1468');
       expect(sent(b, t), t).toBe('1678');
+    }
+  }, SLOW);
+
+  it('後面的 `selfCheck` 不把門檻換回去：沒有選的那一隊不行，剛成功的隊也不拆', () => {
+    let compared = 0;
+    const more = ['178, 278, 345, 478, 580, oox, 4678, 1467'].map((r) => ['', '134587', r, '8']);
+    for (const t of NAMES) for (const [, roles, record, seat] of [...STEADY, ...more]) {
+      const b = spot(roles, record, seat);
+      const o = obsOf(b);
+      const p = percivalFlowPick(TABLES[t], o)!;
+      if (!p.passedOver) continue;
+      compared++;
+      expect(percivalIntervalLeaves(TABLES[t], o, p.team)(p.passedOver), `${t} ${roles}`).toBe(false);
+      expect(selfCheckSwap(TABLES[t], o, p.team)?.to ?? p.team, `${t} ${roles}`).not.toEqual(p.passedOver);
+    }
+    expect(compared).toBeGreaterThan(5);
+    for (const t of NAMES) for (const [roles, record, seat, core] of [
+      ['214573', '169, 280, 236, 470, 569, ooo, 1569', '7', '569'], ['248769', '137, 250, 235, 479, 157, ooo', '6', '157'],
+      ['543176', '130, 238, 357, 248, 590, ooo, 5690', '7', '590'], ['276184', '178, 279, 367, 249, 259, ooo, 2569, 2579', '8', '259'],
+    ]) {
+      const o = obsOf(spot(roles, record, seat));
+      const team = percivalFlowPick(TABLES[t], o)!.team;
+      const after = digits(selfCheckSwap(TABLES[t], o, team)?.to ?? team);
+      for (const c of core) expect(after, `${t} ${roles}`).toContain(c);
     }
   }, SLOW);
 

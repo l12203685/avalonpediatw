@@ -54,7 +54,7 @@ import { respondOutText, respondPool, respondPools, type RespondOut } from './Re
 import { AVALON_CONFIG } from '@avalon/shared';
 import type { AgentTuning } from './AgentTuning';
 import type { AgentAction, PlayerObservation } from './types';
-import { keepsSucceeded, succeededCore } from './LoyalInterval';
+import { intervalOverallClean, keepsSucceeded, loyalIntervalKeeps, succeededCore } from './LoyalInterval';
 import { bayesOptionsOf, bayesWorlds, flowReadFired } from './belief/BayesBelief';
 import { buildCertainty } from './belief/Certainty';
 import { provenRedBar } from './ProvenRed';
@@ -121,7 +121,7 @@ export const PERCIVAL_FLOW_BRANCHES = 64;
 /**
  * 128 = 新分岔點（位元 64）換隊的門檻：選定的世界裡，換上的隊整體（兩條路合起來）沒有比原本的乾淨就不換，一樣乾淨也不換（#678；和忠臣 `loyalIntervalKeeps` 的 k = 0 同一條）。只有換上的隊留著剛成功的隊時不比（站長 11/03）。
  * 新分岔點把「某幾家全好」當成一條路，走進去之後那幾家都不用再擔心，剩下的差別只有派梅林的代價——於是常常把拇指換成只在那條路上才安全的人，
- * 整體反而比較髒（極化）。`docs/ai/LOYAL_VIEW.md` §24。
+ * 整體反而比較髒（極化）。`docs/ai/LOYAL_VIEW.md` §25。
  */
 export const PERCIVAL_FLOW_STEADY = 128;
 /**
@@ -475,6 +475,8 @@ export interface PercivalScored {
 }
 
 export interface PercivalFlowPick {
+  /** 門檻（`percivalFlowLead` 位元 128）比過、沒有選的那一隊；後面的步驟不換回去。沒有比 = 沒有這一格。 */
+  passedOver?: string[];
   team: string[];
   score: number;
   kind: PercivalTeamKind;
@@ -779,7 +781,7 @@ export function percivalFlowPick(
   // 選定的世界裡整體的乾淨（不算派梅林的代價：不帶他不能當成比較髒的理由）。沒有挑出區間隊的時候也比；兩次選的世界不一樣才看兩個世界合起來。
   const world = p.committed !== null && p.committed === before.committed ? p.committed : null;
   const clean = (team: readonly string[]): number => { const s = p.scoreOf(team); return s ? (world === null ? s.whole : s.clean[world]) : 0; };
-  return clean(p.team) > clean(before.team) + 1e-9 ? p : before;
+  return clean(p.team) > clean(before.team) + 1e-9 ? { ...p, passedOver: before.team } : { ...before, passedOver: p.team };
 }
 
 /** 照讀法挑，再看回應得了上家沒有（`respondLead`）。 */
@@ -1520,6 +1522,29 @@ export function percivalFlowLeadTeam(
   if (same) return action;
   if (record) percivalFlowLeadStats.replaced += 1;
   return { ...action, teamIds: p.team };
+}
+
+/**
+ * 後面的步驟（`selfCheck`）想把區間判斷法挑的隊（位元 64）再換一次時，哪些隊換了不算推翻它：選定的世界裡照同一套方法也說得通
+ * （`loyalIntervalKeeps`，和忠臣同一份），兩條路合起來也不比它不穩；門檻（位元 128）比過、沒有選的那一隊不能換回去。
+ * 這個決定沒有走兩個世界挑隊：都可以。沒有用上區間判斷法：門檻比過的只換成選定的世界裡不比較髒的，其他都可以。
+ */
+export function percivalIntervalLeaves(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, sent: readonly string[]): (team: readonly string[]) => boolean {
+  const on = (Math.round(tuning.percivalFlowLead ?? 0) & PERCIVAL_FLOW_BRANCHES) !== 0 && percivalFlowLeadRoute(tuning, obs) === 'worlds';
+  const p = on ? percivalFlowPick(tuning, obs) : null;
+  const result = p?.interval?.result;
+  const view = p && p.committed !== null ? p.interval?.views[p.committed] : null;
+  if (!p) return () => true;
+  const back = (t: readonly string[]): boolean => !!p.passedOver && sameTeam(t, p.passedOver);
+  if (!result || !view) {
+    const world = p.committed;
+    if (!p.passedOver || world === null) return (t) => !back(t);
+    const clean = (t: readonly string[]): number => p.scoreOf(t)?.clean[world] ?? 0;
+    return (t) => !back(t) && clean(t) >= clean(sent) - 1e-9;
+  }
+  const mine = { team: p.team, view, result, late: false, even: false, barred: () => false, shy: () => false };
+  const floor = intervalOverallClean(view, sent) - 1e-9;
+  return (t) => !back(t) && loyalIntervalKeeps(mine, t) && intervalOverallClean(view, t) >= floor;
 }
 
 /** 拇指那一格的檢查（`percivalThumbSeatCheck`）的結果。 */

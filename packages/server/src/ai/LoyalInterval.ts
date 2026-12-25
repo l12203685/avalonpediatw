@@ -432,6 +432,20 @@ function loyalIntervalStays(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerO
   return stays;
 }
 
+/**
+ * 後面的步驟（`selfCheck`）想把這一步送出的 `sent` 再換一次時，哪些隊換了不算推翻這一步：
+ * 送到這一步來也會照留的隊（四壞檢查一樣要過）、不是這一次不派的隊（照抄、整隊反過來、替分不出的一對選邊、拆了剛成功的隊）；
+ * `sent` 是這一步自己挑的（或四壞檢查換上的；`picked` = 直接當成是）時，兩條路合起來也不能比它不穩。這一步不管的決定都可以。
+ */
+export function loyalIntervalLeaves(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, sent: readonly string[], picked = false): (team: readonly string[]) => boolean {
+  if (!loyalIntervalApplies(tuning, obs)) return () => true;
+  const p = loyalIntervalPick(tuning, obs, sent);
+  const guard = pickGuard(tuning, obs, sent);
+  const floor = p && (picked || sameTeam(p.team, sent) || !loyalIntervalStays(tuning, obs, sent, p, false)) ? intervalOverallClean(p.view, sent) - 1e-9 : 0;
+  return (t) => guard(t) === null && !(p && (p.barred(t) || (p.shy(t) && !p.shy(sent)) || intervalOverallClean(p.view, t) < floor))
+    && loyalIntervalSwap(tuning, obs, t) === null;
+}
+
 /** act0 的掛勾：走的時候換成區間判斷法挑的隊。 */
 export function loyalIntervalTeam(
   tuning: Readonly<Partial<AgentTuning>>,
@@ -454,7 +468,7 @@ export function loyalIntervalSwapPlain(obs: PlayerObservation, s: LoyalIntervalS
 }
 
 /** 原本的隊照區間判斷法說得通：守住不變量，而且在走的那條路上的乾淨 ≥ (1 − `LOYAL_INTERVAL_VOTE_NEAR`) × 方法挑的隊。 */
-export function loyalIntervalKeeps(p: LoyalIntervalPick, team: readonly string[]): boolean {
+export function loyalIntervalKeeps(p: Pick<LoyalIntervalPick, 'team' | 'view' | 'result' | 'bold' | 'late' | 'even' | 'barred' | 'shy'>, team: readonly string[]): boolean {
   if (team.length !== p.team.length) return false;
   const mine = intervalOverallClean(p.view, team);
   const other = intervalOverallClean(p.view, p.team);

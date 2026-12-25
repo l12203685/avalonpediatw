@@ -100,6 +100,13 @@ function keptByLeaders(obs: PlayerObservation): string[] {
   return others[0].team.filter((id) => id !== obs.myPlayerId && others.every((v) => v.team.includes(id)));
 }
 
+/** 自己確定這一隊一個紅都沒有（後驗或確定性層）。 */
+export function provenBlue(obs: PlayerObservation, team: readonly string[], opts: ReturnType<typeof bayesOptionsOf>): boolean {
+  const own = buildCertainty(obs);
+  const worlds = own.worlds('L1*');
+  return (safeChance(obs, team, 1, opts) ?? 0) >= SURE || (worlds.length > 0 && worlds.every((w) => (w & own.maskOf(team)) === 0));
+}
+
 /** 這個座位、這次提議歸這一步管嗎。 */
 function floorApplies(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, stake: RoundStake): boolean {
   if ((tuning.teamFloor ?? 0) === 0 || obs.gamePhase !== 'team_select' || obs.currentLeader !== obs.myPlayerId) return false;
