@@ -1,15 +1,15 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-25T17:59:28.403Z",
+  "generatedAt": "2026-12-25T20:09:02.838Z",
   "seed": "arena-v-45e319631730",
-  "games": 370000,
+  "games": 450000,
   "sizes": [
     10
   ],
   "reference": "baike",
   "method": "1 位風格騎士對 9 位 AI騎士_百科：151,200 種配置（角色坐哪一家）× 10 個座位，每一局都有一局「同樣的牌、同樣的亂數、10 位全是 AI騎士_百科」的對照。分數 = 騎士那一邊比對照多贏的機率換成 Elo 尺度（AI騎士_百科 = 1500；+100 分 ≈ 一整邊換成它時勝算 ×1.78），區間 = 95% 信賴區間。騎士新加入或改過才重跑（每位 20,000 局，10 個座位輪流坐）；只有引擎改了、騎士沒改時跑一半。",
   "baseRedWin": {
-    "10": 0.541
+    "10": 0.6
   },
   "bots": [
     {
@@ -274,35 +274,35 @@
       },
       "today": {
         "typeA": {
-          "n": 780,
-          "knight": 45.8,
-          "control": 46.2,
-          "diff": -0.4,
-          "low": -3.9,
-          "high": 3.2
+          "n": 873,
+          "knight": 46.7,
+          "control": 48.2,
+          "diff": -1.5,
+          "low": -4.9,
+          "high": 1.9
         },
         "seatCounts": [
-          71,
-          75,
-          91,
-          79,
-          77,
-          76,
+          86,
+          68,
+          83,
+          101,
+          90,
+          84,
+          88,
+          94,
           89,
-          76,
-          79,
-          67
+          90
         ],
         "roleCounts": {
-          "merlin": 60,
-          "percival": 85,
-          "loyal": 312,
-          "assassin": 93,
-          "morgana": 79,
-          "mordred": 82,
-          "oberon": 69
+          "merlin": 83,
+          "percival": 79,
+          "loyal": 365,
+          "assassin": 76,
+          "morgana": 94,
+          "mordred": 83,
+          "oberon": 93
         },
-        "typeB": 9069
+        "typeB": 9144
       }
     },
     {
@@ -331,15 +331,15 @@
           "high": 1500
         }
       },
-      "seats": 400000,
-      "games": 40000,
+      "seats": 1200000,
+      "games": 120000,
       "red": {
-        "seats": 160000,
-        "winRate": 0.541
+        "seats": 480000,
+        "winRate": 0.6
       },
       "blue": {
-        "seats": 240000,
-        "winRate": 0.459
+        "seats": 720000,
+        "winRate": 0.4
       },
       "assassin": {
         "tries": 0,
@@ -562,35 +562,35 @@
       },
       "today": {
         "typeA": {
-          "n": 873,
-          "knight": 50.7,
-          "control": 50.3,
-          "diff": 0.5,
-          "low": -0.3,
-          "high": 1.2
+          "n": 771,
+          "knight": 48,
+          "control": 47.3,
+          "diff": 0.6,
+          "low": -0.4,
+          "high": 1.7
         },
         "seatCounts": [
-          87,
-          85,
-          88,
-          109,
-          95,
-          77,
-          85,
-          72,
-          82,
-          93
+          73,
+          69,
+          76,
+          79,
+          69,
+          89,
+          74,
+          80,
+          97,
+          65
         ],
         "roleCounts": {
-          "merlin": 82,
-          "percival": 102,
-          "loyal": 326,
-          "assassin": 92,
-          "morgana": 88,
-          "mordred": 91,
-          "oberon": 92
+          "merlin": 69,
+          "percival": 79,
+          "loyal": 312,
+          "assassin": 81,
+          "morgana": 76,
+          "mordred": 68,
+          "oberon": 86
         },
-        "typeB": 8974
+        "typeB": 9037
       }
     },
     {
@@ -855,35 +855,35 @@
       },
       "today": {
         "typeA": {
-          "n": 831,
-          "knight": 48,
-          "control": 46.8,
-          "diff": 1.2,
-          "low": -2.4,
-          "high": 4.8
+          "n": 826,
+          "knight": 46.2,
+          "control": 47.3,
+          "diff": -1.1,
+          "low": -4.5,
+          "high": 2.3
         },
         "seatCounts": [
-          77,
+          86,
+          89,
+          90,
+          82,
           84,
-          89,
+          84,
           81,
-          89,
-          100,
-          89,
-          71,
-          80,
-          71
+          77,
+          81,
+          72
         ],
         "roleCounts": {
-          "merlin": 97,
-          "percival": 82,
-          "loyal": 354,
-          "assassin": 95,
-          "morgana": 72,
-          "mordred": 58,
-          "oberon": 73
+          "merlin": 82,
+          "percival": 87,
+          "loyal": 318,
+          "assassin": 85,
+          "morgana": 81,
+          "mordred": 86,
+          "oberon": 87
         },
-        "typeB": 9016
+        "typeB": 8989
       }
     },
     {
@@ -1148,35 +1148,35 @@
       },
       "today": {
         "typeA": {
-          "n": 813,
-          "knight": 43.7,
-          "control": 44.8,
-          "diff": -1.1,
-          "low": -4.5,
-          "high": 2.2
+          "n": 840,
+          "knight": 45.6,
+          "control": 46.1,
+          "diff": -0.5,
+          "low": -3.9,
+          "high": 3
         },
         "seatCounts": [
-          66,
-          81,
-          85,
-          75,
-          66,
-          88,
-          94,
-          86,
           78,
-          94
+          89,
+          70,
+          88,
+          76,
+          96,
+          99,
+          79,
+          78,
+          87
         ],
         "roleCounts": {
-          "merlin": 81,
-          "percival": 87,
-          "loyal": 319,
-          "assassin": 72,
-          "morgana": 99,
-          "mordred": 84,
-          "oberon": 71
+          "merlin": 89,
+          "percival": 90,
+          "loyal": 338,
+          "assassin": 76,
+          "morgana": 72,
+          "mordred": 83,
+          "oberon": 92
         },
-        "typeB": 9084
+        "typeB": 8955
       }
     },
     {
@@ -1441,35 +1441,35 @@
       },
       "today": {
         "typeA": {
-          "n": 846,
-          "knight": 44.7,
-          "control": 47.2,
-          "diff": -2.5,
-          "low": -5.9,
-          "high": 0.9
+          "n": 795,
+          "knight": 42.3,
+          "control": 46.7,
+          "diff": -4.4,
+          "low": -8,
+          "high": -0.8
         },
         "seatCounts": [
-          92,
-          77,
-          73,
-          100,
-          74,
-          75,
+          78,
+          85,
+          81,
+          82,
+          68,
+          95,
+          68,
+          78,
           84,
-          94,
-          90,
-          87
+          76
         ],
         "roleCounts": {
-          "merlin": 75,
-          "percival": 89,
-          "loyal": 345,
-          "assassin": 99,
-          "morgana": 75,
-          "mordred": 86,
-          "oberon": 77
+          "merlin": 80,
+          "percival": 81,
+          "loyal": 338,
+          "assassin": 76,
+          "morgana": 66,
+          "mordred": 73,
+          "oberon": 81
         },
-        "typeB": 9090
+        "typeB": 9083
       }
     },
     {
@@ -1733,35 +1733,35 @@
       },
       "today": {
         "typeA": {
-          "n": 839,
-          "knight": 46.2,
-          "control": 47.1,
-          "diff": -0.8,
-          "low": -4.2,
-          "high": 2.5
+          "n": 813,
+          "knight": 48.5,
+          "control": 47.8,
+          "diff": 0.6,
+          "low": -2.7,
+          "high": 3.9
         },
         "seatCounts": [
-          89,
-          83,
-          88,
-          73,
-          74,
-          104,
-          73,
+          96,
+          90,
           77,
-          84,
-          94
+          87,
+          80,
+          65,
+          81,
+          79,
+          74,
+          84
         ],
         "roleCounts": {
-          "merlin": 86,
-          "percival": 89,
-          "loyal": 334,
-          "assassin": 90,
+          "merlin": 85,
+          "percival": 82,
+          "loyal": 320,
+          "assassin": 77,
           "morgana": 75,
-          "mordred": 82,
-          "oberon": 83
+          "mordred": 83,
+          "oberon": 91
         },
-        "typeB": 9092
+        "typeB": 9089
       }
     },
     {
@@ -2014,35 +2014,35 @@
       },
       "today": {
         "typeA": {
-          "n": 844,
-          "knight": 48.1,
-          "control": 47.9,
-          "diff": 0.2,
-          "low": -3.1,
-          "high": 3.6
+          "n": 832,
+          "knight": 47.1,
+          "control": 51,
+          "diff": -3.8,
+          "low": -7.1,
+          "high": -0.6
         },
         "seatCounts": [
+          76,
+          79,
+          86,
           78,
-          81,
-          92,
-          75,
-          91,
-          102,
-          74,
-          78,
-          77,
-          96
+          101,
+          89,
+          71,
+          88,
+          89,
+          75
         ],
         "roleCounts": {
-          "merlin": 92,
-          "percival": 90,
-          "loyal": 321,
-          "assassin": 78,
-          "morgana": 89,
-          "mordred": 86,
-          "oberon": 88
+          "merlin": 79,
+          "percival": 81,
+          "loyal": 307,
+          "assassin": 92,
+          "morgana": 100,
+          "mordred": 88,
+          "oberon": 85
         },
-        "typeB": 9116
+        "typeB": 9090
       }
     },
     {
@@ -2307,35 +2307,35 @@
       },
       "today": {
         "typeA": {
-          "n": 783,
-          "knight": 49.2,
-          "control": 49.6,
-          "diff": -0.4,
-          "low": -3.6,
+          "n": 850,
+          "knight": 46,
+          "control": 46.5,
+          "diff": -0.5,
+          "low": -3.9,
           "high": 2.9
         },
         "seatCounts": [
-          81,
-          73,
-          88,
+          100,
           86,
-          87,
-          61,
-          94,
+          90,
+          69,
+          81,
+          84,
           67,
-          72,
-          74
+          73,
+          101,
+          99
         ],
         "roleCounts": {
-          "merlin": 88,
-          "percival": 63,
-          "loyal": 299,
-          "assassin": 77,
-          "morgana": 82,
-          "mordred": 93,
-          "oberon": 81
+          "merlin": 76,
+          "percival": 77,
+          "loyal": 344,
+          "assassin": 80,
+          "morgana": 88,
+          "mordred": 90,
+          "oberon": 95
         },
-        "typeB": 9180
+        "typeB": 9110
       }
     },
     {
@@ -2599,35 +2599,35 @@
       },
       "today": {
         "typeA": {
-          "n": 815,
-          "knight": 47,
-          "control": 46.6,
-          "diff": 0.4,
-          "low": -3,
-          "high": 3.7
+          "n": 858,
+          "knight": 46.7,
+          "control": 48.5,
+          "diff": -1.7,
+          "low": -5.1,
+          "high": 1.6
         },
         "seatCounts": [
-          86,
-          77,
-          78,
-          82,
+          98,
           88,
-          84,
+          86,
+          70,
+          73,
+          93,
           83,
-          76,
-          81,
-          80
+          87,
+          86,
+          94
         ],
         "roleCounts": {
-          "merlin": 100,
-          "percival": 64,
-          "loyal": 325,
-          "assassin": 69,
-          "morgana": 84,
-          "mordred": 77,
-          "oberon": 96
+          "merlin": 81,
+          "percival": 84,
+          "loyal": 348,
+          "assassin": 83,
+          "morgana": 93,
+          "mordred": 82,
+          "oberon": 87
         },
-        "typeB": 9131
+        "typeB": 8970
       }
     },
     {
@@ -2891,35 +2891,35 @@
       },
       "today": {
         "typeA": {
-          "n": 863,
-          "knight": 49.4,
-          "control": 51,
-          "diff": -1.6,
-          "low": -4.9,
-          "high": 1.7
+          "n": 872,
+          "knight": 46.4,
+          "control": 44.7,
+          "diff": 1.7,
+          "low": -1.7,
+          "high": 5.1
         },
         "seatCounts": [
-          90,
-          92,
-          87,
-          98,
-          91,
-          70,
-          79,
+          84,
+          96,
+          99,
+          88,
           83,
+          73,
           85,
-          88
+          91,
+          88,
+          85
         ],
         "roleCounts": {
-          "merlin": 83,
-          "percival": 87,
-          "loyal": 335,
-          "assassin": 93,
-          "morgana": 98,
-          "mordred": 78,
-          "oberon": 89
+          "merlin": 84,
+          "percival": 78,
+          "loyal": 382,
+          "assassin": 90,
+          "morgana": 76,
+          "mordred": 79,
+          "oberon": 83
         },
-        "typeB": 9006
+        "typeB": 9328
       }
     },
     {
@@ -3187,35 +3187,35 @@
       },
       "today": {
         "typeA": {
-          "n": 838,
-          "knight": 48.1,
-          "control": 50.4,
-          "diff": -2.3,
-          "low": -5.7,
-          "high": 1.2
+          "n": 829,
+          "knight": 44,
+          "control": 44,
+          "diff": 0,
+          "low": -3.5,
+          "high": 3.5
         },
         "seatCounts": [
-          79,
-          81,
-          73,
-          90,
-          89,
-          93,
-          81,
-          91,
-          80,
-          81
+          76,
+          78,
+          78,
+          100,
+          83,
+          82,
+          70,
+          85,
+          82,
+          95
         ],
         "roleCounts": {
-          "merlin": 83,
-          "percival": 68,
-          "loyal": 342,
-          "assassin": 84,
-          "morgana": 82,
-          "mordred": 95,
-          "oberon": 84
+          "merlin": 84,
+          "percival": 94,
+          "loyal": 354,
+          "assassin": 81,
+          "morgana": 63,
+          "mordred": 86,
+          "oberon": 67
         },
-        "typeB": 9158
+        "typeB": 9134
       }
     },
     {
@@ -3478,35 +3478,35 @@
       },
       "today": {
         "typeA": {
-          "n": 834,
-          "knight": 46.3,
-          "control": 45.2,
-          "diff": 1.1,
-          "low": -2.1,
-          "high": 4.2
+          "n": 764,
+          "knight": 45.4,
+          "control": 47,
+          "diff": -1.6,
+          "low": -4.9,
+          "high": 1.8
         },
         "seatCounts": [
-          84,
-          88,
           69,
-          88,
           79,
-          71,
-          86,
-          73,
-          103,
-          93
+          66,
+          64,
+          78,
+          89,
+          75,
+          82,
+          85,
+          77
         ],
         "roleCounts": {
-          "merlin": 95,
-          "percival": 84,
-          "loyal": 326,
-          "assassin": 69,
-          "morgana": 97,
-          "mordred": 83,
-          "oberon": 80
+          "merlin": 102,
+          "percival": 81,
+          "loyal": 298,
+          "assassin": 84,
+          "morgana": 76,
+          "mordred": 63,
+          "oberon": 60
         },
-        "typeB": 9176
+        "typeB": 9145
       }
     },
     {
@@ -3770,35 +3770,35 @@
       },
       "today": {
         "typeA": {
-          "n": 806,
-          "knight": 45.8,
-          "control": 45.5,
-          "diff": 0.2,
-          "low": -3.3,
-          "high": 3.8
+          "n": 738,
+          "knight": 42.5,
+          "control": 44.7,
+          "diff": -2.2,
+          "low": -5.9,
+          "high": 1.6
         },
         "seatCounts": [
-          87,
-          77,
-          72,
-          80,
-          91,
-          75,
-          74,
-          77,
-          86,
-          87
+          66,
+          81,
+          79,
+          82,
+          76,
+          79,
+          79,
+          64,
+          67,
+          65
         ],
         "roleCounts": {
-          "merlin": 79,
-          "percival": 78,
-          "loyal": 325,
-          "assassin": 73,
-          "morgana": 85,
-          "mordred": 82,
-          "oberon": 84
+          "merlin": 82,
+          "percival": 80,
+          "loyal": 284,
+          "assassin": 86,
+          "morgana": 67,
+          "mordred": 75,
+          "oberon": 64
         },
-        "typeB": 9104
+        "typeB": 9063
       }
     },
     {
@@ -4063,35 +4063,35 @@
       },
       "today": {
         "typeA": {
-          "n": 798,
-          "knight": 45.7,
-          "control": 45.1,
-          "diff": 0.6,
-          "low": -3,
-          "high": 4.2
+          "n": 848,
+          "knight": 48,
+          "control": 48.6,
+          "diff": -0.6,
+          "low": -3.8,
+          "high": 2.6
         },
         "seatCounts": [
-          82,
-          89,
-          79,
-          85,
+          88,
           72,
-          92,
-          77,
-          77,
-          64,
-          81
+          79,
+          82,
+          100,
+          75,
+          93,
+          93,
+          80,
+          86
         ],
         "roleCounts": {
-          "merlin": 84,
-          "percival": 88,
-          "loyal": 322,
-          "assassin": 71,
-          "morgana": 79,
-          "mordred": 83,
-          "oberon": 71
+          "merlin": 98,
+          "percival": 92,
+          "loyal": 330,
+          "assassin": 74,
+          "morgana": 81,
+          "mordred": 95,
+          "oberon": 78
         },
-        "typeB": 9055
+        "typeB": 9164
       }
     },
     {
@@ -4355,35 +4355,35 @@
       },
       "today": {
         "typeA": {
-          "n": 815,
-          "knight": 46.4,
-          "control": 48,
-          "diff": -1.6,
-          "low": -5.1,
-          "high": 1.9
+          "n": 788,
+          "knight": 46.8,
+          "control": 50.5,
+          "diff": -3.7,
+          "low": -7.1,
+          "high": -0.3
         },
         "seatCounts": [
-          94,
-          97,
-          71,
-          80,
-          88,
+          90,
+          65,
+          77,
+          85,
+          76,
           73,
-          69,
-          79,
-          89,
-          75
+          81,
+          81,
+          86,
+          74
         ],
         "roleCounts": {
-          "merlin": 77,
-          "percival": 93,
-          "loyal": 319,
-          "assassin": 73,
-          "morgana": 84,
-          "mordred": 78,
-          "oberon": 91
+          "merlin": 72,
+          "percival": 73,
+          "loyal": 300,
+          "assassin": 92,
+          "morgana": 82,
+          "mordred": 91,
+          "oberon": 78
         },
-        "typeB": 9192
+        "typeB": 9105
       }
     },
     {
@@ -4647,35 +4647,35 @@
       },
       "today": {
         "typeA": {
-          "n": 832,
-          "knight": 45.6,
-          "control": 47.4,
-          "diff": -1.8,
-          "low": -5.4,
-          "high": 1.7
+          "n": 843,
+          "knight": 46.5,
+          "control": 48.2,
+          "diff": -1.7,
+          "low": -4.9,
+          "high": 1.6
         },
         "seatCounts": [
-          92,
-          87,
-          81,
-          76,
+          80,
+          85,
+          94,
           79,
-          74,
-          84,
-          103,
-          69,
-          87
+          83,
+          91,
+          81,
+          79,
+          78,
+          93
         ],
         "roleCounts": {
-          "merlin": 91,
-          "percival": 77,
-          "loyal": 365,
-          "assassin": 77,
-          "morgana": 68,
-          "mordred": 74,
-          "oberon": 80
+          "merlin": 79,
+          "percival": 82,
+          "loyal": 366,
+          "assassin": 74,
+          "morgana": 79,
+          "mordred": 71,
+          "oberon": 92
         },
-        "typeB": 9029
+        "typeB": 9055
       }
     },
     {
@@ -4939,35 +4939,35 @@
       },
       "today": {
         "typeA": {
-          "n": 755,
-          "knight": 49.9,
-          "control": 48.3,
-          "diff": 1.6,
-          "low": -2,
-          "high": 5.2
+          "n": 802,
+          "knight": 45.4,
+          "control": 45.8,
+          "diff": -0.4,
+          "low": -3.8,
+          "high": 3
         },
         "seatCounts": [
           84,
-          66,
-          69,
-          72,
-          75,
-          71,
+          73,
+          79,
           89,
-          85,
-          78,
-          66
+          73,
+          69,
+          106,
+          66,
+          74,
+          89
         ],
         "roleCounts": {
-          "merlin": 65,
-          "percival": 70,
-          "loyal": 285,
-          "assassin": 77,
-          "morgana": 81,
-          "mordred": 93,
-          "oberon": 84
+          "merlin": 68,
+          "percival": 89,
+          "loyal": 324,
+          "assassin": 91,
+          "morgana": 74,
+          "mordred": 77,
+          "oberon": 79
         },
-        "typeB": 9039
+        "typeB": 9153
       }
     },
     {
@@ -5231,35 +5231,35 @@
       },
       "today": {
         "typeA": {
-          "n": 848,
-          "knight": 43.8,
-          "control": 44.5,
-          "diff": -0.7,
-          "low": -4.1,
-          "high": 2.6
+          "n": 786,
+          "knight": 46.3,
+          "control": 49.2,
+          "diff": -2.9,
+          "low": -6.6,
+          "high": 0.8
         },
         "seatCounts": [
-          97,
-          72,
+          89,
+          83,
+          79,
+          69,
+          67,
           81,
-          92,
-          76,
           82,
-          86,
-          95,
-          90,
-          77
+          88,
+          74,
+          74
         ],
         "roleCounts": {
-          "merlin": 77,
-          "percival": 92,
-          "loyal": 367,
-          "assassin": 82,
+          "merlin": 80,
+          "percival": 71,
+          "loyal": 304,
+          "assassin": 93,
           "morgana": 74,
-          "mordred": 89,
-          "oberon": 67
+          "mordred": 79,
+          "oberon": 85
         },
-        "typeB": 9198
+        "typeB": 9168
       }
     },
     {
@@ -5512,35 +5512,35 @@
       },
       "today": {
         "typeA": {
-          "n": 808,
-          "knight": 46.3,
-          "control": 45.2,
-          "diff": 1.1,
-          "low": -2.3,
-          "high": 4.5
+          "n": 863,
+          "knight": 46.9,
+          "control": 48.1,
+          "diff": -1.2,
+          "low": -4.6,
+          "high": 2.3
         },
         "seatCounts": [
-          69,
-          83,
-          91,
+          85,
+          81,
+          77,
+          97,
+          87,
+          87,
           82,
-          93,
-          89,
-          73,
-          60,
-          84,
-          84
+          86,
+          88,
+          93
         ],
         "roleCounts": {
-          "merlin": 69,
-          "percival": 76,
-          "loyal": 332,
-          "assassin": 78,
+          "merlin": 96,
+          "percival": 93,
+          "loyal": 333,
+          "assassin": 57,
           "morgana": 99,
-          "mordred": 88,
-          "oberon": 66
+          "mordred": 97,
+          "oberon": 88
         },
-        "typeB": 9193
+        "typeB": 9094
       }
     },
     {
@@ -5804,35 +5804,35 @@
       },
       "today": {
         "typeA": {
-          "n": 824,
-          "knight": 47.6,
-          "control": 48.5,
-          "diff": -1,
-          "low": -4.4,
-          "high": 2.5
+          "n": 793,
+          "knight": 49.6,
+          "control": 50.9,
+          "diff": -1.4,
+          "low": -4.9,
+          "high": 2.1
         },
         "seatCounts": [
           79,
-          88,
-          90,
-          70,
-          84,
-          84,
-          85,
           83,
+          79,
+          86,
+          79,
           77,
-          84
+          89,
+          70,
+          79,
+          72
         ],
         "roleCounts": {
-          "merlin": 84,
-          "percival": 89,
-          "loyal": 343,
-          "assassin": 74,
+          "merlin": 73,
+          "percival": 79,
+          "loyal": 295,
+          "assassin": 78,
           "morgana": 88,
-          "mordred": 70,
-          "oberon": 76
+          "mordred": 90,
+          "oberon": 90
         },
-        "typeB": 9106
+        "typeB": 9105
       }
     },
     {
@@ -6093,35 +6093,35 @@
       },
       "today": {
         "typeA": {
-          "n": 836,
-          "knight": 45.8,
-          "control": 47,
-          "diff": -1.2,
-          "low": -4.7,
-          "high": 2.3
+          "n": 880,
+          "knight": 48,
+          "control": 48.5,
+          "diff": -0.6,
+          "low": -4,
+          "high": 2.8
         },
         "seatCounts": [
-          77,
-          84,
-          86,
-          72,
-          86,
+          83,
+          93,
+          92,
+          73,
+          92,
           85,
-          84,
-          104,
-          74,
-          84
+          94,
+          95,
+          87,
+          86
         ],
         "roleCounts": {
-          "merlin": 79,
-          "percival": 76,
-          "loyal": 333,
-          "assassin": 92,
-          "morgana": 86,
-          "mordred": 82,
-          "oberon": 88
+          "merlin": 99,
+          "percival": 85,
+          "loyal": 313,
+          "assassin": 98,
+          "morgana": 100,
+          "mordred": 100,
+          "oberon": 85
         },
-        "typeB": 9194
+        "typeB": 9216
       }
     },
     {
@@ -6386,35 +6386,35 @@
       },
       "today": {
         "typeA": {
-          "n": 830,
-          "knight": 47,
-          "control": 50.8,
-          "diff": -3.9,
-          "low": -7.3,
-          "high": -0.4
+          "n": 835,
+          "knight": 45.4,
+          "control": 45.5,
+          "diff": -0.1,
+          "low": -3.6,
+          "high": 3.4
         },
         "seatCounts": [
-          88,
-          84,
-          108,
+          94,
+          80,
+          80,
+          100,
+          75,
+          74,
+          83,
           87,
-          69,
-          78,
-          81,
-          78,
-          81,
-          76
+          71,
+          91
         ],
         "roleCounts": {
-          "merlin": 89,
-          "percival": 85,
-          "loyal": 324,
-          "assassin": 103,
-          "morgana": 63,
-          "mordred": 74,
-          "oberon": 92
+          "merlin": 101,
+          "percival": 77,
+          "loyal": 329,
+          "assassin": 84,
+          "morgana": 78,
+          "mordred": 84,
+          "oberon": 82
         },
-        "typeB": 9048
+        "typeB": 8936
       }
     },
     {
@@ -6678,35 +6678,35 @@
       },
       "today": {
         "typeA": {
-          "n": 834,
-          "knight": 45.7,
-          "control": 47.4,
-          "diff": -1.7,
-          "low": -5.1,
-          "high": 1.7
+          "n": 858,
+          "knight": 45.3,
+          "control": 49.8,
+          "diff": -4.4,
+          "low": -7.8,
+          "high": -1
         },
         "seatCounts": [
-          71,
-          85,
-          88,
-          92,
-          85,
-          90,
           73,
-          96,
-          78,
-          76
+          85,
+          83,
+          81,
+          113,
+          86,
+          76,
+          92,
+          88,
+          81
         ],
         "roleCounts": {
-          "merlin": 73,
-          "percival": 71,
-          "loyal": 349,
-          "assassin": 87,
-          "morgana": 79,
-          "mordred": 81,
-          "oberon": 94
+          "merlin": 86,
+          "percival": 101,
+          "loyal": 328,
+          "assassin": 83,
+          "morgana": 101,
+          "mordred": 85,
+          "oberon": 74
         },
-        "typeB": 9077
+        "typeB": 9085
       }
     },
     {
@@ -6968,35 +6968,35 @@
       },
       "today": {
         "typeA": {
-          "n": 860,
-          "knight": 46.6,
-          "control": 48.5,
-          "diff": -1.9,
-          "low": -5.2,
-          "high": 1.4
+          "n": 787,
+          "knight": 44.7,
+          "control": 47.8,
+          "diff": -3,
+          "low": -6.6,
+          "high": 0.5
         },
         "seatCounts": [
           73,
+          79,
+          89,
+          72,
+          75,
+          78,
+          71,
           77,
-          91,
-          84,
-          93,
-          66,
-          86,
-          99,
-          88,
-          103
+          96,
+          77
         ],
         "roleCounts": {
-          "merlin": 90,
-          "percival": 81,
-          "loyal": 369,
-          "assassin": 89,
-          "morgana": 74,
-          "mordred": 74,
-          "oberon": 83
+          "merlin": 76,
+          "percival": 84,
+          "loyal": 282,
+          "assassin": 90,
+          "morgana": 85,
+          "mordred": 82,
+          "oberon": 88
         },
-        "typeB": 9020
+        "typeB": 9080
       }
     },
     {
@@ -7260,35 +7260,35 @@
       },
       "today": {
         "typeA": {
-          "n": 891,
-          "knight": 46.8,
-          "control": 48.4,
-          "diff": -1.6,
-          "low": -4.8,
-          "high": 1.7
+          "n": 831,
+          "knight": 49.3,
+          "control": 50.1,
+          "diff": -0.7,
+          "low": -4.2,
+          "high": 2.8
         },
         "seatCounts": [
-          91,
-          89,
-          95,
-          97,
-          83,
-          78,
-          92,
+          81,
+          81,
           93,
-          101,
-          72
+          110,
+          79,
+          80,
+          66,
+          92,
+          74,
+          75
         ],
         "roleCounts": {
-          "merlin": 89,
-          "percival": 86,
-          "loyal": 352,
+          "merlin": 69,
+          "percival": 76,
+          "loyal": 357,
           "assassin": 92,
-          "morgana": 86,
-          "mordred": 85,
-          "oberon": 101
+          "morgana": 82,
+          "mordred": 70,
+          "oberon": 85
         },
-        "typeB": 9032
+        "typeB": 9033
       }
     },
     {
@@ -7552,35 +7552,35 @@
       },
       "today": {
         "typeA": {
-          "n": 803,
-          "knight": 45.8,
-          "control": 45.8,
-          "diff": 0,
-          "low": -3.5,
-          "high": 3.5
+          "n": 832,
+          "knight": 48.2,
+          "control": 51.1,
+          "diff": -2.9,
+          "low": -6.2,
+          "high": 0.5
         },
         "seatCounts": [
-          82,
-          80,
-          75,
-          72,
-          78,
+          90,
           84,
-          73,
-          72,
+          97,
+          79,
           80,
-          107
+          89,
+          76,
+          79,
+          71,
+          87
         ],
         "roleCounts": {
-          "merlin": 79,
-          "percival": 83,
-          "loyal": 315,
-          "assassin": 69,
-          "morgana": 87,
-          "mordred": 96,
-          "oberon": 74
+          "merlin": 83,
+          "percival": 88,
+          "loyal": 311,
+          "assassin": 87,
+          "morgana": 90,
+          "mordred": 70,
+          "oberon": 103
         },
-        "typeB": 9023
+        "typeB": 9037
       }
     },
     {
@@ -7843,35 +7843,35 @@
       },
       "today": {
         "typeA": {
-          "n": 838,
-          "knight": 44.6,
-          "control": 47.9,
-          "diff": -3.2,
-          "low": -6.7,
-          "high": 0.2
+          "n": 824,
+          "knight": 47.1,
+          "control": 48.1,
+          "diff": -1,
+          "low": -4.3,
+          "high": 2.4
         },
         "seatCounts": [
-          92,
-          80,
-          94,
-          92,
-          65,
-          72,
-          77,
-          85,
-          89,
-          92
+          84,
+          79,
+          96,
+          84,
+          98,
+          70,
+          83,
+          71,
+          83,
+          76
         ],
         "roleCounts": {
-          "merlin": 76,
-          "percival": 106,
-          "loyal": 312,
-          "assassin": 95,
-          "morgana": 80,
-          "mordred": 86,
-          "oberon": 83
+          "merlin": 85,
+          "percival": 93,
+          "loyal": 326,
+          "assassin": 83,
+          "morgana": 81,
+          "mordred": 79,
+          "oberon": 77
         },
-        "typeB": 9117
+        "typeB": 9003
       }
     },
     {
@@ -8134,35 +8134,35 @@
       },
       "today": {
         "typeA": {
-          "n": 857,
-          "knight": 45.5,
-          "control": 48.1,
-          "diff": -2.6,
-          "low": -6.1,
-          "high": 1
+          "n": 887,
+          "knight": 46,
+          "control": 46.9,
+          "diff": -0.9,
+          "low": -4.1,
+          "high": 2.3
         },
         "seatCounts": [
-          77,
-          85,
-          84,
-          82,
-          87,
-          89,
-          88,
+          94,
+          91,
           80,
-          104,
-          81
+          87,
+          88,
+          83,
+          103,
+          91,
+          77,
+          93
         ],
         "roleCounts": {
-          "merlin": 82,
-          "percival": 81,
-          "loyal": 362,
-          "assassin": 90,
-          "morgana": 60,
-          "mordred": 91,
-          "oberon": 91
+          "merlin": 84,
+          "percival": 87,
+          "loyal": 355,
+          "assassin": 88,
+          "morgana": 103,
+          "mordred": 96,
+          "oberon": 74
         },
-        "typeB": 9176
+        "typeB": 9001
       }
     },
     {
@@ -8426,35 +8426,35 @@
       },
       "today": {
         "typeA": {
-          "n": 851,
-          "knight": 46.2,
-          "control": 50.8,
-          "diff": -4.6,
-          "low": -8.1,
-          "high": -1.1
+          "n": 840,
+          "knight": 45.1,
+          "control": 45.1,
+          "diff": 0,
+          "low": -3.3,
+          "high": 3.3
         },
         "seatCounts": [
-          97,
-          73,
           82,
-          78,
-          93,
-          100,
-          91,
-          80,
+          86,
+          67,
+          81,
+          70,
           84,
-          73
+          89,
+          91,
+          105,
+          85
         ],
         "roleCounts": {
-          "merlin": 91,
-          "percival": 74,
-          "loyal": 351,
-          "assassin": 75,
-          "morgana": 80,
-          "mordred": 88,
-          "oberon": 92
+          "merlin": 72,
+          "percival": 79,
+          "loyal": 359,
+          "assassin": 78,
+          "morgana": 91,
+          "mordred": 79,
+          "oberon": 82
         },
-        "typeB": 9079
+        "typeB": 9135
       }
     },
     {
@@ -8718,35 +8718,35 @@
       },
       "today": {
         "typeA": {
-          "n": 784,
-          "knight": 42.6,
-          "control": 46.7,
-          "diff": -4.1,
-          "low": -7.7,
-          "high": -0.5
+          "n": 839,
+          "knight": 44.7,
+          "control": 44.8,
+          "diff": -0.1,
+          "low": -3.4,
+          "high": 3.2
         },
         "seatCounts": [
-          71,
+          76,
+          95,
+          81,
+          91,
           84,
-          68,
-          75,
-          77,
-          82,
-          84,
-          94,
-          77,
-          72
+          83,
+          85,
+          97,
+          73,
+          74
         ],
         "roleCounts": {
-          "merlin": 88,
-          "percival": 81,
-          "loyal": 303,
-          "assassin": 76,
-          "morgana": 76,
-          "mordred": 71,
-          "oberon": 89
+          "merlin": 82,
+          "percival": 87,
+          "loyal": 339,
+          "assassin": 81,
+          "morgana": 80,
+          "mordred": 88,
+          "oberon": 82
         },
-        "typeB": 9088
+        "typeB": 9175
       }
     },
     {
@@ -9009,35 +9009,35 @@
       },
       "today": {
         "typeA": {
-          "n": 820,
-          "knight": 44.4,
-          "control": 48,
+          "n": 816,
+          "knight": 45,
+          "control": 48.7,
           "diff": -3.7,
           "low": -7.2,
-          "high": -0.1
+          "high": -0.2
         },
         "seatCounts": [
-          89,
-          92,
-          64,
-          83,
-          89,
-          87,
-          77,
-          80,
+          74,
+          96,
+          76,
+          57,
+          72,
+          90,
+          93,
           78,
-          81
+          89,
+          91
         ],
         "roleCounts": {
-          "merlin": 79,
-          "percival": 71,
-          "loyal": 322,
-          "assassin": 70,
-          "morgana": 94,
-          "mordred": 102,
-          "oberon": 82
+          "merlin": 93,
+          "percival": 72,
+          "loyal": 330,
+          "assassin": 72,
+          "morgana": 76,
+          "mordred": 97,
+          "oberon": 76
         },
-        "typeB": 9104
+        "typeB": 9086
       }
     },
     {
@@ -9255,35 +9255,35 @@
       },
       "today": {
         "typeA": {
-          "n": 809,
-          "knight": 45.4,
-          "control": 46.2,
-          "diff": -0.9,
-          "low": -2.4,
+          "n": 793,
+          "knight": 45.6,
+          "control": 46.7,
+          "diff": -1,
+          "low": -2.6,
           "high": 0.6
         },
         "seatCounts": [
-          77,
-          96,
-          71,
-          68,
-          87,
-          87,
-          86,
-          77,
           79,
-          81
+          73,
+          87,
+          56,
+          87,
+          82,
+          101,
+          72,
+          72,
+          84
         ],
         "roleCounts": {
-          "merlin": 85,
-          "percival": 89,
-          "loyal": 319,
-          "assassin": 74,
-          "morgana": 89,
-          "mordred": 79,
-          "oberon": 74
+          "merlin": 68,
+          "percival": 78,
+          "loyal": 341,
+          "assassin": 87,
+          "morgana": 69,
+          "mordred": 71,
+          "oberon": 79
         },
-        "typeB": 9002
+        "typeB": 9144
       }
     },
     {
@@ -9599,35 +9599,35 @@
       },
       "today": {
         "typeA": {
-          "n": 812,
-          "knight": 46.1,
-          "control": 47.7,
-          "diff": -1.6,
-          "low": -4.5,
-          "high": 1.3
+          "n": 864,
+          "knight": 45.7,
+          "control": 46.6,
+          "diff": -0.9,
+          "low": -3.9,
+          "high": 2.1
         },
         "seatCounts": [
-          78,
-          82,
+          83,
           86,
-          72,
-          77,
+          81,
+          99,
+          107,
           88,
-          87,
-          86,
-          86,
-          70
+          72,
+          85,
+          81,
+          82
         ],
         "roleCounts": {
-          "merlin": 79,
-          "percival": 90,
-          "loyal": 301,
-          "assassin": 99,
-          "morgana": 95,
-          "mordred": 66,
-          "oberon": 82
+          "merlin": 87,
+          "percival": 68,
+          "loyal": 378,
+          "assassin": 78,
+          "morgana": 87,
+          "mordred": 87,
+          "oberon": 79
         },
-        "typeB": 9032
+        "typeB": 9088
       }
     }
   ],
@@ -9810,7 +9810,7 @@
     "mode": "lean",
     "engineHash": "45e319631730",
     "reference": {
-      "games": 40000,
+      "games": 120000,
       "total": 151200
     },
     "sweep": {
@@ -9830,127 +9830,116 @@
       "fullDay": 151200,
       "pct": 19.8
     },
-    "remainingGames": 111200
+    "remainingGames": 31200
   },
   "allKnights": {
-    "date": "2026-12-25",
+    "date": "2026-12-26",
     "games": 30000,
     "rows": [
       {
         "rank": 1,
-        "id": "knight-146b7e9a-01",
-        "name": "AI騎士_海月",
-        "n": 9029,
-        "winRate": 46.8,
-        "expected": 46.1,
-        "diff": 0.7,
-        "low": -0.3,
-        "high": 1.6
+        "id": "knight-04160113-01",
+        "name": "AI騎士_豬羊",
+        "n": 9033,
+        "winRate": 48,
+        "expected": 46.5,
+        "diff": 1.4,
+        "low": 0.5,
+        "high": 2.4
       },
       {
         "rank": 2,
-        "id": "knight-dean-01",
-        "name": "AI騎士_Dean",
-        "n": 9090,
-        "winRate": 47.3,
-        "expected": 46.6,
-        "diff": 0.7,
-        "low": -0.3,
-        "high": 1.6
+        "id": "knight-ed-01",
+        "name": "AI騎士_ED",
+        "n": 8936,
+        "winRate": 47.1,
+        "expected": 46.3,
+        "diff": 0.9,
+        "low": -0.1,
+        "high": 1.8
       },
       {
         "rank": 3,
-        "id": "knight-2ee2cbf1-01",
-        "name": "AI騎士_午夜",
-        "n": 9016,
+        "id": "knight-3f557abd-01",
+        "name": "AI騎士_發達",
+        "n": 9094,
         "winRate": 46.7,
-        "expected": 46.1,
+        "expected": 46,
         "diff": 0.7,
+        "low": -0.2,
+        "high": 1.7
+      },
+      {
+        "rank": 4,
+        "id": "knight-e59066bf-01",
+        "name": "AI騎士_池",
+        "n": 9144,
+        "winRate": 46.5,
+        "expected": 45.9,
+        "diff": 0.6,
         "low": -0.3,
         "high": 1.6
       },
       {
-        "rank": 4,
-        "id": "knight-93eabbbc-01",
-        "name": "AI騎士_爾勵",
-        "n": 9006,
+        "rank": 5,
+        "id": "example-aggressive-red",
+        "name": "激進派紅方",
+        "n": 9144,
         "winRate": 46.8,
         "expected": 46.3,
-        "diff": 0.6,
-        "low": -0.4,
-        "high": 1.5
-      },
-      {
-        "rank": 5,
-        "id": "knight-e59066bf-01",
-        "name": "AI騎士_池",
-        "n": 9069,
-        "winRate": 46.6,
-        "expected": 46.1,
         "diff": 0.5,
-        "low": -0.4,
-        "high": 1.5
+        "low": -0.5,
+        "high": 1.4
       },
       {
         "rank": 6,
-        "id": "example-cautious-blue",
-        "name": "保守藍方",
-        "n": 8974,
-        "winRate": 46.5,
-        "expected": 46,
-        "diff": 0.5,
+        "id": "knight-d2c4009b-01",
+        "name": "AI騎士_大星",
+        "n": 9135,
+        "winRate": 46.6,
+        "expected": 46.2,
+        "diff": 0.4,
         "low": -0.5,
         "high": 1.4
       },
       {
         "rank": 7,
-        "id": "knight-885468a3-01",
-        "name": "AI騎士_藿藿",
-        "n": 9032,
-        "winRate": 46.8,
-        "expected": 46.3,
+        "id": "knight-56320d35-01",
+        "name": "AI騎士_軒",
+        "n": 9105,
+        "winRate": 46.9,
+        "expected": 46.6,
         "diff": 0.4,
-        "low": -0.5,
-        "high": 1.4
+        "low": -0.6,
+        "high": 1.3
       },
       {
         "rank": 8,
-        "id": "example-aggressive-red",
-        "name": "激進派紅方",
-        "n": 9002,
-        "winRate": 46.7,
-        "expected": 46.3,
+        "id": "knight-146b7e9a-01",
+        "name": "AI騎士_海月",
+        "n": 9055,
+        "winRate": 46.1,
+        "expected": 45.7,
         "diff": 0.4,
-        "low": -0.5,
-        "high": 1.4
+        "low": -0.6,
+        "high": 1.3
       },
       {
         "rank": 9,
-        "id": "knight-3cc9e075-01",
-        "name": "AI騎士_雪怪",
-        "n": 9104,
-        "winRate": 46.7,
+        "id": "knight-c5-01",
+        "name": "AI騎士_C5",
+        "n": 8970,
+        "winRate": 46.6,
         "expected": 46.3,
-        "diff": 0.4,
-        "low": -0.5,
-        "high": 1.4
-      },
-      {
-        "rank": 10,
-        "id": "knight-239ef7f4-01",
-        "name": "AI騎士_黃某人",
-        "n": 9088,
-        "winRate": 46.9,
-        "expected": 46.6,
         "diff": 0.3,
         "low": -0.6,
         "high": 1.3
       },
       {
-        "rank": 11,
-        "id": "knight-ed-01",
-        "name": "AI騎士_ED",
-        "n": 9048,
+        "rank": 10,
+        "id": "knight-dal-01",
+        "name": "AI騎士_Dal",
+        "n": 9110,
         "winRate": 46.5,
         "expected": 46.2,
         "diff": 0.3,
@@ -9958,68 +9947,79 @@
         "high": 1.2
       },
       {
-        "rank": 12,
-        "id": "knight-dal-01",
-        "name": "AI騎士_Dal",
-        "n": 9180,
-        "winRate": 46.6,
-        "expected": 46.4,
-        "diff": 0.2,
+        "rank": 11,
+        "id": "knight-joy-01",
+        "name": "AI騎士_JOY",
+        "n": 8955,
+        "winRate": 46.3,
+        "expected": 46,
+        "diff": 0.3,
         "low": -0.7,
+        "high": 1.2
+      },
+      {
+        "rank": 12,
+        "id": "example-cautious-blue",
+        "name": "保守藍方",
+        "n": 9037,
+        "winRate": 46.2,
+        "expected": 46.1,
+        "diff": 0.1,
+        "low": -0.8,
         "high": 1.1
       },
       {
         "rank": 13,
-        "id": "knight-c5d06842-01",
-        "name": "AI騎士_黑羊",
-        "n": 9194,
-        "winRate": 46.5,
-        "expected": 46.3,
-        "diff": 0.2,
-        "low": -0.7,
+        "id": "knight-dean-01",
+        "name": "AI騎士_Dean",
+        "n": 9083,
+        "winRate": 46.7,
+        "expected": 46.5,
+        "diff": 0.1,
+        "low": -0.8,
         "high": 1.1
       },
       {
         "rank": 14,
-        "id": "knight-emma-01",
-        "name": "AI騎士_Emma",
-        "n": 9158,
+        "id": "knight-kevin-01",
+        "name": "AI騎士_kevin",
+        "n": 9089,
         "winRate": 46.3,
         "expected": 46.2,
-        "diff": 0.2,
+        "diff": 0.1,
         "low": -0.8,
         "high": 1.1
       },
       {
         "rank": 15,
-        "id": "knight-lori-01",
-        "name": "AI騎士_Lori",
-        "n": 9117,
-        "winRate": 46.5,
-        "expected": 46.4,
+        "id": "knight-d7b16610-01",
+        "name": "AI騎士_尼克",
+        "n": 9085,
+        "winRate": 46.4,
+        "expected": 46.3,
         "diff": 0.1,
-        "low": -0.8,
-        "high": 1.1
+        "low": -0.9,
+        "high": 1
       },
       {
         "rank": 16,
-        "id": "knight-c583dbb3-01",
-        "name": "AI騎士_很乖",
-        "n": 9023,
-        "winRate": 46.3,
-        "expected": 46.2,
+        "id": "knight-liang-01",
+        "name": "AI騎士_Liang",
+        "n": 9153,
+        "winRate": 46.9,
+        "expected": 46.8,
         "diff": 0.1,
-        "low": -0.8,
-        "high": 1.1
+        "low": -0.9,
+        "high": 1
       },
       {
         "rank": 17,
-        "id": "knight-3f557abd-01",
-        "name": "AI騎士_發達",
-        "n": 9193,
+        "id": "knight-vash-01",
+        "name": "AI騎士_Vash",
+        "n": 9164,
         "winRate": 46.2,
-        "expected": 46.2,
-        "diff": 0.1,
+        "expected": 46.1,
+        "diff": 0,
         "low": -0.9,
         "high": 1
       },
@@ -10027,98 +10027,98 @@
         "rank": 18,
         "id": "knight-hao-01",
         "name": "AI騎士_HAO",
-        "n": 9198,
-        "winRate": 46,
-        "expected": 46,
-        "diff": 0.1,
-        "low": -0.9,
-        "high": 1
-      },
-      {
-        "rank": 19,
-        "id": "knight-c5-01",
-        "name": "AI騎士_C5",
-        "n": 9131,
+        "n": 9168,
         "winRate": 46.1,
         "expected": 46.1,
         "diff": 0,
         "low": -0.9,
-        "high": 1
+        "high": 0.9
+      },
+      {
+        "rank": 19,
+        "id": "knight-e963f525-01",
+        "name": "AI騎士_豬豬",
+        "n": 9145,
+        "winRate": 45.6,
+        "expected": 45.6,
+        "diff": 0,
+        "low": -1,
+        "high": 0.9
       },
       {
         "rank": 20,
-        "id": "knight-c2312439-01",
-        "name": "AI騎士_轆",
-        "n": 9116,
-        "winRate": 45.9,
-        "expected": 45.9,
+        "id": "knight-ten-01",
+        "name": "AI騎士_TEN",
+        "n": 9080,
+        "winRate": 46.2,
+        "expected": 46.3,
         "diff": -0.1,
         "low": -1,
         "high": 0.9
       },
       {
         "rank": 21,
-        "id": "knight-joy-01",
-        "name": "AI騎士_JOY",
-        "n": 9084,
-        "winRate": 46.3,
-        "expected": 46.4,
-        "diff": -0.1,
-        "low": -1,
-        "high": 0.9
-      },
-      {
-        "rank": 22,
-        "id": "knight-5b01f1bd-01",
-        "name": "AI騎士_洋蔥",
-        "n": 9176,
-        "winRate": 46.3,
-        "expected": 46.4,
-        "diff": -0.1,
-        "low": -1,
-        "high": 0.9
-      },
-      {
-        "rank": 23,
-        "id": "knight-ten-01",
-        "name": "AI騎士_TEN",
-        "n": 9020,
-        "winRate": 46,
-        "expected": 46.1,
+        "id": "knight-885468a3-01",
+        "name": "AI騎士_藿藿",
+        "n": 9088,
+        "winRate": 46.2,
+        "expected": 46.3,
         "diff": -0.2,
         "low": -1.1,
         "high": 0.8
       },
       {
-        "rank": 24,
-        "id": "knight-d2c4009b-01",
-        "name": "AI騎士_大星",
-        "n": 9079,
-        "winRate": 45.7,
-        "expected": 46.1,
-        "diff": -0.4,
+        "rank": 22,
+        "id": "knight-5b01f1bd-01",
+        "name": "AI騎士_洋蔥",
+        "n": 9001,
+        "winRate": 46.1,
+        "expected": 46.4,
+        "diff": -0.3,
+        "low": -1.2,
+        "high": 0.7
+      },
+      {
+        "rank": 23,
+        "id": "knight-239ef7f4-01",
+        "name": "AI騎士_黃某人",
+        "n": 9175,
+        "winRate": 45.9,
+        "expected": 46.2,
+        "diff": -0.3,
         "low": -1.3,
         "high": 0.6
+      },
+      {
+        "rank": 24,
+        "id": "knight-c2312439-01",
+        "name": "AI騎士_轆",
+        "n": 9090,
+        "winRate": 45.9,
+        "expected": 46.3,
+        "diff": -0.4,
+        "low": -1.3,
+        "high": 0.5
       },
       {
         "rank": 25,
-        "id": "knight-sin-01",
-        "name": "AI騎士_Sin",
-        "n": 9104,
-        "winRate": 45.7,
-        "expected": 46.1,
+        "id": "knight-3cc9e075-01",
+        "name": "AI騎士_雪怪",
+        "n": 9063,
+        "winRate": 46,
+        "expected": 46.5,
         "diff": -0.4,
-        "low": -1.3,
-        "high": 0.6
+        "low": -1.4,
+        "high": 0.5
       },
       {
         "rank": 26,
-        "id": "knight-d7b16610-01",
-        "name": "AI騎士_尼克",
-        "n": 9077,
-        "winRate": 46,
-        "expected": 46.4,
-        "diff": -0.4,
+        "id": "knight-93eabbbc-01",
+        "name": "AI騎士_爾勵",
+        "n": 9328,
+        "winRate": 45.8,
+        "expected": 46.3,
+        "diff": -0.5,
         "low": -1.4,
         "high": 0.5
       },
@@ -10126,75 +10126,75 @@
         "rank": 27,
         "id": "knight-5843615b-01",
         "name": "AI騎士_菜",
-        "n": 9192,
-        "winRate": 45.6,
-        "expected": 46.1,
+        "n": 9105,
+        "winRate": 45.8,
+        "expected": 46.3,
         "diff": -0.5,
         "low": -1.4,
         "high": 0.5
       },
       {
         "rank": 28,
-        "id": "knight-04160113-01",
-        "name": "AI騎士_豬羊",
-        "n": 9032,
-        "winRate": 45.9,
-        "expected": 46.4,
+        "id": "knight-lori-01",
+        "name": "AI騎士_Lori",
+        "n": 9003,
+        "winRate": 45.7,
+        "expected": 46.2,
         "diff": -0.5,
         "low": -1.4,
-        "high": 0.4
+        "high": 0.5
       },
       {
         "rank": 29,
-        "id": "knight-kevin-01",
-        "name": "AI騎士_kevin",
-        "n": 9092,
-        "winRate": 45.1,
-        "expected": 45.8,
-        "diff": -0.7,
-        "low": -1.7,
-        "high": 0.2
+        "id": "knight-sin-01",
+        "name": "AI騎士_Sin",
+        "n": 9086,
+        "winRate": 45.8,
+        "expected": 46.3,
+        "diff": -0.5,
+        "low": -1.5,
+        "high": 0.4
       },
       {
         "rank": 30,
-        "id": "knight-vash-01",
-        "name": "AI騎士_Vash",
-        "n": 9055,
-        "winRate": 45.2,
-        "expected": 45.9,
-        "diff": -0.7,
-        "low": -1.7,
-        "high": 0.2
+        "id": "knight-emma-01",
+        "name": "AI騎士_Emma",
+        "n": 9134,
+        "winRate": 45.3,
+        "expected": 46,
+        "diff": -0.6,
+        "low": -1.6,
+        "high": 0.3
       },
       {
         "rank": 31,
-        "id": "knight-liang-01",
-        "name": "AI騎士_Liang",
-        "n": 9039,
-        "winRate": 45.5,
+        "id": "knight-c5d06842-01",
+        "name": "AI騎士_黑羊",
+        "n": 9216,
+        "winRate": 45.6,
         "expected": 46.2,
         "diff": -0.7,
-        "low": -1.7,
-        "high": 0.2
+        "low": -1.6,
+        "high": 0.3
       },
       {
         "rank": 32,
-        "id": "knight-56320d35-01",
-        "name": "AI騎士_軒",
-        "n": 9106,
-        "winRate": 45.6,
-        "expected": 46.3,
-        "diff": -0.7,
+        "id": "knight-2ee2cbf1-01",
+        "name": "AI騎士_午夜",
+        "n": 8989,
+        "winRate": 45.7,
+        "expected": 46.4,
+        "diff": -0.8,
         "low": -1.7,
         "high": 0.2
       },
       {
         "rank": 33,
-        "id": "knight-e963f525-01",
-        "name": "AI騎士_豬豬",
-        "n": 9176,
-        "winRate": 45.1,
-        "expected": 46.1,
+        "id": "knight-c583dbb3-01",
+        "name": "AI騎士_很乖",
+        "n": 9037,
+        "winRate": 45.4,
+        "expected": 46.4,
         "diff": -1,
         "low": -1.9,
         "high": 0
@@ -10202,15 +10202,15 @@
     ]
   },
   "daily": {
-    "date": "2026-12-25",
+    "date": "2026-12-26",
     "kind": "daily",
-    "gamesToday": 1879997,
-    "runsToday": 24,
-    "gamesTotal": 21518725,
+    "gamesToday": 139997,
+    "runsToday": 1,
+    "gamesTotal": 21658722,
     "shards": 8,
     "missingGames": 0,
-    "gamesPerSecPerRunner": 3.64,
-    "slowestShardSec": 8008.8
+    "gamesPerSecPerRunner": 3.37,
+    "slowestShardSec": 7684.9
   },
   "trend": {
     "dates": [
@@ -10242,7 +10242,8 @@
       "2026-12-22",
       "2026-12-23",
       "2026-12-24",
-      "2026-12-25"
+      "2026-12-25",
+      "2026-12-26"
     ],
     "ratings": {
       "knight-e59066bf-01": [
@@ -10274,9 +10275,11 @@
         1485,
         1500,
         1500,
+        1507,
         1507
       ],
       "baike": [
+        1500,
         1500,
         1500,
         1500,
@@ -10336,6 +10339,7 @@
         1496,
         1496,
         1502,
+        1500,
         1500
       ],
       "knight-2ee2cbf1-01": [
@@ -10367,6 +10371,7 @@
         1473,
         1464,
         1472,
+        1495,
         1495
       ],
       "knight-joy-01": [
@@ -10398,6 +10403,7 @@
         1494,
         1500,
         1500,
+        1494,
         1494
       ],
       "knight-dean-01": [
@@ -10429,6 +10435,7 @@
         1456,
         1500,
         1500,
+        1490,
         1490
       ],
       "knight-kevin-01": [
@@ -10460,6 +10467,7 @@
         1487,
         1500,
         1500,
+        1489,
         1489
       ],
       "knight-c2312439-01": [
@@ -10491,6 +10499,7 @@
         1467,
         1500,
         1500,
+        1487,
         1487
       ],
       "knight-dal-01": [
@@ -10522,6 +10531,7 @@
         1474,
         1500,
         1500,
+        1484,
         1484
       ],
       "knight-c5-01": [
@@ -10553,6 +10563,7 @@
         1470,
         1500,
         1500,
+        1482,
         1482
       ],
       "knight-93eabbbc-01": [
@@ -10584,6 +10595,7 @@
         1459,
         1500,
         1500,
+        1479,
         1479
       ],
       "knight-emma-01": [
@@ -10615,6 +10627,7 @@
         1466,
         1500,
         1500,
+        1478,
         1478
       ],
       "knight-e963f525-01": [
@@ -10646,6 +10659,7 @@
         1458,
         1500,
         1500,
+        1478,
         1478
       ],
       "knight-3cc9e075-01": [
@@ -10677,6 +10691,7 @@
         1479,
         1473,
         1479,
+        1477,
         1477
       ],
       "knight-vash-01": [
@@ -10708,6 +10723,7 @@
         1464,
         1500,
         1500,
+        1477,
         1477
       ],
       "knight-5843615b-01": [
@@ -10739,6 +10755,7 @@
         1453,
         1500,
         1500,
+        1476,
         1476
       ],
       "knight-146b7e9a-01": [
@@ -10770,6 +10787,7 @@
         1476,
         1467,
         1479,
+        1476,
         1476
       ],
       "knight-liang-01": [
@@ -10801,6 +10819,7 @@
         1462,
         1500,
         1500,
+        1474,
         1474
       ],
       "knight-hao-01": [
@@ -10832,6 +10851,7 @@
         1452,
         1500,
         1500,
+        1472,
         1472
       ],
       "knight-3f557abd-01": [
@@ -10863,6 +10883,7 @@
         1461,
         1500,
         1500,
+        1471,
         1471
       ],
       "knight-56320d35-01": [
@@ -10894,6 +10915,7 @@
         1462,
         1500,
         1500,
+        1471,
         1471
       ],
       "knight-c5d06842-01": [
@@ -10925,6 +10947,7 @@
         1451,
         1500,
         1500,
+        1470,
         1470
       ],
       "knight-ed-01": [
@@ -10956,6 +10979,7 @@
         1472,
         1500,
         1500,
+        1469,
         1469
       ],
       "knight-d7b16610-01": [
@@ -10987,6 +11011,7 @@
         1461,
         1500,
         1500,
+        1469,
         1469
       ],
       "knight-ten-01": [
@@ -11018,6 +11043,7 @@
         1456,
         1500,
         1500,
+        1469,
         1469
       ],
       "knight-04160113-01": [
@@ -11049,6 +11075,7 @@
         1475,
         1449,
         1450,
+        1468,
         1468
       ],
       "knight-c583dbb3-01": [
@@ -11080,6 +11107,7 @@
         1455,
         1500,
         1500,
+        1466,
         1466
       ],
       "knight-lori-01": [
@@ -11111,6 +11139,7 @@
         1446,
         1500,
         1500,
+        1466,
         1466
       ],
       "knight-5b01f1bd-01": [
@@ -11142,6 +11171,7 @@
         1455,
         1500,
         1500,
+        1464,
         1464
       ],
       "knight-d2c4009b-01": [
@@ -11173,6 +11203,7 @@
         1440,
         1500,
         1500,
+        1462,
         1462
       ],
       "knight-239ef7f4-01": [
@@ -11204,6 +11235,7 @@
         1439,
         1428,
         1439,
+        1459,
         1459
       ],
       "knight-sin-01": [
@@ -11235,6 +11267,7 @@
         1436,
         1500,
         1500,
+        1458,
         1458
       ],
       "example-aggressive-red": [
@@ -11266,6 +11299,7 @@
         1479,
         1470,
         1471,
+        1452,
         1452
       ],
       "knight-885468a3-01": [
@@ -11297,6 +11331,7 @@
         1421,
         1500,
         1500,
+        1433,
         1433
       ]
     }
