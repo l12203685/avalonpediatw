@@ -9,6 +9,9 @@ import { surelyPasses } from './IronGate';
 import { dropsProven, keepProvenSwap } from './KeepProven';
 import { seatId, seatOfId } from './benchmark/replayObservation';
 import { withSeededRandom } from './benchmark/agreement';
+import { checkDecision } from './invariants/checks';
+import { Ledger } from './invariants/ledger';
+import { setGatedThumb83InvariantTuning } from './Round83';
 import { replayRule } from './explain';
 import { overridesForTable } from './humanProfile';
 import { buildScenario, observationOf, seatChar, type ScenarioFixture } from './scenarios/scenarioSuite';
@@ -119,4 +122,38 @@ describe('挑哪一支、什麼時候不管', () => {
     expect(parseTuningFlag('keepProvenTeam=1')).toEqual({ keepProvenTeam: 1 });
     for (const bad of ['2', '-1', 'x']) expect(() => parseTuningFlag(`keepProvenTeam=${bad}`)).toThrow();
   });
+});
+
+describe('第 4 局（要兩張失敗）：梅林換過去的隊守 INV-M1', () => {
+  // 證明最多一個紅的隊有很多支，有些帶著他看得到的紅。
+  const SPOT = (): PlayerObservation => spot('318769', '147, 259, 389, 470, 459, ooo, 1670, 2790, 4589, 4589 3+, 1670, ooxx, 0>5 o, 1459, 4590 0- 2+, 3459, 3459, 4589, ooox, 5>4 o, 25690 250-, 25790 50-, 25890 20-', '9');
+  const breaks = (o: PlayerObservation, t: readonly string[], tuning: AgentTuning): number => {
+    setGatedThumb83InvariantTuning(tuning);
+    const L = new Ledger();
+    checkDecision({ kind: 'team_select', obs: o, action: { type: 'team_select', teamIds: [...t] } }, L);
+    setGatedThumb83InvariantTuning(null);
+    return L.tallies.get('INV-M1')?.violations ?? 0;
+  };
+
+  it('不管手上是哪一支、忠臣會派哪一支，換過去的都不違反', () => {
+    const o = SPOT();
+    const seat = o.allPlayerIds.filter((x) => x !== o.myPlayerId);
+    const go = (rest: string[], n: number): string[][] => (n === 0 ? [[]] : rest.flatMap((x, i) => go(rest.slice(i + 1), n - 1).map((r) => [x, ...r])));
+    const all = go(seat, 4).map((t) => [o.myPlayerId, ...t]);
+    for (const [n, tuning] of Object.entries(TABLES)) {
+      const risky = all.filter((t) => surelyPasses(o, t) && breaks(o, t, tuning) > 0);
+      expect(risky.length, n).toBeGreaterThan(0);
+      let swapped = 0;
+      for (const t of all.filter((x) => !surelyPasses(o, x))) {
+        for (const loyal of [null, risky[0]]) {
+          const to = keepProvenSwap(tuning, o, t, () => loyal);
+          if (!to) continue;
+          swapped++;
+          expect(surelyPasses(o, to), n).toBe(true);
+          expect(breaks(o, to, tuning), `${n} ${digits(to)}`).toBe(0);
+        }
+      }
+      expect(swapped, n).toBeGreaterThan(0);
+    }
+  }, SLOW);
 });

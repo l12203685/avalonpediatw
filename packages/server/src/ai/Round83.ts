@@ -29,7 +29,7 @@ import { AVALON_CONFIG } from '@avalon/shared';
 import type { AgentTuning } from './AgentTuning';
 import type { PlayerObservation } from './types';
 import { bayesOptionsOf, bayesRedShare, bayesTeamRedsBelow, type BayesOptions } from './belief/BayesBelief';
-import { merlinPublicScoring } from './MerlinLoyalStyle';
+import { merlinPublicScoring, merlinReuseProposal } from './MerlinLoyalStyle';
 import { loyalFree80Set } from './Round80';
 
 /** (a) 的預設門檻：「出了一張失敗之後好人還拿得到三次成功」的機率（真人局校準，第 83 回合第 1 節）。 */
@@ -253,6 +253,11 @@ export function gatedThumb83Exempt(tuning: Readonly<AgentTuning>, obs: PlayerObs
   if (team.filter((id) => seen.has(id)).length !== 1) return false;
   const ev = gatedThumb83Eval(tuning, obs, team);
   return ev !== null && gatedThumb83Passes(ev, gatedThumb83Config(tuning));
+}
+
+/** 梅林第 3 局起派這一隊守不守 INV-M1：沒帶看得到的紅，或是登記的例外（照派成功的隊、第 83 回合的把關）。 */
+export function merlinTeamKeepsM1(tuning: Readonly<AgentTuning>, obs: PlayerObservation, team: readonly string[]): boolean {
+  return !team.some((id) => obs.knownEvils.includes(id)) || merlinReuseProposal(obs, team) || gatedThumb83Exempt(tuning, obs, team);
 }
 
 /** 不變量量具（`invariantHarness.ts`）設定這一次跑的開關，`checks.ts` 用它判斷登記的例外；沒設定 = 沒有例外。 */
