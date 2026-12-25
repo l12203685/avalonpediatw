@@ -16,6 +16,7 @@ import { VIDEO_BY_ROLE } from '../data/roleVideos';
 import { WIKI_SECTION_ALIASES, resolveWikiRedirect } from '../data/wikiRedirects';
 import RoleStatsCard from './RoleStatsCard';
 import RoleVideoCard from './RoleVideoCard';
+import KeepReadingPlace from './KeepReadingPlace';
 import WikiMindMap from './wikiMap/WikiMindMap';
 import WikiConceptCards, { ConceptSectionChip, useConceptCards } from './WikiConceptCards';
 import { conceptsBySection } from '../utils/conceptLinks';
@@ -472,14 +473,14 @@ export default function WikiContent({ selectedCategory, onPublishedCountChange }
 
   // Opening a linked article starts it from the top; a link with a section (#wiki=<id>&sec=…, or an old merged-away id)
   // scrolls to that heading once the article has rendered. The article or the section can change again later (the API's
-  // text, the zh-CN table): a reader who has scrolled by then stays where they are, until the next link.
+  // text, the zh-CN table): a reader who has scrolled by then keeps their place (KeepReadingPlace), until the next link.
   const modalRef = useRef<HTMLDivElement>(null);
   const readerScrolled = useRef(false);
   const openNonce = openWiki?.nonce;
   useEffect(() => {
     readerScrolled.current = false;
     const box = modalRef.current;
-    if (!box) return;
+    if (!box || !selectedArticle?.id) return; // closing: the window is still there during its exit animation
     return watchReaderScroll(box, () => { readerScrolled.current = true; });
   }, [selectedArticle?.id, openNonce]);
   useEffect(() => {
@@ -727,6 +728,12 @@ export default function WikiContent({ selectedCategory, onPublishedCountChange }
               onClick={(e) => e.stopPropagation()}
               className="bg-avalon-card border border-yellow-500 rounded-lg max-w-[42rem] w-full max-h-[90vh] overflow-y-auto my-auto"
             >
+              <KeepReadingPlace
+                box={modalRef}
+                readerScrolled={readerScrolled}
+                link={`${selectedArticle.id} ${openNonce}`}
+                content={[selectedMarkup, articleComponents]}
+              />
               {/* Header (sticky) */}
               <div data-wiki-modal-header className="sticky top-0 z-10 flex items-start justify-between px-4 py-3 md:px-6 bg-avalon-card border-b border-gray-700">
                 <h2 className="text-base md:text-lg font-bold text-white flex-1 pr-3 leading-snug">{displayWikiText(selectedArticle.title)}</h2>

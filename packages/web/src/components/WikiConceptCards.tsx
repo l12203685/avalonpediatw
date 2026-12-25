@@ -35,6 +35,7 @@ export function ConceptSectionChip({ cards }: { cards: readonly ConceptCard[] })
   return (
     <button
       type="button"
+      data-wiki-jump
       onClick={() => document.getElementById(articleConceptAnchorId(cards[0].id))?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
       className="ml-2 inline-flex items-center gap-0.5 align-middle rounded-full border border-yellow-500/40 bg-yellow-500/10 px-1.5 py-px text-[10px] font-normal leading-4 text-yellow-300 hover:bg-yellow-500/20"
       aria-label={`本節有 ${cards.length} 張觀念卡`}

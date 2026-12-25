@@ -1,14 +1,21 @@
 /** 百科章節連結的捲動（src/utils/sectionScroll.ts）：假的文章視窗，照瀏覽器的規則量位置，不需要瀏覽器。 */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { scrollToSection, watchReaderScroll } from '../src/utils/sectionScroll.ts';
+import { captureReadingPlace, scrollToSection, watchReaderScroll } from '../src/utils/sectionScroll.ts';
+
+/** An EventTarget that can also be handed an event with a chosen target. */
+class Target extends EventTarget {
+  listeners = new Map();
+  addEventListener(type, fn, options) { super.addEventListener(type, fn, options); this.listeners.set(type, fn); }
+  press(e) { this.listeners.get(e.type)(e); }
+}
 
 const BOX_TOP = 36;
 const HEADER = 52;
 
 /** An article window with headings at the given offsets; a replaced (detached) heading measures 0, as in a browser. */
 function articleWindow(headings) {
-  const box = new EventTarget();
+  const box = new Target();
   let shown = [];
   const render = (next) => {
     for (const h of shown) h.attached = false;
@@ -19,7 +26,7 @@ function articleWindow(headings) {
     });
   };
   Object.assign(box, {
-    ownerDocument: new EventTarget(),
+    ownerDocument: new Target(),
     scrollTop: 0,
     offsetWidth: 600,
     clientWidth: 585,
@@ -106,7 +113,91 @@ test('算讀者捲動的：滾輪、觸控、捲動鍵、拖捲軸；點文字�
     () => page.dispatchEvent(event('keydown', { key: 'PageDown' })),
   ];
   hand.forEach((act, i) => { act(); assert.equal(count, i + 1); });
+  // 輸入框裡的方向鍵和空白鍵是在打字；網頁本身的才是捲動
+  const key = (k, editable) => ({ type: 'keydown', key: k, target: { closest: () => (editable ? {} : null) } });
+  for (const k of ['ArrowUp', 'ArrowDown', ' ']) {
+    page.press(key(k, true));
+    assert.equal(count, hand.length, `輸入框 ${k}`);
+  }
+  for (const k of ['ArrowUp', 'ArrowDown', ' ']) page.press(key(k, false));
+  assert.equal(count, hand.length + 3);
+  // 標題旁的觀念卡按鈕自己會捲動視窗；別的按鈕不會
+  box.press({ type: 'click', target: { closest: () => null } });
+  assert.equal(count, hand.length + 3);
+  box.press({ type: 'click', target: { closest: (s) => (s === '[data-wiki-jump]' ? {} : null) } });
+  assert.equal(count, hand.length + 4);
+  count = hand.length;
   detach();
   hand.forEach((act) => act());
   assert.equal(count, hand.length);
+});
+
+/** An article of blocks 100 px high, [tag, text, heading id?]; drawing it again replaces every block. */
+function readingWindow(blocks) {
+  const { box } = articleWindow({});
+  const header = { offsetHeight: HEADER };
+  const style = new Map();
+  let shown = [];
+  const draw = (next) => {
+    shown = next.map(([tagName, textContent, id = ''], i) => ({
+      tagName, textContent, id, closest: () => null,
+      getBoundingClientRect: () => ({ top: BOX_TOP + HEADER + i * 100 - box.scrollTop, bottom: BOX_TOP + HEADER + (i + 1) * 100 - box.scrollTop }),
+    }));
+  };
+  Object.assign(box, {
+    style: { setProperty: (k, v) => style.set(k, v), removeProperty: (k) => style.delete(k) },
+    getBoundingClientRect: () => ({ top: BOX_TOP, bottom: BOX_TOP + 600, width: 600 }),
+    querySelector: () => header,
+    querySelectorAll: () => shown,
+  });
+  draw(blocks);
+  return { box, draw, style, at: (text) => shown.find((b) => b.textContent === text).getBoundingClientRect().top };
+}
+const ARTICLE = [
+  ['H2', '一', '一'], ['P', '甲'], ['P', '乙'], ['H2', '結論', '結論'], ['P', '丙'], ['P', '丁'], ['P', '戊'], ['H2', '三', '三'], ['P', '己'],
+  ...Array.from({ length: 10 }, (_, i) => ['P', `尾 ${i}`]),
+];
+const NEW = (n) => Array.from({ length: n }, (_, i) => ['P', `新 ${i}`]);
+
+test('讀到一半文章換了內容：眼前那一段留在原處，瀏覽器的捲動錨定只在這次關掉', () => {
+  const frames = [];
+  globalThis.requestAnimationFrame = (fn) => frames.push(fn);
+  try {
+    for (const n of [0, 1, 12]) {
+      const { box, draw, style, at } = readingWindow(ARTICLE);
+      box.scrollTop = 430; // 丙 is partly under the header
+      const y = at('丙');
+      const restore = captureReadingPlace(box);
+      assert.equal(style.get('overflow-anchor'), 'none');
+      draw([ARTICLE[0], ...NEW(n), ...ARTICLE.slice(1)]);
+      restore();
+      assert.equal(at('丙'), y, `加 ${n} 段`);
+      while (frames.length) frames.shift()();
+      assert.equal(style.size, 0);
+    }
+  } finally {
+    delete globalThis.requestAnimationFrame;
+  }
+});
+
+test('眼前的字變了：轉成簡體照節內順序、改寫了找下一段、整節改掉看標題、都沒有就不動', () => {
+  globalThis.requestAnimationFrame = () => 0;
+  try {
+    const read = (next) => {
+      const w = readingWindow(ARTICLE);
+      w.box.scrollTop = 430;
+      const restore = captureReadingPlace(w.box);
+      w.draw(next);
+      restore();
+      return w.box.scrollTop;
+    };
+    const [a, b] = [ARTICLE.slice(0, 1), ARTICLE.slice(1)];
+    const extra = [...a, ...NEW(3), ...b];
+    assert.equal(read(extra.map(([tag, text, id]) => [tag, `${text}（简）`, id])), 430 + 300);
+    assert.equal(read(extra.map((x) => (x[1] === '丙' ? ['P', '改寫'] : x))), 430 + 300);
+    assert.equal(read([...a, ...NEW(3), ['P', '甲'], ['P', '乙'], ['H2', '結論', '結論'], ['P', '全新']]), 430 + 300);
+    assert.equal(read([['P', '別的文章']]), 430);
+  } finally {
+    delete globalThis.requestAnimationFrame;
+  }
 });
