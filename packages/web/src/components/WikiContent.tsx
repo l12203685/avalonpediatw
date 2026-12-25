@@ -13,13 +13,13 @@ import { WikiArticle, WIKI_ARTICLES, WIKI_ARTICLE_ROLE, WIKI_CATEGORIES, isWikiP
 import { fetchWikiArticles } from '../services/api';
 import type { WikiArticleApi } from '../services/api';
 import { VIDEO_BY_ROLE } from '../data/roleVideos';
-import { resolveWikiRedirect } from '../data/wikiRedirects';
+import { WIKI_SECTION_ALIASES, resolveWikiRedirect } from '../data/wikiRedirects';
 import RoleStatsCard from './RoleStatsCard';
 import RoleVideoCard from './RoleVideoCard';
 import WikiMindMap from './wikiMap/WikiMindMap';
 import WikiConceptCards, { ConceptSectionChip, useConceptCards } from './WikiConceptCards';
 import { conceptsBySection } from '../utils/conceptLinks';
-import { rehypeWikiHeadingIds } from '../utils/wikiSections';
+import { rehypeWikiHeadingIds, resolveWikiAnchor, wikiHeadingLocaleAliases } from '../utils/wikiSections';
 import { clearWikiHash, closeWikiArticle, currentWikiTarget, openWikiArticle, useOpenWiki } from './wikiLink';
 import ConceptCards from './ConceptCards';
 import { conceptsHash, parseConceptsHash } from '../utils/concepts';
@@ -233,15 +233,6 @@ export default function WikiContent({ selectedCategory, onPublishedCountChange }
   const activeLocale = normalizeLocale(i18n.resolvedLanguage ?? i18n.language);
   const [twToCn, setTwToCn] = useState<TextConverter | null>(null);
 
-  useEffect(() => {
-    if (activeLocale !== 'zh-CN') return;
-    let cancelled = false;
-    void loadTwToCnConverter().then((converter) => {
-      if (!cancelled) setTwToCn(() => converter);
-    });
-    return (): void => { cancelled = true; };
-  }, [activeLocale]);
-
   const displayWikiText = useCallback(
     (text: string): string => (activeLocale === 'zh-CN' && twToCn ? twToCn(text) : text),
     [activeLocale, twToCn],
@@ -258,6 +249,26 @@ export default function WikiContent({ selectedCategory, onPublishedCountChange }
     () => (openWikiId ? allArticles.find((a) => a.id === openWikiId) ?? null : null),
     [openWikiId, allArticles],
   );
+  // 章節錨點一律以原文（正體）為準，任何語言的頁面都一樣；連結的章節不是原文錨點時（在簡體頁產生的舊連結），
+  // 才在其他語言也載入簡繁轉換表，對回原文的那一節。
+  const canonicalMarkup = useMemo(() => (selectedArticle ? normalizeWikiMarkup(selectedArticle.content) : ''), [selectedArticle]);
+  const askedSection = openWiki?.section;
+  const openSection = useMemo(
+    () => askedSection && (resolveWikiAnchor(canonicalMarkup, askedSection, twToCn, WIKI_SECTION_ALIASES[openWikiId ?? '']) ?? askedSection),
+    [canonicalMarkup, askedSection, twToCn, openWikiId],
+  );
+  const needsConverter =
+    activeLocale === 'zh-CN' || (!!selectedArticle && !!askedSection && resolveWikiAnchor(canonicalMarkup, askedSection) === null);
+  useEffect(() => {
+    if (!needsConverter) return;
+    let cancelled = false;
+    loadTwToCnConverter()
+      .then((converter) => {
+        if (!cancelled) setTwToCn(() => converter);
+      })
+      .catch(() => undefined); // chunk failed to load: the text stays Traditional, the article opens at the top
+    return (): void => { cancelled = true; };
+  }, [needsConverter]);
   const openArticle = useCallback((article: WikiArticle): void => openWikiArticle(article.id), []);
   // 文章清單已經是最後的版本（API 回來了，或 API 失敗後用了打包的備份）
   const [articlesSettled, setArticlesSettled] = useState(false);
@@ -403,7 +414,11 @@ export default function WikiContent({ selectedCategory, onPublishedCountChange }
   // 角色文章：即時的實戰數據卡緊接在〈實戰數據怎麼讀〉一節後面（那一節在解讀這張卡；2026-11-11 角色數據併進角色文章），
   // 沒有這一節時放文末；短片放文末。
   const selectedRole = selectedArticle ? WIKI_ARTICLE_ROLE[selectedArticle.id] : undefined;
-  const selectedMarkup = useMemo(() => (selectedArticle ? displayWikiText(normalizeWikiMarkup(selectedArticle.content)) : ''), [selectedArticle, displayWikiText]);
+  const selectedMarkup = useMemo(() => displayWikiText(canonicalMarkup), [canonicalMarkup, displayWikiText]);
+  const canonicalIds = useMemo(
+    () => (selectedMarkup === canonicalMarkup ? undefined : wikiHeadingLocaleAliases(canonicalMarkup, selectedMarkup)),
+    [canonicalMarkup, selectedMarkup],
+  );
   const [markupBeforeCard, markupAfterCard] = useMemo(
     () => (selectedRole ? splitAfterSection(selectedMarkup, displayWikiText(STATS_SECTION)) : [selectedMarkup, '']),
     [selectedMarkup, selectedRole, displayWikiText],
@@ -438,7 +453,11 @@ export default function WikiContent({ selectedCategory, onPublishedCountChange }
         return target ? (
           <button
             type="button"
-            onClick={() => openWikiArticle(ref.id, ref.section)}
+            onClick={() => {
+              // 簡體頁的連結連同錨點一起轉過字：網址列照樣寫原文的錨點
+              const source = ref.section ? normalizeWikiMarkup(target.content) : '';
+              openWikiArticle(ref.id, ref.section && (resolveWikiAnchor(source, ref.section, twToCn, WIKI_SECTION_ALIASES[target.id]) ?? ref.section));
+            }}
             className="inline text-left text-yellow-400 underline underline-offset-[0.2em] hover:text-yellow-300"
           >
             {children}
@@ -448,12 +467,11 @@ export default function WikiContent({ selectedCategory, onPublishedCountChange }
         );
       },
     };
-  }, [allArticles, sectionCards]);
+  }, [allArticles, sectionCards, twToCn]);
 
   // Opening a linked article starts it from the top; a link with a section (#wiki=<id>&sec=…, or an old merged-away id)
   // scrolls to that heading once the article has rendered.
   const modalRef = useRef<HTMLDivElement>(null);
-  const openSection = openWiki?.section;
   const openNonce = openWiki?.nonce;
   useEffect(() => {
     const box = modalRef.current;
@@ -769,7 +787,7 @@ export default function WikiContent({ selectedCategory, onPublishedCountChange }
                   {hasWikiLayers(selectedMarkup) && <WikiLayerLegend />}
                   <ReactMarkdown
                     remarkPlugins={[remarkGfm]}
-                    rehypePlugins={[rehypeWikiHeadingIds]}
+                    rehypePlugins={[[rehypeWikiHeadingIds, { canonicalIds }]]}
                     components={articleComponents}
                     urlTransform={(url) => wikiUrlTransform(url, defaultUrlTransform)}
                   >
@@ -787,7 +805,7 @@ export default function WikiContent({ selectedCategory, onPublishedCountChange }
                   <div className="wiki-prose">
                     <ReactMarkdown
                       remarkPlugins={[remarkGfm]}
-                      rehypePlugins={[[rehypeWikiHeadingIds, { after: markupBeforeCard }]]}
+                      rehypePlugins={[[rehypeWikiHeadingIds, { after: markupBeforeCard, canonicalIds }]]}
                       components={articleComponents}
                       urlTransform={(url) => wikiUrlTransform(url, defaultUrlTransform)}
                     >

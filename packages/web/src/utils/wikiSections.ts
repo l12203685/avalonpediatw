@@ -159,6 +159,35 @@ export function seatsInHeading(text: string): number | undefined {
   return m ? Number(m[1]) : undefined;
 }
 
+/**
+ * Displayed anchor → canonical anchor, for an article whose text is converted for display (zh-CN). The canonical anchor
+ * is always the one of the source text, so a link means the same section in every language. Headings are paired by
+ * position, not by text: two different headings may convert to the same words. Empty when the structure differs (#453).
+ */
+export function wikiHeadingLocaleAliases(source: string, display: string): ReadonlyMap<string, string> {
+  const canonical = wikiHeadings(source);
+  const shown = wikiHeadings(display);
+  if (shown.length !== canonical.length || shown.some((h, i) => h.level !== canonical[i].level)) return new Map();
+  return new Map(shown.map((h, i) => [h.slug, canonical[i].slug]));
+}
+
+/**
+ * The canonical anchor a link's section means: the anchor itself when the article has it, else — with the display
+ * converter — the heading whose converted anchor it is (a link made on the zh-CN page), also under a heading's former
+ * name (`renamed`: old anchor → current one). null when nothing matches.
+ */
+export function resolveWikiAnchor(
+  source: string,
+  section: string,
+  convert?: ((text: string) => string) | null,
+  renamed: Readonly<Record<string, string>> = {},
+): string | null {
+  if (hasWikiSection(source, section)) return section;
+  if (!convert) return null;
+  const alias = wikiHeadingLocaleAliases(source, convert(source)).get(section);
+  return alias ?? Object.entries(renamed).find(([old]) => convert(old) === section)?.[1] ?? null;
+}
+
 export interface WikiHeadingIdOptions {
   /**
    * Markdown rendered earlier in the same article as a separate tree (the role articles are split around the live
@@ -166,12 +195,15 @@ export interface WikiHeadingIdOptions {
    * -2 / -3 anchor wikiHeadings gives it for the whole article.
    */
   after?: string;
+  /** wikiHeadingLocaleAliases of the whole article, when the rendered text is a converted one. */
+  canonicalIds?: ReadonlyMap<string, string>;
 }
 
 /**
  * rehype plugin: gives every rendered h1–h6 the same id wikiHeadings computes from the Markdown, so
- * `#wiki=<id>&sec=<slug>` can scroll to it. Code blocks get the player count named by the headings they are under
- * (`data-seats`, the innermost one wins), so a record block is drawn with that many seats (#674).
+ * `#wiki=<id>&sec=<slug>` can scroll to it (with `canonicalIds`, the source text's id whatever the display language).
+ * Code blocks get the player count named by the headings they are under (`data-seats`, the innermost one wins), so a
+ * record block is drawn with that many seats (#674).
  */
 export function rehypeWikiHeadingIds(options?: WikiHeadingIdOptions): (tree: HastNode) => void {
   const after = options?.after ?? '';
@@ -184,7 +216,8 @@ export function rehypeWikiHeadingIds(options?: WikiHeadingIdOptions): (tree: Has
       const level = node.type === 'element' ? Number(/^h([1-6])$/.exec(node.tagName ?? '')?.[1] ?? 0) : 0;
       if (level) {
         const text = hastText(node).trim();
-        node.properties = { ...(node.properties ?? {}), id: unique(wikiSlugify(text) || 'section') };
+        const shownId = unique(wikiSlugify(text) || 'section');
+        node.properties = { ...(node.properties ?? {}), id: options?.canonicalIds?.get(shownId) ?? shownId };
         named.length = level; // a new heading ends the deeper ones
         named[level] = seatsInHeading(text);
       } else if (node.tagName === 'pre') {
