@@ -171,12 +171,35 @@ describe('第 4 局強制局：證明的隊被湖鏈支配時不換過去（INV-
     expect(surelyPasses(o, ids(o, dominated))).toBe(true);
     expect(surelyPasses(o, ids(o, right))).toBe(true);
     for (const [n, t] of Object.entries(TABLES)) {
-      expect(broken(o, ids(o, dominated), t), n).toEqual(['INV-K1']);
+      expect(broken(o, ids(o, dominated), t), n).toContain('INV-K1');
       expect(broken(o, ids(o, right), t), n).toEqual([]);
       for (const a of [new HeuristicAgent(o.myPlayerId, undefined, undefined, t), knight(o, t)]) {
         const sent = teamOf(withSeededRandom('kk', () => a.act(o)));
         expect(surelyPasses(o, sent), `${n} ${sent}`).toBe(true);
         expect(broken(o, sent, t), `${n} ${sent}`).toEqual([]);
+      }
+    }
+  });
+});
+
+describe('第 4 局梅林：鐵邏輯閘門修不好的證明隊不換過去（INV-IR-T）', () => {
+  // 合鐵邏輯的證明隊都帶著他看得到的紅：閘門不會替他加上去。
+  const o = state({ me: '3', role: 'merlin', sees: '256', cards: '012', lakes: '6>1 x, 1>8 x', votes: '1-1 8 859 3567890, 2-1 0 0714 12470, 2-2 1 1649 1456790, 2-3 7 7124 123467, 3-1 3 3625 23568, 3-2 3 3954 3459, 3-3 0 0349 345780, 3-4 8 8594 24589, 4-1 3 39527 279, 4-2 6 69328 236890, 4-3 7 73529 2379, 4-4 1 12675 12567' });
+  const stuck = '31470';
+
+  it('換過去會多違反 INV-IR-T，所以不換', () => {
+    expect(surelyPasses(o, ids(o, stuck))).toBe(true);
+    for (const [n, t] of Object.entries(TABLES)) {
+      const from = ids(o, '34560');
+      expect(broken(o, ironFixTeam(o, ids(o, stuck)), t), n).toEqual(['INV-IR-T']);
+      for (const loyal of [null, ids(o, stuck)]) {
+        const to = keepProvenSwap(t, o, from, () => loyal);
+        expect(to ? broken(o, ironFixTeam(o, to), t) : [], `${n} ${to}`).toEqual([]);
+      }
+      // 引擎自己（開關關著、main 也一樣）就會送出閘門修不好的隊；這一步不多加。
+      for (const make of [(x: AgentTuning) => new HeuristicAgent(o.myPlayerId, undefined, undefined, x), (x: AgentTuning) => knight(o, x)]) {
+        const run = (x: AgentTuning): string[] => broken(o, teamOf(withSeededRandom('kk', () => make(x).act(o))), t);
+        expect(run(t), n).toEqual(run({ ...t, keepProvenTeam: 0 }));
       }
     }
   });

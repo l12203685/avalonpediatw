@@ -15,7 +15,7 @@ import type { AgentTuning } from './AgentTuning';
 import type { AgentAction, PlayerObservation } from './types';
 import { bayesOptionsOf } from './belief/BayesBelief';
 import { isGoodReuseExact } from './GoodReuseExact';
-import { hardTeamRules, ironTeamBreach, surelyPasses } from './IronGate';
+import { hardTeamRules, ironAnyCompliantTeam, ironFixTeam, ironGateStats, ironTeamBreach, surelyPasses } from './IronGate';
 import { failsRequiredOf } from './IronRead';
 import { teamsWithMe97 } from './info/core97';
 import { publicLoyalView } from './PercivalFlowLead';
@@ -37,6 +37,18 @@ function placeHash(obs: PlayerObservation, team: readonly string[]): number {
   return h;
 }
 
+/**
+ * 這一隊過完鐵邏輯閘門以後守不守 INV-IR-T：不違反、閘門修得好，或根本沒有合規則的隊（登記的例外）。
+ * 只有梅林會修不好：合規則的證明隊都帶著他看得到的紅，閘門不替他加上去，不變量卻算「有隊可以換」。
+ */
+function gateSettles(obs: PlayerObservation, t: readonly string[]): boolean {
+  if (ironTeamBreach(obs, t).length === 0) return true;
+  const stats = { ...ironGateStats }; // 只是問，不算閘門換過
+  const fixed = ironFixTeam(obs, t);
+  Object.assign(ironGateStats, stats);
+  return ironTeamBreach(obs, fixed).length === 0 || !ironAnyCompliantTeam(obs, fixed.length, fixed.includes(obs.myPlayerId), undefined, fixed);
+}
+
 /** 要換成哪一隊；不換 = null。`loyalTeam` = 坐在梅林位置的忠臣會派的隊（要的時候才算）。 */
 export function keepProvenSwap(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, sent: readonly string[], loyalTeam?: () => readonly string[] | null): string[] | null {
   if (!isOn(tuning) || !blueLeader(obs) || !lastStand(obs)) return null;
@@ -56,7 +68,7 @@ export function keepProvenSwap(tuning: Readonly<Partial<AgentTuning>>, obs: Play
   if (proven.length === 0) return null;
   if (merlin && (!kept || proven.length > 1)) {
     const l = loyalTeam?.() ?? null;
-    if (l && l.length === sent.length && usable(l)) return same(l, sent) ? null : [...l];
+    if (l && l.length === sent.length && usable(l) && gateSettles(obs, l)) return same(l, sent) ? null : [...l];
   }
   if (kept) return null;
   const opts = bayesOptionsOf(tuning);
@@ -69,8 +81,8 @@ export function keepProvenSwap(tuning: Readonly<Partial<AgentTuning>>, obs: Play
     -t.filter((id) => sent.includes(id)).length,
     placeHash(obs, t),
   ];
-  const best = proven.map((t) => ({ t, r: rank(t) })).sort((a, b) => { const i = a.r.findIndex((x, k) => x !== b.r[k]); return i < 0 ? 0 : a.r[i] - b.r[i]; })[0].t;
-  return [...best];
+  const best = proven.map((t) => ({ t, r: rank(t) })).sort((a, b) => { const i = a.r.findIndex((x, k) => x !== b.r[k]); return i < 0 ? 0 : a.r[i] - b.r[i]; }).find(({ t }) => gateSettles(obs, t));
+  return best ? [...best.t] : null;
 }
 
 /** act0 最外面那一步。 */
