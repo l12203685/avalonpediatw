@@ -210,12 +210,12 @@ export function justSucceededTeam(tuning: Readonly<Partial<AgentTuning>>, obs: P
 }
 
 /** 同分時的先後：照座位相對自己的位置打散，不偏向哪個座位號碼。 */
-function placeHash(obs: PlayerObservation, team: readonly string[]): number {
+export function placeHash(obs: PlayerObservation, team: readonly string[], salt = 'interval'): number {
   const ids = obs.allPlayerIds;
   const me = ids.indexOf(obs.myPlayerId);
   const at = team.map((id) => (ids.indexOf(id) - me + ids.length) % ids.length).sort((a, b) => a - b).join('.');
   let h = 0x811c9dc5;
-  for (const ch of `${obs.currentRound}|${obs.failCount ?? 0}|${at}|interval`) h = Math.imul(h ^ ch.charCodeAt(0), 0x01000193) >>> 0;
+  for (const ch of `${obs.currentRound}|${obs.failCount ?? 0}|${at}|${salt}`) h = Math.imul(h ^ ch.charCodeAt(0), 0x01000193) >>> 0;
   return h;
 }
 

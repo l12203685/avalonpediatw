@@ -312,7 +312,37 @@ describe('派西的新分岔點：換上的隊在選定的世界裡沒有比較�
     expect(digits(team.map((n) => back.get(n)!))).toBe(want);
   }, SLOW);
 
-  it('三張桌：換了隊，選定的世界裡一定不比沒有新分岔點的那一隊髒；「最好的是」真的是那條路最乾淨的隊', () => {
+  // 站長 11/03：剛成功的隊照派。只有新分岔點那一次整隊留著時，不因為比較髒就換回去。
+  it.each([
+    ['214573', '169, 280, 236, 470, 569, ooo, 1569', '7', '569', { bot: '5679', human: '5679', practice: '5679' }, ['bot', 'human', 'practice']],
+    ['248769', '137, 250, 235, 479, 157, ooo', '6', '157', { bot: '1567', human: '1567', practice: '1567' }, ['bot']],
+    ['543176', '130, 238, 357, 248, 590, ooo, 5690', '7', '590', { bot: '5790', human: '5790', practice: '5790' }, ['bot', 'human', 'practice']],
+    ['276184', '178, 279, 367, 249, 259, ooo, 2569, 2579', '8', '259', { bot: '2589', human: '2589', practice: '2589' }, ['human', 'practice']],
+  ] as const)('%s：%s，派西 %s 留著剛成功的 %s', (roles, record, seat, core, want, dirtier) => {
+    const b = spot(roles, record, seat);
+    for (const t of NAMES) {
+      const team = sent(b, t);
+      expect(team, t).toBe(want[t as keyof typeof want]);
+      for (const c of core) expect(team, t).toContain(c);
+      const o = obsOf(b);
+      const p = percivalFlowPick(TABLES[t], o)!;
+      const q = percivalFlowPick({ ...TABLES[t], percivalFlowLead: 63 }, o)!;
+      // 這幾張桌真的是「留著的隊照讀法比較髒」，門檻要讓開才會過。
+      if ((dirtier as readonly string[]).includes(t)) expect(p.scoreOf(q.team)!.clean[p.committed!], t).toBeGreaterThan(p.scoreOf(p.team)!.clean[p.committed!]);
+    }
+  }, SLOW);
+
+  it('新分岔點那一次沒有挑出區間的隊時，門檻一樣有用（真人桌、練習桌 1678，不換成 1468）', () => {
+    const b = spot('134587', '178, 278, 345, 478, 580, oox, 4678, 1467', '8');
+    for (const t of ['human', 'practice']) {
+      const raw = percivalFlowPick({ ...TABLES[t], percivalFlowLead: 127 }, obsOf(b))!;
+      expect(raw.interval?.result ?? null, t).toBeNull();
+      expect(digits(raw.team), t).toBe('1468');
+      expect(sent(b, t), t).toBe('1678');
+    }
+  }, SLOW);
+
+  it('三張桌：換了隊，選定的世界裡一定比沒有新分岔點的那一隊乾淨；「最好的是」真的是那條路最乾淨的隊', () => {
     let best = 0;
     let picked = 0;
     for (const t of NAMES) for (const [, roles, record, seat] of STEADY) {
@@ -321,7 +351,7 @@ describe('派西的新分岔點：換上的隊在選定的世界裡沒有比較�
       const q = percivalFlowPick({ ...TABLES[t], percivalFlowLead: 63 }, o)!;
       if (p.committed === null) continue;
       expect(p.committed).toBe(q.committed);
-      expect(p.scoreOf(p.team)!.clean[p.committed]).toBeGreaterThanOrEqual(p.scoreOf(q.team)!.clean[p.committed] - 1e-9);
+      if (digits(p.team) !== digits(q.team)) expect(p.scoreOf(p.team)!.clean[p.committed]).toBeGreaterThan(p.scoreOf(q.team)!.clean[p.committed]);
       for (const f of [p, percivalFlowPick({ ...TABLES[t], percivalFlowLead: 127 }, o)!]) {
         const iv = f.interval;
         if (!iv?.result || iv.result.because === 'same') continue;

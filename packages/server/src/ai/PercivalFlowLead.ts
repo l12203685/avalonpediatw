@@ -119,7 +119,7 @@ export const PERCIVAL_FLOW_INTERVAL = 32;
 /** 64 = 區間判斷法的新分岔點和「兩條路差不多時只挑兩條路自己的隊」（#678；和忠臣 `loyalInterval` 位元 4、16、64 同一套，`docs/ai/LOYAL_VIEW.md` §23）。要 32 開著。 */
 export const PERCIVAL_FLOW_BRANCHES = 64;
 /**
- * 128 = 新分岔點（位元 64）換隊的門檻：選定的世界裡，換上的隊整體（兩條路合起來）沒有比原本的乾淨就不換（#678；和忠臣 `loyalIntervalKeeps` 的 k = 0 同一條）。
+ * 128 = 新分岔點（位元 64）換隊的門檻：選定的世界裡，換上的隊整體（兩條路合起來）沒有比原本的乾淨就不換，一樣乾淨也不換（#678；和忠臣 `loyalIntervalKeeps` 的 k = 0 同一條）。只有換上的隊留著剛成功的隊時不比（站長 11/03）。
  * 新分岔點把「某幾家全好」當成一條路，走進去之後那幾家都不用再擔心，剩下的差別只有派梅林的代價——於是常常把拇指換成只在那條路上才安全的人，
  * 整體反而比較髒（極化）。`docs/ai/LOYAL_VIEW.md` §24。
  */
@@ -758,7 +758,7 @@ function validLean(x: number | undefined): boolean { return typeof x === 'number
 /**
  * 兩個世界的讀法與每一隊的分數（不檢查閘門以外的條件）；沒有可以派的隊、或兩個世界都沒有質量時 null。
  * 新分岔點（位元 64）不拆剛成功的隊（或加上自己；站長 11/03，和忠臣同一條）：沒有它時會整隊留著的，照沒有它的那一次挑。
- * 換上的隊在選定的世界裡沒有比較乾淨，也照沒有它的那一次挑（位元 128）。
+ * 反過來，只有換上的隊留著剛成功的隊時就換，不比乾淨。其他的：換上的隊在選定的世界裡沒有比較乾淨（一樣乾淨也算），照沒有它的那一次挑（位元 128；和忠臣同一條）。
  */
 export function percivalFlowPick(
   tuning: Readonly<Partial<AgentTuning>>,
@@ -769,16 +769,17 @@ export function percivalFlowPick(
   const p = flowPickAnswered(tuning, obs, opts);
   const bits = Math.round(tuning.percivalFlowLead ?? 0);
   if (!p || (bits & PERCIVAL_FLOW_BRANCHES) === 0) return p;
-  const breaks = succeededCore(tuning, obs) !== null && !keepsSucceeded(tuning, obs, p.team);
-  const steady = (bits & PERCIVAL_FLOW_STEADY) !== 0 && p.committed !== null && p.interval?.result ? p.committed : null;
-  if (!breaks && steady === null) return p;
+  const steady = (bits & PERCIVAL_FLOW_STEADY) !== 0;
+  const keeps = keepsSucceeded(tuning, obs, p.team);
+  if (!steady && (keeps || succeededCore(tuning, obs) === null)) return p;
   const before = flowPickAnswered({ ...tuning, percivalFlowLead: bits & ~PERCIVAL_FLOW_BRANCHES }, obs, opts);
-  if (!before) return p;
-  if (breaks && keepsSucceeded(tuning, obs, before.team)) return before;
-  if (steady === null || before.committed !== steady) return p;
-  // 選定的世界裡整體的乾淨（不算派梅林的代價：不帶他不能當成比較髒的理由）。
-  const clean = (team: readonly string[]): number => p.scoreOf(team)?.clean[steady] ?? 0;
-  return clean(p.team) >= clean(before.team) - 1e-9 ? p : before;
+  if (!before || sameTeam(before.team, p.team)) return p;
+  if (keeps !== keepsSucceeded(tuning, obs, before.team)) return keeps ? p : before;
+  if (!steady) return p;
+  // 選定的世界裡整體的乾淨（不算派梅林的代價：不帶他不能當成比較髒的理由）。沒有挑出區間隊的時候也比；兩次選的世界不一樣才看兩個世界合起來。
+  const world = p.committed !== null && p.committed === before.committed ? p.committed : null;
+  const clean = (team: readonly string[]): number => { const s = p.scoreOf(team); return s ? (world === null ? s.whole : s.clean[world]) : 0; };
+  return clean(p.team) > clean(before.team) + 1e-9 ? p : before;
 }
 
 /** 照讀法挑，再看回應得了上家沒有（`respondLead`）。 */
@@ -1778,8 +1779,7 @@ function robustText(obs: PlayerObservation, p: PercivalFlowPick, from: readonly 
     return `不過${seatsText(obs, from)}${cond ? `在${cond}時容易失敗` : '要靠一種讀法剛好對'}；${seatsText(obs, to)}${atWorst}也比較乾淨（一個假設錯了還可能對），整體也差不多安全，所以改派${seatsText(obs, to)}`;
   };
   if (!R.every((j) => ct[j] >= PERCIVAL_FLOW_ROBUST_SOME)) return fallback();
-  const same = (x: readonly string[], y: readonly string[]): boolean => x.length === y.length && x.every((id) => y.includes(id));
-  const rivals = from ? [from] : R.map((j) => p.cells[j].best?.team ?? null).filter((t): t is string[] => !!t && !same(t, to));
+  const rivals = from ? [from] : R.map((j) => p.cells[j].best?.team ?? null).filter((t): t is string[] => !!t && !sameTeam(t, to));
   for (const X of rivals) {
     const cx = p.cellClean(X);
     const good = R.filter((j) => cx[j] >= PERCIVAL_FLOW_ROBUST_SOME);
