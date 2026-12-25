@@ -35,10 +35,6 @@ const PATTERNS: Array<[string, RegExp]> = [
  */
 const ALLOW: Record<string, { pattern: RegExp; why: string }[]> = {
   'wiki-182': [{ pattern: /三(?:紅|藍梅死|藍梅活)：\d+\.\d%（\d+ 場）/, why: '2023 年 S2 積分賽的戰績（已結束的賽季，標題寫明 2023）' }],
-  'wiki-147': [
-    { pattern: /n=2[04]0|n=480/, why: '2026-11-16 的一次性統計，文中寫明日期與 n、不隨每晚更新' },
-    { pattern: /約 56% 對 55%/, why: '2026-11-16 同一段一次性統計，待 wiki_stats.py 補動態標記後移除' },
-  ],
   'wiki-209': [{ pattern: /牌譜數據報告（2,146 局，資料至 2026-02）/, why: '引用舊報告的標題（本文整合自…），不是現在的數字' }],
 };
 
@@ -135,6 +131,7 @@ describe('hard-coded statistics guard (站長 2026-11-20：統計數字跟資料
     expect(closes).toBe(opens.length);
     // 牌譜數據紀錄整篇的數字都在標記裡
     expect(opens.filter((o) => o.startsWith('wiki-40:'))).toHaveLength(8);
+    expect(opens.filter((o) => o.startsWith('wiki-147:'))).toEqual(['wiki-147:lake.r2Split']);
   });
 
   it('every allowance is still needed (a fixed number leaves no stale exception behind)', () => {
