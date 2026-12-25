@@ -262,6 +262,8 @@ describe('隨機局面：keepProvenTeam 開著，不多違反任何一條不變�
 });
 
 describe('隨機局面：梅林第 3–5 局的強制局（keepProvenTeam 位元 2、4），不多違反任何一條不變量', () => {
+  // 位元 4 預設關，這裡打開來測：開著的那幾條路也要守規則。
+  const ON = Object.entries(TABLES).map(([n, t]) => [n, { ...t, keepProvenTeam: 7 }] as const);
   /** 梅林當強制局隊長、手上有證明的隊；一半是紅方還沒兩勝的第 3 局（位元 2、4 真的會換隊的地方），六分之一第 4 局 2:1，其餘紅方兩勝（第 5 局一定是）。 */
   const states = (seed: string, n: number): PlayerObservation[] => {
     const r = seededRandom(seed);
@@ -288,7 +290,7 @@ describe('隨機局面：梅林第 3–5 局的強制局（keepProvenTeam 位元
     for (const o of states('mf-swap', N)) {
       const all = teamsWithMe97(o, o.currentRound === 3 ? 4 : 5);
       const two = o.questResults.filter((x) => x === 'fail').length === 2;
-      for (const [n, t] of Object.entries(TABLES)) {
+      for (const [n, t] of ON) {
         const from = all[Math.floor(r() * all.length)];
         const to = keepProvenSwap(t, o, from, () => all[Math.floor(r() * all.length)]);
         if (!to) continue;
@@ -313,13 +315,13 @@ describe('隨機局面：梅林第 3–5 局的強制局（keepProvenTeam 位元
       const t = last.length === size ? last : [o.myPlayerId, ...last];
       if (!isGoodReuseExact(TABLES.bot, o, t) || surelyPasses(o, t) || !teamsWithMe97(o, size).some((x) => surelyPasses(o, x) && hardTeamRules(o)(x))) continue;
       seen++;
-      expect(keepProvenSwap(TABLES.bot, o, t, () => null)).toBeNull();
+      expect(keepProvenSwap({ ...TABLES.bot, keepProvenTeam: 7 }, o, t, () => null)).toBeNull();
     }
     expect(seen).toBe(4);
   });
 
   it('整條路徑：HeuristicAgent、KnightAgent 開和關比', () => {
-    const tables = Object.entries(TABLES);
+    const tables = ON;
     const n: Record<string, number> = { decisions: 0, changed: 0, changedByForcedBits: 0 };
     states('mf-act', N).forEach((o, i) => {
       const [name, t] = tables[i % tables.length];
