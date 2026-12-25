@@ -2126,6 +2126,11 @@ export interface AgentTuning extends ConsensusTuningRB {
    */
   respondLeadOff: number;
   /**
+   * 2026-12-25 梅林的隊帶著看得到的紅、過不了鐵邏輯時（`respondMerlinSwap`，RespondLead.ts）：1 = 閘門換完會違反 INV-M1 才先換成不帶看得到的紅的隊；
+   * 閘門換完本來就准的（沒帶、照派成功的隊、第 83 回合的把關）照閘門的。0 = 每次都先換（#700 進來時的樣子）。
+   */
+  merlinSwapNarrow: number;
+  /**
    * 2026-12-23 忠臣讀第 3 局以後的派票與投票（#589；`belief/loyalFlowView.ts` 的 `late`、`docs/ai/LOYAL_VIEW.md` §18）：`loyalFlowView` 原本只讀第 1–2 局的非強制提議，
    * 這個開關把同一套「每一次提議都是對前面提議的回應」讀到第 3–5 局（只有忠臣；派西第 3 局以後是 `percivalFlowLate`）。位元：
    * 1 = 第 3–5 局第 1–4 次提議的隊長與隊外白球照既有的讀法讀（只配同一局；照著任務、湖的結果走的選擇不算派票資訊——帶有結果撐腰的人不算帶回／延伸、
@@ -2709,6 +2714,7 @@ export const AGENT_TUNING_KEYS: readonly AgentTuningKey[] = [
   'loyalInterval',
   'respondLead',
   'respondLeadOff',
+  'merlinSwapNarrow',
   'loyalFlowLate',
   'leaderReads',
   'evidenceOnce',
@@ -3178,6 +3184,7 @@ export const LEGACY_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   loyalInterval: 0,
   respondLead: 0,
   respondLeadOff: 0,
+  merlinSwapNarrow: 0,
   loyalFlowLate: 0,
   leaderReads: 0,
   evidenceOnce: 0,
@@ -3807,6 +3814,7 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   // 2026-12-24 #678（LOYAL_VIEW.md §22）：兩種桌都開，關掉四條：單獨量會變差的三條（不重派一模一樣的隊、不只換隊長、照上家的身分回應），和把反對的人一起不帶的 g；1-1 切區間（16）關著。
   respondLead: 47,
   respondLeadOff: 135,
+  merlinSwapNarrow: 1, // 閘門換完會違反 INV-M1 才先換（站長 11/26 准的把關照舊）
   // 2026-12-23 忠臣讀第 3 局以後的派票與投票（#589；LOYAL_VIEW.md §18）：7 = 第 3–5 局的提議與外白 ＋ 強制局的隊長 ＋ 洗尾／保尾。照百科的讀法預設開，量測照實記錄。
   loyalFlowLate: 7,
   // 2026-12-24 把每一次派隊當成回應來讀（#678；LOYAL_VIEW.md §21）；位元 128（讀內黑差在誰）不開，練習房由 `neiHeiRepeat98` 讀（#406）。
@@ -4283,6 +4291,7 @@ export const AGENT_TUNING_ENV: Readonly<Record<AgentTuningKey, string>> = Object
   loyalInterval: 'AVALON_TUNING_LOYAL_INTERVAL',
   respondLead: 'AVALON_TUNING_RESPOND_LEAD',
   respondLeadOff: 'AVALON_TUNING_RESPOND_LEAD_OFF',
+  merlinSwapNarrow: 'AVALON_TUNING_MERLIN_SWAP_NARROW',
   loyalFlowLate: 'AVALON_TUNING_LOYAL_FLOW_LATE',
   leaderReads: 'AVALON_TUNING_LEADER_READS',
   evidenceOnce: 'AVALON_TUNING_EVIDENCE_ONCE',
@@ -5100,6 +5109,11 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     const value = raw === undefined ? 47 : Number(raw);
     if (!Number.isInteger(value) || value < 0 || value > 63) throw new Error(`respondLead needs 0–63 (bits: 1 = bot tables, 2 = human / practice tables, 4 = interval and Percival pools, 8 = core supporters first, 16 = 1-1 regions, 32 = 5/0 stance and own-team rejects), got "${raw}"`);
     return { respondLead: value };
+  }
+  if (name === 'merlinSwapNarrow') {
+    const value = raw === undefined ? 1 : /^[01]$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
+    if (!Number.isInteger(value)) throw new Error(`merlinSwapNarrow needs 0 or 1, got "${raw}"`);
+    return { merlinSwapNarrow: value };
   }
   if (name === 'respondLeadOff') {
     const value = raw === undefined ? 1023 : /^\d+$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
