@@ -11,8 +11,10 @@ import { explainSnapshot, replayRule } from './explain';
 import { plainSeats, plainSelfCheck } from './explainPlain';
 import { HeuristicAgent } from './HeuristicAgent';
 import { isGoodReuseExact } from './GoodReuseExact';
-import { teamsWithMe } from './LoyalInterval';
-import { percivalFlowPick } from './PercivalFlowLead';
+import { enforceIronRules } from './IronGate';
+import { intervalOverallClean, loyalIntervalApplies, loyalIntervalLeaves, loyalIntervalPick, loyalIntervalSwap, loyalIntervalTeam, teamsWithMe } from './LoyalInterval';
+import { percivalFlowLeadRoute, percivalFlowLeadTeam, percivalFlowPick } from './PercivalFlowLead';
+import { R4_MATCH_POINT_EPS } from './GoodRound5';
 import { safeChance } from './R4MatchPoint';
 import { answerScenario, observationOf } from './scenarios/scenarioSuite';
 import { digits, ids, NAMES, ON_TEAM, randomSpot, renamed, renameId, rng, spot, TABLES, type BuiltScenario } from './scenarios/testSpots';
@@ -169,6 +171,90 @@ describe('好人兩勝：只看公開紀錄', () => {
   }, SLOW);
 });
 
+/** 區間判斷法（忠臣 `loyalInterval`、派西 `percivalFlowLead` 位元 64）送出 `from` 之後，再換成 `to` 有沒有推翻它。直接問它自己的方法。 */
+function intervalAgrees(seen: PlayerObservation, tuning: AgentTuning, from: readonly string[], to: readonly string[], label: string): void {
+  const obs = recordView(seen);
+  if (obs.myRole === 'loyal') {
+    if (!loyalIntervalApplies(tuning, obs)) return;
+    // 送到它那裡，它也不會換掉（照抄、替分不出的一對選邊、四壞檢查都在裡面）。
+    expect(loyalIntervalSwap(tuning, obs, to), label).toBeNull();
+    const p = loyalIntervalPick(tuning, obs, from)!;
+    expect(p.barred(to), label).toBe(false);
+    if (obs !== seen || same(p.team, from)) expect(intervalOverallClean(p.view, to), label).toBeGreaterThanOrEqual(intervalOverallClean(p.view, from) - 1e-9);
+    return;
+  }
+  const p = percivalFlowPick(tuning, obs)!;
+  const view = p.committed === null ? null : p.interval?.views[p.committed];
+  if (percivalFlowLeadRoute(tuning, obs) !== 'worlds' || !p.interval?.result || !view) return;
+  expect(view.safe(to), label).toBe(true);
+  expect(intervalOverallClean(view, to), label).toBeGreaterThanOrEqual(intervalOverallClean(view, from) - 1e-9);
+}
+
+describe('區間判斷法挑好的隊', () => {
+  // 隨機合法局面（`randomSpot` 的編號），自己在隊上反對過區間判斷法送出的隊：沒有這一條時會換成後面那一隊。
+  it.each([
+    ['忠臣 9，1589 → 1890：它會換回 1589', false, 7227, 'bot', '1389', '1589', '1890'],
+    ['忠臣 7，5670 → 5790：它會換回 5670', false, 18238, 'practice', '3570', '5670', '5790'],
+    ['忠臣 7，2678 → 6789：它會換回 2678', false, 61770, 'bot', '2567', '2678', '6789'],
+    ['忠臣 7，1670 → 4670：比它挑的不穩', false, 39785, 'bot', '1670', '1670', '4670'],
+    ['忠臣 4，234 → 249：比它挑的不穩很多', false, 36693, 'practice', '124', '234', '249'],
+    ['派西 8，2680 → 2890：比它挑的不穩', true, 37372, 'practice', '2680', '2680', '2890'],
+    ['派西 4，240 → 480：比它挑的不穩', true, 38547, 'practice', '240', '240', '480'],
+    ['派西 9，3679 → 3689：只在一條路上全好', true, 21562, 'human', '3679', '3679', '3689'],
+    ['派西 7，1670 → 1267：只在一條路上全好', true, 39785, 'bot', '1670', '1670', '1267'],
+  ] as const)('不換成它不派的隊、也不換成比較不穩的：%s', (label, percival, seed, table, engine, from, bad) => {
+    const obs = observationOf(randomSpot(seed * 104729, percival, 1)!);
+    const tuning = TABLES[table];
+    const act: AgentAction = { type: 'team_select', teamIds: ids(engine) };
+    const made = percival ? percivalFlowLeadTeam(tuning, obs, act, { record: false }) : loyalIntervalTeam(tuning, obs, act, { record: false });
+    expect(made.type === 'team_select' && digits(made.teamIds.map(seatOfId))).toBe(from);
+    const s = selfCheckSwap(tuning, obs, ids(from));
+    expect(s && digits(s.to.map(seatOfId))).not.toBe(bad);
+    if (s) intervalAgrees(obs, tuning, ids(from), s.to, label);
+    const other = selfCheckSwap(tuning, renamed(obs), ids(from).map(renameId));
+    expect(other && [...other.to].sort(), '換名字').toEqual(s && s.to.map(renameId).sort());
+  }, SLOW);
+
+  it.each([
+    ['忠臣 3，3-3（原本會換成 3467）', 'bot', { roles: '654912', record: '148, 238, 360 7+, 346 27+, 135, ooo, 1356, 3470 2+, 1358, 2379 7-, 1350, ooox, 0>3 o, 1358, 3470 2+ 3-', seat: '3' }, '3470'],
+    ['忠臣 9，2-4（原本會換成 2390）', 'human', { roles: '847063', record: '150, 238, 369, 348, 358, oox, 3690 9-, 2679 9-, 2890 9-', seat: '9' }, '3690'],
+    ['忠臣 9，2-4（原本會換成 2390）', 'practice', { roles: '847063', record: '150, 238, 369, 348, 358, oox, 3690 9-, 2679 9-, 2890 9-', seat: '9' }, '3690'],
+  ] as const)('牌譜的局面，整條路徑照派區間判斷法那一隊：%s，%s 桌', (_, t, x, want) => {
+    expect(sent(spot(x.roles, x.record, x.seat), t)).toBe(want);
+  }, SLOW);
+
+  it('要兩張失敗的第 4 局：一樣會過、可是比較不會整隊全好的隊不換（忠臣 4 照派 24570，不換成 24780）', () => {
+    const b = spot('396815', '147, 268, 369, 489, 350, ooo, 1467, 2578, 3689, 1490, 2350, oooo, 0>2 o, 1468, 2570, 2350 17+, ooox, 2>7 o', '4');
+    for (const t of NAMES) expect(sent(b, t), t).toBe('24570');
+  }, SLOW);
+
+  // 牌譜的兩個第 4 局：四壞檢查把前面那一隊換成後面那一隊。
+  it.each([
+    ['bot', '980143', '128 7+, 289, 360, 456, 589, ooo, 5689, 5789 1+, 2589 7+, 1589 7+, 5890, ooox, 0>4 o, 1589, 2589, 3469, 3460 6-, 1589, oxxx, 4>7 o', '6', '24670', '34670'],
+    ['practice', '912085', '169, 289, 358, 489, 358, ooo, 3568, 3578, 3589, 3589 12+, ooox, 0>3 o, 3580, 1369, 2360, 3568 0+, 1349, ooox, 3>6 o, 35678, 35680 8-', '7', '36789', '13678'],
+  ])('四壞檢查換掉的隊不能換回來（%s 桌）', (t, roles, record, seat, before, after) => {
+    const obs = observationOf(spot(roles, record, seat));
+    expect(loyalIntervalSwap(TABLES[t], obs, ids(before))).toMatchObject({ why: 'four' });
+    const leaves = loyalIntervalLeaves(TABLES[t], obs, ids(after));
+    expect(leaves(ids(before))).toBe(false);
+    const s = selfCheckSwap(TABLES[t], obs, ids(after));
+    expect(s && same(s.to, ids(before))).not.toBe(true);
+  }, SLOW);
+
+  it('分不出的一對：它不選邊，這一步也不能替它選（忠臣 1，0 家湖說 4 家壞人）', () => {
+    const obs = observationOf(spot('459327', '158 8- 0+, 234 8+, 369, 147, 159, oxx, 3690, 1478, 3489, 3469 8+, 3680, ooox, 0>4 x', '1'));
+    let picks = 0;
+    for (const t of NAMES) {
+      const act = loyalIntervalTeam(TABLES[t], obs, { type: 'team_select', teamIds: ids('1270') }, { record: false });
+      const from = act.type === 'team_select' ? act.teamIds : [];
+      const p = loyalIntervalPick(TABLES[t], obs, from)!;
+      const leaves = loyalIntervalLeaves(TABLES[t], obs, from);
+      for (const team of teamsWithMe(TABLES[t], obs, 4).filter((x) => p.shy(x) && !p.shy(from))) { picks++; expect(leaves(team), t).toBe(false); }
+    }
+    expect(picks).toBeGreaterThan(0);
+  }, SLOW);
+});
+
 describe('公開理由', () => {
   const obs = observationOf(spot(A8.roles, '147, 247, 369', '4'));
   const reason = seatReasons(obs, (id) => (ids('123').includes(id) ? 0.2 : 0.6), 4 / 9);
@@ -206,6 +292,8 @@ function anyNear(obs: PlayerObservation, tuning: AgentTuning, seed: number): str
 const turnedDown = (obs: PlayerObservation, team: readonly string[]): boolean => obs.voteHistory.some((v) => v.round === obs.currentRound && v.leader !== obs.myPlayerId && v.votes[obs.myPlayerId] === false && v.team.includes(obs.myPlayerId) && same(v.team, team));
 /** 預設開著的三種理由，照紀錄重算一次是真的；換的人數也在上限裡。 */
 function ownReasonsHold(obs: PlayerObservation, tuning: AgentTuning, from: readonly string[], s: SelfCheckSwap, label: string): void {
+  const steady = (t: readonly string[]): number => safeChance(recordView(obs), t, roundStake(obs).need, bayesOptionsOf(tuning)) ?? 0;
+  if (plainSelfCheck(obs, s).includes('差不多穩')) expect(steady(from), label).toBeGreaterThanOrEqual(nearRatio(obs) * steady(s.to) - 1e-9);
   if (s.key === 'ownNo') expect([turnedDown(obs, from), turnedDown(obs, s.to)], label).toEqual([true, false]);
   if (s.key === 'ownList') {
     // 理由點名的每一位：不在原本的隊上、真的替他說過好、現在也不覺得偏壞；加上原本的隊超過六個人。沒點名的人不能再有。
@@ -265,6 +353,7 @@ describe('隨機的合法局面', () => {
         if (!s) continue;
         seen[s.key] = (seen[s.key] ?? 0) + 1;
         ownReasonsHold(obs, tuning, from, s, `seed ${seed}`);
+        intervalAgrees(obs, tuning, from, s.to, `seed ${seed}`);
       }
     }
     expect(states).toBe(200);
@@ -273,8 +362,8 @@ describe('隨機的合法局面', () => {
 
   it.each([false, true])('換上的隊一定在差不多穩的範圍裡，不帶一定的紅、不改拇指、不看名字，下限也不會換回去；理由都是真的（派西 = %s）', (percival) => {
     const kinds = new Set<SelfCheckKey>();
-    // 派西照世界派到底（#710）以後，這一步比較少有得換：多看一些局面。
-    const total = percival ? 210 : 70;
+    // 派西照世界派到底（#710）、忠臣不換掉區間判斷法挑的隊以後，這一步比較少有得換：多看一些局面。
+    const total = 210;
     let states = 0;
     for (let seed = 1; states < total && seed < 9000; seed++) {
       const b = randomSpot(seed * 104729, percival, 1);
@@ -298,8 +387,15 @@ describe('隨機的合法局面', () => {
       const open = teamsWithMe(tuning, obs, from.length).filter((t) => !rejected.some((r) => same(r, t)) && thumbs.every((x) => t.includes(x) === from.includes(x)));
       expect(p(s.to), `seed ${seed}`).toBeGreaterThanOrEqual(nearRatio(obs) * Math.max(...open.map(p)) - 1e-9);
       ownReasonsHold(obs, tuning, from, s, `seed ${seed}`);
+      intervalAgrees(obs, tuning, from, s.to, `seed ${seed}`);
+      // 換上的隊都過得了鐵邏輯：後面的閘門不會再換一次。
+      const act: AgentAction = { type: 'team_select', teamIds: s.to };
+      expect(enforceIronRules(obs, act), `seed ${seed}`).toBe(act);
       if (!turnedDown(obs, from) || obs.questResults.filter((r) => r === 'fail').length >= 2) {
         expect(p(s.to), `seed ${seed}`).toBeGreaterThanOrEqual(p(from) - 1e-9);
+        // 第 4 局要兩張失敗：一樣會過時，整隊全好的機會也不能比較低。
+        const blue = (t: readonly string[]): number => safeChance(recordView(obs), t, 1, opts) ?? 0;
+        if (p(s.to) < p(from) + R4_MATCH_POINT_EPS) expect(blue(s.to), `seed ${seed}`).toBeGreaterThanOrEqual(blue(from) - 1e-9);
       }
       const reds = (t: readonly string[]): number => t.reduce((x, id) => x + (id === obs.myPlayerId ? 0 : red.get(id) ?? 0), 0);
       expect(reds(s.to), `seed ${seed}`).toBeLessThanOrEqual(reds(from) + (obs.failCount >= 4 ? 1e-9 : 0.05) + 1e-9);
@@ -356,9 +452,32 @@ describe('不動的', () => {
 });
 
 describe('理由', () => {
-  it('這一步換了隊時，回顧重算對得上、說的是這一步', () => {
+  // 強制局、前面四次都自己在隊上反對過（局面是編的）：原本的隊差很多，不能說差不多穩。
+  it.each([
+    ['ownList', '709458', '156, 269, 301 5+, 495, 568, ooo, 6018, 7692, 8145, 9743, 0173, ooox, 1548 5-, 2598 5-, 3518 5-, 4518 5-', '2589', '1458'],
+    ['publicBlue', '241937', '135, 287, 318, 408, 547, ooo, 6235, 7893, 8914, 9803, 0429, oooo, 1509 5-, 2583 5-, 3528 5-, 4520 5-', '1590', '2450'],
+  ] as const)('原本的隊不在差不多穩的範圍裡，理由不說差不多穩：%s', (key, roles, record, from, to) => {
+    const obs = observationOf(spot(roles, record, '5'));
+    for (const t of ['human', 'practice']) {
+      const tuning = TABLES[t];
+      const s = selfCheckSwap(tuning, obs, ids(from))!;
+      expect([s.key, s.near, digits(s.to.map(seatOfId))], t).toEqual([key, false, to]);
+      const p = (team: readonly string[]): number => safeChance(recordView(obs), team, roundStake(obs).need, bayesOptionsOf(tuning)) ?? 0;
+      expect(p(ids(from)), t).toBeLessThan(nearRatio(obs) * p(s.to));
+      expect(plainSelfCheck(obs, s), t).not.toContain('差不多穩');
+      expect(plainSelfCheck(obs, s), t).toContain(`${plainSeats(obs, s.to)} 比原本想的 ${plainSeats(obs, s.from)} 穩`);
+    }
+  }, SLOW);
+
+  // 預設真的換得到的牌譜局面（很少動到）。
+  const REAL = [
+    { roles: '685402', record: '378 1+, 250, 367, 680 4+, 250, ooo, 2560, 5679, 2580 4+, 2590, 2350, ooox, 0>2 o, 1237 3-, 2790', seat: '3' },
+    { roles: '821657', record: '147, 278 9+, 390 9-, 560 4+, 456, ooo, 4560 1+, 1370 0-, 1680 0-, 1456 9+ 4-, 4560, ooox, 0>5 o, 1456 4-, 2570 5-, 3456 56-', seat: '4' },
+    { roles: '923587', record: '169, 289, 370, 457, 159, oxx, 2680, 3780, 3478, 3789, 3780, ooox, 0>3 x, 1347 47-, 2468 5+ 48-, 3478 5+ 48-, 4678 12390+, oooo, 3>6 o, 24678 159+, ooooo, 6>2 x, 14678 78-, 14678 8-', seat: '8' },
+  ];
+  it.each([['三個位元都開', ALL], ['預設', { selfCheck: DEFAULT_AGENT_TUNING.selfCheck }]] as const)('這一步換了隊時，回顧重算對得上、說的是這一步（%s）', (_, on) => {
     let seen = 0;
-    const spots = [A8, { roles: '890651', record: '127, 237, 378', seat: '4' }, { roles: '376408', record: '123, 234, 345, 456, 135, ooo, 1356, 1357, 1584, 1359 67+, ooox, 0>2 o', seat: '0' }, { roles: '642315', record: '126, 237, 348, 459, 567, oox, 1268, 1247', seat: '8' }].map((x) => spot(x.roles, x.record, x.seat));
+    const spots = [A8, { roles: '890651', record: '127, 237, 378', seat: '4' }, { roles: '376408', record: '123, 234, 345, 456, 135, ooo, 1356, 1357, 1584, 1359 67+, ooox, 0>2 o', seat: '0' }, { roles: '642315', record: '126, 237, 348, 459, 567, oox, 1268, 1247', seat: '8' }].concat(REAL).map((x) => spot(x.roles, x.record, x.seat));
     const more = Array.from({ length: 60 }, (_, i) => randomSpot((i + 1) * 104729, false, 1)).filter((x): x is BuiltScenario => x !== null).slice(0, 16);
     for (const b of [...spots, ...more]) {
       const obs = observationOf(b);
@@ -370,7 +489,7 @@ describe('理由', () => {
           return { agent, real: withSeededRandom('explain', () => agent.act(obs)) };
         };
         const off = play({ selfCheck: 0 }).real;
-        const { agent, real } = play(ALL);
+        const { agent, real } = play(on);
         if (off.type !== 'team_select' || real.type !== 'team_select' || same(off.teamIds, real.teamIds)) continue;
         // 前向推理自己就挑了這一隊：不是這一步換的。
         const first = agent.lastForward?.forward.last?.action;

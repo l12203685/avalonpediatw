@@ -933,7 +933,7 @@ function plainSeatReason(obs: PlayerObservation, id: string, r: SeatReason): str
 /** 送出前坐到外面再看一次，在差不多穩的隊裡換了一隊（`selfCheck`，SelfCheck.ts）：說分出先後的那一件事。 */
 export function plainSelfCheck(obs: PlayerObservation, s: SelfCheckSwap): string {
   const [from, to] = [plainSeats(obs, s.from), plainSeats(obs, s.to)];
-  const near = `${to} 和原本想的 ${from} 差不多穩`;
+  const near = s.near ? `${to} 和原本想的 ${from} 差不多穩` : `${to} 比原本想的 ${from} 穩`;
   const who = plainSeats(obs, s.who);
   switch (s.key) {
     case 'ownNo': return `${from} 它自己在這一局坐在上面還投過反對，中間沒有新的任務或湖，再派一次說不通，所以改派 ${to}`;
