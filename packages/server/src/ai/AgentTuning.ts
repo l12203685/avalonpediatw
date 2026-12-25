@@ -2010,6 +2010,8 @@ export interface AgentTuning extends ConsensusTuningRB {
    * - 32 = 區間判斷法（2026-12-16，`belief/intervalView.ts`；Edward「149外白 如果多好(最多一壞) => 0偏壞」）：選定的世界裡照錨點把綁在一起的那群人切成兩條路
    *   （最多 k 壞／至少 k+1 壞），每條路守住不變量各提一隊，照比較重的那條路派（不把兩條路的人湊成一隊）；之後容錯、光譜、公開紀錄（不算支持那個世界的紅的隊）。取代 16 的 C7。
    * 0 = 關、1 = 開（2026-12-15 之前的挑法）、31 = 1 ＋ 2 ＋ 4 ＋ 8 ＋ 16、63 = 再加 32。
+   * - 64 = 區間判斷法的新分岔點（2026-12-24，#678；只在 32 開著、選定一個拇指世界時）：最近一支乾淨的隊、湖說的話、跟錯的人、坐過的失敗隊、接力的一群人；
+   *   兩條路差不多時只在兩條路自己的隊裡挑。關掉它會留著的「剛成功的隊（或加上自己）」，開了也留著（站長 11/03）。**預設 127**。
    */
   percivalFlowLead: number;
   /**
@@ -2106,7 +2108,10 @@ export interface AgentTuning extends ConsensusTuningRB {
    * 「因此 最後 26 這個區間 不管走哪條路 都是最多一壞 => 必可以選至少一個」）：忠臣（10 人局、第 2 局起）當隊長、不是強制局、沒有一方兩勝時（wiki-207：好人兩勝藏梅林優先、紅方兩勝只看開不開藍），
    * 從錨點（出過失敗的隊）找綁在一起的那群人，照他們有幾壞切兩條路；每條路守住不變量（不帶「至少 n 壞」那群人、不帶兩條路都偏壞的人）各提一隊，
    * 派比較重的那條路的隊（不湊兩條路），分數差不多時照容錯、光譜。找不到可以分的群組時照舊。位元：1 = 派隊；2 = 投票（同一套讀法：守住不變量、在比較重的那條路上和自己會派的隊差不多 → 同意；破了不變量又明顯比較髒 → 反對；其他照原本的票）。0 = 關。
-   * **預設 3**（站長 2026-12-17「忠臣的區間判斷法 打開 並且同時修正」；同時 `loyalFlowView` 加位元 32：一個動作只算一次）。
+   * 3 = 站長 2026-12-17「忠臣的區間判斷法 打開 並且同時修正」；同時 `loyalFlowView` 加位元 32：一個動作只算一次。
+   * 2026-12-24 補完（#678；`docs/ai/LOYAL_VIEW.md` §23），都只管派隊：4 = 最近一支乾淨的隊（全好／有人藏）、湖說的話也是分岔點；8 = 第 1 局照前面隊長的身分分兩條路（不照抄，除非真的換上的隊少超過 15%）；
+   * 16 = 跟著誰派卻開紅、自己坐過的失敗隊、接力的一群人，和送出前檢查四壞在哪裡；32 = 強制局、有一方兩勝、第 5 局也走；64 = 兩條路差不多時只挑兩條路自己的隊。
+   * **預設 127**。
    */
   loyalInterval: number;
   /**
@@ -3798,7 +3803,7 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   percivalRead39: 2,
   flowRead1210: 1, // Edward 2026-12-10「當然是全套用」「先照我的邏輯做 再看牌譜校正」（派西校正 Spot 2、Spot 3）
   percivalMerlinInfo: 1,
-  percivalFlowLead: 63, // 2026-12-16 第七輪：再加 32 = 區間判斷法（PERCIVAL_CALIBRATION.md 第七輪；審查修正後重量：自對戰 4004 局 Δ −0.02pp [−0.69, +0.64] n.s.、真人重播派西派隊每個改到的 −0.51pp [−2.09, +1.04] n.s.）。之前 31 = 2026-12-15 第六輪：1 ＋ 先選一個世界 2 ＋ 忠臣視角的可派性 4 ＋ 公開資訊說得通的同分處理 8 ＋ 容錯高 16（PERCIVAL_CALIBRATION.md §Spot 3）
+  percivalFlowLead: 127, // 2026-12-24 再加 64 = 區間判斷法的新分岔點也用在選定的拇指世界裡（LOYAL_VIEW.md §23）。2026-12-16 第七輪：再加 32 = 區間判斷法（PERCIVAL_CALIBRATION.md 第七輪；審查修正後重量：自對戰 4004 局 Δ −0.02pp [−0.69, +0.64] n.s.、真人重播派西派隊每個改到的 −0.51pp [−2.09, +1.04] n.s.）。之前 31 = 2026-12-15 第六輪：1 ＋ 先選一個世界 2 ＋ 忠臣視角的可派性 4 ＋ 公開資訊說得通的同分處理 8 ＋ 容錯高 16（PERCIVAL_CALIBRATION.md §Spot 3）
   percivalR1Seats: 1,
   r4MatchPoint: 3, // 紅方兩勝的第 4 局：忠臣隊長與好人投票照「最多一個不確定的人」（wiki-207 一、派票；wiki-206 4-5）
   lakeNoTwoFailTeam: 1, // 忠臣、派西不湖自己坐過的兩張失敗隊（wiki-147 十【邏輯】；wiki-206 2-5 推理表）
@@ -3810,7 +3815,7 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   merlinLoyalBase: 55,
   merlinLoyalBaseR: 0.7,
   // 2026-12-17 站長「忠臣的區間判斷法 打開 並且同時修正」：忠臣派隊、投票照區間判斷法（LOYAL_VIEW.md §15、§16）；不看量測決定，量測照實記錄。
-  loyalInterval: 3,
+  loyalInterval: 127,
   // 2026-12-24 #678（LOYAL_VIEW.md §22）：兩種桌都開，關掉四條：單獨量會變差的三條（不重派一模一樣的隊、不只換隊長、照上家的身分回應），和把反對的人一起不帶的 g；1-1 切區間（16）關著。
   respondLead: 47,
   respondLeadOff: 135,
@@ -4613,8 +4618,8 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     return { flowRead1210: value };
   }
   if (name === 'percivalFlowLead') {
-    const value = raw === undefined ? 63 : /^\d+$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
-    if (!Number.isInteger(value) || value < 0 || value > 63) throw new Error(`percivalFlowLead needs 0–63 (bits: 1 = on, 2 = commit to one world, 4 = loyal-view approvability, 8 = public tie-break, 16 = fault-tolerant, 32 = interval method), got "${raw}"`);
+    const value = raw === undefined ? 127 : /^\d+$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
+    if (!Number.isInteger(value) || value < 0 || value > 127) throw new Error(`percivalFlowLead needs 0–127 (bits: 1 = on, 2 = commit to one world, 4 = loyal-view approvability, 8 = public tie-break, 16 = fault-tolerant, 32 = interval method, 64 = the interval method's newer branch points), got "${raw}"`);
     return { percivalFlowLead: value };
   }
   if (name === 'percivalMerlinInfo') {
@@ -5101,8 +5106,8 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     return { merlinLoyalBaseR: value };
   }
   if (name === 'loyalInterval') {
-    const value = raw === undefined ? 1 : /^[0-3]$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
-    if (!Number.isInteger(value) || value < 0 || value > 3) throw new Error(`loyalInterval needs 0–3 (bits: 1 = team pick, 2 = vote), got "${raw}"`);
+    const value = raw === undefined ? 127 : /^\d{1,3}$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
+    if (!Number.isInteger(value) || value < 0 || value > 127) throw new Error(`loyalInterval needs 0–127 (bits: 1 = team pick, 2 = vote, 4 = clean mission and lake anchors, 8 = round 1, 16 = sources and the four-reds check, 32 = forced / two wins / round 5, 64 = near ties keep to the two paths' own teams), got "${raw}"`);
     return { loyalInterval: value };
   }
   if (name === 'respondLead') {

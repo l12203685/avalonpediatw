@@ -125,7 +125,8 @@ describe('第 1、2 局對上家的回應（完整路徑）', () => {
     // 有投票的才算支持：強制局的贊成是補的（下面「預設」那一組）。
     const s: Spot = { roles: '678901', record: ['179', '235', '380', '450 239+', 'ooo'], seat: '5' };
     every(s, (t, w) => { expect(t, w).toMatch(/45/); expect(shares(t, '239'), `${w} ${t}`).toBe(1); });
-    for (const t of Object.values(TABLES)) expect(send(s, { ...t, respondLead: 47 - 8 })).toBe('1450');
+    // 對照：關掉這一條會加 1。區間判斷法補完之後自己就會挑 3450，看不出差別，所以釘在補完之前的位元。
+    for (const t of Object.values(TABLES)) expect(send(s, { ...t, respondLead: 47 - 8, loyalInterval: 3 })).toBe('1450');
   });
   it('第 4 次提議對下一家 5 和尾家 0 表態：不兩個一起帶（位元 32）', () => {
     const s: Spot = { roles: '890651', record: ['168', '123', '345'], seat: '4' };
@@ -413,7 +414,8 @@ describe('預設（完整路徑）', () => {
     const only = { ...PRESET.機器人桌, respondLeadOff: RULES_ALL & ~RULE_SUPPORT };
     const set = respondSet(only, obs, teamsWithMe(only, obs, 4))!;
     for (const c of ['1', '2', '7', '8', '9', '0']) expect(set.pref(['4', '5', '6', c].map(id)), c).toBe(0);
-    for (const t of Object.values(PRESET)) for (const seed of SEEDS) expect(send(forced, t, NAMES[0], seed)).not.toMatch(/45.*9/);
+    // 區間判斷法補完之後，機器人桌自己會加 9（剛成功的 4 家派過 469），和強制局的贊成無關；這一條釘在補完之前的位元。
+    for (const t of Object.values(PRESET)) for (const seed of SEEDS) expect(send(forced, { ...t, loyalInterval: 3 }, NAMES[0], seed)).not.toMatch(/45.*9/);
   });
   it('「成功的隊＋自己」看不出支持：579 成功、6 派 5679 之後，6 不算支持者；自己的隊帶別人、還帶著兩個以上的才算', () => {
     const pref = (s: Spot, team: string): number => {

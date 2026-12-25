@@ -483,7 +483,8 @@ describe('白話理由：忠臣與派西的湖、紅方兩勝的第 4 局（純�
 
   it('忠臣：紅方兩勝的第 4 局派隊——說「最多一個不確定的人」，不講評分與權重', () => {
     const o = r4mp({});
-    const agent = agentFor('s3');
+    // 引擎自己這一步的理由：後面的區間判斷法不換隊（位元 1、2 在有一方兩勝時不走）。
+    const agent = new HeuristicAgent('s3', undefined, undefined, { ...DEFAULT_AGENT_TUNING, loyalInterval: 3 });
     const d = new ForwardAgent('s3', agent).decide(o);
     if (d.action.type !== 'team_select') throw new Error('team');
     const ex = explainTeamProposal(o, d.action.teamIds, agent);
@@ -491,6 +492,14 @@ describe('白話理由：忠臣與派西的湖、紅方兩勝的第 4 局（純�
     expect(allPlain(o, ex)).not.toMatch(PROB_WORDS);
     expect(ex.plain!.choice).toContain('兩個紅方同車');
     expect(ex.plain!.choice).not.toContain('打分數');
+    // 真的送出的隊（2026-12-24 起區間判斷法在這一局也走）：理由一樣說不讓兩個紅方同車。
+    const now = agentFor('s3');
+    const sent = now.act(o);
+    if (sent.type !== 'team_select') throw new Error('team');
+    const real = explainTeamProposal(o, sent.teamIds, now);
+    expectPlain(real);
+    expect(allPlain(o, real)).not.toMatch(PROB_WORDS);
+    expect(real.plain!.choice).toContain('兩個紅方同車');
   });
 
   it('派西：紅方兩勝的第 4 局派隊——兩個世界、只看開不開藍、「不讓兩個紅方同車」，不講機率（#590）', () => {
