@@ -14,10 +14,10 @@
  * 不變量 INV-IR-T／V／L（`invariants/catalog.ts`）在 CI 檢查。
  */
 import type { AgentAction, PlayerObservation } from './types';
-import { buildCertainty, buildPublicCertainty } from './belief/Certainty';
+import { buildCertainty, buildPublicCertainty, type CertaintyView } from './belief/Certainty';
 import { seatTeamSafe } from './belief/referencePosterior';
 import { IRON_GATE_ONLY, PROTECT_SOFT, endorsedThisRound, failsRequiredOf, ironViewNow, type IronRule, type IronView } from './IronRead';
-import { observerTeamBreach } from './ObserverRules';
+import { exposedRed, nonForced, observerTeamBreach } from './ObserverRules';
 import { teamGateBreach } from './LogicGates';
 import { provenReds } from './ProvenRed';
 
@@ -118,11 +118,17 @@ function hash01(s: string): number {
   return h / 4294967296;
 }
 
+/** 表壞認定規則管不管這一次派隊（和 `observerFixTeam`、INV-SB-* 同一個條件）：強制局不管；公開紀錄已經證明是紅的隊長不管。 */
+export function observerTeamRuleApplies(obs: PlayerObservation, pub: CertaintyView = buildPublicCertainty(obs)): boolean {
+  return nonForced(obs) && !exposedRed(obs, pub);
+}
+
 /**
  * 「證明一定會過」的唯一定義（`keepProvenTeam`、AI騎士那一層、閘門的例外都用這一個），不是「機率很高」。四個條件都要：
  *   - 自己的確定層每一種可能裡，隊上的紅都不到要輸的張數；
  *   - 推的時候沒有放掉慣例（`conventionsDropped`）：有人的行為和慣例對不上，推出來的就不算證明；
- *   - 公開紀錄沒有說這隊不能派（`observerTeamBreach`：公開必敗、被湖鏈支配、有公開確定的紅），公開必敗優先；
+ *   - 公開紀錄沒有說這隊不能派（`observerTeamBreach`：公開必敗、被湖鏈支配、有公開確定的紅），公開必敗優先——
+ *     只在表壞認定規則管得到的時候（`observerTeamRuleApplies`）：強制局、已經被公開讀成紅的隊長，守那條規則也不會有人更信他，照自己的證明派；
  *   - 隊上沒有已經證明的紅（第 4 局要兩張失敗，帶一個證明的紅「會過」也不行）。
  * 證明還是靠這一桌守慣例（好人湖不說謊、兩敗後紅方不拖延），不是絕對的。
  */
@@ -134,7 +140,9 @@ export function surelyPasses(obs: PlayerObservation, team: readonly string[]): b
   const need = failsRequiredOf(obs, obs.currentRound ?? 1);
   if (worlds.length === 0 || !worlds.every((w) => own.idsOf(w & mask).length < need)) return false;
   const reds = provenReds(obs);
-  return !team.some((id) => reds.includes(id)) && observerTeamBreach(obs, team) === null;
+  if (team.some((id) => reds.includes(id))) return false;
+  const pub = buildPublicCertainty(obs);
+  return !observerTeamRuleApplies(obs, pub) || observerTeamBreach(obs, team, pub) === null;
 }
 
 /**

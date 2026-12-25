@@ -20,6 +20,7 @@ import { failsRequiredOf } from './IronRead';
 import { teamsWithMe97 } from './info/core97';
 import { publicLoyalView } from './PercivalFlowLead';
 import { safeChance } from './R4MatchPoint';
+import { merlinTeamKeepsM1 } from './Round83';
 
 const isOn = (tuning: Readonly<Partial<AgentTuning>>): boolean => (tuning.keepProvenTeam ?? 0) > 0;
 const same = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((id) => b.includes(id));
@@ -47,11 +48,13 @@ export function keepProvenSwap(tuning: Readonly<Partial<AgentTuning>>, obs: Play
   const thumbs = obs.myRole === 'percival' ? obs.knownWizards ?? [] : [];
   // 第 4 局派西兩根都帶：照 #602 第 7 點由 `percivalStance` 決定（別的隊都明顯比較不穩才帶），這一步不自己換過去。
   const both = (t: readonly string[]): boolean => !oneRed && thumbs.length === 2 && thumbs.every((x) => t.includes(x));
-  const proven = teamsWithMe97(obs, sent.length).filter((t) => surelyPasses(obs, t) && !both(t));
+  // 梅林第 4 局：證明最多一個紅的隊可能帶著他看得到的紅，換過去要守 INV-M1（同一套例外）。
+  const usable = (t: readonly string[]): boolean => surelyPasses(obs, t) && !both(t) && (!merlin || merlinTeamKeepsM1(tuning as Readonly<AgentTuning>, obs, t));
+  const proven = teamsWithMe97(obs, sent.length).filter(usable);
   if (proven.length === 0) return null;
   if (merlin && (!kept || proven.length > 1)) {
     const l = loyalTeam?.() ?? null;
-    if (l && l.length === sent.length && surelyPasses(obs, l)) return same(l, sent) ? null : [...l];
+    if (l && l.length === sent.length && usable(l)) return same(l, sent) ? null : [...l];
   }
   if (kept) return null;
   const opts = bayesOptionsOf(tuning);
