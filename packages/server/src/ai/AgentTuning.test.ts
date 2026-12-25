@@ -260,7 +260,7 @@ describe('AgentTuning — flags', () => {
       'infoValue92=0.3',
       'ironReadBelief=5', // 鐵讀法和後驗同一個方向、只付一次（#678；百科 wiki-66、226）
       'ironRuler=11', // 五格最多四紅、超前未定只分先後（#678；百科 wiki-50、66）
-      'keepProvenTeam=1', // 紅方兩勝，證明一定會過的隊不換掉（百科 wiki-207）
+      'keepProvenTeam=3', // 紅方兩勝，或梅林 2:0 的強制局，證明一定會過的隊不換掉（百科 wiki-207）
       'knightCopyAny95=1',
       'knightExactCopy95=1',
       'knightRideGuard94=1',
@@ -296,7 +296,7 @@ describe('AgentTuning — flags', () => {
       'merlinPublicThumb58=0.7',
       'merlinReuseExact',
       'merlinReuseNorm=3',
-      'merlinSwapNarrow=1', // 閘門換完會違反 INV-M1 才先換
+      'merlinSwapNarrow=2', // 閘門換了隊還帶著看得到的紅 → 有乾淨的隊就換乾淨的
       'merlinWithinLoyalRB=0.05', // 2026-12-16 梅林忠臣視角（PERCIVAL_CALIBRATION.md）
       'mordredHideR1',
       'mordredSoloApprove=1',

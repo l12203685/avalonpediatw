@@ -882,7 +882,7 @@ export class ForwardAgent implements AvalonAgent {
       }
     }
     // 鐵邏輯（IronGate.ts／IronRead.ts，站長 2026-12-05）：第三方讀自己的主觀視角也要成立。沒有開關（INV-IR-LOCK）。
-    a = respondMerlinSwap(this.baseline.tuning, obs, a);
+    a = respondMerlinSwap(this.baseline.tuning, obs, a, () => this.loyalSeatTeam(obs));
     const preIron = a;
     a = enforceIronRules(obs, a);
     const ironChanged = a !== preIron;

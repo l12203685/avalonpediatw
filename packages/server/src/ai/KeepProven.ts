@@ -9,6 +9,7 @@
  *   梅林有好幾支時：坐在他位置的忠臣會派的那支先；沒有的話，手上這支有證明就留著，不然挑只看公開紀錄最乾淨的（＝最不像多知道什麼）。
  *   wiki-207：紅方聽牌時梅林「任務 > 隱藏」；2:2 兩件事同時決定勝負，所以在一定會過的隊裡挑最普通的。一個紅不會輸的局面不管，梅林照舊跟忠臣。
  *   第 4 局照派成功的隊（站長 11/03）、派西要不要兩根都帶（#602 第 7 點）照舊，和 `teamFloor` 同一個界線。
+ * 位元 2：藍方 2:0 的強制局，梅林也一樣（過了就三藍，派了就出，沒有人能擋）；手上那支有證明就不動。一般提議不管：藍方聽牌時梅林先跟共識（wiki-207 二）。
  *   AI騎士 模仿那一層也不能把引擎證明的隊換掉（`dropsProven`）。
  */
 import type { AgentTuning } from './AgentTuning';
@@ -22,11 +23,18 @@ import { publicLoyalView } from './PercivalFlowLead';
 import { safeChance } from './R4MatchPoint';
 import { merlinTeamKeepsM1 } from './Round83';
 
-const isOn = (tuning: Readonly<Partial<AgentTuning>>): boolean => (tuning.keepProvenTeam ?? 0) > 0;
 const same = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((id) => b.includes(id));
 const blueLeader = (obs: PlayerObservation): boolean => obs.gamePhase === 'team_select' && (obs.seatTeam ?? obs.myTeam) === 'good'
   && obs.publicLoyalView !== true && obs.redLoyalView !== true && obs.playerCount === 10 && (obs.allPlayerIds ?? []).length === 10;
-const lastStand = (obs: PlayerObservation): boolean => (obs.questResults ?? []).filter((r) => r === 'fail').length >= 2;
+const wins = (obs: PlayerObservation, r: 'success' | 'fail'): number => (obs.questResults ?? []).filter((x) => x === r).length;
+const lastStand = (obs: PlayerObservation): boolean => wins(obs, 'fail') >= 2;
+/** 藍方 2:0 的強制局，梅林當隊長。 */
+export const keepProvenWinNow = (obs: PlayerObservation): boolean => obs.myRole === 'merlin' && wins(obs, 'success') === 2 && wins(obs, 'fail') === 0 && (obs.failCount ?? 0) >= 4;
+/** 這一次派隊歸這一步管嗎（位元 1 = 紅方兩勝、2 = 梅林 2:0 的強制局）。 */
+export function keepProvenNow(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation): boolean {
+  const bits = tuning.keepProvenTeam ?? 0;
+  return blueLeader(obs) && (((bits & 1) !== 0 && lastStand(obs)) || ((bits & 2) !== 0 && keepProvenWinNow(obs)));
+}
 
 /** 座位相對自己的位置的雜湊：不看名字、不偏向哪個座位號碼。 */
 function placeHash(obs: PlayerObservation, team: readonly string[]): number {
@@ -51,11 +59,11 @@ function gateSettles(obs: PlayerObservation, t: readonly string[]): boolean {
 
 /** 要換成哪一隊；不換 = null。`loyalTeam` = 坐在梅林位置的忠臣會派的隊（要的時候才算）。 */
 export function keepProvenSwap(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, sent: readonly string[], loyalTeam?: () => readonly string[] | null): string[] | null {
-  if (!isOn(tuning) || !blueLeader(obs) || !lastStand(obs)) return null;
+  if (!keepProvenNow(tuning, obs)) return null;
   const merlin = obs.myRole === 'merlin';
   const oneRed = failsRequiredOf(obs, obs.currentRound ?? 1) === 1;
   const kept = surelyPasses(obs, sent);
-  if (kept && !(merlin && oneRed)) return null;
+  if (kept && !(merlin && oneRed && lastStand(obs))) return null;
   if (!oneRed && !merlin && isGoodReuseExact(tuning as Readonly<AgentTuning>, obs, sent)) return null;
   const thumbs = obs.myRole === 'percival' ? obs.knownWizards ?? [] : [];
   // 第 4 局派西兩根都帶：照 #602 第 7 點由 `percivalStance` 決定（別的隊都明顯比較不穩才帶），這一步不自己換過去。
@@ -93,5 +101,5 @@ export function keepProvenTeam(tuning: Readonly<Partial<AgentTuning>>, obs: Play
 
 /** 引擎派的是證明的隊、`team` 不是（AI騎士 模仿那一層的護欄）。 */
 export function dropsProven(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, engineTeam: readonly string[], team: readonly string[]): boolean {
-  return isOn(tuning) && blueLeader(obs) && lastStand(obs) && surelyPasses(obs, engineTeam) && !surelyPasses(obs, team);
+  return keepProvenNow(tuning, obs) && surelyPasses(obs, engineTeam) && !surelyPasses(obs, team);
 }

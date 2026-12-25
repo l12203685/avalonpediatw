@@ -120,10 +120,29 @@ describe('挑哪一支、什麼時候不管', () => {
     expect(dropsProven({ ...TABLES.bot, keepProvenTeam: 0 }, obs, ids('14590'), ids('15690'))).toBe(false);
   });
 
-  it('開關 0、1', () => {
+  // 真人牌譜 1643，3-5：藍方 2:0 的強制局，梅林 5 自己確定 5689 全好。
+  const G1643 = { roles: '230745', record: '127, 240 3+, 467 4- 3+, 469, 456, ooo, 4560, 4567, 4568, 4569, 4560, oooo, 0>4 x, 1570, 2570, 3560 60-, 4569 3+', seat: '5' };
+  it('2：藍方 2:0 的強制局，梅林派確定全好的隊；一般提議、關著不動', () => {
+    const obs = spot(G1643.roles, G1643.record, G1643.seat);
+    expect(obs.failCount).toBe(4);
+    for (const t of NAMES) {
+      const r = act(obs, TABLES[t]);
+      expect(surelyPasses(obs, r.team), t).toBe(true);
+      expect(r.why?.mismatch, t).toBe(false);
+      expect(r.why?.plain ?? '', t).not.toMatch(/[%％]|機率|看到|看得到|證明|自己確定|全是好人|一定會過|紅方已經兩勝/);
+    }
+    const bad = ids('1560');
+    expect(keepProvenSwap(TABLES.bot, obs, bad, () => null)).not.toBeNull();
+    expect(keepProvenSwap({ ...TABLES.bot, keepProvenTeam: 1 }, obs, bad, () => null)).toBeNull();
+    expect(keepProvenSwap(TABLES.bot, { ...obs, failCount: 3 }, bad, () => null)).toBeNull();
+    expect(keepProvenSwap(TABLES.bot, obs, ids('5689'), () => bad)).toBeNull();
+    expect(dropsProven(TABLES.bot, obs, ids('5689'), bad)).toBe(true);
+  }, SLOW);
+
+  it('開關 0–3', () => {
     expect(LEGACY_AGENT_TUNING.keepProvenTeam).toBe(0);
     expect(parseTuningFlag('keepProvenTeam=1')).toEqual({ keepProvenTeam: 1 });
-    for (const bad of ['2', '-1', 'x']) expect(() => parseTuningFlag(`keepProvenTeam=${bad}`)).toThrow();
+    for (const bad of ['4', '-1', 'x']) expect(() => parseTuningFlag(`keepProvenTeam=${bad}`)).toThrow();
   });
 });
 

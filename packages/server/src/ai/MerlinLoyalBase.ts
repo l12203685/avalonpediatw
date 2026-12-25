@@ -45,6 +45,7 @@ import type { AgentTuning } from './AgentTuning';
 import type { PlayerObservation } from './types';
 import { bayesOptionsOf, bayesRedShare, bayesTeamClean } from './belief/BayesBelief';
 import { PROPOSAL_GO_RATE } from './BlueRound37';
+import { keepProvenWinNow } from './KeepProven';
 import { missionFailed } from './missionFacts';
 import {
   loyalViewGate, percivalPublicSupport, percivalPublicSupportScore, publicLoyalView, publicSupportTexts,
@@ -431,7 +432,7 @@ export function merlinLoyalBasePlain(obs: PlayerObservation, p: MerlinBasePick):
     case 'doomedThumb':
       return `${team}${supPart}；這一次提議多半不會出任務，就照坐在這個位置、只看公開紀錄的忠臣${first ? '派得出' : '會派'}的隊派`;
     case 'critical':
-      return `${team}${supPart}；紅方已經兩勝，這一局任務失敗就輸了，只看這隊能不能過`;
+      return `${team}${supPart}；${keepProvenWinNow(obs) ? '好人已經兩勝，這是強制局，過了就拿下任務' : '紅方已經兩勝，這一局任務失敗就輸了'}，只看這隊能不能過`;
     case 'ability':
     default:
       // 一定給理由（#616 第 4 點：沒有公開支持、隊又鐵咬時原本只剩「派XXXX」）。不照派是用了它自己的資訊：照實說原因不在公開紀錄裡，不寫它換掉誰、看到誰。

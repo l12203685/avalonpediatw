@@ -23,6 +23,7 @@ import { AVALON_CONFIG } from '@avalon/shared';
 import type { AgentTuning } from './AgentTuning';
 import type { AgentAction, PlayerObservation, VoteRecord } from './types';
 import { bayesOptionsOf, bayesWorlds } from './belief/BayesBelief';
+import { sameTeam } from './belief/relayGroups';
 import { PERCIVAL_R1_SELF_WEIGHTS } from './PercivalR1Lead';
 import { missionFailed } from './missionFacts';
 import { provenReds } from './ProvenRed';
@@ -514,20 +515,26 @@ export function respondOpposesFirst(tuning: Readonly<Partial<AgentTuning>>, obs:
 /**
  * 梅林照派成功的隊（隊上有他看得到的紅，站長准的例外）、但鐵邏輯閘門會換掉其中一個人 → 換完就不是照派了，不變量 INV-M1 不准再帶看得到的紅。
  * 第 1、2 局的回應一變，自我對戰就走得到這種局面（種子 7102 的第 4 局），所以這個開關在這張桌開著時，閘門之前先換成不帶看得到的紅、也過得了閘門的隊；
- * `merlinSwapNarrow`（預設開）：閘門換完的隊本來就准（不帶看得到的紅；還是照派成功的隊；第 83 回合的把關，站長 11/26 准梅林非強制的第 3、4 局帶一個）就照閘門的，
+ * `merlinSwapNarrow` = 1：閘門換完的隊本來就准（不帶看得到的紅；還是照派成功的隊；第 83 回合的把關，站長 11/26 准梅林非強制的第 3、4 局帶一個）就照閘門的，
  * 只有真的會違反 INV-M1 時才先換。
+ * `merlinSwapNarrow` = 2（預設）：閘門反正要換隊，換完卻還帶著看得到的紅（第 83 回合只准帶、沒有要他帶）→ 有乾淨又合規則的隊就換成它；
+ * 閘門換完剛好是坐在他位置的忠臣會派的隊時照閘門的（故意跟忠臣一樣）。原本的隊自己過得了閘門就不動。
  * 找不到就照舊。關著時不動（和以前一樣）：只差在第 4 局，那一局要兩張失敗，帶一個看得到的紅不一定會輸；拿掉他量起來梅林被刺中的比較多。
  */
-export function respondMerlinSwap(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, action: AgentAction): AgentAction {
+export function respondMerlinSwap(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, action: AgentAction, loyalTeam?: () => readonly string[] | null): AgentAction {
   const table = (tuning.goLike56 ?? 0) > 0 ? RESPOND_HUMAN : RESPOND_BOT;
   if (((tuning.respondLead ?? 0) & table) === 0 || !hasRule(tuning, RULES_ALL) || (obs.allPlayerIds ?? []).length !== 10) return action;
   if (action.type !== 'team_select' || obs.gamePhase !== 'team_select' || obs.myRole !== 'merlin' || (obs.seatTeam ?? obs.myTeam) !== 'good') return action;
   const cover = (obs.currentRound ?? 1) <= 2 && (obs.failCount ?? 0) < 4;
   const seen = (t: readonly string[]): boolean => t.some((id) => obs.knownEvils.includes(id));
   if (cover || !seen(action.teamIds)) return action;
-  if ((tuning.merlinSwapNarrow ?? 0) > 0) {
+  const narrow = tuning.merlinSwapNarrow ?? 0;
+  if (narrow > 0) {
     const gate = ironFixTeam(obs, action.teamIds);
-    if (!seen(gate) || merlinReuseProposal(obs, gate) || gatedThumb83Exempt(tuning as Readonly<AgentTuning>, obs, gate)) return action;
+    if (!seen(gate)) return action;
+    const loyal = narrow >= 2 && !sameTeam(gate, action.teamIds) ? loyalTeam?.() ?? null : null;
+    const keep = narrow < 2 || sameTeam(gate, action.teamIds) || (loyal !== null && sameTeam(loyal, gate));
+    if (keep && (merlinReuseProposal(obs, gate) || gatedThumb83Exempt(tuning as Readonly<AgentTuning>, obs, gate))) return action;
   }
   const t = ironFixTeam(obs, action.teamIds, (x) => !seen(x));
   return seen(t) ? action : { type: 'team_select', teamIds: t };
