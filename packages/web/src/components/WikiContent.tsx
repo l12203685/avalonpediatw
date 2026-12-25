@@ -16,9 +16,11 @@ import { VIDEO_BY_ROLE } from '../data/roleVideos';
 import { WIKI_SECTION_ALIASES, resolveWikiRedirect } from '../data/wikiRedirects';
 import RoleStatsCard from './RoleStatsCard';
 import RoleVideoCard from './RoleVideoCard';
+import KeepReadingPlace from './KeepReadingPlace';
 import WikiMindMap from './wikiMap/WikiMindMap';
 import WikiConceptCards, { ConceptSectionChip, useConceptCards } from './WikiConceptCards';
 import { conceptsBySection } from '../utils/conceptLinks';
+import { scrollToSection, watchReaderScroll } from '../utils/sectionScroll';
 import { rehypeWikiHeadingIds, resolveWikiAnchor, wikiHeadingLocaleAliases } from '../utils/wikiSections';
 import { clearWikiHash, closeWikiArticle, currentWikiTarget, openWikiArticle, useOpenWiki } from './wikiLink';
 import ConceptCards from './ConceptCards';
@@ -470,45 +472,25 @@ export default function WikiContent({ selectedCategory, onPublishedCountChange }
   }, [allArticles, sectionCards, twToCn]);
 
   // Opening a linked article starts it from the top; a link with a section (#wiki=<id>&sec=…, or an old merged-away id)
-  // scrolls to that heading once the article has rendered.
+  // scrolls to that heading once the article has rendered. The article or the section can change again later (the API's
+  // text, the zh-CN table): a reader who has scrolled by then keeps their place (KeepReadingPlace), until the next link.
   const modalRef = useRef<HTMLDivElement>(null);
+  const readerScrolled = useRef(false);
   const openNonce = openWiki?.nonce;
   useEffect(() => {
+    readerScrolled.current = false;
     const box = modalRef.current;
-    if (!box || !selectedArticle) return;
+    if (!box || !selectedArticle?.id) return; // closing: the window is still there during its exit animation
+    return watchReaderScroll(box, () => { readerScrolled.current = true; });
+  }, [selectedArticle?.id, openNonce]);
+  useEffect(() => {
+    const box = modalRef.current;
+    if (!box || !selectedArticle || readerScrolled.current) return;
     if (!openSection) {
       box.scrollTo?.({ top: 0 });
       return;
     }
-    let tries = 0;
-    let timer = 0;
-    let settled = 0;
-    let placedAt = -1;
-    const place = (el: HTMLElement): void => {
-      const header = box.querySelector<HTMLElement>('[data-wiki-modal-header]');
-      // the modal scales in (framer-motion): measured distances are scaled, layout distances are not
-      const scale = box.offsetWidth ? box.getBoundingClientRect().width / box.offsetWidth : 1;
-      const delta = (el.getBoundingClientRect().top - box.getBoundingClientRect().top) / (scale || 1);
-      box.scrollTo?.({ top: delta + box.scrollTop - (header?.offsetHeight ?? 0) - 8 });
-      placedAt = box.scrollTop;
-    };
-    const go = (): void => {
-      const el = Array.from(box.querySelectorAll<HTMLElement>('[id]')).find((x) => x.id === openSection);
-      if (el) {
-        place(el);
-        // once the opening animation and late layout (images) settle, place it again unless the reader has scrolled
-        settled = window.setTimeout(() => {
-          if (Math.abs(box.scrollTop - placedAt) < 2) place(el);
-        }, 450);
-      } else if (tries++ < 20) {
-        timer = window.setTimeout(go, 50);
-      }
-    };
-    timer = window.setTimeout(go, 0);
-    return (): void => {
-      window.clearTimeout(timer);
-      window.clearTimeout(settled);
-    };
+    return scrollToSection(box, openSection, () => readerScrolled.current);
   }, [selectedArticle?.id, selectedArticle, openSection, openNonce]);
 
   const viewToggle = (
@@ -746,6 +728,12 @@ export default function WikiContent({ selectedCategory, onPublishedCountChange }
               onClick={(e) => e.stopPropagation()}
               className="bg-avalon-card border border-yellow-500 rounded-lg max-w-[42rem] w-full max-h-[90vh] overflow-y-auto my-auto"
             >
+              <KeepReadingPlace
+                box={modalRef}
+                readerScrolled={readerScrolled}
+                link={`${selectedArticle.id} ${openNonce}`}
+                content={[selectedMarkup, articleComponents]}
+              />
               {/* Header (sticky) */}
               <div data-wiki-modal-header className="sticky top-0 z-10 flex items-start justify-between px-4 py-3 md:px-6 bg-avalon-card border-b border-gray-700">
                 <h2 className="text-base md:text-lg font-bold text-white flex-1 pr-3 leading-snug">{displayWikiText(selectedArticle.title)}</h2>
