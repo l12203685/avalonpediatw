@@ -2310,9 +2310,8 @@ export interface AgentTuning extends ConsensusTuningRB {
   /** 2026-12-24 騎士的風格只能在差不多好的選項裡挑（`arena/knightAgent.ts`；#595、#678）：位元：1 = 隊只從差不多穩的裡面挑，2 = 票只在接近門檻時改，4 = 湖只換差不多有用的人。擂台混編拿三藍的局變少，預設 0 = 關。 */
   styleNearEqual: number;
   /**
-   * 2026-12-25 紅方兩勝時，自己證明一定會過的隊不能在後面的步驟弄丟（`KeepProven.ts`；百科 wiki-207），10 人局。位元：1 = 忠臣、派西、梅林手上有證明的隊就派它
-   * （第 4 局 = 確定最多一個紅；梅林先派坐在他位置的忠臣會派的那支，AI騎士 模仿那一層也不能換掉）；2 = 藍方 2:0 的強制局，梅林手上有證明全好的隊就派它（過了就三藍）；4 = 同一件事，第 3 局起每一個強制局都管（1:1 的第 3 局、2:1 的第 4 局也算）。
-   * 0 = 關，**預設 3**：位元 4 量到變差（#730，兩張桌三藍局裡梅林被刺中都變多、練習房藍勝 −0.11），關著。
+   * 2026-12-25 紅方兩勝時，自己證明一定會過的隊不能在後面的步驟弄丟（`KeepProven.ts`；百科 wiki-207），10 人局。1 = 忠臣、派西、梅林手上有證明的隊就派它
+   * （第 4 局 = 確定最多一個紅；梅林先派坐在他位置的忠臣會派的那支，AI騎士 模仿那一層也不能換掉）；0 = 關。
    */
   keepProvenTeam: number;
 }
@@ -3912,7 +3911,7 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   ironRuler: 11,
   ironReadBelief: 5,
   leanVoteR12: 0, // 第 1、2 局在隊上只有鐵紅才反對（站長 12/08）：自我對打三藍變少，預設關，等站長（#678）
-  keepProvenTeam: 3, // 紅方兩勝，或梅林 2:0 的強制局，證明一定會過的隊不換掉（百科 wiki-207「任務 > 隱藏」）
+  keepProvenTeam: 1, // 紅方兩勝，證明一定會過的隊不換掉（百科 wiki-207「任務 > 隱藏」）
 });
 
 /** 環境變數名稱（值：數字開關用數字，布林開關用 1/0/true/false）。 */
@@ -5772,8 +5771,8 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     return { teamFloor: value };
   }
   if (name === 'keepProvenTeam') {
-    const value = raw === undefined ? 3 : /^[0-7]$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
-    if (!Number.isInteger(value)) throw new Error(`keepProvenTeam needs 0–7 (bits: 1 = red on two wins, 2 = Merlin on the forced proposal at 2:0, 4 = Merlin on every forced proposal from round 3), got "${raw}"`);
+    const value = raw === undefined ? 1 : /^[01]$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
+    if (!Number.isInteger(value)) throw new Error(`keepProvenTeam needs 0 or 1, got "${raw}"`);
     return { keepProvenTeam: value };
   }
   if (name === 'tailFirstVote') {
