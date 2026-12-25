@@ -85,7 +85,7 @@ const same = (a: readonly string[], b: readonly string[]): boolean => a.length =
 const holds = (team: readonly string[], part: readonly string[]): boolean => part.every((id) => team.includes(id));
 
 /** 座位相對自己的位置的雜湊：不看名字、不偏向哪個座位號碼。 */
-function placeHash(obs: PlayerObservation, team: readonly string[]): number {
+export function placeHash(obs: PlayerObservation, team: readonly string[]): number {
   const ids = obs.allPlayerIds;
   const me = ids.indexOf(obs.myPlayerId);
   const at = team.map((id) => (ids.indexOf(id) - me + ids.length) % ids.length).sort((a, b) => a - b).join('.');
@@ -108,6 +108,13 @@ function keptByLeaders(obs: PlayerObservation): string[] {
   const others = (obs.voteHistory ?? []).filter((v) => v.round === (obs.currentRound ?? 1) && v.leader !== obs.myPlayerId);
   if (new Set(others.map((v) => v.leader)).size < 3) return [];
   return others[0].team.filter((id) => id !== obs.myPlayerId && others.every((v) => v.team.includes(id)));
+}
+
+/** 自己確定這一隊一個紅都沒有（後驗或確定性層）。 */
+export function provenBlue(obs: PlayerObservation, team: readonly string[], opts: ReturnType<typeof bayesOptionsOf>): boolean {
+  const own = buildCertainty(obs);
+  const worlds = own.worlds('L1*');
+  return (safeChance(obs, team, 1, opts) ?? 0) >= SURE || (worlds.length > 0 && worlds.every((w) => (w & own.maskOf(team)) === 0));
 }
 
 /** 這個座位、這次提議歸這一步管嗎。 */

@@ -53,6 +53,7 @@ import { percivalR1LeadTeam } from './PercivalR1Lead';
 import { percivalFlowLeadTeam } from './PercivalFlowLead';
 import { loyalIntervalTeam, loyalIntervalVote } from './LoyalInterval';
 import { lakePlanTeam } from './LakeValue';
+import { selfCheckTeam } from './SelfCheck';
 import { teamFloor } from './TeamFloor';
 import { failTest85Keep } from './Round85';
 import { beliefOptionsFrom, isForcedVoteRecord, type BeliefOptions } from './belief/BeliefOptions';
@@ -903,12 +904,13 @@ export class HeuristicAgent implements AvalonAgent {
    * （W' = 世界權重取 β 次方再正規化，β 從交集一個人都沒有的 3 降到湊得滿一隊的 1；交集湊得滿一隊時先從交集挑；強制局 = 整個後驗的乾淨機率 × vouch／湖）。
    * 忠臣的區間判斷法（`loyalInterval`，LoyalInterval.ts；Edward 2026-12-16 S1–S8）：忠臣隊長照錨點切兩條路、派比較重的那條路守住不變量的隊（關著：同一個動作）。
    * 派完自己拿湖的尾家（`lakeValue` 位元 2，只有強制局，LakeValue.ts；百科 wiki-206「派隊和湖中要合起來想」）：在差不多穩的隊裡挑這一湖最有用的。
+   * 送出前坐到外面再看一次（`selfCheck`，SelfCheck.ts；#678）：只在差不多穩的隊裡，換掉自己這一局反對過、或和自己說過好的人對不起來的隊；好人已兩勝時先派公開紀錄說得通的隊。
    * 整隊的下限（`teamFloor`，TeamFloor.ts；#678）：最後一步，送出的隊比自己算得最穩的隊差太多就換回來。
    * 模擬瓦的公布另外守住「一定帶失敗那一隊的人」（`failTest85Keep`；真的對局沒有開）。
    */
   private act0(obs: PlayerObservation): AgentAction {
     const first = this.act1(obs);
-    const action = failTest85Keep(this.tuning, obs, first, teamFloor(this.tuning, obs, lakePlanTeam(this.tuning, obs, percivalFlowLeadTeam(this.tuning, obs, percivalR1LeadTeam(this.tuning, obs, loyalIntervalVote(this.tuning, obs, loyalIntervalTeam(this.tuning, obs, first)))))));
+    const action = failTest85Keep(this.tuning, obs, first, teamFloor(this.tuning, obs, selfCheckTeam(this.tuning, obs, lakePlanTeam(this.tuning, obs, percivalFlowLeadTeam(this.tuning, obs, percivalR1LeadTeam(this.tuning, obs, loyalIntervalVote(this.tuning, obs, loyalIntervalTeam(this.tuning, obs, first))))))));
     if (this.lastForward?.obs === obs) this.lastForward.action = action;
     return action;
   }
