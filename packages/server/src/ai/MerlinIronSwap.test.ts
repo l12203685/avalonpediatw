@@ -43,7 +43,7 @@ describe('鐵邏輯換掉梅林照派的隊', () => {
     expect(respondMerlinSwap(tuning(47), { ...obs, currentRound: 2 }, action)).toBe(action);
     expect(respondMerlinSwap(tuning(47), { ...obs, myRole: 'loyal' } as PlayerObservation, action)).toBe(action);
   });
-  it('正式路徑（預設）也不帶', () => {
+  it('正式路徑也不帶', () => {
     const agent = new HeuristicAgent(obs.myPlayerId, undefined, undefined, tuning(47));
     agent.onGameStart(buildReplayObservation(built.game, built.seat, { kind: 'team_select', proposal: 0 } as never) as PlayerObservation);
     const a = withSeededRandom('s0', () => agent.act(obs));
