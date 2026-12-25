@@ -1075,6 +1075,11 @@ export class ForwardAgent implements AvalonAgent {
     return exactPick53Applies(this.baseline.tuning, merlinSeatLoyalObs(obs), { type: 'team_select', teamIds: [...mb.team] }) ? mb.team : null;
   }
 
+  /** The team a loyal in Merlin's seat would send (`keepProvenTeam`; explain.ts replays the same call). */
+  loyalSeatTeam(obs: PlayerObservation): string[] | null {
+    return this.forecastTeam64(merlinSeatLoyalObs(obs));
+  }
+
   /**
    * Round 64 G4 (`Round64.ts`): the team the bot's own loyal policy would send from `view` (another seat, public record only) —
    * a fresh agent so this agent's per-decision state is untouched, under its own seeded random so this decision's draws do not move.

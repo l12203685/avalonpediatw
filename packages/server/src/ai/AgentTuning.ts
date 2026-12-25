@@ -2283,6 +2283,11 @@ export interface AgentTuning extends ConsensusTuningRB {
   selfCheck: number;
   /** 2026-12-24 騎士的風格只能在差不多好的選項裡挑（`arena/knightAgent.ts`；#595、#678）：位元：1 = 隊只從差不多穩的裡面挑，2 = 票只在接近門檻時改，4 = 湖只換差不多有用的人。擂台混編拿三藍的局變少，預設 0 = 關。 */
   styleNearEqual: number;
+  /**
+   * 2026-12-25 紅方兩勝時，自己證明一定會過的隊不能在後面的步驟弄丟（`KeepProven.ts`；百科 wiki-207），10 人局。1 = 忠臣、派西、梅林手上有證明的隊就派它
+   * （第 4 局 = 確定最多一個紅；梅林先派坐在他位置的忠臣會派的那支，AI騎士 模仿那一層也不能換掉）；0 = 關。
+   */
+  keepProvenTeam: number;
 }
 
 export type AgentTuningKey = keyof AgentTuning;
@@ -2754,6 +2759,7 @@ export const AGENT_TUNING_KEYS: readonly AgentTuningKey[] = [
   'teamFloor',
   'selfCheck',
   'styleNearEqual',
+  'keepProvenTeam',
 ];
 
 /** 2026-10-12 之前的行為：所有開關關閉。 */
@@ -3226,6 +3232,7 @@ export const LEGACY_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   teamFloor: 0,
   selfCheck: 0,
   styleNearEqual: 0,
+  keepProvenTeam: 0,
 });
 
 /**
@@ -3868,6 +3875,7 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   selfCheck: 6, // 送出前再看一次：前後一致、好人兩勝時先派公開說得通的隊（#678；百科 wiki-90、207）；位元 1 量過變差，關
   styleNearEqual: 0,
   teamFloor: 15, // 最後送出的隊不能比自己算得最穩的隊差太多（#678；百科 wiki-207「這時派票求的是最穩」；站長 12/16 大原則先用）
+  keepProvenTeam: 1, // 紅方兩勝，證明一定會過的隊不換掉（百科 wiki-207「任務 > 隱藏」）
 });
 
 /** 環境變數名稱（值：數字開關用數字，布林開關用 1/0/true/false）。 */
@@ -4338,6 +4346,7 @@ export const AGENT_TUNING_ENV: Readonly<Record<AgentTuningKey, string>> = Object
   teamFloor: 'AVALON_TUNING_TEAM_FLOOR',
   selfCheck: 'AVALON_TUNING_SELF_CHECK',
   styleNearEqual: 'AVALON_TUNING_STYLE_NEAR_EQUAL',
+  keepProvenTeam: 'AVALON_TUNING_KEEP_PROVEN_TEAM',
 });
 
 function parseBool(raw: string): boolean | undefined {
@@ -5715,6 +5724,11 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     const value = raw === undefined ? 15 : /^\d{1,2}$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
     if (!Number.isInteger(value) || value < 0 || value > 15) throw new Error(`teamFloor needs 0–15 (bits: 1 = loyal round 5 / forced / one red loses, 2 = loyal rounds 3–4 otherwise, 4 = Percival, 8 = proven teams, forced follow, re-sends), got "${raw}"`);
     return { teamFloor: value };
+  }
+  if (name === 'keepProvenTeam') {
+    const value = raw === undefined ? 1 : /^[01]$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
+    if (!Number.isInteger(value)) throw new Error(`keepProvenTeam needs 0 or 1, got "${raw}"`);
+    return { keepProvenTeam: value };
   }
   if (name === 'tailFirstVote') {
     const value = raw === undefined ? 3 : Number.parseInt(raw, 10);

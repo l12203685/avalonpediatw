@@ -50,7 +50,8 @@ import { ironViewNow } from './IronRead';
 import { consensusActRB, consensusStats, machineOf } from './consensus/ConsensusTeam';
 import type { MachineState } from './consensus/SpectrumMachine';
 import { exactPick53Team } from './Round53';
-import { teamFloorNow, teamFloorSwap } from './TeamFloor';
+import { roundStake, teamFloor, teamFloorNow, teamFloorSwap } from './TeamFloor';
+import { keepProvenSwap } from './KeepProven';
 import { selfCheckNow, selfCheckSwap, selfCheckTeam } from './SelfCheck';
 import { clearInfo97, infoText97, lastInfo97 } from './info/core97';
 import { scoreAssassinCandidates } from './assassin/AssassinModel';
@@ -643,6 +644,25 @@ function explainTeamFloor(obs: PlayerObservation, tuning: AgentTuning, engine: A
   return { rule, mismatch: !sameAction(sent, real), derived: true, plain: `${ban ? `${ban}。` : ''}${plainTeamFloor(obs, swap)}` };
 }
 
+/** 紅方兩勝，最外面一步換回自己證明一定會過的隊（`keepProvenTeam`，KeepProven.ts）時的理由；沒換 = null。梅林只說公開的理由，不說他證明了什麼。 */
+function explainKeepProven(obs: PlayerObservation, tuning: AgentTuning, engine: AgentAction, real: AgentAction, fa: ForwardAgent): ReplayResult | null {
+  if (engine.type !== 'team_select' || !((tuning.keepProvenTeam ?? 0) > 0) || (obs.questResults ?? []).filter((r) => r === 'fail').length < 2) return null;
+  const merlin = obs.myRole === 'merlin';
+  const base = merlin ? engine : teamFloor(tuning, obs, selfCheckTeam(tuning, obs, lakePlanTeam(tuning, obs, teamAfterRoleSteps(obs, tuning, engine))));
+  const loyal = merlin ? fa.loyalSeatTeam(obs) : null;
+  const to = base.type === 'team_select' ? keepProvenSwap(tuning, obs, base.teamIds, () => loyal) : null;
+  if (!to || base.type !== 'team_select') return null;
+  const sent: AgentAction = { type: 'team_select', teamIds: to };
+  const final = ironFinal(obs, sent);
+  const rule = '紅方兩勝，派錯一次就輸：後面的步驟不能把一定會過的隊換掉（keepProvenTeam）';
+  if (!sameAction(final, sent)) return { rule: `${rule}；鐵邏輯檢查再換：${ironExplain(obs, final)}`, mismatch: !sameAction(final, real), plain: ironPlain(obs, final) };
+  const asLoyal = loyal !== null && sameAction({ type: 'team_select', teamIds: loyal }, sent);
+  const plain = merlin
+    ? merlinLoyalBasePlain(obs, { team: to, from: base.teamIds, mode: asLoyal ? 'loyal' : 'critical', doomed: false, mostRobust: false, hasCells: false, teamBites: false, inL: false, isLoyalPick: asLoyal })
+    : plainTeamFloor(obs, { from: base.teamIds, to, why: roundStake(obs).need >= 2 ? 'passes' : 'proven', stake: roundStake(obs) });
+  return { rule: merlin ? '梅林：紅方兩勝，只看這隊能不能過（keepProvenTeam）' : rule, mismatch: !sameAction(sent, real), derived: true, plain };
+}
+
 /** 送出前坐到外面再看一次（`selfCheck`，SelfCheck.ts）真的換了隊時的理由；沒換 = null（照前面的步驟說）。 */
 function explainSelfCheck(obs: PlayerObservation, tuning: AgentTuning, engine: AgentAction, real: AgentAction): ReplayResult | null {
   if (engine.type !== 'team_select' || !selfCheckNow(tuning, obs)) return null;
@@ -711,7 +731,9 @@ function replayPath(
     const desc = consensusNo ? LATER_VOTE : trace.chosen.description;
     const summary = typeof trace.summary === 'string' ? trace.summary : '';
     seen(action, desc, summary);
-    // `teamFloor`（TeamFloor.ts）：HeuristicAgent.act0 最外面那一步，換了隊就說是它。
+    // `keepProvenTeam`（KeepProven.ts）：HeuristicAgent.act0 最外面那一步，換了隊就說是它；再來是裡面一步的 `teamFloor`（TeamFloor.ts）。
+    const proven = explainKeepProven(obs, shadow.tuning, action, real, fa0);
+    if (proven) return proven;
     const floored = explainTeamFloor(obs, shadow.tuning, action, real);
     if (floored) return floored;
     // `selfCheck`（SelfCheck.ts）：`teamFloor` 前一步。

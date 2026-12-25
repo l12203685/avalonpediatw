@@ -357,7 +357,7 @@ function checkIronTeam(obs: PlayerObservation, team: readonly string[], L: Ledge
   if (binding.length === 0) { L.record('INV-IR-T', { violated: false }); return; }
   const ex = ironExemption(obs, team, view);
   if (ex) { L.record('INV-IR-T', { exempt: ex === 'exposed' ? IR_EXPOSED : IR_WIN }); return; }
-  if (!ironAnyCompliantTeam(obs, team.length, team.includes(me), view)) { L.record('INV-IR-T', { exempt: IR_NONE }); return; }
+  if (!ironAnyCompliantTeam(obs, team.length, team.includes(me), view, team)) { L.record('INV-IR-T', { exempt: IR_NONE }); return; }
   L.record('INV-IR-T', { violated: true, unreliable });
   L.inc(`IR.T.${campIr(obs)}.${binding[0]}`);
 }

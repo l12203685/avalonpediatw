@@ -14,10 +14,10 @@
  * 不變量 INV-IR-T／V／L（`invariants/catalog.ts`）在 CI 檢查。
  */
 import type { AgentAction, PlayerObservation } from './types';
-import { buildCertainty, buildPublicCertainty } from './belief/Certainty';
+import { buildCertainty, buildPublicCertainty, type CertaintyView } from './belief/Certainty';
 import { seatTeamSafe } from './belief/referencePosterior';
 import { IRON_GATE_ONLY, PROTECT_SOFT, endorsedThisRound, failsRequiredOf, ironViewNow, type IronRule, type IronView } from './IronRead';
-import { observerTeamBreach } from './ObserverRules';
+import { exposedRed, nonForced, observerTeamBreach } from './ObserverRules';
 import { teamGateBreach } from './LogicGates';
 import { provenReds } from './ProvenRed';
 
@@ -118,24 +118,62 @@ function hash01(s: string): number {
   return h / 4294967296;
 }
 
-/** 換隊時每一個候選隊都要過的檢查（鐵邏輯＋表壞認定規則＋藍方自己的閘門）；同一份給 `ironFixTeam` 與 `ironAnyCompliantTeam`。 */
-function teamChecker(obs: PlayerObservation, view: IronView): (t: readonly string[]) => boolean {
-  const me = obs.myPlayerId;
+/** 表壞認定規則管不管這一次派隊（和 `observerFixTeam`、INV-SB-* 同一個條件）：強制局不管；公開紀錄已經證明是紅的隊長不管。 */
+export function observerTeamRuleApplies(obs: PlayerObservation, pub: CertaintyView = buildPublicCertainty(obs)): boolean {
+  return nonForced(obs) && !exposedRed(obs, pub);
+}
+
+/**
+ * 「證明一定會過」的唯一定義（`keepProvenTeam`、AI騎士那一層、閘門的例外都用這一個），不是「機率很高」。四個條件都要：
+ *   - 自己的確定層每一種可能裡，隊上的紅都不到要輸的張數；
+ *   - 推的時候沒有放掉慣例（`conventionsDropped`）：有人的行為和慣例對不上，推出來的就不算證明；
+ *   - 公開紀錄沒有說這隊不能派（`observerTeamBreach`：公開必敗、被湖鏈支配、有公開確定的紅），公開必敗優先——
+ *     只在表壞認定規則管得到的時候（`observerTeamRuleApplies`）：強制局、已經被公開讀成紅的隊長，守那條規則也不會有人更信他，照自己的證明派；
+ *   - 隊上沒有已經證明的紅（第 4 局要兩張失敗，帶一個證明的紅「會過」也不行）。
+ * 證明還是靠這一桌守慣例（好人湖不說謊、兩敗後紅方不拖延），不是絕對的。
+ */
+export function surelyPasses(obs: PlayerObservation, team: readonly string[]): boolean {
+  const own = buildCertainty(obs);
+  if (own.conventionsDropped) return false;
+  const worlds = own.worlds('L1*');
+  const mask = own.maskOf(team);
+  const need = failsRequiredOf(obs, obs.currentRound ?? 1);
+  if (worlds.length === 0 || !worlds.every((w) => own.idsOf(w & mask).length < need)) return false;
+  const reds = provenReds(obs);
+  if (team.some((id) => reds.includes(id))) return false;
+  const pub = buildPublicCertainty(obs);
+  return !observerTeamRuleApplies(obs, pub) || observerTeamBreach(obs, team, pub) === null;
+}
+
+/**
+ * 任何一步要自己換上一隊時，那一隊一定要守的硬規則（鐵邏輯以外的）：表壞認定規則（管得到的時候，INV-SB-*）、
+ * 藍方自己確定層的一定失敗（INV-T1、INV-K2）與湖鏈支配（INV-K1）、已經證明的紅（INV-PR1）。閘門只修鐵邏輯，後面沒有人再修這些。
+ * 不看 AgentTuning；梅林看得到的紅（INV-M1）的例外要看開關，在 `Round83.merlinTeamKeepsM1`。
+ */
+export function hardTeamRules(obs: PlayerObservation): (t: readonly string[]) => boolean {
   const good = campOf(obs) === 'good';
   const own = good ? buildCertainty(obs) : null;
   const proven = good ? provenReds(obs) : [];
   const pub = buildPublicCertainty(obs);
-  const forced = (obs.failCount ?? 0) >= 4;
   const round = obs.currentRound ?? 1;
-  const obsOn = !forced && pub.worlds('L1*').length > 0 && !pub.isCertRed(me);
+  const obsOn = observerTeamRuleApplies(obs, pub);
   return (t) => {
-    if (ironTeamBreach(obs, t, view).length > 0) return false;
     if (obsOn && observerTeamBreach(obs, t, pub) !== null) return false;
-    if (own) {
-      if (teamGateBreach(obs, own, t, round, { teamDominance: true, mustFail: true }) !== null) return false;
-      if (t.some((id) => proven.includes(id))) return false;
-    }
-    return true;
+    if (own && teamGateBreach(obs, own, t, round, { teamDominance: true, mustFail: true }) !== null) return false;
+    return !t.some((id) => proven.includes(id));
+  };
+}
+
+/**
+ * 換隊時每一個候選隊都要過的檢查（鐵邏輯＋表壞認定規則＋藍方自己的閘門）；同一份給 `ironFixTeam` 與 `ironAnyCompliantTeam`。
+ * `from` = 原本的隊：紅方兩勝、藍方原本的隊自己證明一定會過時，換上的隊也要證明一定會過（派錯一次就輸，wiki-207）；一支都沒有 → 照原本的（私人的真相優先）。
+ */
+function teamChecker(obs: PlayerObservation, view: IronView, from: readonly string[] = []): (t: readonly string[]) => boolean {
+  const hard = hardTeamRules(obs);
+  const mustPass = campOf(obs) === 'good' && from.length > 0 && (obs.questResults ?? []).filter((r) => r === 'fail').length >= 2 && surelyPasses(obs, from);
+  return (t) => {
+    if (mustPass && !surelyPasses(obs, t)) return false;
+    return ironTeamBreach(obs, t, view).length === 0 && hard(t);
   };
 }
 
@@ -182,7 +220,7 @@ export function ironFixTeam(obs: PlayerObservation, team: readonly string[], fir
   const orig = new Set(team);
   const knownRedsIn = (t: readonly string[]): number => t.filter((id) => id === me || obs.knownEvils.includes(id)).length;
   const origReds = knownRedsIn(team);
-  const ok = teamChecker(obs, view);
+  const ok = teamChecker(obs, view, team);
   const fails = failsRequiredOf(obs, round);
   const search = (keep: ((t: readonly string[]) => boolean) | null): Repair | null => {
     let best: Repair | null = null;
@@ -215,11 +253,11 @@ export function ironFixTeam(obs: PlayerObservation, team: readonly string[], fir
 
 /**
  * 有沒有任何一隊（同樣人數；`withMe` 時要有自己）同時過鐵邏輯與自己的閘門（同 `ironFixTeam` 的候選條件）。
- * 沒有 = 不變量與量測的「沒有任何一隊」例外（鐵邏輯和自己的私人資訊衝突，或根本沒有不違反的隊）。
+ * 沒有 = 不變量與量測的「沒有任何一隊」例外（鐵邏輯和自己的私人資訊衝突，或根本沒有不違反的隊）。`from` = 送出的隊（同 `teamChecker`）。
  */
-export function ironAnyCompliantTeam(obs: PlayerObservation, size: number, withMe: boolean, view: IronView = ironViewNow(obs)): boolean {
+export function ironAnyCompliantTeam(obs: PlayerObservation, size: number, withMe: boolean, view: IronView = ironViewNow(obs), from: readonly string[] = []): boolean {
   const me = obs.myPlayerId;
-  const ok = teamChecker(obs, view);
+  const ok = teamChecker(obs, view, from);
   return combos(obs.allPlayerIds, size).some((t) => (!withMe || t.includes(me)) && ok(t));
 }
 
