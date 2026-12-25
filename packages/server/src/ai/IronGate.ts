@@ -146,6 +146,25 @@ export function surelyPasses(obs: PlayerObservation, team: readonly string[]): b
 }
 
 /**
+ * 任何一步要自己換上一隊時，那一隊一定要守的硬規則（鐵邏輯以外的）：表壞認定規則（管得到的時候，INV-SB-*）、
+ * 藍方自己確定層的一定失敗（INV-T1、INV-K2）與湖鏈支配（INV-K1）、已經證明的紅（INV-PR1）。閘門只修鐵邏輯，後面沒有人再修這些。
+ * 不看 AgentTuning；梅林看得到的紅（INV-M1）的例外要看開關，在 `Round83.merlinTeamKeepsM1`。
+ */
+export function hardTeamRules(obs: PlayerObservation): (t: readonly string[]) => boolean {
+  const good = campOf(obs) === 'good';
+  const own = good ? buildCertainty(obs) : null;
+  const proven = good ? provenReds(obs) : [];
+  const pub = buildPublicCertainty(obs);
+  const round = obs.currentRound ?? 1;
+  const obsOn = observerTeamRuleApplies(obs, pub);
+  return (t) => {
+    if (obsOn && observerTeamBreach(obs, t, pub) !== null) return false;
+    if (own && teamGateBreach(obs, own, t, round, { teamDominance: true, mustFail: true }) !== null) return false;
+    return !t.some((id) => proven.includes(id));
+  };
+}
+
+/**
  * 換隊時每一個候選隊都要過的檢查（鐵邏輯＋表壞認定規則＋藍方自己的閘門）；同一份給 `ironFixTeam` 與 `ironAnyCompliantTeam`。
  * `from` = 原本的隊：紅方兩勝、藍方原本的隊自己證明一定會過時，換上的隊也要證明一定會過（派錯一次就輸，wiki-207）；一支都沒有 → 照原本的（私人的真相優先）。
  */

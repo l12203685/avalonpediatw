@@ -6,10 +6,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_AGENT_TUNING, type AgentTuning } from '../../ai/AgentTuning';
 import { HeuristicAgent } from '../../ai/HeuristicAgent';
-import { observerTeamRuleApplies, surelyPasses } from '../../ai/IronGate';
+import { setGatedThumb83InvariantTuning } from '../../ai/Round83';
+import { ironFixTeam, observerTeamRuleApplies, surelyPasses } from '../../ai/IronGate';
+import { teamsWithMe97 } from '../../ai/info/core97';
 import { keepProvenSwap } from '../../ai/KeepProven';
 import { exposedRed, observerFixTeam, observerTeamBreach } from '../../ai/ObserverRules';
-import { withSeededRandom } from '../../ai/benchmark/agreement';
+import { seededRandom, withSeededRandom } from '../../ai/benchmark/agreement';
 import { buildCertainty } from '../../ai/belief/Certainty';
 import { overridesForTable } from '../../ai/humanProfile';
 import { checkDecision } from '../../ai/invariants/checks';
@@ -21,6 +23,10 @@ import { getKnight } from '../knights';
 import { RESIDUAL_VERSION, ResidualPolicy, type RankedTeam } from '../residual';
 
 vi.setConfig({ testTimeout: 180_000 });
+
+/** 隨機局面每一種（強制局、一般）的個數；已被公開讀成紅的很少見，五分之一。 */
+const SWAP_STATES = 100;
+const ACT_STATES = 20;
 
 const TABLES: Record<string, AgentTuning> = {
   bot: DEFAULT_AGENT_TUNING,
@@ -140,5 +146,143 @@ describe('表壞認定規則管不到的派隊：公開必敗不擋自己的證�
       expect(surelyPasses(o, teamOf(withSeededRandom('kk', () => knight(o, t).act(o)))), n).toBe(true);
       expect(publicFails(o, plain), n).toBe(0); // INV-SB-* 登記的例外
     }
+  });
+});
+
+/** 這一隊違反了哪幾條不變量（登記的例外不算）。 */
+const broken = (o: PlayerObservation, t: readonly string[], tuning: AgentTuning): string[] => {
+  setGatedThumb83InvariantTuning(tuning);
+  try {
+    const L = new Ledger();
+    checkDecision({ kind: 'team_select', obs: o, action: { type: 'team_select', teamIds: [...t] } }, L);
+    return [...L.tallies].filter(([, x]) => x.violations > 0).map(([id]) => id as string);
+  } finally {
+    setGatedThumb83InvariantTuning(null);
+  }
+};
+
+describe('第 4 局強制局：證明的隊被湖鏈支配時不換過去（INV-K1）', () => {
+  const CASES = [
+    { name: '派西 6（拇指 1、0）', dominated: '34679', right: '14679', o: state({ me: '6', role: 'percival', wizards: '10', cards: '022', lakes: '0>3 x, 3>1 o', votes: '1-1 1 173 12347, 2-1 2 2301 12360, 2-2 3 1738 13789, 2-3 4 1738 137, 2-4 5 5427 245790, 3-1 6 1732 279, 3-2 7 1738 1378, 3-3 8 8652 256789, 4-1 2 94017 4790, 4-2 3 50984 45890, 4-3 4 29314 349, 4-4 5 59673 345679' }) },
+    { name: '派西 7（拇指 5、9）', dominated: '13478', right: '14578', o: state({ me: '7', role: 'percival', wizards: '59', cards: '011', lakes: '0>7 x, 7>5 o', mine: '3 5 o', votes: '1-1 1 160 1256790, 2-1 2 2694 1246789, 3-1 3 1605 160, 3-2 4 1604 14680, 3-3 5 5981 15689, 3-4 6 6752 1235679, 4-1 3 91462 124690, 4-2 4 82609 267890, 4-3 5 04281 24890, 4-4 6 57924 245679' }) },
+  ];
+
+  it.each(CASES)('$name：送出的隊有證明、不違反任何不變量', ({ o, dominated, right }) => {
+    expect(surelyPasses(o, ids(o, dominated))).toBe(true);
+    expect(surelyPasses(o, ids(o, right))).toBe(true);
+    for (const [n, t] of Object.entries(TABLES)) {
+      expect(broken(o, ids(o, dominated), t), n).toEqual(['INV-K1']);
+      expect(broken(o, ids(o, right), t), n).toEqual([]);
+      for (const a of [new HeuristicAgent(o.myPlayerId, undefined, undefined, t), knight(o, t)]) {
+        const sent = teamOf(withSeededRandom('kk', () => a.act(o)));
+        expect(surelyPasses(o, sent), `${n} ${sent}`).toBe(true);
+        expect(broken(o, sent, t), `${n} ${sent}`).toEqual([]);
+      }
+    }
+  });
+});
+
+/** 隨機的 10 人局面，輪到一個藍方派隊、紅方兩勝：前面的任務、投票、湖都是隨機的，任務失敗張數和角色對得起來。 */
+function randomState(r: () => number): PlayerObservation | null {
+  const pick = <T,>(xs: readonly T[], k: number): T[] => { const a = [...xs]; return Array.from({ length: k }, () => a.splice(Math.floor(r() * a.length), 1)[0]); };
+  const roles = pick(['merlin', 'percival', 'loyal', 'loyal', 'loyal', 'loyal', 'assassin', 'morgana', 'mordred', 'oberon'], 10);
+  const all = Array.from({ length: 10 }, (_, i) => `P${i + 1}`);
+  const roleOf = (id: string): string => roles[all.indexOf(id)];
+  const red = (id: string): boolean => ['assassin', 'morgana', 'mordred', 'oberon'].includes(roleOf(id));
+  const round = 3 + Math.floor(r() * 3);
+  const size = [3, 4, 4, 5, 5];
+  const voteHistory: unknown[] = [];
+  const questHistory: { round: number; team: string[]; failCount: number; result: string }[] = [];
+  const vote = (q: number, attempt: number, team: string[], approved: boolean): void => {
+    voteHistory.push({ round: q, attempt, leader: team[0], team, approved, votes: Object.fromEntries(all.map((id) => [id, attempt === 5 || (approved ? team.includes(id) || r() < 0.5 : r() < (team.includes(id) ? 0.9 : 0.1))])) });
+  };
+  for (let q = 1; q < round; q++) {
+    const tries = 1 + Math.floor(r() * 5);
+    for (let a = 1; a < tries; a++) vote(q, a, pick(all, size[q - 1]), false);
+    const good = questHistory.filter((x) => x.result === 'success').pop()?.team ?? [];
+    const team = r() < 0.5 && good.length > 0 ? [...good, ...pick(all.filter((x) => !good.includes(x)), size[q - 1] - good.length)] : pick(all, size[q - 1]);
+    vote(q, tries, team, true);
+    const reds = team.filter(red).length;
+    const need = q === 4 ? 2 : 1;
+    const failCount = questHistory.filter((x) => x.result === 'fail').length >= 2 && reds >= need ? reds : Math.min(reds, (r() < 0.7 ? 1 : 0) + (r() < 0.4 ? 1 : 0));
+    questHistory.push({ round: q, team, failCount, result: failCount >= need ? 'fail' : 'success' });
+  }
+  const fails = questHistory.filter((x) => x.result === 'fail').length;
+  if (fails !== 2 || questHistory.length - fails > 2) return null;
+  const me = pick(all.filter((id) => !red(id)), 1)[0];
+  const lakeHistory: { round: number; holderId: string; targetId: string; declaredClaim: string }[] = [];
+  const myLakeResults: unknown[] = [];
+  const held = [pick(all, 1)[0]];
+  for (let q = 2; q < round; q++) {
+    const holder = held[held.length - 1];
+    const target = pick(all.filter((id) => !held.includes(id)), 1)[0];
+    const truth = red(target) ? 'evil' : 'good';
+    lakeHistory.push({ round: q, holderId: holder, targetId: target, declaredClaim: red(holder) && r() < 0.6 ? (truth === 'evil' ? 'good' : 'evil') : truth });
+    if (holder === me) myLakeResults.push({ round: q, targetId: target, result: truth });
+    held.push(target);
+  }
+  const failCount = r() < 0.4 ? 4 : Math.floor(r() * 4);
+  for (let a = 1; a <= failCount; a++) vote(round, a, pick(all, size[round - 1]), false);
+  const myRole = roleOf(me);
+  return {
+    myPlayerId: me, myRole, myTeam: 'good', seatTeam: 'good', playerCount: 10, allPlayerIds: all, evilCount: 4, lobbyRoles: [...roles].sort(),
+    knownEvils: myRole === 'merlin' ? all.filter((id) => red(id) && roleOf(id) !== 'mordred') : [],
+    knownWizards: myRole === 'percival' ? all.filter((id) => roleOf(id) === 'merlin' || roleOf(id) === 'morgana') : undefined,
+    currentRound: round, currentLeader: me, failCount, questResults: questHistory.map((q) => q.result), gamePhase: 'team_select',
+    voteHistory, questHistory, proposedTeam: [], lakeHistory, myLakeResults,
+  } as unknown as PlayerObservation;
+}
+
+describe('隨機局面：keepProvenTeam 開著，不多違反任何一條不變量', () => {
+  const kindOf = (o: PlayerObservation): string => ((o.failCount ?? 0) >= 4 ? 'forced' : exposedRed(o) ? 'exposed' : 'normal');
+  /** 每一種各 `n` 個（已被讀成紅的五分之一），手上都有證明的隊；六成是第 4 局（只有那一局證明的隊還可能帶紅）。 */
+  const states = (seed: string, n: number): PlayerObservation[] => {
+    const r = seededRandom(seed);
+    const left: Record<string, number> = {};
+    for (const k of ['forced', 'exposed', 'normal']) for (const four of [true, false]) left[`${k}${four}`] = Math.round((k === 'exposed' ? n / 5 : n) * (four ? 0.6 : 0.4));
+    const out: PlayerObservation[] = [];
+    for (let i = 0; i < 2_000_000 && Object.values(left).some((x) => x > 0); i++) {
+      const o = randomState(r);
+      if (!o) continue;
+      const k = `${kindOf(o)}${o.currentRound === 4}`;
+      if (left[k] === 0 || !teamsWithMe97(o, o.currentRound === 3 ? 4 : 5).some((t) => surelyPasses(o, t))) continue;
+      left[k]--;
+      out.push(o);
+    }
+    expect(Object.values(left).every((x) => x === 0), JSON.stringify(left)).toBe(true);
+    return out;
+  };
+
+  it('換隊那一步：從任何一隊換過去、過完閘門，都不違反', () => {
+    const r = seededRandom('kp-from');
+    let swaps = 0;
+    for (const o of states('kp-swap', SWAP_STATES)) {
+      const all = teamsWithMe97(o, o.currentRound === 3 ? 4 : 5);
+      for (const [n, t] of Object.entries(TABLES)) {
+        for (let i = 0; i < 2; i++) {
+          const from = all[Math.floor(r() * all.length)];
+          const to = keepProvenSwap(t, o, from, () => all[Math.floor(r() * all.length)]);
+          if (!to) continue;
+          swaps++;
+          expect(broken(o, ironFixTeam(o, to), t).filter((id) => !broken(o, ironFixTeam(o, from), t).includes(id)), `${n} ${from} -> ${to} ${JSON.stringify(o)}`).toEqual([]);
+          expect(broken(o, to, t).filter((id) => id !== 'INV-IR-T'), `${n} ${to} ${JSON.stringify(o)}`).toEqual([]); // 鐵邏輯由閘門修
+        }
+      }
+    }
+    expect(swaps).toBeGreaterThan(SWAP_STATES);
+  });
+
+  it('整條路徑：HeuristicAgent、KnightAgent 開和關比', () => {
+    const tables = Object.entries(TABLES);
+    states('kp-act', ACT_STATES).forEach((o, i) => {
+      const [n, t] = tables[i % tables.length];
+      const off = { ...t, keepProvenTeam: 0 };
+      const make = [(x: AgentTuning) => new HeuristicAgent(o.myPlayerId, undefined, undefined, x), (x: AgentTuning) => knight(o, x)];
+      for (const agent of make) {
+        const run = (x: AgentTuning): string[] => teamOf(withSeededRandom(`act${i}`, () => agent(x).act(o)));
+        const before = broken(o, run(off), t);
+        expect(broken(o, run(t), t).filter((id) => !before.includes(id)), `${n} ${JSON.stringify(o)}`).toEqual([]);
+      }
+    });
   });
 });

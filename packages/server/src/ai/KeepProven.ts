@@ -15,7 +15,7 @@ import type { AgentTuning } from './AgentTuning';
 import type { AgentAction, PlayerObservation } from './types';
 import { bayesOptionsOf } from './belief/BayesBelief';
 import { isGoodReuseExact } from './GoodReuseExact';
-import { ironTeamBreach, surelyPasses } from './IronGate';
+import { hardTeamRules, ironTeamBreach, surelyPasses } from './IronGate';
 import { failsRequiredOf } from './IronRead';
 import { teamsWithMe97 } from './info/core97';
 import { publicLoyalView } from './PercivalFlowLead';
@@ -48,8 +48,10 @@ export function keepProvenSwap(tuning: Readonly<Partial<AgentTuning>>, obs: Play
   const thumbs = obs.myRole === 'percival' ? obs.knownWizards ?? [] : [];
   // 第 4 局派西兩根都帶：照 #602 第 7 點由 `percivalStance` 決定（別的隊都明顯比較不穩才帶），這一步不自己換過去。
   const both = (t: readonly string[]): boolean => !oneRed && thumbs.length === 2 && thumbs.every((x) => t.includes(x));
-  // 梅林第 4 局：證明最多一個紅的隊可能帶著他看得到的紅，換過去要守 INV-M1（同一套例外）。
-  const usable = (t: readonly string[]): boolean => surelyPasses(obs, t) && !both(t) && (!merlin || merlinTeamKeepsM1(tuning as Readonly<AgentTuning>, obs, t));
+  // 換過去的隊要守每一條硬規則（和閘門的候選同一個檢查：第 4 局證明最多一個紅的隊，仍可能被湖鏈支配，INV-K1）；
+  // 梅林第 4 局可能帶著他看得到的紅，另外守 INV-M1（同一套例外）。一支都不剩就不換。
+  const hard = hardTeamRules(obs);
+  const usable = (t: readonly string[]): boolean => surelyPasses(obs, t) && hard(t) && !both(t) && (!merlin || merlinTeamKeepsM1(tuning as Readonly<AgentTuning>, obs, t));
   const proven = teamsWithMe97(obs, sent.length).filter(usable);
   if (proven.length === 0) return null;
   if (merlin && (!kept || proven.length > 1)) {
