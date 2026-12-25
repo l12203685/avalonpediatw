@@ -118,13 +118,23 @@ function hash01(s: string): number {
   return h / 4294967296;
 }
 
-/** 自己的確定層證明這一隊一定會過（隊上的紅不到要輸的張數），不是「機率很高」。 */
+/**
+ * 「證明一定會過」的唯一定義（`keepProvenTeam`、AI騎士那一層、閘門的例外都用這一個），不是「機率很高」。四個條件都要：
+ *   - 自己的確定層每一種可能裡，隊上的紅都不到要輸的張數；
+ *   - 推的時候沒有放掉慣例（`conventionsDropped`）：有人的行為和慣例對不上，推出來的就不算證明；
+ *   - 公開紀錄沒有說這隊不能派（`observerTeamBreach`：公開必敗、被湖鏈支配、有公開確定的紅），公開必敗優先；
+ *   - 隊上沒有已經證明的紅（第 4 局要兩張失敗，帶一個證明的紅「會過」也不行）。
+ * 證明還是靠這一桌守慣例（好人湖不說謊、兩敗後紅方不拖延），不是絕對的。
+ */
 export function surelyPasses(obs: PlayerObservation, team: readonly string[]): boolean {
   const own = buildCertainty(obs);
+  if (own.conventionsDropped) return false;
   const worlds = own.worlds('L1*');
   const mask = own.maskOf(team);
   const need = failsRequiredOf(obs, obs.currentRound ?? 1);
-  return worlds.length > 0 && worlds.every((w) => own.idsOf(w & mask).length < need);
+  if (worlds.length === 0 || !worlds.every((w) => own.idsOf(w & mask).length < need)) return false;
+  const reds = provenReds(obs);
+  return !team.some((id) => reds.includes(id)) && observerTeamBreach(obs, team) === null;
 }
 
 /**
