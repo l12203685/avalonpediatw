@@ -2011,7 +2011,8 @@ export interface AgentTuning extends ConsensusTuningRB {
    *   （最多 k 壞／至少 k+1 壞），每條路守住不變量各提一隊，照比較重的那條路派（不把兩條路的人湊成一隊）；之後容錯、光譜、公開紀錄（不算支持那個世界的紅的隊）。取代 16 的 C7。
    * 0 = 關、1 = 開（2026-12-15 之前的挑法）、31 = 1 ＋ 2 ＋ 4 ＋ 8 ＋ 16、63 = 再加 32。
    * - 64 = 區間判斷法的新分岔點（2026-12-24，#678；只在 32 開著、選定一個拇指世界時）：最近一支乾淨的隊、湖說的話、跟錯的人、坐過的失敗隊、接力的一群人；
-   *   兩條路差不多時只在兩條路自己的隊裡挑。關掉它會留著的「剛成功的隊（或加上自己）」，開了也留著（站長 11/03）。**預設 127**。
+   *   兩條路差不多時只在兩條路自己的隊裡挑。關掉它會留著的「剛成功的隊（或加上自己）」，開了也留著（站長 11/03）。
+   * - 128 = 64 換上的隊，在選定的世界裡整體沒有比原本的乾淨就不換（2026-12-25，#678；LOYAL_VIEW.md §24）。**預設 255**。
    */
   percivalFlowLead: number;
   /**
@@ -3796,7 +3797,7 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   percivalRead39: 2,
   flowRead1210: 1, // Edward 2026-12-10「當然是全套用」「先照我的邏輯做 再看牌譜校正」（派西校正 Spot 2、Spot 3）
   percivalMerlinInfo: 1,
-  percivalFlowLead: 127, // 2026-12-24 再加 64 = 區間判斷法的新分岔點也用在選定的拇指世界裡（LOYAL_VIEW.md §23）。2026-12-16 第七輪：再加 32 = 區間判斷法（PERCIVAL_CALIBRATION.md 第七輪；審查修正後重量：自對戰 4004 局 Δ −0.02pp [−0.69, +0.64] n.s.、真人重播派西派隊每個改到的 −0.51pp [−2.09, +1.04] n.s.）。之前 31 = 2026-12-15 第六輪：1 ＋ 先選一個世界 2 ＋ 忠臣視角的可派性 4 ＋ 公開資訊說得通的同分處理 8 ＋ 容錯高 16（PERCIVAL_CALIBRATION.md §Spot 3）
+  percivalFlowLead: 255, // 2026-12-25 再加 128 = 新分岔點換上的隊沒有比較乾淨就不換（LOYAL_VIEW.md §24）。2026-12-24 再加 64 = 區間判斷法的新分岔點也用在選定的拇指世界裡（LOYAL_VIEW.md §23）。2026-12-16 第七輪：再加 32 = 區間判斷法（PERCIVAL_CALIBRATION.md 第七輪；審查修正後重量：自對戰 4004 局 Δ −0.02pp [−0.69, +0.64] n.s.、真人重播派西派隊每個改到的 −0.51pp [−2.09, +1.04] n.s.）。之前 31 = 2026-12-15 第六輪：1 ＋ 先選一個世界 2 ＋ 忠臣視角的可派性 4 ＋ 公開資訊說得通的同分處理 8 ＋ 容錯高 16（PERCIVAL_CALIBRATION.md §Spot 3）
   percivalR1Seats: 1,
   r4MatchPoint: 3, // 紅方兩勝的第 4 局：忠臣隊長與好人投票照「最多一個不確定的人」（wiki-207 一、派票；wiki-206 4-5）
   lakeNoTwoFailTeam: 1, // 忠臣、派西不湖自己坐過的兩張失敗隊（wiki-147 十【邏輯】；wiki-206 2-5 推理表）
@@ -4609,8 +4610,8 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     return { flowRead1210: value };
   }
   if (name === 'percivalFlowLead') {
-    const value = raw === undefined ? 127 : /^\d+$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
-    if (!Number.isInteger(value) || value < 0 || value > 127) throw new Error(`percivalFlowLead needs 0–127 (bits: 1 = on, 2 = commit to one world, 4 = loyal-view approvability, 8 = public tie-break, 16 = fault-tolerant, 32 = interval method, 64 = the interval method's newer branch points), got "${raw}"`);
+    const value = raw === undefined ? 255 : /^\d+$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
+    if (!Number.isInteger(value) || value < 0 || value > 255) throw new Error(`percivalFlowLead needs 0–255 (bits: 1 = on, 2 = commit to one world, 4 = loyal-view approvability, 8 = public tie-break, 16 = fault-tolerant, 32 = interval method, 64 = the interval method's newer branch points, 128 = those only swap in a team that is at least as clean), got "${raw}"`);
     return { percivalFlowLead: value };
   }
   if (name === 'percivalMerlinInfo') {
