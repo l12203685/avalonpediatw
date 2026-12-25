@@ -23,7 +23,7 @@ describe('鐵邏輯換掉梅林照派的隊', () => {
   } as never);
   const obs = observationOf(built) as PlayerObservation;
   const seat = (n: number): string => obs.allPlayerIds[n - 1];
-  const tuning = (respondLead: number): AgentTuning => ({ ...DEFAULT_AGENT_TUNING, respondLead });
+  const tuning = (respondLead: number): AgentTuning => ({ ...DEFAULT_AGENT_TUNING, respondLead, merlinSwapNarrow: 0 }); // 每次都先換的樣子；預設見 MerlinSwapNarrow.test.ts
   it('照派 2450 加自己違反鐵邏輯 → 換出來的隊不帶 1、5、6', () => {
     const reuse = [2, 4, 5, 9, 10].map(seat);
     expect(ironTeamBreach(obs, reuse).length).toBeGreaterThan(0);

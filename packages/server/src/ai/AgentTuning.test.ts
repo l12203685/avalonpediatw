@@ -294,6 +294,7 @@ describe('AgentTuning — flags', () => {
       'merlinPublicThumb58=0.7',
       'merlinReuseExact',
       'merlinReuseNorm=3',
+      'merlinSwapNarrow=1', // 閘門換完會違反 INV-M1 才先換
       'merlinWithinLoyalRB=0.05', // 2026-12-16 梅林忠臣視角（PERCIVAL_CALIBRATION.md）
       'mordredHideR1',
       'mordredSoloApprove=1',
