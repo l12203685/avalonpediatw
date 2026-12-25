@@ -70,9 +70,12 @@ describe('2:2 的第 5 局：證明全好的隊一定送出去', () => {
     if (s.renamed) expect(digits(back(act(rename(obs), TABLES[t]).team))).toBe(s.proven);
   }, SLOW);
 
-  it('關著（0）和以前一樣：253 的梅林會換成沒有證明的隊', () => {
+  it('關著（0）：253（一把尺也關著時）、練習房的 52，梅林會換成沒有證明的隊', () => {
     const obs = spot(G253.roles, G253.record, G253.seat);
-    expect(surelyPasses(obs, act(obs, { ...TABLES.bot, keepProvenTeam: 0 }).team)).toBe(false);
+    expect(surelyPasses(obs, act(obs, { ...TABLES.bot, keepProvenTeam: 0, ironRuler: 0, merlinLoyalBase: 55 }).team)).toBe(false);
+    const s = SPOTS[2];
+    const o52 = spot(s.roles, s.record, s.seat);
+    expect(surelyPasses(o52, act(o52, { ...TABLES.practice, keepProvenTeam: 0 }).team)).toBe(false);
   }, SLOW);
 });
 

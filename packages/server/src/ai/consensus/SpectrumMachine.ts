@@ -23,7 +23,7 @@
  *   5. 連鎖推論（站長 12/05：鐵規則，轉述）：某家是鐵紅 → 回頭掃描整份紀錄，派過他、贊成過含他的隊的人各多一個紅的來源「C:他」；
  *      某家是鐵藍 → 他進鐵藍之後派隊沒放他的隊長各多一個紅的來源「N:他」（只算進鐵藍之後：否則第 1 局每一個隊長都會中，見文件）。
  *      連鎖來源是鐵規則：不看後驗——一個來源到偏紅、加上另一個獨立的紅來源（一致的 − 相反的 ≥ 2）到鐵紅。在同一個事件裡反覆做到不再變。
- *   6. 總數：鐵紅＋偏紅 ≤ 4、鐵藍＋偏藍 ≤ 5（超過的從後驗最弱的降回中立）；鐵紅滿 4 → 其他人鐵藍；鐵藍滿 5 → 其他人鐵紅。
+ *   6. 總數：鐵紅＋偏紅 ≤ 4、鐵藍＋偏藍 ≤ 5（超過的從後驗最弱的降回中立；`ironRuler` 位元 1：鐵邏輯模組定的偏格也算在內，一樣像的一起退）；鐵紅滿 4 → 其他人鐵藍；鐵藍滿 5 → 其他人鐵紅。
  *      鐵紅超過 4 家 = 前面某一格判錯 → 回溯：從不是鐵邏輯、後驗最弱的鐵紅開始，把讓他進鐵紅的來源（優先連鎖來源）記成這一家「已證偽」，
  *      之後不再算，重新定格，直到不超過（`machineStats.backtrack`）。
  * 每一次換格都記下觸發的來源（`history`）。
@@ -112,6 +112,8 @@ export interface MachineState {
   /** 最後一個事件的後驗與超前讀法（決策同分時用）。 */
   post: Post | null;
   ability: Map<string, AbilityRead>;
+  /** 用哪一把尺算的（`spectrumMachine` 的 `ruler`；0 = 照舊）。 */
+  ruler: number;
 }
 
 type Ev = { kind: 'prop'; i: number; nv: number; qThrough: number; nl: number; round: number }
@@ -190,8 +192,29 @@ function sameTeam(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((x) => b.includes(x));
 }
 
+/** `ruler` 的第三個位元（`AgentTuning.ironReadBelief` 位元 4）。 */
+export const RULER_EXPOSED = 4;
+
+/** 自己的後驗到這裡以下，「超前未定」和鐵邏輯模組的偏紅都不再算，就是普通的好人候選（`ironRuler` 位元 2；一開始每個人是 4／9）。 */
+export const AHEAD_TRUST_RED = 0.25;
+/** 一開始每個人是紅的份量（九個人裡四個紅）。 */
+const START_RED = 4 / 9;
+
+/**
+ * 「洗清」（`ironRuler` 位元 2；wiki-125「能力者的資訊要被驗證」）：坐過零失敗任務，或湖過他、信得過的人都說他是好人；而且自己現在看，他不比一開始更像紅的。
+ * 任務成功只代表沒有人出失敗（wiki-24），湖說好只代表他的身分不比持湖的人低（wiki-66）：
+ * 所以持湖的人要是自己，或自己看他像好人（後驗 `AHEAD_TRUST_RED` 以下），只是還沒有紅的理由不夠。
+ */
+function clearedBy(obs: PlayerObservation, me: string, post: Post, prev: ReadonlyMap<string, SeatState>, id: string): boolean {
+  if (redShare(post, id) > START_RED) return false;
+  const trusted = (h: string): boolean => h === me || (!isRedBin(prev.get(h)?.bin ?? 'neutral') && redShare(post, h) <= AHEAD_TRUST_RED);
+  if (obs.questHistory.some((q) => (q.failCount ?? 0) === 0 && q.team.includes(id))) return true;
+  const said = (obs.lakeHistory ?? []).filter((l) => l.targetId === id && l.declaredClaim !== 'none' && trusted(l.holderId));
+  return said.length > 0 && said.every((l) => l.declaredClaim === 'good');
+}
+
 /** 一個事件之後的來源狀態（用事件前的格子判斷拇指與湖的可信度）。 */
-function sourceStatesM(obs: PlayerObservation, me: string, post: Post, ability: Map<string, AbilityRead>, prev: Map<string, SeatState>, thumbs: readonly string[]): Map<string, MachineSource> {
+function sourceStatesM(obs: PlayerObservation, me: string, post: Post, ability: Map<string, AbilityRead>, prev: Map<string, SeatState>, thumbs: readonly string[], ruler: number): Map<string, MachineSource> {
   const out = new Map<string, MachineSource>();
   let merlinThumb: string | null = null;
   if (thumbs.length === 2) for (const t of thumbs) if (prev.get(t)?.bin === 'ironBlue') merlinThumb = t;
@@ -217,15 +240,17 @@ function sourceStatesM(obs: PlayerObservation, me: string, post: Post, ability: 
       const pr = redShare(post, l.targetId);
       if ((l.declaredClaim === 'good' && pr >= WRONG_DIRTY_M) || (l.declaredClaim === 'evil' && pr <= 1 - WRONG_DIRTY_M)) wrong = true;
     }
-    if (wrong) out.set(id, 'wrong');
+    const cleared = (ruler & 2) !== 0 && clearedBy(obs, me, post, prev, id);
+    // 給過錯的方向、後來被洗清：就是普通的好人候選。不再壓著他，也不拿他別次給對的方向替別人撐藍。
+    if (wrong) out.set(id, cleared ? 'rational' : 'wrong');
     else if (right) out.set(id, prev.get(id)?.bin === 'ironBlue' ? 'extend' : 'right');
-    else out.set(id, cls === 'ahead' ? 'unverified' : 'rational');
+    else out.set(id, cls !== 'ahead' || cleared || ((ruler & 2) !== 0 && redShare(post, id) <= AHEAD_TRUST_RED) ? 'rational' : 'unverified');
   }
   return out;
 }
 
 /** 從頭重算每一家的獨立來源。 */
-function supportsOf(obs: PlayerObservation, me: string, src: Map<string, MachineSource>, ability: Map<string, AbilityRead>, prev: Map<string, SeatState>): Map<string, { red: Set<string>; blue: Set<string> }> {
+function supportsOf(obs: PlayerObservation, me: string, post: Post, src: Map<string, MachineSource>, ability: Map<string, AbilityRead>, prev: Map<string, SeatState>, ruler: number): Map<string, { red: Set<string>; blue: Set<string> }> {
   const out = new Map<string, { red: Set<string>; blue: Set<string> }>();
   for (const id of obs.allPlayerIds) if (id !== me) out.set(id, { red: new Set(), blue: new Set() });
   const add = (id: string, side: 'red' | 'blue', key: string): void => { const s = out.get(id); if (s) s[side].add(key); };
@@ -237,8 +262,13 @@ function supportsOf(obs: PlayerObservation, me: string, src: Map<string, Machine
     if (l.declaredClaim === 'none' || l.holderId === me) continue;
     const hb = prev.get(l.holderId)?.bin;
     if (hb && isRedBin(hb)) continue;
+    // 持湖的人自己看比一開始更像紅的（還沒到偏紅的格子也算）：他說的好不能替別人撐藍（位元 2）。
+    // 退回中立、沒有更像紅的人說的話照舊算（站長 12/10 裁定 1 的連帶效應），所以這裡不用「洗清」那條比較嚴的線。
+    if ((ruler & 2) !== 0 && l.declaredClaim === 'good' && redShare(post, l.holderId) > START_RED) continue;
     add(l.targetId, l.declaredClaim === 'good' ? 'blue' : 'red', `L:${l.holderId}`);
   }
+  // 鐵紅的人帶誰、挺誰，不能替那個人撐藍（湖上面已經擋了）。
+  const mute = (id: string): boolean => (ruler & RULER_EXPOSED) !== 0 && prev.get(id)?.bin === 'ironRed';
   const bitsAt = new Map<string, Map<number, number>>();
   for (const [id, ab] of ability) bitsAt.set(id, new Map(ab.props.map((p) => [p.i, p.bits])));
   obs.voteHistory.forEach((v: VoteRecord, i) => {
@@ -249,7 +279,7 @@ function supportsOf(obs: PlayerObservation, me: string, src: Map<string, Machine
     const members = v.team.filter((x) => x !== v.leader && x !== me);
     if (!copy && v.attempt < 5) {
       const b = bitsAt.get(v.leader)?.get(i) ?? 0;
-      if (s === 'thumbMerlin' || ((s === 'right' || s === 'extend') && b >= ACT_BITS)) for (const x of members) add(x, 'blue', `T:${v.leader}`);
+      if (!mute(v.leader) && (s === 'thumbMerlin' || ((s === 'right' || s === 'extend') && b >= ACT_BITS))) for (const x of members) add(x, 'blue', `T:${v.leader}`);
       if (s === 'wrong' || s === 'thumbFake') for (const x of members) add(x, 'red', `T:${v.leader}`);
     }
     if (v.attempt >= 5) return;
@@ -257,7 +287,7 @@ function supportsOf(obs: PlayerObservation, me: string, src: Map<string, Machine
       if (voter === me || v.team.includes(voter) || v.votes[voter] !== true) continue;
       const sv = src.get(voter);
       const side = sv === 'right' || sv === 'extend' || sv === 'thumbMerlin' ? 'blue' : sv === 'wrong' || sv === 'thumbFake' ? 'red' : null;
-      if (side) for (const x of v.team) if (x !== me) add(x, side, `V:${voter}`);
+      if (side && !(side === 'blue' && mute(voter))) for (const x of v.team) if (x !== me) add(x, side, `V:${voter}`);
     }
   });
   for (const [id, s] of src) {
@@ -372,10 +402,10 @@ function store(gameId: string | undefined, c: Map<string, MachineState>, key: st
   gameEntries++;
 }
 
-function initialState(obs: PlayerObservation): MachineState {
+function initialState(obs: PlayerObservation, ruler: number): MachineState {
   const seats = new Map<string, SeatState>();
-  for (const id of obs.allPlayerIds) if (id !== obs.myPlayerId) seats.set(id, { id, bin: 'neutral', ahead: 'rational', source: 'rational', red: [], blue: [], pRed: 4 / 9, bits: 0, rejected: [] });
-  return { events: 0, seats, history: [], post: null, ability: new Map() };
+  for (const id of obs.allPlayerIds) if (id !== obs.myPlayerId) seats.set(id, { id, bin: 'neutral', ahead: 'rational', source: 'rational', red: [], blue: [], pRed: START_RED, bits: 0, rejected: [] });
+  return { events: 0, seats, history: [], post: null, ability: new Map(), ruler };
 }
 
 /** 連鎖來源：鐵紅 x → 派過他、贊成過含他的隊的人；鐵藍 z → 他進鐵藍之後派隊沒放他的隊長。 */
@@ -399,7 +429,7 @@ function chainSources(obs: PlayerObservation, me: string, seats: Map<string, Sea
   return out;
 }
 
-function step(obs: PlayerObservation, e: Ev, k: number, prevState: MachineState, opts: Readonly<BayesOptions>, thumbs: readonly string[], propEvent: readonly number[]): MachineState {
+function step(obs: PlayerObservation, e: Ev, k: number, prevState: MachineState, opts: Readonly<BayesOptions>, thumbs: readonly string[], propEvent: readonly number[], ruler: number): MachineState {
   const me = obs.myPlayerId;
   const view = prefixOf(obs, e);
   const b = bayesWorlds(view, opts);
@@ -409,8 +439,8 @@ function step(obs: PlayerObservation, e: Ev, k: number, prevState: MachineState,
   const post: Post = { worlds: b.worlds, wts: b.wts, bitOf: b.bitOf };
   const ability = abilityReads(publicView93(view), opts);
   const prev = prevState.seats;
-  const src = sourceStatesM(view, me, post, ability, prev, thumbs);
-  const base = supportsOf(view, me, src, ability, prev);
+  const src = sourceStatesM(view, me, post, ability, prev, thumbs, ruler);
+  const base = supportsOf(view, me, post, src, ability, prev, ruler);
   const cert = buildCertainty(view);
   // 鐵紅／鐵藍：接上鐵邏輯模組時用它的輸出（暫代版的鐵邏輯、連鎖、回溯都停用），自己只定偏紅／中立／偏藍。
   // 傳觀察者自己的視角（模組只用公開紀錄與「自己是不是好人」：內建資訊最優先）
@@ -478,7 +508,9 @@ function step(obs: PlayerObservation, e: Ev, k: number, prevState: MachineState,
       }
       if (s.fact) { s.fact = undefined; lostIron = s.bin === 'ironRed' || s.bin === 'ironBlue'; if (lostIron) { setBin(s, 'neutral', '結論層：不再成立'); moved = true; } }
       if (ext) {
-        const verdict = verdicts.get(s.id);
+        const found = verdicts.get(s.id);
+        // `ruler` 位元 2：連坐、說不出是誰的隊內白只是偏紅（真人局差不多一半是紅的）；後來的任務、湖讓自己的後驗回到 `AHEAD_TRUST_RED` 以下，就不再壓著他。
+        const verdict = (ruler & 2) !== 0 && found?.state === 'leanRed' && p <= AHEAD_TRUST_RED ? undefined : found;
         // 模組的鐵紅／鐵藍直接定格；模組的偏紅／偏藍（連坐讀，做法 B）也直接定在那一格（是鐵邏輯推得的，不看後驗）
         if (verdict && verdict.state !== 'fact') { s.moduleBin = true; if (s.bin !== verdict.state) { setBin(s, verdict.state, `鐵邏輯模組：${verdict.reason}`); moved = true; } continue; }
         if (s.moduleBin || s.bin === 'ironRed' || s.bin === 'ironBlue') { s.moduleBin = false; setBin(s, 'neutral', '鐵邏輯模組：不再成立'); moved = true; lostIron = true; }
@@ -517,7 +549,7 @@ function step(obs: PlayerObservation, e: Ev, k: number, prevState: MachineState,
         moved = true;
       }
     }
-    if (enforceTotals(seats, setBin, !ext)) moved = true;
+    if (enforceTotals(seats, setBin, !ext, (ruler & 1) !== 0)) moved = true;
     if (!moved) break;
   }
   const history = [...prevState.history];
@@ -530,16 +562,31 @@ function step(obs: PlayerObservation, e: Ev, k: number, prevState: MachineState,
     else s.ironBlueSince = undefined;
     if (s.bin === 'ironRed' && trigger.includes('連鎖')) machineStats.chainIron++;
   }
-  return { events: k, seats, history, post, ability };
+  return { events: k, seats, history, post, ability, ruler };
 }
 
 type SetBin = (s: SeatState, to: SpectrumBin, trigger: string) => void;
 
-/** 總數：紅的格子 ≤ 4、藍的格子 ≤ 5；鐵紅滿 4 → 其他鐵藍；鐵藍滿 5 → 其他鐵紅（`closure`）。回傳有沒有改。 */
-function enforceTotals(seats: Map<string, SeatState>, set: SetBin, closure: boolean): boolean {
+/**
+ * 總數：紅的格子 ≤ 4、藍的格子 ≤ 5；鐵紅滿 4 → 其他鐵藍；鐵藍滿 5 → 其他鐵紅（`closure`）。回傳有沒有改。
+ * `strict`（`ironRuler` 位元 1；#678）：鐵邏輯模組定的偏格也算在名額裡，留後驗最像的；剛好卡在名額邊上、一樣像的一起回中立，不照座位挑一個。
+ */
+function enforceTotals(seats: Map<string, SeatState>, set: SetBin, closure: boolean, strict: boolean): boolean {
   let moved = false;
   const put = (s: SeatState, to: SpectrumBin, trigger: string): void => { if (s.bin !== to) { set(s, to, trigger); moved = true; } };
   const all = [...seats.values()];
+  if (strict) {
+    /** 偏格照像的程度留到名額滿；`like` 大 = 比較像這一邊。 */
+    const fit = (iron: SpectrumBin, lean: SpectrumBin, max: number, like: (s: SeatState) => number, txt: string): void => {
+      const leans = all.filter((s) => s.bin === lean).sort((a, b) => like(b) - like(a));
+      const room = Math.max(0, max - all.filter((s) => s.bin === iron).length);
+      if (leans.length <= room) return;
+      const cut = like(leans[room]);
+      for (const s of leans) if (like(s) <= cut + 1e-9) put(s, 'neutral', txt);
+    };
+    fit('ironRed', 'leanRed', RED_MAX, (s) => s.pRed, '總數：紅的格子至多 4 家');
+    fit('ironBlue', 'leanBlue', BLUE_MAX, (s) => -s.pRed, '總數：藍的格子至多 5 家');
+  }
   // 先留鐵的，再留鐵邏輯模組定的偏格（連坐讀），最後才是自己的來源定的偏格（後驗強的先）
   const keep = (s: SeatState): number => (s.fact ? -1 : s.bin === 'ironRed' || s.bin === 'ironBlue' ? 0 : s.moduleBin ? 1 : 2);
   const reds = all.filter((s) => isRedBin(s.bin)).sort((a, b) => keep(a) - keep(b) || b.pRed - a.pRed);
@@ -554,22 +601,22 @@ function enforceTotals(seats: Map<string, SeatState>, set: SetBin, closure: bool
 
 /**
  * 這個觀察者到目前為止的五格狀態。`thumbs` = 派西的雙拇指（其他 []）。`optsKey` = 後驗設定的識別字串（快取用）。
- * 觀察者是 `obs.myPlayerId`（忠臣、梅林、紅方要公開視角時，呼叫端先 `publicView93`）。
+ * 觀察者是 `obs.myPlayerId`（忠臣、梅林、紅方要公開視角時，呼叫端先 `publicView93`）。`ruler` = `AgentTuning.ironRuler`（位元 1、2），再加 `RULER_EXPOSED`。
  */
-export function spectrumMachine(obs: PlayerObservation, opts: Readonly<BayesOptions>, optsKey: string, thumbs: readonly string[] = []): MachineState {
+export function spectrumMachine(obs: PlayerObservation, opts: Readonly<BayesOptions>, optsKey: string, thumbs: readonly string[] = [], ruler = 0): MachineState {
   const evs = eventsOf(obs);
   const propEvent: number[] = [];
   evs.forEach((e, k) => { if (e.kind === 'prop') propEvent[e.i] = k + 1; });
-  const viewKey = `${ironProviderRB() ? 'ext' : 'int'}${ironProviderGenRB()}|${optsKey}|${obs.myPlayerId}|${obs.myRole}|${(obs.knownEvils ?? []).join(',')}|${thumbs.join(',')}|${obs.publicLoyalView ? 1 : 0}|${(obs.myLakeResults ?? []).map((r) => `${r.round}.${r.targetId}.${r.result}`).join(',')}|${obs.allPlayerIds.join(',')}`;
+  const viewKey = `${ironProviderRB() ? 'ext' : 'int'}${ironProviderGenRB()}|${ruler}|${optsKey}|${obs.myPlayerId}|${obs.myRole}|${(obs.knownEvils ?? []).join(',')}|${thumbs.join(',')}|${obs.publicLoyalView ? 1 : 0}|${(obs.myLakeResults ?? []).map((r) => `${r.round}.${r.targetId}.${r.result}`).join(',')}|${obs.allPlayerIds.join(',')}`;
   let h = fnv(0x811c9dc5, viewKey);
-  let state = initialState(obs);
+  let state = initialState(obs, ruler);
   const scoped = cacheOf(obs.gameId);
   for (let k = 0; k < evs.length; k++) {
     h = fnv(h, evSig(obs, evs[k]));
     const key = `${viewKey.length}|${h.toString(36)}|${k}`;
     const hit = scoped.get(key);
     if (hit) { state = hit; continue; }
-    state = step(obs, evs[k], k + 1, state, opts, thumbs, propEvent);
+    state = step(obs, evs[k], k + 1, state, opts, thumbs, propEvent, ruler);
     store(obs.gameId, scoped, key, state);
   }
   return state;

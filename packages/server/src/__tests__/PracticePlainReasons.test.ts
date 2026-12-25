@@ -56,7 +56,7 @@ function obs(over: Partial<PlayerObservation>): PlayerObservation {
   } as PlayerObservation;
 }
 
-const agentFor = (id: string): HeuristicAgent => new HeuristicAgent(id, undefined, undefined, { ...DEFAULT_AGENT_TUNING });
+const agentFor = (id: string, over: Partial<typeof DEFAULT_AGENT_TUNING> = {}): HeuristicAgent => new HeuristicAgent(id, undefined, undefined, { ...DEFAULT_AGENT_TUNING, ...over });
 
 /** 白話裡不該出現的東西：小數分數、內部名詞、英文規則原文。 */
 const JARGON = /\d\.\d\d|前向推理|bits|ToM|金字塔|信任鏈|模型總分|R1–R2|R1-R2|baseline|forward|Bayes|score|onDefault/;
@@ -767,6 +767,30 @@ describe('白話理由第二批（#596、#600）', () => {
         // 模仿真人的騎士最後投了贊成、又沒留下當時的決定：認得出是換掉的，不拿共識層之前的贊成理由來說。
         const swapped = explainTeamVote(o, true, Object.assign(agentFor('s1'), { residualPolicy: {} })).plain!.choice;
         expect(swapped).toMatch(/^這(?:手是模仿那位真人玩家的習慣【經驗】|步有抽籤的成分)：它投贊成.*所以不列/);
+      } finally {
+        setIronProviderRB(undefined);
+      }
+    }
+  });
+
+  it('第 2 局在隊上（`leanVoteR12` 打開時，#678）：只有確定是紅方的人在隊上才反對，理由說的就是他；偏紅、漏了好人都不反對', () => {
+    const said = '第 1、2 局在隊上，只有隊上有確定是紅方的人才反對，這一隊有 9家（假設是好人，派的隊或投的票就說不通）';
+    for (const [over, state, id, team, vote] of [
+      [{}, 'ironRed', 's9', ['s3', 's1', 's4', 's9'], false],
+      [{ myRole: 'merlin', knownEvils: ['s2', 's5', 's6'] }, 'ironRed', 's9', ['s3', 's1', 's4', 's9'], false],
+      [{}, 'leanRed', 's9', ['s3', 's1', 's4', 's9'], true],
+      [{}, 'ironBlue', 's4', ['s3', 's1', 's7', 's9'], true],
+    ] as const) {
+      setIronProviderRB(() => [{ id, state, reason: '測試' }]);
+      try {
+        const o = obs({ ...(over as Partial<PlayerObservation>), proposedTeam: [...team] });
+        const agent = agentFor('s1', { leanVoteR12: 1 });
+        expect(agent.act(o), state).toEqual({ type: 'team_vote', vote });
+        if (vote) continue;
+        const ex = explainTeamVote(explainSnapshot(o, agent)!, false, agent);
+        expectPlain(ex);
+        expect(ex.plain!.choice).toContain(said);
+        expect(ex.rule).toContain('leanVoteR12');
       } finally {
         setIronProviderRB(undefined);
       }

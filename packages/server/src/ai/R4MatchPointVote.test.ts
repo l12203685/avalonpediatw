@@ -249,9 +249,10 @@ describe('紅方兩勝的第 4 局：在隊上先看尾家（wiki-207 一、投�
 
   it('外白洗尾：過了門檻，但自己就是下一任、派得出明顯更不會兩紅同車的隊 → 不外白，把任務留給自己（wiki-207 一、投票；#604 第 3 點）', () => {
     // `leaderReads: 0`：只有這一題要兩隊差多少照寫題時的後驗（那份紀錄沒有派票的先後，考的是外白的門檻）。
-    const base = { ...BASE, leaderReads: 0 };
-    const opts = bayesOptionsOf(base);
     // 兩次失敗各出兩張：5、6、7家至少兩壞，1、4、6家（3家是自己）至少兩壞 → 這五家至少三壞，2、8、9、10家最多一壞：3家帶他們四個一定不會兩紅同車。
+    // 這幾個門檻是照鐵讀法還沒進後驗（`ironReadBelief`，#678）搭的。
+    const base = { ...BASE, leaderReads: 0, ironReadBelief: 0 };
+    const opts = bayesOptionsOf(base);
     const twoEach = {
       questHistory: [
         { round: 1, team: ['s5', 's6', 's7'], result: 'fail', failCount: 2 },
@@ -280,13 +281,21 @@ describe('紅方兩勝的第 4 局：在隊上先看尾家（wiki-207 一、投�
   });
 
   it('覆盤：派 4 3 1 10 9——1、4家都坐過第 3 局失敗的隊、還可疑，3家自己是尾家 → 內黑防守；尾家換成 6家（兩次失敗都在隊上）→ 贊成', () => {
+    // 鐵讀法進後驗（`ironReadBelief`，#678）之後自己派的隊只比這隊穩一點，照樣內黑：尾家是自己＝鐵好，隊上又有兩個坐過失敗任務的人。正式預設也一樣。
     const team = ['s4', 's3', 's1', 's10', 's9'];
-    // 9家當隊長：往後數 4 位是 3家（自己）。舊的位元 2 只看 P(兩紅同車) ≥ 0.7，這裡會贊成。
-    expect(bayesVoteCriteria(BASE, r4mp({ currentLeader: 's9', proposedTeam: team }))).toEqual({ vote: false, reason: 'mpTail' });
-    // 4-4、5家當隊長：下一個就是尾家 6家（很可能是紅），前面沒有別人。否決只會把局面推給他 → 贊成。
-    expect(bayesVoteCriteria(BASE, r4mp({ currentLeader: 's5', failCount: 3, proposedTeam: team }))).toEqual({ vote: true, reason: 'mp' });
-    // 4-1、2家當隊長：尾家一樣是 6家；這隊看起來不到兩紅，贊成（只看尾家）。
-    expect(bayesVoteCriteria(BASE, r4mp({ currentLeader: 's2', proposedTeam: team }))).toEqual({ vote: true, reason: 'mp' });
+    for (const X of [BASE, DEFAULT_AGENT_TUNING, { ...BASE, ironReadBelief: 0 }]) {
+      // 9家當隊長：往後數 4 位是 3家（自己）。舊的位元 2 只看 P(兩紅同車) ≥ 0.7，這裡會贊成。
+      expect(bayesVoteCriteria(X, r4mp({ currentLeader: 's9', proposedTeam: team }))).toEqual({ vote: false, reason: 'mpTail' });
+      // 4-4、5家當隊長：下一個就是尾家 6家（很可能是紅），前面沒有別人。否決只會把局面推給他 → 贊成。
+      expect(bayesVoteCriteria(X, r4mp({ currentLeader: 's5', failCount: 3, proposedTeam: team }))).toEqual({ vote: true, reason: 'mp' });
+      // 4-1、2家當隊長：尾家一樣是 6家；這隊看起來不到兩紅，贊成（只看尾家）。
+      expect(bayesVoteCriteria(X, r4mp({ currentLeader: 's2', proposedTeam: team }))).toEqual({ vote: true, reason: 'mp' });
+    }
+    // 隊上只有一個坐過失敗任務的人（4家），自己派得出稍微穩一點的隊：沒有兩個可疑的人，差距不夠就贊成。
+    const one = r4mp({ currentLeader: 's9', proposedTeam: ['s4', 's3', 's2', 's10', 's9'] });
+    const t = mpTailRead207(one, 5, OPTS)!;
+    expect(mpOnTeamVote207(one, one.proposedTeam, 1 - t.tailSafe + 0.02, OPTS)).toEqual({ vote: true, why: 'clear' });
+    expect(mpOnTeamVote207(one, team, 1 - t.tailSafe + 0.02, OPTS)).toEqual({ vote: false, why: 'tail' });
   });
 
   it('預設（r4MatchPoint 3）的 bayesVoteCriteria 在隊上走這條：理由是 mp／mpTail／mpTailRed，票跟 mpOnTeamVote207 一致', () => {

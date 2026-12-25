@@ -560,7 +560,9 @@ describe('「為什麼」', () => {
     const post = bayesWorlds(o, bayesOptionsOf(TABLES[t]));
     expect(cleanUnderLikely(post, o.allPlayerIds, ids(from))).toBeNull();
     expect(cleanUnderLikely(post, o.allPlayerIds, s.team)).not.toBeNull();
-    expect(sent(b, t, { loyalInterval: 127 - 16 })).toBe(from);
+    // 五格（`ironRuler`）自己也會先換到同一隊，所以關掉它才看得出是四壞檢查換的。
+    expect(sent(b, t, { loyalInterval: 127 - 16, ironRuler: 0 })).toBe(from);
+    expect(sent(b, t, { ironRuler: 0 })).toBe(to);
     expect(sent(b, t)).toBe(to);
   }, SLOW);
 

@@ -47,7 +47,7 @@ import { round92Stats } from './Round92';
 import { AVALON_CONFIG } from '@avalon/shared';
 import { IRON_TRACE, enforceIronRules, ironFixDeclare, ironGateStats, ironLakeTargets } from './IronGate';
 import { ironViewNow } from './IronRead';
-import { consensusActRB, consensusStats, machineOf } from './consensus/ConsensusTeam';
+import { consensusActRB, consensusStats, earlyOnTeamVote, machineOf } from './consensus/ConsensusTeam';
 import type { MachineState } from './consensus/SpectrumMachine';
 import { exactPick53Team } from './Round53';
 import { roundStake, teamFloor, teamFloorNow, teamFloorSwap } from './TeamFloor';
@@ -506,12 +506,16 @@ export function consensusRedWhy(obs: PlayerObservation, m: Pick<MachineState, 's
   return [via(fake, '幾乎確定是莫甘娜'), via(by.filter((x) => !fake.includes(x)), '自己派的隊或宣告跟紀錄對不上')].filter((x) => x.length > 0).join('；');
 }
 
-/** 共識層把贊成改成反對的理由（規則在 `consensus/ConsensusTeam.ts`：隊上有鐵紅、偏紅的人，或鐵藍沒放、隊上卻有可以換掉的人）。梅林用的是只看公開紀錄的五格。 */
+/**
+ * 共識層把贊成改成反對的理由（規則在 `consensus/ConsensusTeam.ts`：隊上有鐵紅、偏紅的人，或鐵藍沒放、隊上卻有可以換掉的人；第 1、2 局在隊上只看鐵紅，`leanVoteR12`）。
+ * 梅林用的是只看公開紀錄的五格。
+ */
 function consensusVoteTxt(obs: PlayerObservation, tuning: Readonly<AgentTuning>): { rule: string; plain: string } {
   const m = machineOf(tuning, obs, obs.myRole as 'loyal' | 'percival' | 'merlin');
   const bin = (id: string): string | undefined => m.seats.get(id)?.bin;
   const team = obs.proposedTeam ?? [];
-  const reds = team.filter((id) => id !== obs.myPlayerId && (bin(id) === 'ironRed' || bin(id) === 'leanRed'));
+  const early = earlyOnTeamVote(tuning, obs);
+  const reds = team.filter((id) => id !== obs.myPlayerId && (bin(id) === 'ironRed' || (!early && bin(id) === 'leanRed')));
   const left = obs.allPlayerIds.filter((id) => bin(id) === 'ironBlue' && !team.includes(id));
   // 可以換掉的人：先說還分不出好壞的；它自己也讀成幾乎一定是好人的不點名（都是那樣時才全列）。
   const open = team.filter((id) => id !== obs.currentLeader && id !== obs.myPlayerId && bin(id) !== 'ironBlue');
@@ -522,6 +526,12 @@ function consensusVoteTxt(obs: PlayerObservation, tuning: Readonly<AgentTuning>)
   // 理由相同的合在一起說。
   const why = new Map<string, string[]>();
   for (const id of reds) { const w = consensusRedWhy(obs, m, id); why.set(w, [...(why.get(w) ?? []), id]); }
+  if (early) {
+    return {
+      rule: '共識層投票（consensusLayerRB、leanVoteR12）：第 1、2 局在隊上只有鐵紅才反對',
+      plain: `${by}：第 1、2 局在隊上，只有隊上有確定是紅方的人才反對，這一隊有 ${[...why].map(([w, ids]) => `${plainSeats(obs, ids)}${w ? `（${w}）` : ''}`).join('、')}`,
+    };
+  }
   return {
     rule: '共識層投票（consensusLayerRB）：隊上有鐵紅或偏紅的人，或鐵藍沒派、隊上卻有可以換掉的人 → 反對',
     plain: reds.length > 0

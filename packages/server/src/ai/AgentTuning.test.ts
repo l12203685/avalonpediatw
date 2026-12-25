@@ -258,6 +258,8 @@ describe('AgentTuning — flags', () => {
       'goodVouchFollowUp',
       'humanQuestCardRules',
       'infoValue92=0.3',
+      'ironReadBelief=5', // 鐵讀法和後驗同一個方向、只付一次（#678；百科 wiki-66、226）
+      'ironRuler=11', // 五格最多四紅、超前未定只分先後（#678；百科 wiki-50、66）
       'keepProvenTeam=1', // 紅方兩勝，證明一定會過的隊不換掉（百科 wiki-207）
       'knightCopyAny95=1',
       'knightExactCopy95=1',
@@ -286,7 +288,7 @@ describe('AgentTuning — flags', () => {
       'merlinFlowFollow=3',
       'merlinGatedThumb83=1',
       'merlinKnownRed54=7',
-      'merlinLoyalBase=55',
+      'merlinLoyalBase=119',
       'merlinLoyalBaseR=0.7',
       'merlinLoyalStyle',
       'merlinNormalVote=1',

@@ -365,9 +365,9 @@ describe('production path (ForwardAgent) · R1–R2 anomaly votes only where the
     }
     if (a.rule.includes('D3 stage 1')) return a.role === 'loyal' && a.kind === 'outer white';
     if (a.rule.includes('D3 stage 2')) return (a.role === 'merlin' || a.role === 'percival') && a.kind === 'outer white';
-    // 共識層的內黑（`rules488` 位元 4、8，Issue #488 C 的規則面）：不對自己派的隊投（百科 wiki-148〈自派自黑？〉）；派西維爾的要同座位的忠臣的格子也反對
+    // 共識層的內黑（`rules488` 位元 4、8，Issue #488 C 的規則面）：不對自己派的隊投（百科 wiki-148〈自派自黑？〉）；三個角色都要同座位的忠臣的格子也反對
     // （站長 2026-11-04「忠臣做得到 梅林跟派西維爾才能做」）。位元關著時會犯、開著時不犯的局面，逐格固定在 consensus/ConsensusLayer.test.ts。
-    if (a.rule === CONSENSUS) return a.players === 10 && a.kind === 'inner black' && !a.ownTeam && (['loyal', 'merlin'].includes(a.role) || (a.role === 'percival' && a.seatLoyalRejects === true));
+    if (a.rule === CONSENSUS) return a.players === 10 && a.kind === 'inner black' && !a.ownTeam && ['loyal', 'merlin', 'percival'].includes(a.role) && a.seatLoyalRejects === true;
     return a.rule.includes(IRON_TRACE) || a.rule.includes('表壞認定規則');
   }
   /** 第 3 局起（非強制）的每一張票：`rule()` = 投出這一張的規則（影子重播）。 */

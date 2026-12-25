@@ -2096,10 +2096,11 @@ export interface AgentTuning extends ConsensusTuningRB {
    * 8 = 完全不帶看得到的紅（照派成功的隊、順著全場帶的拇指也換掉；第 80 回合真人桌的做法）；16 = 注定被否決的提議照派忠臣流程實際會派的那隊（一模一樣，幾根看得到的紅都照派；
    * 不出任務，這時開能力不是「適時」——換成乾淨的隊只會讓梅林比忠臣乾淨，診斷裡刺客就是靠這個認人）。0 = 關（舊的順序）。
    * 32 = 每一次提議：忠臣流程的隊在梅林眼裡乾淨（沒有看得到的紅、擋下的人、自己的莫德雷德嫌疑人）就照派，不用 C7／C4 換成別的乾淨隊。
-   * **預設 55 = 1 + 2 + 4 + 16 + 32**（站長 2026-12-17「不是"跟忠臣一樣帶一個姆指" 而是 跟忠臣派的一樣 但是忠臣不派到姆指的機會跟思維要更高 這樣自然就會被刺率下降 但三藍局不會變少了」：
+   * 64 = 紅方兩勝時，忠臣流程的隊在梅林眼裡一樣會過任務就照派它（#678）。
+   * **預設 119 = 55 + 64**；55 = 1 + 2 + 4 + 16 + 32（站長 2026-12-17「不是"跟忠臣一樣帶一個姆指" 而是 跟忠臣派的一樣 但是忠臣不派到姆指的機會跟思維要更高 這樣自然就會被刺率下降 但三藍局不會變少了」：
    * 梅林派的隊＝坐在他位置的忠臣會派的隊；能力只在會出任務的提議上、忠臣的隊帶到看得到的紅時用，紅方兩勝只看開不開藍）。之前 7（2026-12-16）。
    * 量測見 `PERCIVAL_CALIBRATION.md`〈2026-12-17 忠臣區間判斷法打開＋修正、梅林派忠臣的隊〉。
-   * 真人桌 45 = 1 + 4 + 8 + 32（真人桌第 1、2 局照會出任務挑，位元 8 不帶看得到的紅；見 `humanProfile.ts`）。
+   * 真人桌 109 = 1 + 4 + 8 + 32 + 64（真人桌第 1、2 局照會出任務挑，位元 8 不帶看得到的紅；見 `humanProfile.ts`）。
    */
   merlinLoyalBase: number;
   /** 梅林地基的「說得通」倍數 r（0–1）：L = 公開乾淨 ≥ r × 所有隊裡最高的。預設 0.7（第 58 回合 P7 量的值）；真人桌 0.5（第 80 回合量的值）。0 = 0.7（舊表 0，和其他倍數開關一樣）。 */
@@ -2274,6 +2275,31 @@ export interface AgentTuning extends ConsensusTuningRB {
    * 8 = 自己確定全好的隊一定派（紅方兩勝的第 4 局：確定最多一個紅的隊也算）、忠臣強制局差不多穩時照帶過我的隊、照派成功的隊在關鍵時和把自己放進去的隊比，第 3 局 1:1 區間判斷法挑的是剛成功的那隊時照派。0 = 關。
    */
   teamFloor: number;
+  /**
+   * 2026-12-24 一把尺（#678；`consensus/SpectrumMachine.ts`、`docs/ai/consensus_layer.md` §7 第 10、11 點；wiki-50、wiki-125）：好人座位的五格怎麼收尾。位元：
+   * 1 = 鐵紅加偏紅一定不超過 4 家（藍的不超過 5 家），鐵邏輯模組放進來的偏紅也一樣；多出來的從後驗最不像紅的先回中立，一樣像的一起回，不照座位；
+   * 2 = 「超前未定」只有在兩隊一樣穩時才排後面；坐過零失敗任務、給的資訊後來被證實、或自己的後驗在 .25 以下，就是普通的好人候選。
+   *     被任務或湖洗清的人不再算「方向錯」；連坐、說不出是誰的隊內白放進來的偏紅，自己的後驗在 .25 以下也不再算。
+   *     洗清要自己的後驗也不比一開始更像紅的；持湖的人要自己看像好人；
+   *     持湖的人自己看比一開始更像紅的，他說的好不替別人撐藍；梅林在失敗就輸、或領先會沒了的局，不換成自己看明顯比較不會過的隊；
+   * 8 = 派錯沒有下一次的局（第 5 局、強制局、一紅就輸），原本的隊沒有紅格子的人、鐵藍帶滿了，就不為了多一個偏藍換成明顯比較不乾淨的隊。
+   * （4 不用：和 `ironReadBelief` 位元 4 在同一把尺裡。）0 = 關，**預設 11**。
+   */
+  ironRuler: number;
+  /**
+   * 2026-12-24 鐵讀法進後驗（#678；`belief/ironReads.ts`、`docs/ai/LOYAL_VIEW.md`）：好人座位、10 人局。位元：
+   * 1 = 直接的鐵讀法（派、外白、說得出是誰的內白、湖）把那個人是紅的勝算補到真人局的命中率；同一個動作，後驗已經照派票、投票讀過的份量先扣掉，只補差的；
+   * 4 = 某個人確定是紅之後，他後來的湖、外白、派隊不再讓別人變好。
+   * 沒有位元 2：連坐推的讀法，後驗本來就和真人的命中率一樣，不用補。
+   * 單獨關掉時鐵邏輯閘門換隊的挑選照樣用正式預設（`belief/referencePosterior.ts`），不會完全回到以前。0 = 關，**預設 5**。
+   */
+  ironReadBelief: number;
+  /**
+   * 2026-12-24 第 1、2 局的票（#678；站長 12/08「第 1、2 局不能有異常票」）：1 = 好人在隊上時，五格只有鐵紅（自己這個視角推得一定是紅的）才讓他投反對，
+   * 偏紅、「鐵藍沒帶滿」都不是理由；派西、梅林還要坐在同一個位置的忠臣也會反對。真人桌、練習房第 2 局的內黑（`r2InnerBlack66`）也照這一條。第 3 局起不變。
+   * 0 = 關，**預設 0**：自我對打兩種桌的三藍都明顯變少（`LOYAL_VIEW.md` §26）——第 2 局隊上的反對讓後面的隊長避開那個人；要不要照 12/08 打開等站長。
+   */
+  leanVoteR12: number;
   /**
    * 2026-12-24 派隊送出前坐到外面再看一次（`SelfCheck.ts`；#678，百科 wiki-27、wiki-24、wiki-207）：忠臣、派西當隊長、10 人局，在 `teamFloor` 前一步，
    * 只在差不多穩（最穩那隊的九成，紅方已兩勝、強制局九成五）的隊裡換一個人，而且不能比原本的隊不穩（2 的前半例外）。位元：1 = 依序比公開理由、怎麼回應上一支隊、旁觀的人怎麼看、紅的期望人數、失敗分得出什麼（自我對打藍方勝變少、梅林更常被刺，預設關）；
@@ -2757,6 +2783,9 @@ export const AGENT_TUNING_KEYS: readonly AgentTuningKey[] = [
   'lakeValue',
   'tailFirstVote',
   'teamFloor',
+  'ironRuler',
+  'ironReadBelief',
+  'leanVoteR12',
   'selfCheck',
   'styleNearEqual',
   'keepProvenTeam',
@@ -3230,6 +3259,9 @@ export const LEGACY_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   lakeValue: 0,
   tailFirstVote: 0,
   teamFloor: 0,
+  ironRuler: 0,
+  ironReadBelief: 0,
+  leanVoteR12: 0,
   selfCheck: 0,
   styleNearEqual: 0,
   keepProvenTeam: 0,
@@ -3833,7 +3865,7 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   // 不看量測結果決定（量測照實記在文件裡）。7 = 地基＋注定被否決的提議照忠臣視角派一根拇指（11/20）＋忠臣流程的隊。
   // 2026-12-17 站長「不是"跟忠臣一樣帶一個姆指" 而是 跟忠臣派的一樣 但是忠臣不派到姆指的機會跟思維要更高 這樣自然就會被刺率下降 但三藍局不會變少了」→ 55 = 7 ＋ 16（注定被否決的提議照派忠臣的隊）
   // ＋ 32（忠臣的隊在梅林眼裡乾淨就照派）：梅林派的隊＝坐在他位置的忠臣會派的隊；量測見 PERCIVAL_CALIBRATION.md〈2026-12-17〉。
-  merlinLoyalBase: 55,
+  merlinLoyalBase: 119,
   merlinLoyalBaseR: 0.7,
   // 2026-12-17 站長「忠臣的區間判斷法 打開 並且同時修正」：忠臣派隊、投票照區間判斷法（LOYAL_VIEW.md §15、§16）；不看量測決定，量測照實記錄。
   loyalInterval: 127,
@@ -3875,6 +3907,10 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   selfCheck: 6, // 送出前再看一次：前後一致、好人兩勝時先派公開說得通的隊（#678；百科 wiki-90、207）；位元 1 量過變差，關
   styleNearEqual: 0,
   teamFloor: 15, // 最後送出的隊不能比自己算得最穩的隊差太多（#678；百科 wiki-207「這時派票求的是最穩」；站長 12/16 大原則先用）
+  // 一把尺（#678）：五格最多四紅、超前未定只在一樣穩時排後面；鐵讀法照真人命中率進後驗。
+  ironRuler: 11,
+  ironReadBelief: 5,
+  leanVoteR12: 0, // 第 1、2 局在隊上只有鐵紅才反對（站長 12/08）：自我對打三藍變少，預設關，等站長（#678）
   keepProvenTeam: 1, // 紅方兩勝，證明一定會過的隊不換掉（百科 wiki-207「任務 > 隱藏」）
 });
 
@@ -4344,6 +4380,9 @@ export const AGENT_TUNING_ENV: Readonly<Record<AgentTuningKey, string>> = Object
   lakeValue: 'AVALON_TUNING_LAKE_VALUE',
   tailFirstVote: 'AVALON_TUNING_TAIL_FIRST_VOTE',
   teamFloor: 'AVALON_TUNING_TEAM_FLOOR',
+  ironRuler: 'AVALON_TUNING_IRON_RULER',
+  ironReadBelief: 'AVALON_TUNING_IRON_READ_BELIEF',
+  leanVoteR12: 'AVALON_TUNING_LEAN_VOTE_R12',
   selfCheck: 'AVALON_TUNING_SELF_CHECK',
   styleNearEqual: 'AVALON_TUNING_STYLE_NEAR_EQUAL',
   keepProvenTeam: 'AVALON_TUNING_KEEP_PROVEN_TEAM',
@@ -5124,8 +5163,8 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     return { merlinLoyalView: value };
   }
   if (name === 'merlinLoyalBase') {
-    const value = raw === undefined ? 55 : /^([0-9]|[1-5][0-9]|6[0-3])$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
-    if (!Number.isInteger(value) || value < 0 || value > 63) throw new Error(`merlinLoyalBase needs 0–63 (bits: 1 = loyal-view foundation, 2 = doomed proposal: one thumb from the loyal set, 4 = the loyal pipeline's own team, 8 = never a seen red, reuse / flow included, 16 = doomed proposal: exactly the loyal pipeline's team, any number of seen reds, 32 = every proposal: the loyal pipeline's team as is when it is clean to Merlin's eyes), got "${raw}"`);
+    const value = raw === undefined ? 119 : /^\d{1,3}$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
+    if (!Number.isInteger(value) || value < 0 || value > 127) throw new Error(`merlinLoyalBase needs 0–127 (bits: 1 = loyal-view foundation, 2 = doomed proposal: one thumb from the loyal set, 4 = the loyal pipeline's own team, 8 = never a seen red, reuse / flow included, 16 = doomed proposal: exactly the loyal pipeline's team, any number of seen reds, 32 = every proposal: the loyal pipeline's team as is when it is clean to Merlin's eyes, 64 = red has two wins: the loyal pipeline's team when it passes as surely), got "${raw}"`);
     return { merlinLoyalBase: value };
   }
   if (name === 'merlinLoyalBaseR') {
@@ -5709,6 +5748,12 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     const value = raw === undefined ? 1 : Number.parseInt(raw, 10);
     if (!Number.isInteger(value) || value < 0 || value > 2) throw new Error(`loyalMerlinRead needs 0–2, got "${raw}"`);
     return { loyalMerlinRead: value };
+  }
+  if (name === 'ironRuler' || name === 'ironReadBelief' || name === 'leanVoteR12') {
+    const max = { ironRuler: 11, ironReadBelief: 5, leanVoteR12: 1 }[name];
+    const value = raw === undefined ? max : /^\d{1,2}$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
+    if (!Number.isInteger(value) || value < 0 || value > max || (name === 'ironReadBelief' && (value & 2) !== 0) || (name === 'ironRuler' && (value & 4) !== 0)) throw new Error(`${name} needs ${name === 'ironReadBelief' ? '0, 1, 4 or 5' : name === 'ironRuler' ? '0–3 or 8–11' : `an integer 0–${max}`}, got "${raw}"`);
+    return { [name]: value };
   }
   if (name === 'selfCheck') {
     const value = raw === undefined ? 7 : /^\d$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;

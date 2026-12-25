@@ -216,6 +216,8 @@ describe('five-bin machine', () => {
   ])('rules488 bit 4: the $role leader (seat $seat) does not reject the $sent he has just sent', ({ role, roles, record, seat, sent }) => {
     const obs = observationOf(buildScenario({ id: 'cl4', cls: 'x', title: 'x', source: 'x', roles, record, ask: { kind: 'vote', seat, team: sent }, expect: [] } as ScenarioFixture));
     expect([obs.myRole, obs.currentLeader]).toEqual([role, P(seat)]);
+    // 第 2 局在隊上只有鐵紅才反對（`leanVoteR12`，#678，預設關）打開時，不靠這個位元也贊成。
+    expect([0, 8, 4, 15].map((rules488) => actVote(obs, rules488, { leanVoteR12: 1 }))).toEqual([true, true, true, true]);
     // `leaderReads: 0`：要關著位元 4 時真的會反對才考得到（之後 8790 本來就贊成）。
     expect([0, 8, 4, 15].map((rules488) => actVote(obs, rules488, { leaderReads: 0 }))).toEqual([false, false, true, true]);
   });
@@ -245,6 +247,8 @@ describe('five-bin machine', () => {
     const loyal = { ...obs, myRole: 'loyal', knownWizards: undefined } as PlayerObservation;
     expect(teamViolates(machineOf(T({}), obs, 'percival'), team('1358'), P('8'), P('1'))).toBe(true);
     expect(teamViolates(machineOf(T({}), loyal, 'loyal'), team('1358'), P('8'), P('1'))).toBe(false);
+    // 同上：`leanVoteR12` 開著時本來就贊成。
+    expect([0, 4, 8, 15].map((rules488) => actVote(obs, rules488, { leanVoteR12: 1 }))).toEqual([true, true, true, true]);
     expect([0, 4, 8, 15].map((rules488) => actVote(obs, rules488))).toEqual([false, false, true, true]);
   });
 

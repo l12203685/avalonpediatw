@@ -125,7 +125,7 @@ describe('r2InnerBlack66', () => {
     expect(r2InnerBlack66(resolveAgentTuning({ r2InnerBlack66: 0.01, r2InnerBlack66Roles: 1, r2InnerBlack66Mix: 1 }), obs())).toBe(true);
   });
 
-  it('ForwardAgent: off = the R1–R2 normal vote (approve on the team); on = inner black', () => {
+  it('ForwardAgent: off = the R1–R2 normal vote (approve on the team); on = inner black, only while leanVoteR12 is off', () => {
     const decide = (tuning: ReturnType<typeof resolveAgentTuning>): boolean | null => {
       const base = new HeuristicAgent('P1', undefined, undefined, tuning);
       base.onGameStart(obs({ gamePhase: 'team_select', currentRound: 1, questResults: [], questHistory: [], voteHistory: [] }));
@@ -133,6 +133,8 @@ describe('r2InnerBlack66', () => {
       return a.type === 'team_vote' ? a.vote : null;
     };
     expect(decide(resolveAgentTuning({}))).toBe(true);
+    // 站長 12/08「第 1、2 局不能有異常票」（#678 `leanVoteR12`，預設關）打開時：機率高不是第 2 局內黑的理由，這一步讓開。
+    expect(decide(resolveAgentTuning({ r2InnerBlack66: 0.01, r2InnerBlack66Roles: 1, leanVoteR12: 1 }))).toBe(true);
     expect(decide(resolveAgentTuning({ r2InnerBlack66: 0.01, r2InnerBlack66Roles: 1 }))).toBe(false);
     expect(decide(resolveAgentTuning({ r2InnerBlack66: 0.01 }))).toBe(true);
   });

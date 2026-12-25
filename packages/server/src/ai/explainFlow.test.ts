@@ -153,7 +153,9 @@ describe('leanIn：鐵邏輯說一定是紅的人，理由不拿他當好人來�
     const o = observationOf(buildScenario({ id: 'x', cls: 'x', title: '', source: '', roles: '571234', record: '160 279 130 149 578 oxx 3670 5670 1489 1290 5890 ooox'.split(' '), ask: { kind: 'team' }, expect: [] }));
     const four = { ...o, seatTeam: 'good', myTeam: 'good', myRole: 'loyal', knownEvils: [], knownWizards: undefined, myPlayerId: 'P4' } as PlayerObservation;
     expect(ironTeamBreach(four, ['P4', 'P1', 'P10'])).toContain('R-RED');
-    const ev = BayesEvidence.of(four, DEFAULT_AGENT_TUNING)!;
+    // 預設的後驗已經讀了同一個鐵讀法（`ironReadBelief`，#678），不再比較相信他；考的是後驗還沒跟上的時候，照關著的看。
+    expect(leanOf(BayesEvidence.of(four, DEFAULT_AGENT_TUNING)!)('P10')).toBeGreaterThanOrEqual(0);
+    const ev = BayesEvidence.of(four, { ...DEFAULT_AGENT_TUNING, ironReadBelief: 0 })!;
     expect(leanOf(ev)('P10')).toBe(-1); // 後驗自己還比較相信他
     expect(leanIn(four, ev)('P10')).toBe(1);
     const v = four.voteHistory.find((x) => x.round === 2 && x.leader === 'P10')!;

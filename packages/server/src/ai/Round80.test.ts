@@ -33,7 +33,7 @@ describe('round 80 flags', () => {
     for (const type of ['weakHuman', 'avgHuman', 'strongHuman'] as const) {
       const t = tuningForOpponent(type, DEFAULT_AGENT_TUNING);
       expect(t.merlinLoyalFree80).toBe(0);
-      expect(t.merlinLoyalBase).toBe(45);
+      expect(t.merlinLoyalBase).toBe(109);
       expect(t.merlinLoyalBaseR).toBe(0.5);
       expect(t.merlinLoyalFreeScope80).toBe(0);
     }

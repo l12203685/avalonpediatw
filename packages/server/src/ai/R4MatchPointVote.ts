@@ -12,7 +12,7 @@
  *    （4-4 不看這個上限：否決就是讓尾家的強制局直接出任務）、這隊至少和尾家派的隊一樣不會兩紅同車（平手算一樣，`MP207_TIE`），
  *    而且尾家之前沒有可以信任的隊長（後面會輪到的自己）派得出明顯更乾淨的隊（否決只會把局面推給一個會派兩紅的尾家）。
  * 2. 尾家可信：尾家（自己，或紅的機率 ≤ `MP207.tailTrust` 的人）派的隊不到兩個紅的機率比這隊高 `MP207.tailMargin` 以上 → 內黑防守
- *    （否決的代價只是多一次提議）。尾家派的隊算「他是藍而且他的隊不到兩個紅」：紅方隊長會放進兩個紅（`leaderTeamSafe`）。
+ *    （否決的代價只是多一次提議）。尾家就是自己（鐵好）、隊上又有兩個以上坐過失敗任務還可疑的人時，不用高那麼多，比這隊穩就內黑。尾家派的隊算「他是藍而且他的隊不到兩個紅」：紅方隊長會放進兩個紅（`leaderTeamSafe`）。
  * 3. 其他 → 贊成（一個紅方讓不了任務失敗）。
  * 不在隊上：P(隊上不到兩個紅) ≥ `MP207.outerWhite` 就外白（五人隊只要一顆外白；原本用關鍵局 0.9 的門檻）；
  *   後面會輪到的自己、或可以信任的尾家派得出明顯更乾淨的隊時不外白（`mpOuterWhite207`）。
@@ -113,6 +113,13 @@ export function mpTailRedOk207(pTwo: number, t: { tailRed: number; tailSafe: num
     && (typeof aheadSafe === 'function' ? aheadSafe() : aheadSafe) < safe + MP207.tailMargin;
 }
 
+/** 隊上（不算自己）坐過出過失敗的任務、還可疑（紅的機率 > `MP207.tailTrust`）的有幾個。 */
+function failedSuspects(obs: PlayerObservation, team: readonly string[], opts: Readonly<BayesOptions>): number {
+  const share = bayesRedShare(obs, opts);
+  const sat = new Set(obs.questHistory.filter((q) => (q.failCount ?? 0) > 0).flatMap((q) => q.team));
+  return team.filter((id) => id !== obs.myPlayerId && sat.has(id) && (share.get(id) ?? 0.5) > MP207.tailTrust).length;
+}
+
 /**
  * 在隊上（不是隊長、不是強制局）的票。`pTwo` = P(隊上 ≥ 2 紅)（呼叫端已經讀好的量）。強制局（沒有尾家）null。
  */
@@ -133,5 +140,8 @@ export function mpOnTeamVote207(obs: PlayerObservation, team: readonly string[],
   // 尾家可以信任（自己、或紅的機率 ≤ `MP207.tailTrust`），他派的隊明顯更不會兩紅同車：內黑防守，把任務留給他（「在兩紅前提下尾派為鐵好 => 內黑防守」）。
   // 只看尾家：連下一任起後面會輪到的自己也算時，自對局藍方 −0.42pp ±0.49、真人牌譜價值派西 1.44 → 1.27pp（#603 第二輪審查的量測）。
   if (t.tailRed <= MP207.tailTrust && t.tailSafe >= safe + MP207.tailMargin) return { vote: false, why: 'tail' };
+  // 尾家就是自己＝鐵好（wiki-90「在兩紅的前提下，尾派是鐵好 ⇒ 內黑防守」；wiki-207「組合裡有你懷疑的人」＋「尾家是信任的好人」）：上面那個差距是留給「尾家可能看錯人、可能是紅」的，
+  // 自己當尾家沒有這個風險。隊上有兩個以上坐過失敗任務、還可疑的人（兩紅同車就輸），自己派得出比這隊穩的隊，就把任務留給自己，不問穩多少。
+  if (t.tail === obs.myPlayerId && t.tailSafe > safe + MP207_TIE && failedSuspects(obs, team, opts) >= 2) return { vote: false, why: 'tail' };
   return { vote: true, why: 'clear' };
 }

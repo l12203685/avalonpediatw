@@ -1,5 +1,7 @@
 /**
  * 不吃個別 AI 調參的「這個座位怎麼看」：正式預設的後驗設定，拿掉每一家自己抽的隨機看法（`ownView`，會用到亂數）。
+ * 這一份永遠照正式預設，所以把某一個後驗開關（例：`ironReadBelief`）單獨關掉時，鐵邏輯閘門換隊的挑選不會跟著關：那只影響「關開關」的對照，
+ * 要和以前的版本比，用那一版的程式比。
  * 給不能讀開關的鐵邏輯閘門（`IronGate.ironFixTeam`）在幾支都不違反的隊裡挑用；不決定能不能派。
  */
 import { DEFAULT_AGENT_TUNING } from '../AgentTuning';
@@ -9,6 +11,10 @@ import { bayesOptionsOf, bayesTeamRedsBelow, bayesWorlds, type BayesOptions } fr
 
 let options: Readonly<BayesOptions> | null = null;
 const reference = (): Readonly<BayesOptions> => (options ??= bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, ownView: 0, ownViewKeep: 0 }));
+
+/** 同一份，但不讀鐵讀法（`ironReadBelief`）：檢查鐵讀法搭不搭得上時，後驗還不能先照它算過。 */
+let unreadOptions: Readonly<BayesOptions> | null = null;
+const unread = (): Readonly<BayesOptions> => (unreadOptions ??= bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, ownView: 0, ownViewKeep: 0, ironReadBelief: 0 }));
 
 /**
  * 藍方座位看 `team` 的紅少於 `fails` 個（任務會成功）的機率。梅林用忠臣視角：看得到的紅不能從他換出來的隊讀出來。
@@ -41,7 +47,7 @@ export function beliefViewOf(obs: PlayerObservation, own: boolean): PlayerObserv
 
 /** 照這個觀察者（`beliefViewOf`）的後驗，`reds` 全部是紅的機率；沒有世界 → null。 */
 export function seatRedsTogether(eyes: PlayerObservation, reds: readonly string[]): number | null {
-  const post = bayesWorlds(eyes, reference());
+  const post = bayesWorlds(eyes, unread());
   if (post.worlds.length === 0) return null;
   const mask = reds.reduce((m, id) => m | post.bitOf(id), 0);
   return post.worlds.reduce((sum, w, i) => sum + ((w & mask) === mask ? post.wts[i] : 0), 0);

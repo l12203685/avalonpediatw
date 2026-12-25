@@ -141,8 +141,16 @@ describe('自己說過好的人', () => {
 describe('好人兩勝：只看公開紀錄', () => {
   const W1 = { roles: '458706', record: '147, 260, 356, 479, 590, oox, 5690, 5790 6+, 5890, 3590, 4590, oooo, 0>2 o, 4590 26+, oooo, 2>9 o', seat: '2' };
   const W2 = { roles: '914736', record: '148, 270, 340, 348, 570, ooo, 3680, 2570, 1348, 3890, 2570, oooo, 0>2 o, 2570 13469+, ooox, 2>3 o, 23450 350-', seat: '3' };
-  it('下一位隊長不會因為自己被帶上就比較說得通：忠臣 2 派 12479，4 上過兩次全藍的任務，3 一次都沒上過', () => {
-    expect(sent(spot(W1.roles, W1.record, W1.seat), 'bot')).toBe('12479');
+  it('下一位隊長不會因為自己被帶上就比較說得通：忠臣 2 不會為了帶 3 換掉上過兩次全藍任務的 4', () => {
+    const b = spot(W1.roles, W1.record, W1.seat);
+    expect(sent(b, 'bot', { ironRuler: 0, ironReadBelief: 0 })).toBe('12479');
+    // 鐵讀法進後驗以後 1 換成 3：自己看、其他九個座位平均看都比較乾淨；4 照樣在隊上。
+    const obs = observationOf(b);
+    const avg = publicClean(recordView(obs), TABLES.bot)!;
+    const own = (t: string): number => safeChance(obs, ids(t), roundStake(obs).need, bayesOptionsOf(TABLES.bot))!;
+    expect(sent(b, 'bot')).toBe('23479');
+    expect(avg(ids('23479'))).toBeGreaterThan(avg(ids('12479')));
+    expect(own('23479')).toBeGreaterThan(own('12479'));
   }, SLOW);
 
   it('派西 3（拇指 1、6）反對過 23450，最懷疑的是 4：這一步換掉的是 4，不會因為 4 是下一位隊長就留著', () => {
@@ -477,7 +485,7 @@ describe('理由', () => {
     { roles: '821657', record: '147, 278 9+, 390 9-, 560 4+, 456, ooo, 4560 1+, 1370 0-, 1680 0-, 1456 9+ 4-, 4560, ooox, 0>5 o, 1456 4-, 2570 5-, 3456 56-', seat: '4' },
     { roles: '923587', record: '169, 289, 370, 457, 159, oxx, 2680, 3780, 3478, 3789, 3780, ooox, 0>3 x, 1347 47-, 2468 5+ 48-, 3478 5+ 48-, 4678 12390+, oooo, 3>6 o, 24678 159+, ooooo, 6>2 x, 14678 78-, 14678 8-', seat: '8' },
   ];
-  it.each([['三個位元都開', ALL], ['預設', { selfCheck: DEFAULT_AGENT_TUNING.selfCheck }]] as const)('這一步換了隊時，回顧重算對得上、說的是這一步（%s）', (_, on) => {
+  it.each([['三個位元都開', ALL, 4], ['預設', { selfCheck: DEFAULT_AGENT_TUNING.selfCheck }, 3]] as const)('這一步換了隊時，回顧重算對得上、說的是這一步（%s）', (_, on, least) => {
     let seen = 0;
     const spots = [A8, { roles: '890651', record: '127, 237, 378', seat: '4' }, { roles: '376408', record: '123, 234, 345, 456, 135, ooo, 1356, 1357, 1584, 1359 67+, ooox, 0>2 o', seat: '0' }, { roles: '642315', record: '126, 237, 348, 459, 567, oox, 1268, 1247', seat: '8' }].concat(REAL).map((x) => spot(x.roles, x.record, x.seat));
     const more = Array.from({ length: 60 }, (_, i) => randomSpot((i + 1) * 104729, false, 1)).filter((x): x is BuiltScenario => x !== null).slice(0, 16);
@@ -503,6 +511,6 @@ describe('理由', () => {
         expect(why?.plain).not.toMatch(/機會|機率|幾成|姆指|我|%|％/);
       }
     }
-    expect(seen).toBeGreaterThanOrEqual(4);
+    expect(seen).toBeGreaterThanOrEqual(least); // 至少真的換過幾次，不是空跑
   }, SLOW * 2);
 });

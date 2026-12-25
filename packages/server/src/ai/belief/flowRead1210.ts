@@ -29,7 +29,7 @@
 import type { PlayerObservation, VoteRecord } from '../types';
 import { failCards, missionFailed } from '../missionFacts';
 import { contraOnce } from './voteReads';
-import { loyalFlowItems, loyalFlowLogs, percivalLeaderVision, type LoyalFlowStrengths, type LoyalFlowTerm } from './loyalFlowView';
+import { loyalFlowItems, loyalFlowLogs, percivalLeaderVision, type LoyalFlowItem, type LoyalFlowStrengths, type LoyalFlowTerm } from './loyalFlowView';
 
 /** 特徵（每個世界一個計數；強度 × 計數 = 對數權重）。順序固定：校正腳本和 `FLOW_1210` 都照這個順序。 */
 export const FLOW_TERMS_1210 = [
@@ -568,10 +568,15 @@ export function percivalWorldApplies(obs: PlayerObservation): boolean {
  * 要兩張失敗的局不算（帶一個紅還是會成功）；湖驗過人的不算（他知道的比公開紀錄多）。
  */
 export function percivalImpossibleLeads(obs: PlayerObservation, twoFails: (round: number) => boolean): string[] {
+  return percivalImpossibleActs(obs, twoFails).map((x) => x.seat);
+}
+
+/** 同上，連同讀到的是哪一次派隊（「第幾局-第幾次:座位」；一個人只讀第一次）：`ironReadBelief` 要知道這個動作付過了。 */
+function percivalImpossibleActs(obs: PlayerObservation, twoFails: (round: number) => boolean): { seat: string; act: string }[] {
   const vh = obs.voteHistory ?? [];
   const me = obs.myPlayerId;
   const thumbs = obs.knownWizards ?? [];
-  const out = new Set<string>();
+  const out = new Map<string, string>();
   vh.forEach((v, j) => {
     const L = v.leader;
     if (L === me || thumbs.includes(L) || out.has(L) || twoFails(v.round) || !Array.isArray(v.team)) return;
@@ -581,9 +586,43 @@ export function percivalImpossibleLeads(obs: PlayerObservation, twoFails: (round
       const fails = failCards(q);
       return fails > 0 && at >= 0 && at < j && q.team.filter((id) => id !== L && !v.team.includes(id)).length < fails;
     });
-    if (hit) out.add(L);
+    if (hit) out.set(L, `${v.round}-${v.attempt}:${L}`);
   });
-  return [...out];
+  return [...out].map(([seat, act]) => ({ seat, act }));
+}
+
+/** 派西在兩個拇指世界裡讀的忠臣視角那幾項（`percivalLeaderReads`）。 */
+const percivalWorldItems = (obs: PlayerObservation, st: LoyalFlowStrengths, evidenceOnce: number): LoyalFlowItem[] =>
+  contraOnce(percivalLeaderVision(obs, loyalFlowItems(obs, FLOW_ROUNDS_1210, undefined, st, { reads1215: true, late: 7 })).filter((x) => PERCIVAL_LEADER_TERMS.includes(x.term)), evidenceOnce, st);
+
+/**
+ * `percivalWorldWeights` 照某一個動作，在每個世界乘進去的對數權重（各自的拇指世界裡比；沒讀到 = null）。`ironReadBelief` 補同一個動作之前先扣掉這一份。
+ * `baseOf` 和 `percivalWorldWeights` 給的是同一份。
+ */
+export function percivalWorldActLogs(
+  obs: PlayerObservation,
+  base: { worlds: readonly number[]; wts: readonly number[]; bitOf: (id: string) => number },
+  cfg: PercivalWorldCfg,
+  st: LoyalFlowStrengths,
+  twoFails: (round: number) => boolean,
+  baseOf: (act: string) => readonly number[] | null,
+  evidenceOnce = 0,
+): (act: string) => number[] | null {
+  const items = cfg.leader > 0 ? percivalWorldItems(obs, st, evidenceOnce) : [];
+  const bad = cfg.impossible ? percivalImpossibleActs(obs, twoFails) : [];
+  return (act) => {
+    const read = items.filter((x) => x.act === act);
+    const hit = bad.filter((x) => x.act === act).map((x) => base.bitOf(x.seat));
+    if (read.length === 0 && hit.length === 0) return null;
+    const out = base.worlds.map((w) => PERCIVAL_IMPOSSIBLE * hit.filter((b) => (w & b) !== 0).length);
+    for (const M of obs.knownWizards ?? []) {
+      const on = base.worlds.map((w, i) => (w & base.bitOf(M)) !== 0 && base.wts[i] > 0);
+      const mine = read.filter((x) => !(x.offIfRed ?? []).includes(M)).map((x) => ({ ...x, offIfRed: undefined }));
+      const lp = mine.length > 0 ? loyalFlowLogs(mine, base.worlds, base.bitOf, st, { dedupe: true, baseOf, wts: base.wts.map((x, i) => (on[i] ? x : 0)) }) : null;
+      if (lp) on.forEach((o, i) => { if (o) out[i] += cfg.leader * lp[i]; });
+    }
+    return out;
+  };
 }
 
 /**
@@ -600,8 +639,7 @@ export function percivalWorldWeights(
   evidenceOnce = 0,
 ): number[] | null {
   const thumbs = obs.knownWizards ?? [];
-  const items = cfg.leader > 0
-    ? contraOnce(percivalLeaderVision(obs, loyalFlowItems(obs, FLOW_ROUNDS_1210, undefined, st, { reads1215: true, late: 7 })).filter((x) => PERCIVAL_LEADER_TERMS.includes(x.term)), evidenceOnce, st) : [];
+  const items = cfg.leader > 0 ? percivalWorldItems(obs, st, evidenceOnce) : [];
   const bad = cfg.impossible ? percivalImpossibleLeads(obs, twoFails).map(base.bitOf).filter((b) => b !== 0) : [];
   if (items.length === 0 && bad.length === 0) return null;
   const of = items.length > 0 ? baseOf(new Set(items.map((x) => x.act).filter((a): a is string => typeof a === 'string'))) : undefined;

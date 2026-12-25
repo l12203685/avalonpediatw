@@ -9,6 +9,7 @@ import { percivalFlowLeadRoute, percivalFlowPick, percivalFlowPlain } from './Pe
 import { percivalStance, stanceOf, thumbListOf } from './PercivalStance';
 import { r4MatchPointNow } from './R4MatchPoint';
 import { bayesOptionsOf, bayesWorlds, flowReadFired } from './belief/BayesBelief';
+import { ironActs } from './belief/ironReads';
 import { PERCIVAL_LEADER_TERMS, percivalImpossibleLeads, percivalMerlinInfo1210, percivalWorldApplies } from './belief/flowRead1210';
 import { LOYAL_FLOW_TERMS, PERCIVAL_SELF_TERMS } from './belief/loyalFlowView';
 import { withSeededRandom } from './benchmark/agreement';
@@ -503,5 +504,62 @@ describe('理由', () => {
     }
     expect(seen.firm).toBeGreaterThan(0);
     expect(seen.weak).toBeGreaterThan(0);
+  });
+});
+
+describe('鐵讀法（`ironReadBelief`）和拇指：一個動作只付一次、誰是梅林的份量不動（#678）', () => {
+  /** [角色, 牌譜, 派西, 拇指]：每一題都有拇指以外的人做了好人說不通的事。 */
+  const IRON = [
+    ['517096', '123, 234, 345, 456, 158, oxx, 2567, 3578, 2468', '9', '16'],
+    ['287359', '124, 235 146+, oxx, 1346, 2347', '5', '89'],
+      ] as const;
+  const optsOf = (ov: Partial<AgentTuning>) => bayesOptionsOf({ ...tuningOf(ov), ownView: 0, ownViewKeep: 0 });
+  const share = (o: PlayerObservation, ov: Partial<AgentTuning>, seat: string): number => {
+    const w = bayesWorlds(o, optsOf(ov));
+    const b = w.bitOf(o.allPlayerIds[(Number(seat) || 10) - 1]);
+    const all = w.wts.reduce((x, y) => x + y, 0);
+    return w.worlds.reduce((s, x, i) => s + ((x & b) !== 0 ? w.wts[i] : 0), 0) / all;
+  };
+  const logit = (p: number): number => Math.log(p / (1 - p));
+
+  it.each(IRON)('%s：%s：別人變紅，兩根拇指誰是紅的不變', (roles, rec, seat, thumbs) => {
+    const o = spot(roles, rec, seat);
+    expect(digits(o, o.knownWizards!)).toBe(thumbs);
+    const acts = ironActs(o).filter((x) => !o.knownWizards!.includes(x.seat));
+    expect(acts.length).toBeGreaterThan(0);
+    for (const [name, ov] of Object.entries(TABLES)) {
+      for (const t of thumbs) expect(share(o, ov, t), `${name} 拇指 ${t}`).toBeCloseTo(share(o, { ...ov, ironReadBelief: 0 }, t), 9);
+      // 拇指世界的讀法（percivalWorld）關著時，鐵讀法真的有補。
+      const bare = { ...ov, percivalLeaderReads: 0, percivalWorldRead: 0 };
+      expect(acts.some((x) => { const s = digits(o, [x.seat]); return share(o, bare, s) > share(o, { ...bare, ironReadBelief: 0 }, s) + 1e-6; }), name).toBe(true);
+    }
+  });
+
+  it('拇指自己派一定有紅的 3578：分不出梅林和莫甘娜，鐵讀法不補，後驗一樣', () => {
+    const o = spot('578091', '123, 234, 345, 456, 158, oxx, 2567, 3578, 2468', '9');
+    expect(digits(o, o.knownWizards!)).toBe('17');
+    expect(ironActs(o).map((x) => digits(o, [x.seat]))).toContain('7');
+    for (const [name, ov] of Object.entries(TABLES)) for (const s of '17') expect(share(o, ov, s), `${name} ${s}`).toBeCloseTo(share(o, { ...ov, ironReadBelief: 0 }, s), 9);
+  });
+
+  it('7 派一定有紅的 3578：兩個拇指世界已經讀過這一次派隊，鐵讀法只補差的', () => {
+    const o = spot('517096', '123, 234, 345, 456, 158, oxx, 2567, 3578, 2468', '9');
+    expect(percivalImpossibleLeads(o, () => false)).toContain(o.allPlayerIds[6]);
+    for (const [name, ov] of Object.entries(TABLES)) {
+      const add = (x: Partial<AgentTuning>): number => logit(share(o, { ...ov, ...x }, '7')) - logit(share(o, { ...ov, ...x, ironReadBelief: 0 }, '7'));
+      // 已經付夠了：不再往紅推（別人的動作讓別人變紅，他的份只會少一點點）。
+      expect(add({}), name).toBeLessThan(0.05);
+      expect(add({}), name).toBeGreaterThan(-0.3);
+      expect(add({}), name).toBeLessThan(add({ percivalLeaderReads: 0, percivalWorldRead: 0 }) - 0.5);
+    }
+  });
+
+  it('鐵讀法改到後驗，不算「拇指的資訊改到後驗」（`flowReadFired`）', () => {
+    const o = spot('287359', '124, 235 146+, oxx, 1346, 2347', '5');
+    for (const [name, ov] of Object.entries(TABLES)) {
+      expect(share(o, ov, '4'), name).not.toBeCloseTo(share(o, { ...ov, percivalLeaderReads: 0, percivalWorldRead: 0, ironReadBelief: 0 }, '4'), 6);
+      expect(flowReadFired(o, bayesOptionsOf(tuningOf(ov))), name).toBe(false);
+      expect(flowReadFired(o, bayesOptionsOf(tuningOf({ ...ov, percivalLeaderReads: 0, percivalWorldRead: 0 }))), name).toBe(false);
+    }
   });
 });

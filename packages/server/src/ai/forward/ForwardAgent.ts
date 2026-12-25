@@ -79,7 +79,7 @@ import { neiHeiConsistencyTeam95 } from '../Round95';
 import { ownViewRiskTeam96, signalTeam96 } from '../Round96';
 import { engineCopyGuardTeam98, overFailPairCard98 } from '../Round98';
 import { entropyAssassinInfo97, entropyCard97, entropyCoreTeam97, entropyVoteInfo97 } from '../Round97';
-import { consensusActRB, consensusTeamRB } from '../consensus/ConsensusTeam';
+import { consensusActRB, consensusSwapLabel, consensusTeamRB } from '../consensus/ConsensusTeam';
 import { worldLineReadout75 } from '../Round75';
 import { ai01TwoRedR3White, ai02SplitR1AnchorTeam, ai03ClarifySplitTeam, ai04TwoBlueR3Team, ai04TwoBlueR3Vote } from '../Issue238Exp';
 import { loyalR2ReuseTeam, merlinR2PublicTeam } from '../BlueRound30';
@@ -1006,7 +1006,7 @@ export class ForwardAgent implements AvalonAgent {
           if (ec !== act) { act = ec; summary = `${summary} → information core: lower risk / more information / clearer signal (round 97)`; }
           // 共識層 `consensusLayerRB`（consensus/ConsensusTeam.ts；預設關）：照五格決策鐵規則（鐵藍 → 偏藍 → 中立，不放偏紅、鐵紅）在同樣的關卡裡換隊。
           const cs = this.consensusTeam(obs, act, allowed);
-          if (cs !== act) { act = cs; summary = `${summary} → consensus layer (consensusLayerRB)`; }
+          if (cs !== act) { summary = `${summary} → ${consensusSwapLabel(this.baseline.tuning, obs, act, cs)}`; act = cs; }
           // Round 98 `engineCopyGuard98` (default off): not exactly an earlier proposal of this round unless the alternatives are clearly riskier.
           const cg = engineCopyGuardTeam98(this.baseline.tuning, obs, act, allowed);
           if (cg !== act) { act = cg; summary = `${summary} → not a repeat of an earlier team this round (round 98)`; }
@@ -1237,7 +1237,7 @@ export class ForwardAgent implements AvalonAgent {
         if (ec !== d.action) return { ...d, action: ec, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → information core: lower risk / more information / clearer signal (round 97)` } };
         // 共識層 `consensusLayerRB`（consensus/ConsensusTeam.ts；預設關）：同上。
         const cs = this.consensusTeam(obs, d.action, allowed93);
-        if (cs !== d.action) return { ...d, action: cs, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → consensus layer (consensusLayerRB)` } };
+        if (cs !== d.action) return { ...d, action: cs, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → ${consensusSwapLabel(this.baseline.tuning, obs, d.action, cs)}` } };
         // Round 98 `engineCopyGuard98` (Round98.ts; practice 12/03: the engine itself re-proposes an earlier team of the round): a blue leader's
         // non-forced team that repeats an earlier proposal of this round → the cleanest unused team within δ of it (off: unchanged).
         const cg = keepThumb ? d.action : engineCopyGuardTeam98(this.baseline.tuning, obs, d.action, allowed93);
@@ -1687,7 +1687,8 @@ export class ForwardAgent implements AvalonAgent {
     // Round 66 `r2InnerBlack66` (Round66.ts): R2, non-forced, on the team (not the leader) — a loyal whose own reading puts P(a red on the team)
     // ≥ θ inner-blacks; Percival / Merlin only where the public loyal view of this seat would (D3 staged release, owner 2026-11-04). A reject
     // needs no vote gate. Off (θ = 0) the path is unchanged.
-    if (r2InnerBlack66(this.baseline.tuning, obs)) {
+    // `leanVoteR12` (#678, default off; owner 12/08「第 1、2 局不能有異常票」): a reading is no reason for an inner black in R1–R2; the certain reds are the iron rules' business.
+    if ((this.baseline.tuning.leanVoteR12 ?? 0) === 0 && r2InnerBlack66(this.baseline.tuning, obs)) {
       return this.ruleDecision(obs, { type: 'team_vote', vote: false }, 'R2: on the team, my reading puts a red on it (inner black; round 66)');
     }
     // Round 51 `leaderOppVote51` bit 4 (Round51.ts; owner 2026-11-18): R1–R2, a loyal who leads a later proposal of this round inner-blacks
