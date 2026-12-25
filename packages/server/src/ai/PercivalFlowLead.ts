@@ -54,7 +54,7 @@ import { respondOutText, respondPool, respondPools, type RespondOut } from './Re
 import { AVALON_CONFIG } from '@avalon/shared';
 import type { AgentTuning } from './AgentTuning';
 import type { AgentAction, PlayerObservation } from './types';
-import { keepsSucceeded, succeededCore } from './LoyalInterval';
+import { intervalOverallClean, keepsSucceeded, loyalIntervalKeeps, succeededCore } from './LoyalInterval';
 import { bayesOptionsOf, bayesWorlds, flowReadFired } from './belief/BayesBelief';
 import { buildCertainty } from './belief/Certainty';
 import { provenRedBar } from './ProvenRed';
@@ -1495,6 +1495,21 @@ export function percivalFlowLeadTeam(
   if (same) return action;
   if (record) percivalFlowLeadStats.replaced += 1;
   return { ...action, teamIds: p.team };
+}
+
+/**
+ * 後面的步驟（`selfCheck`）想把區間判斷法挑的隊（位元 64）再換一次時，哪些隊換了不算推翻它：選定的世界裡照同一套方法也說得通
+ * （`loyalIntervalKeeps`，和忠臣同一份），兩條路合起來也不比它不穩。這個決定沒有走兩個世界挑隊、或沒有用上區間判斷法：都可以。
+ */
+export function percivalIntervalLeaves(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, sent: readonly string[]): (team: readonly string[]) => boolean {
+  const on = (Math.round(tuning.percivalFlowLead ?? 0) & PERCIVAL_FLOW_BRANCHES) !== 0 && percivalFlowLeadRoute(tuning, obs) === 'worlds';
+  const p = on ? percivalFlowPick(tuning, obs) : null;
+  const result = p?.interval?.result;
+  const view = p && p.committed !== null ? p.interval?.views[p.committed] : null;
+  if (!p || !result || !view) return () => true;
+  const mine = { team: p.team, view, result, late: false, even: false, barred: () => false, shy: () => false };
+  const floor = intervalOverallClean(view, sent) - 1e-9;
+  return (t) => loyalIntervalKeeps(mine, t) && intervalOverallClean(view, t) >= floor;
 }
 
 /** 拇指那一格的檢查（`percivalThumbSeatCheck`）的結果。 */

@@ -16,6 +16,23 @@ Redirected: 2026-04-15
 @docs/DESIGN.md
 @docs/SECURITY.md
 
+## 什麼直接做、什麼先問
+
+可以復原、不花錢的事，照自己的建議直接做，做完用一行說做了什麼，不用先問。
+
+這些仍然要站長先同意：
+
+- 花錢。
+- 刪除檔案或資料。
+- 對外公告或發文。
+- 改規則（桌規、站長裁定過的做法）或玩家權益。
+- 動正式伺服器。照流程合併 PR 而觸發的部署，依[運作規範 §5](docs/ai/AI_COLLABORATION_OPERATING_MODEL.md) 的審查、檢查和部署門檻。
+- 改權限或金鑰。
+
+分不清算哪一種，就當成要先問。這一節不放寬其他文件的限制；別處寫得比較嚴的，照嚴的。
+
+只適用站長自己的 Claude。幫忙的人用自己的 AI，照[外部 AI 協作指南](docs/ai/EXTERNAL_AI_COLLABORATION.md)，送出東西前先問自己的主人。
+
 ## AvalonPediaTW — cross-AI coordination (2026-11-16)
 
 The original machine-wide startup contract above remains the primary Claude local setup. For this project's **public GitHub task handoff**, also read:

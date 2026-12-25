@@ -351,6 +351,7 @@ describe('AgentTuning — flags', () => {
       'rule3PostLakeOnly',
       'rules488=47', // Issue #488：5、6 人局與 10 人局的站長規則
       'saveTime91=1', // 第 91 回合（像真人）
+      'selfCheck=6', // 送出前再看一次：前後一致、好人兩勝先派公開說得通的隊（#678；百科 wiki-90、207）
       'showBadRules=1',
       'tailClean52=2',
       'tailFirstVote=3', // 投票先看尾家（#678；百科 wiki-206、207、148）
