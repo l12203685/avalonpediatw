@@ -12,7 +12,7 @@
  *    跟「全部」並排。
  * 指標的定義寫在每列的 help（網站滑鼠提示原文）。
  */
-import { OUTCOME_BLUE_ALIVE, OUTCOME_BLUE_DEAD, OUTCOME_THREE_RED, RED_ROLES, SEATS } from './constants';
+import { OUTCOME_BLUE_ALIVE, OUTCOME_BLUE_DEAD, OUTCOME_THREE_RED, RED_ROLES, SEATS, STRONG_TABLE_MIN_S } from './constants';
 import { countStrongSeats, type Game } from './dataset';
 import { gameSeats, redBlueGap, roleStrength, type RoleStrength } from './lineup';
 import { MISTAKE_TAGS, deriveLeaderSeats, gameMistakes } from './mistakes';
@@ -21,8 +21,8 @@ import { MISTAKE_TAGS, deriveLeaderSeats, gameMistakes } from './mistakes';
 
 export const S_TIERS = [
   { id: 'high', label: '高強度', range: 'S ≥ 65', min: 65, max: Infinity },
-  { id: 'strong', label: '偏強', range: '55 ≤ S < 65', min: 55, max: 65 },
-  { id: 'normal', label: '一般', range: '38 ≤ S < 55', min: 38, max: 55 },
+  { id: 'strong', label: '偏強', range: `${STRONG_TABLE_MIN_S} ≤ S < 65`, min: STRONG_TABLE_MIN_S, max: 65 },
+  { id: 'normal', label: '一般', range: `38 ≤ S < ${STRONG_TABLE_MIN_S}`, min: 38, max: STRONG_TABLE_MIN_S },
   { id: 'weak', label: '偏弱', range: 'S < 38', min: -Infinity, max: 38 },
 ] as const;
 
@@ -30,8 +30,8 @@ export const S_TIERS = [
 export const S_BINS = [
   { id: 'lt38', label: '< 38', min: -Infinity, max: 38 },
   { id: '38-45', label: '38–45', min: 38, max: 45 },
-  { id: '45-55', label: '45–55', min: 45, max: 55 },
-  { id: '55-65', label: '55–65', min: 55, max: 65 },
+  { id: '45-55', label: `45–${STRONG_TABLE_MIN_S}`, min: 45, max: STRONG_TABLE_MIN_S },
+  { id: '55-65', label: `${STRONG_TABLE_MIN_S}–65`, min: STRONG_TABLE_MIN_S, max: 65 },
   { id: 'ge65', label: '≥ 65', min: 65, max: Infinity },
 ] as const;
 
