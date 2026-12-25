@@ -2010,6 +2010,9 @@ export interface AgentTuning extends ConsensusTuningRB {
    * - 32 = 區間判斷法（2026-12-16，`belief/intervalView.ts`；Edward「149外白 如果多好(最多一壞) => 0偏壞」）：選定的世界裡照錨點把綁在一起的那群人切成兩條路
    *   （最多 k 壞／至少 k+1 壞），每條路守住不變量各提一隊，照比較重的那條路派（不把兩條路的人湊成一隊）；之後容錯、光譜、公開紀錄（不算支持那個世界的紅的隊）。取代 16 的 C7。
    * 0 = 關、1 = 開（2026-12-15 之前的挑法）、31 = 1 ＋ 2 ＋ 4 ＋ 8 ＋ 16、63 = 再加 32。
+   * - 64 = 區間判斷法的新分岔點（2026-12-24，#678；只在 32 開著、選定一個拇指世界時）：最近一支乾淨的隊、湖說的話、跟錯的人、坐過的失敗隊、接力的一群人；
+   *   兩條路差不多時只在兩條路自己的隊裡挑。關掉它會留著的「剛成功的隊（或加上自己）」，開了也留著（站長 11/03）。
+   * - 128 = 64 換上的隊，在選定的世界裡整體沒有比原本的乾淨就不換（2026-12-25，#678；LOYAL_VIEW.md §25）。**預設 255**。
    */
   percivalFlowLead: number;
   /**
@@ -2107,7 +2110,10 @@ export interface AgentTuning extends ConsensusTuningRB {
    * 「因此 最後 26 這個區間 不管走哪條路 都是最多一壞 => 必可以選至少一個」）：忠臣（10 人局、第 2 局起）當隊長、不是強制局、沒有一方兩勝時（wiki-207：好人兩勝藏梅林優先、紅方兩勝只看開不開藍），
    * 從錨點（出過失敗的隊）找綁在一起的那群人，照他們有幾壞切兩條路；每條路守住不變量（不帶「至少 n 壞」那群人、不帶兩條路都偏壞的人）各提一隊，
    * 派比較重的那條路的隊（不湊兩條路），分數差不多時照容錯、光譜。找不到可以分的群組時照舊。位元：1 = 派隊；2 = 投票（同一套讀法：守住不變量、在比較重的那條路上和自己會派的隊差不多 → 同意；破了不變量又明顯比較髒 → 反對；其他照原本的票）。0 = 關。
-   * **預設 3**（站長 2026-12-17「忠臣的區間判斷法 打開 並且同時修正」；同時 `loyalFlowView` 加位元 32：一個動作只算一次）。
+   * 3 = 站長 2026-12-17「忠臣的區間判斷法 打開 並且同時修正」；同時 `loyalFlowView` 加位元 32：一個動作只算一次。
+   * 2026-12-24 補完（#678；`docs/ai/LOYAL_VIEW.md` §23），都只管派隊：4 = 最近一支乾淨的隊（全好／有人藏）、湖說的話也是分岔點；8 = 第 1 局照前面隊長的身分分兩條路（不照抄，除非真的換上的隊少超過 15%）；
+   * 16 = 跟著誰派卻開紅、自己坐過的失敗隊、接力的一群人，和送出前檢查四壞在哪裡；32 = 強制局、有一方兩勝、第 5 局也走；64 = 兩條路差不多時只挑兩條路自己的隊。
+   * **預設 127**。
    */
   loyalInterval: number;
   /**
@@ -2126,6 +2132,11 @@ export interface AgentTuning extends ConsensusTuningRB {
    * 這條卻連他們一起不帶（LOYAL_VIEW.md §22）。
    */
   respondLeadOff: number;
+  /**
+   * 2026-12-25 梅林的隊帶著看得到的紅、過不了鐵邏輯時（`respondMerlinSwap`，RespondLead.ts）：1 = 閘門換完會違反 INV-M1 才先換成不帶看得到的紅的隊；
+   * 閘門換完本來就准的（沒帶、照派成功的隊、第 83 回合的把關）照閘門的。0 = 每次都先換（#700 進來時的樣子）。
+   */
+  merlinSwapNarrow: number;
   /**
    * 2026-12-23 忠臣讀第 3 局以後的派票與投票（#589；`belief/loyalFlowView.ts` 的 `late`、`docs/ai/LOYAL_VIEW.md` §18）：`loyalFlowView` 原本只讀第 1–2 局的非強制提議，
    * 這個開關把同一套「每一次提議都是對前面提議的回應」讀到第 3–5 局（只有忠臣；派西第 3 局以後是 `percivalFlowLate`）。位元：
@@ -2286,9 +2297,23 @@ export interface AgentTuning extends ConsensusTuningRB {
   /**
    * 2026-12-24 第 1、2 局的票（#678；站長 12/08「第 1、2 局不能有異常票」）：1 = 好人在隊上時，五格只有鐵紅（自己這個視角推得一定是紅的）才讓他投反對，
    * 偏紅、「鐵藍沒帶滿」都不是理由；派西、梅林還要坐在同一個位置的忠臣也會反對。真人桌、練習房第 2 局的內黑（`r2InnerBlack66`）也照這一條。第 3 局起不變。
-   * 0 = 關，**預設 0**：自我對打兩種桌的三藍都明顯變少（`LOYAL_VIEW.md` §23）——第 2 局隊上的反對讓後面的隊長避開那個人；要不要照 12/08 打開等站長。
+   * 0 = 關，**預設 0**：自我對打兩種桌的三藍都明顯變少（`LOYAL_VIEW.md` §26）——第 2 局隊上的反對讓後面的隊長避開那個人；要不要照 12/08 打開等站長。
    */
   leanVoteR12: number;
+  /**
+   * 2026-12-24 派隊送出前坐到外面再看一次（`SelfCheck.ts`；#678，百科 wiki-27、wiki-24、wiki-207）：忠臣、派西當隊長、10 人局，在 `teamFloor` 前一步，
+   * 只在差不多穩（最穩那隊的九成，紅方已兩勝、強制局九成五）的隊裡換一個人，而且不能比原本的隊不穩（2 的前半例外）。位元：1 = 依序比公開理由、怎麼回應上一支隊、旁觀的人怎麼看、紅的期望人數、失敗分得出什麼（自我對打藍方勝變少、梅林更常被刺，預設關）；
+   * 2 = 自己這一局在隊上反對過的隊，有差不多穩的隊時換掉（最多換兩個人、可以稍微不穩，紅方已兩勝時不行），沒有就照送；派過、外白過而且現在也不覺得偏壞的人，加上這一隊放得下四個壞人（強制局沒有投票，不算）；好人已兩勝時不換成又比較不穩、公開又比較說不通的隊；
+   * 4 = 好人已兩勝時先派公開紀錄說得通的隊（其他九個座位各看一次再平均）。0 = 關。
+   */
+  selfCheck: number;
+  /** 2026-12-24 騎士的風格只能在差不多好的選項裡挑（`arena/knightAgent.ts`；#595、#678）：位元：1 = 隊只從差不多穩的裡面挑，2 = 票只在接近門檻時改，4 = 湖只換差不多有用的人。擂台混編拿三藍的局變少，預設 0 = 關。 */
+  styleNearEqual: number;
+  /**
+   * 2026-12-25 紅方兩勝時，自己證明一定會過的隊不能在後面的步驟弄丟（`KeepProven.ts`；百科 wiki-207），10 人局。1 = 忠臣、派西、梅林手上有證明的隊就派它
+   * （第 4 局 = 確定最多一個紅；梅林先派坐在他位置的忠臣會派的那支，AI騎士 模仿那一層也不能換掉）；0 = 關。
+   */
+  keepProvenTeam: number;
 }
 
 export type AgentTuningKey = keyof AgentTuning;
@@ -2735,6 +2760,7 @@ export const AGENT_TUNING_KEYS: readonly AgentTuningKey[] = [
   'loyalInterval',
   'respondLead',
   'respondLeadOff',
+  'merlinSwapNarrow',
   'loyalFlowLate',
   'leaderReads',
   'evidenceOnce',
@@ -2760,6 +2786,9 @@ export const AGENT_TUNING_KEYS: readonly AgentTuningKey[] = [
   'ironRuler',
   'ironReadBelief',
   'leanVoteR12',
+  'selfCheck',
+  'styleNearEqual',
+  'keepProvenTeam',
 ];
 
 /** 2026-10-12 之前的行為：所有開關關閉。 */
@@ -3207,6 +3236,7 @@ export const LEGACY_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   loyalInterval: 0,
   respondLead: 0,
   respondLeadOff: 0,
+  merlinSwapNarrow: 0,
   loyalFlowLate: 0,
   leaderReads: 0,
   evidenceOnce: 0,
@@ -3232,6 +3262,9 @@ export const LEGACY_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   ironRuler: 0,
   ironReadBelief: 0,
   leanVoteR12: 0,
+  selfCheck: 0,
+  styleNearEqual: 0,
+  keepProvenTeam: 0,
 });
 
 /**
@@ -3823,7 +3856,7 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   percivalRead39: 2,
   flowRead1210: 1, // Edward 2026-12-10「當然是全套用」「先照我的邏輯做 再看牌譜校正」（派西校正 Spot 2、Spot 3）
   percivalMerlinInfo: 1,
-  percivalFlowLead: 63, // 2026-12-16 第七輪：再加 32 = 區間判斷法（PERCIVAL_CALIBRATION.md 第七輪；審查修正後重量：自對戰 4004 局 Δ −0.02pp [−0.69, +0.64] n.s.、真人重播派西派隊每個改到的 −0.51pp [−2.09, +1.04] n.s.）。之前 31 = 2026-12-15 第六輪：1 ＋ 先選一個世界 2 ＋ 忠臣視角的可派性 4 ＋ 公開資訊說得通的同分處理 8 ＋ 容錯高 16（PERCIVAL_CALIBRATION.md §Spot 3）
+  percivalFlowLead: 255, // 2026-12-25 再加 128 = 新分岔點換上的隊沒有比較乾淨就不換（LOYAL_VIEW.md §25）。2026-12-24 再加 64 = 區間判斷法的新分岔點也用在選定的拇指世界裡（LOYAL_VIEW.md §23）。2026-12-16 第七輪：再加 32 = 區間判斷法（PERCIVAL_CALIBRATION.md 第七輪；審查修正後重量：自對戰 4004 局 Δ −0.02pp [−0.69, +0.64] n.s.、真人重播派西派隊每個改到的 −0.51pp [−2.09, +1.04] n.s.）。之前 31 = 2026-12-15 第六輪：1 ＋ 先選一個世界 2 ＋ 忠臣視角的可派性 4 ＋ 公開資訊說得通的同分處理 8 ＋ 容錯高 16（PERCIVAL_CALIBRATION.md §Spot 3）
   percivalR1Seats: 1,
   r4MatchPoint: 3, // 紅方兩勝的第 4 局：忠臣隊長與好人投票照「最多一個不確定的人」（wiki-207 一、派票；wiki-206 4-5）
   lakeNoTwoFailTeam: 1, // 忠臣、派西不湖自己坐過的兩張失敗隊（wiki-147 十【邏輯】；wiki-206 2-5 推理表）
@@ -3835,10 +3868,11 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   merlinLoyalBase: 119,
   merlinLoyalBaseR: 0.7,
   // 2026-12-17 站長「忠臣的區間判斷法 打開 並且同時修正」：忠臣派隊、投票照區間判斷法（LOYAL_VIEW.md §15、§16）；不看量測決定，量測照實記錄。
-  loyalInterval: 3,
+  loyalInterval: 127,
   // 2026-12-24 #678（LOYAL_VIEW.md §22）：兩種桌都開，關掉四條：單獨量會變差的三條（不重派一模一樣的隊、不只換隊長、照上家的身分回應），和把反對的人一起不帶的 g；1-1 切區間（16）關著。
   respondLead: 47,
   respondLeadOff: 135,
+  merlinSwapNarrow: 1, // 閘門換完會違反 INV-M1 才先換（站長 11/26 准的把關照舊）
   // 2026-12-23 忠臣讀第 3 局以後的派票與投票（#589；LOYAL_VIEW.md §18）：7 = 第 3–5 局的提議與外白 ＋ 強制局的隊長 ＋ 洗尾／保尾。照百科的讀法預設開，量測照實記錄。
   loyalFlowLate: 7,
   // 2026-12-24 把每一次派隊當成回應來讀（#678；LOYAL_VIEW.md §21）；位元 128（讀內黑差在誰）不開，練習房由 `neiHeiRepeat98` 讀（#406）。
@@ -3869,11 +3903,15 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   lakeValue: 3, // 忠臣、梅林湖答案會改變下一隊的人；派完自己拿湖的忠臣尾家（強制局）連湖一起想（wiki-147、wiki-206；站長 12/23）。派西（位元 4）關
   // 百科的大原則先用（站長 12/16）；第 3 局在隊上（位元 4）量到反效果，先關。
   tailFirstVote: 3,
+  // 風格的守門（`styleNearEqual`）量過三藍變少，不開。
+  selfCheck: 6, // 送出前再看一次：前後一致、好人兩勝時先派公開說得通的隊（#678；百科 wiki-90、207）；位元 1 量過變差，關
+  styleNearEqual: 0,
   teamFloor: 15, // 最後送出的隊不能比自己算得最穩的隊差太多（#678；百科 wiki-207「這時派票求的是最穩」；站長 12/16 大原則先用）
   // 一把尺（#678）：五格最多四紅、超前未定只在一樣穩時排後面；鐵讀法照真人命中率進後驗。
   ironRuler: 11,
   ironReadBelief: 5,
   leanVoteR12: 0, // 第 1、2 局在隊上只有鐵紅才反對（站長 12/08）：自我對打三藍變少，預設關，等站長（#678）
+  keepProvenTeam: 1, // 紅方兩勝，證明一定會過的隊不換掉（百科 wiki-207「任務 > 隱藏」）
 });
 
 /** 環境變數名稱（值：數字開關用數字，布林開關用 1/0/true/false）。 */
@@ -4319,6 +4357,7 @@ export const AGENT_TUNING_ENV: Readonly<Record<AgentTuningKey, string>> = Object
   loyalInterval: 'AVALON_TUNING_LOYAL_INTERVAL',
   respondLead: 'AVALON_TUNING_RESPOND_LEAD',
   respondLeadOff: 'AVALON_TUNING_RESPOND_LEAD_OFF',
+  merlinSwapNarrow: 'AVALON_TUNING_MERLIN_SWAP_NARROW',
   loyalFlowLate: 'AVALON_TUNING_LOYAL_FLOW_LATE',
   leaderReads: 'AVALON_TUNING_LEADER_READS',
   evidenceOnce: 'AVALON_TUNING_EVIDENCE_ONCE',
@@ -4344,6 +4383,9 @@ export const AGENT_TUNING_ENV: Readonly<Record<AgentTuningKey, string>> = Object
   ironRuler: 'AVALON_TUNING_IRON_RULER',
   ironReadBelief: 'AVALON_TUNING_IRON_READ_BELIEF',
   leanVoteR12: 'AVALON_TUNING_LEAN_VOTE_R12',
+  selfCheck: 'AVALON_TUNING_SELF_CHECK',
+  styleNearEqual: 'AVALON_TUNING_STYLE_NEAR_EQUAL',
+  keepProvenTeam: 'AVALON_TUNING_KEEP_PROVEN_TEAM',
 });
 
 function parseBool(raw: string): boolean | undefined {
@@ -4643,8 +4685,8 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     return { flowRead1210: value };
   }
   if (name === 'percivalFlowLead') {
-    const value = raw === undefined ? 63 : /^\d+$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
-    if (!Number.isInteger(value) || value < 0 || value > 63) throw new Error(`percivalFlowLead needs 0–63 (bits: 1 = on, 2 = commit to one world, 4 = loyal-view approvability, 8 = public tie-break, 16 = fault-tolerant, 32 = interval method), got "${raw}"`);
+    const value = raw === undefined ? 255 : /^\d+$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
+    if (!Number.isInteger(value) || value < 0 || value > 255) throw new Error(`percivalFlowLead needs 0–255 (bits: 1 = on, 2 = commit to one world, 4 = loyal-view approvability, 8 = public tie-break, 16 = fault-tolerant, 32 = interval method, 64 = the interval method's newer branch points, 128 = those only swap in a team that is at least as clean), got "${raw}"`);
     return { percivalFlowLead: value };
   }
   if (name === 'percivalMerlinInfo') {
@@ -5131,14 +5173,19 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     return { merlinLoyalBaseR: value };
   }
   if (name === 'loyalInterval') {
-    const value = raw === undefined ? 1 : /^[0-3]$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
-    if (!Number.isInteger(value) || value < 0 || value > 3) throw new Error(`loyalInterval needs 0–3 (bits: 1 = team pick, 2 = vote), got "${raw}"`);
+    const value = raw === undefined ? 127 : /^\d{1,3}$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
+    if (!Number.isInteger(value) || value < 0 || value > 127) throw new Error(`loyalInterval needs 0–127 (bits: 1 = team pick, 2 = vote, 4 = clean mission and lake anchors, 8 = round 1, 16 = sources and the four-reds check, 32 = forced / two wins / round 5, 64 = near ties keep to the two paths' own teams), got "${raw}"`);
     return { loyalInterval: value };
   }
   if (name === 'respondLead') {
     const value = raw === undefined ? 47 : Number(raw);
     if (!Number.isInteger(value) || value < 0 || value > 63) throw new Error(`respondLead needs 0–63 (bits: 1 = bot tables, 2 = human / practice tables, 4 = interval and Percival pools, 8 = core supporters first, 16 = 1-1 regions, 32 = 5/0 stance and own-team rejects), got "${raw}"`);
     return { respondLead: value };
+  }
+  if (name === 'merlinSwapNarrow') {
+    const value = raw === undefined ? 1 : /^[01]$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
+    if (!Number.isInteger(value)) throw new Error(`merlinSwapNarrow needs 0 or 1, got "${raw}"`);
+    return { merlinSwapNarrow: value };
   }
   if (name === 'respondLeadOff') {
     const value = raw === undefined ? 1023 : /^\d+$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
@@ -5708,10 +5755,25 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     if (!Number.isInteger(value) || value < 0 || value > max || (name === 'ironReadBelief' && (value & 2) !== 0) || (name === 'ironRuler' && (value & 4) !== 0)) throw new Error(`${name} needs ${name === 'ironReadBelief' ? '0, 1, 4 or 5' : name === 'ironRuler' ? '0–3 or 8–11' : `an integer 0–${max}`}, got "${raw}"`);
     return { [name]: value };
   }
+  if (name === 'selfCheck') {
+    const value = raw === undefined ? 7 : /^\d$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
+    if (!Number.isInteger(value) || value < 0 || value > 7) throw new Error(`selfCheck needs 0–7 (bits: 1 = rank nearly equal teams, 2 = own consistency, 4 = blue on two wins), got "${raw}"`);
+    return { selfCheck: value };
+  }
+  if (name === 'styleNearEqual') {
+    const value = raw === undefined ? 7 : /^[0-7]$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
+    if (!Number.isInteger(value)) throw new Error(`styleNearEqual needs 0–7 (bits: 1 = teams, 2 = votes, 4 = lake), got "${raw}"`);
+    return { styleNearEqual: value };
+  }
   if (name === 'teamFloor') {
     const value = raw === undefined ? 15 : /^\d{1,2}$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
     if (!Number.isInteger(value) || value < 0 || value > 15) throw new Error(`teamFloor needs 0–15 (bits: 1 = loyal round 5 / forced / one red loses, 2 = loyal rounds 3–4 otherwise, 4 = Percival, 8 = proven teams, forced follow, re-sends), got "${raw}"`);
     return { teamFloor: value };
+  }
+  if (name === 'keepProvenTeam') {
+    const value = raw === undefined ? 1 : /^[01]$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
+    if (!Number.isInteger(value)) throw new Error(`keepProvenTeam needs 0 or 1, got "${raw}"`);
+    return { keepProvenTeam: value };
   }
   if (name === 'tailFirstVote') {
     const value = raw === undefined ? 3 : Number.parseInt(raw, 10);

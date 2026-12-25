@@ -145,7 +145,7 @@ function checkRec(rec: DecisionRecord, A: BotAcc): void {
     if (r.rules.length === 0) return;
     const ex = ironExemption(obs, team, view);
     if (ex) { inc(A.ex, `${side}|${r.rules[0]}|${ex}`); return; }
-    if (!ironAnyCompliantTeam(obs, team.length, team.includes(me), view)) { inc(A.ex, `${side}|${r.rules[0]}|noTeam`); return; }
+    if (!ironAnyCompliantTeam(obs, team.length, team.includes(me), view, team)) { inc(A.ex, `${side}|${r.rules[0]}|noTeam`); return; }
     inc(A.v, `${side}|${r.rules[0]}`);
     if (side === 'blue') process.stderr.write(`blue team violation ${r.rules.join(',')} R${obs.currentRound} fc${obs.failCount} ${obs.myPlayerId} v${obs.voteHistory.length} g${curGame}\n`);
   } else if (rec.kind === 'team_vote' && rec.action?.type === 'team_vote') {

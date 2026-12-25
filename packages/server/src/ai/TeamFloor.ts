@@ -23,10 +23,11 @@ import type { AgentTuning } from './AgentTuning';
 import type { AgentAction, PlayerObservation } from './types';
 import { bayesOptionsOf } from './belief/BayesBelief';
 import { buildCertainty } from './belief/Certainty';
+import { sameTeam } from './belief/relayGroups';
 import { consensusTierGuard } from './consensus/ConsensusTeam';
 import { isGoodReuseExact } from './GoodReuseExact';
 import { certaintyFor, gateOptionsFrom, anyGate, teamGateBreach } from './LogicGates';
-import { teamsWithMe } from './LoyalInterval';
+import { placeHash, teamsWithMe } from './LoyalInterval';
 import { lakePlanNow } from './LakeValue';
 import { percivalFlowPick } from './PercivalFlowLead';
 import { r4KeepGuard, safeChance } from './R4MatchPoint';
@@ -81,18 +82,7 @@ export interface TeamFloorSwap {
   selfIn?: true;
 }
 
-const same = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((id) => b.includes(id));
 const holds = (team: readonly string[], part: readonly string[]): boolean => part.every((id) => team.includes(id));
-
-/** 座位相對自己的位置的雜湊：不看名字、不偏向哪個座位號碼。 */
-function placeHash(obs: PlayerObservation, team: readonly string[]): number {
-  const ids = obs.allPlayerIds;
-  const me = ids.indexOf(obs.myPlayerId);
-  const at = team.map((id) => (ids.indexOf(id) - me + ids.length) % ids.length).sort((a, b) => a - b).join('.');
-  let h = 0x811c9dc5;
-  for (const ch of `${obs.currentRound}|${obs.failCount ?? 0}|${at}|floor`) h = Math.imul(h ^ ch.charCodeAt(0), 0x01000193) >>> 0;
-  return h;
-}
 
 /** 這一局裡帶過我、沒被推翻的隊（新的在前）：上面的人後來當隊長時還留著裡面至少一個同伴、出去表決時隊上沒有人反對。 */
 function teamsThatHeldMe(obs: PlayerObservation): { team: string[]; leader: string }[] {
@@ -108,6 +98,13 @@ function keptByLeaders(obs: PlayerObservation): string[] {
   const others = (obs.voteHistory ?? []).filter((v) => v.round === (obs.currentRound ?? 1) && v.leader !== obs.myPlayerId);
   if (new Set(others.map((v) => v.leader)).size < 3) return [];
   return others[0].team.filter((id) => id !== obs.myPlayerId && others.every((v) => v.team.includes(id)));
+}
+
+/** 自己確定這一隊一個紅都沒有（後驗或確定性層）。 */
+export function provenBlue(obs: PlayerObservation, team: readonly string[], opts: ReturnType<typeof bayesOptionsOf>): boolean {
+  const own = buildCertainty(obs);
+  const worlds = own.worlds('L1*');
+  return (safeChance(obs, team, 1, opts) ?? 0) >= SURE || (worlds.length > 0 && worlds.every((w) => (w & own.maskOf(team)) === 0));
 }
 
 /** 這個座位、這次提議歸這一步管嗎。 */
@@ -170,8 +167,8 @@ export function teamFloorSwap(tuning: Readonly<Partial<AgentTuning>>, obs: Playe
   /** 一樣穩的隊裡挑一隊；要兩張失敗才輸的局，「會不會過」分不出一個紅和全好，所以先看比較可能全好的。 */
   const choose = (list: readonly Cand[], first: (c: Cand) => number): Cand => [...list].sort((a, b) => first(b) - first(a)
     || (stake.need >= 2 ? Math.round(b.clean / SAME) - Math.round(a.clean / SAME) : 0) || kept(b.team) - kept(a.team)
-    || Math.round(b.worth * 1e9) - Math.round(a.worth * 1e9) || placeHash(obs, a.team) - placeHash(obs, b.team))[0];
-  const swap = (c: Cand, why: TeamFloorSwap['why'], leader?: string): TeamFloorSwap | null => (same(c.team, sent) ? null : { from: [...sent], to: [...c.team], why, stake, ...(leader ? { leader } : {}) });
+    || Math.round(b.worth * 1e9) - Math.round(a.worth * 1e9) || placeHash(obs, a.team, 'floor') - placeHash(obs, b.team, 'floor'))[0];
+  const swap = (c: Cand, why: TeamFloorSwap['why'], leader?: string): TeamFloorSwap | null => (sameTeam(c.team, sent) ? null : { from: [...sent], to: [...c.team], why, stake, ...(leader ? { leader } : {}) });
 
   // 自己確定全好的隊贏過其他隊；有不用帶拇指的先挑不帶的。
   const fewThumbs = (c: Cand): number => -thumbs.filter((x) => c.team.includes(x)).length;
@@ -184,14 +181,14 @@ export function teamFloorSwap(tuning: Readonly<Partial<AgentTuning>>, obs: Playe
   if (passes.length > 0) return swap(choose(passes, fewThumbs), 'passes');
 
   // 派西照站邊的規則不照抄拇指的隊（`percivalStance`）：下限也不換成那種隊；自己確定全好的隊在上面已經先挑了。
-  const pool = cands.filter((c) => !rejected.some((r) => same(r, c.team)) && (!flow || flow.copyOf(c.team) === null) && (tierOk === null || tierOk(c.team)) && (keep === null || keep(c.team)));
+  const pool = cands.filter((c) => !rejected.some((r) => sameTeam(r, c.team)) && (!flow || flow.copyOf(c.team) === null) && (tierOk === null || tierOk(c.team)) && (keep === null || keep(c.team)));
   if (pool.length === 0) return null;
   const best = Math.max(...pool.map((c) => c.p));
   // 忠臣的強制局：差不多穩時，先照帶過我、沒被推翻的隊。派完自己拿湖的尾家已經在差不多穩的隊裡為了湖挑過（`lakePlanTeam`），不改。
   if (provenOn && loyal && stake.forced && !lakePlanNow(tuning, obs)) {
-    const near = teamsThatHeldMe(obs).filter((h) => pool.some((c) => same(c.team, h.team) && c.p >= Math.max(best, mine) - SAME));
-    if (near.some((h) => same(h.team, sent))) return null;
-    if (near.length > 0) return swap(pool.find((c) => same(c.team, near[0].team))!, 'follow', near[0].leader);
+    const near = teamsThatHeldMe(obs).filter((h) => pool.some((c) => sameTeam(c.team, h.team) && c.p >= Math.max(best, mine) - SAME));
+    if (near.some((h) => sameTeam(h.team, sent))) return null;
+    if (near.length > 0) return swap(pool.find((c) => sameTeam(c.team, near[0].team))!, 'follow', near[0].leader);
   }
   // 照派成功的隊、自己不在上面，而這一局派錯就沒有下一次：把自己放進去一定不會比較差，直接比哪一隊穩。
   const usual = !stake.key ? FLOOR.rest : loyal ? FLOOR.loyalKey : FLOOR.percivalKey;

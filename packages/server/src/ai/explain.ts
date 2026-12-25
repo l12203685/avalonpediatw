@@ -39,7 +39,7 @@ import { redR1TeamPlanDraws, replayBothDraws, visibleTeammatesOn } from './RedR1
 import { percivalNoThumbsR1Active, percivalR1ThumbException } from './PercivalThumbs';
 import { percivalR1LeadApplies, percivalR1TeamLegal } from './PercivalR1Lead';
 import { percivalFlowLeadRoute, percivalFlowLeadTeam, percivalFlowPick, percivalFlowPlain, percivalThumbSeatCheck, percivalThumbSeatPlain } from './PercivalFlowLead';
-import { loyalIntervalPick, loyalIntervalPlain, loyalIntervalTeam, loyalIntervalVote, loyalIntervalVotePlain, loyalIntervalVoteRead } from './LoyalInterval';
+import { loyalIntervalSwap, loyalIntervalSwapPlain, loyalIntervalTeam, loyalIntervalVote, loyalIntervalVotePlain, loyalIntervalVoteRead } from './LoyalInterval';
 import { MERLIN_LV_ABILITY_TRACE, MERLIN_LV_TRACE, merlinLoyalViewPlain } from './MerlinLoyalView';
 import { MERLIN_BASE_TRACE, merlinLoyalBasePlain } from './MerlinLoyalBase';
 import { r12MixFirst94 } from './Round94';
@@ -50,14 +50,16 @@ import { ironViewNow } from './IronRead';
 import { consensusActRB, consensusStats, earlyOnTeamVote, machineOf } from './consensus/ConsensusTeam';
 import type { MachineState } from './consensus/SpectrumMachine';
 import { exactPick53Team } from './Round53';
-import { teamFloorNow, teamFloorSwap } from './TeamFloor';
+import { roundStake, teamFloor, teamFloorNow, teamFloorSwap } from './TeamFloor';
+import { keepProvenSwap } from './KeepProven';
+import { selfCheckNow, selfCheckSwap, selfCheckTeam } from './SelfCheck';
 import { clearInfo97, infoText97, lastInfo97 } from './info/core97';
 import { scoreAssassinCandidates } from './assassin/AssassinModel';
 import { merlinPickFacts } from './redAssassinTalk';
 import { adjustedProbabilities, doomedTierCandidates, tierCandidates, visibleRedEvidence } from './assassin/VisibleRedProposals';
 import {
   type PlainKind, type PlainReason, type SeatWhy, plainActionTxt, plainAlliesOn, plainDoubtOn, plainKnow, plainMismatch, plainMissionsOn, plainMostSuspected, plainReadMerlin, plainReadRed, plainRuleText,
-  plainCopyBan, plainScored, plainSeat, plainSeatFacts, plainSeats, plainSecondProposal, plainTeamCompare, plainTeamFloor, plainTeamSteps, readBasis, seesAllies, teamStepLabels, unknownTeamSteps,
+  plainCopyBan, plainScored, plainSeat, plainSeatFacts, plainSeats, plainSecondProposal, plainSelfCheck, plainTeamCompare, plainTeamFloor, plainTeamSteps, readBasis, seesAllies, teamStepLabels, unknownTeamSteps,
   voteKindTxt,
 } from './explainPlain';
 import { BayesEvidence, certaintyDrivers, driversSuffice, eventZh, type EvidenceEvent } from './explainEvidence';
@@ -352,7 +354,7 @@ export function explainSnapshot(obs: PlayerObservation, agent?: AvalonAgent): Pl
   }
   shareOwnViewOffsets(obs, snap);
   const made = decisionOf(obs, agent);
-  if (made) decisions.set(snap, made);
+  if (made) decisions.set(snap, { ...made, obs: undefined }); // 原本那一份的紀錄會跟著房間變長：複本照自己（抽樣已經接過來）
   const lake = agent instanceof HeuristicAgent && agent.lastLake?.obs === obs ? agent.lastLake : null;
   if (lake) lakes.set(snap, { target: lake.target && { ...lake.target }, claim: lake.claim && { ...lake.claim }, knight: hasResidualLayer(agent) });
   return snap;
@@ -370,7 +372,7 @@ function keptLakeRule(obs: PlayerObservation, targetId: string): LakeRule | null
 }
 
 /** 一個決定當時真的走的前向推理（動作和軌跡在 `forward.last`）和所有層之後的動作（最後一步的鐵邏輯閘門之前，見 `ironFinal`）。 */
-interface MadeDecision { agent: HeuristicAgent; forward: ForwardAgent; action: AgentAction }
+interface MadeDecision { agent: HeuristicAgent; forward: ForwardAgent; action: AgentAction; /** 那個決定讀的那一份觀察（複本沒有）。 */ obs?: PlayerObservation }
 const decisions = new WeakMap<PlayerObservation, MadeDecision>();
 
 /** `agent` 在 `obs`（或它的複本，`explainSnapshot`）上做的那個決定；它上一個決定不是這一手、或沒有留下來 = null（呼叫端重算）。 */
@@ -381,7 +383,7 @@ function decisionOf(obs: PlayerObservation, agent: AvalonAgent | undefined): Mad
   if (kept) return kept.agent === agent ? kept : null;
   // 同一手的複本才認；換成別的角色去想的那種觀察（梅林用忠臣視角）也連得到原本那一手，不算。
   const last = agent.lastForward;
-  return last?.forward.last && last.obs.myRole === obs.myRole && [last.obs, ...ownViewParents(last.obs)].includes(obs) ? { agent, forward: last.forward, action: last.action } : null;
+  return last?.forward.last && last.obs.myRole === obs.myRole && [last.obs, ...ownViewParents(last.obs)].includes(obs) ? { agent, forward: last.forward, action: last.action, obs: last.obs } : null;
 }
 
 interface ReplayResult {
@@ -576,7 +578,7 @@ export function replayRule(
   // The engine's own action, kept so a mismatch can say what the engine would have done (explainPlain.plainMismatch).
   const seen: { engine?: AgentAction; path?: string; summary?: string } = {};
   const made = decisionOf(obs, agent);
-  const { out: res, draws } = countDraws(() => replayPath(obs, agent, real, (a, p, s) => { seen.engine = a; seen.path = p; seen.summary = s; }, made?.forward));
+  const { out: res, draws } = countDraws(() => replayPath(made?.obs ?? obs, agent, real, (a, p, s) => { seen.engine = a; seen.path = p; seen.summary = s; }, made?.forward));
   if (!res) return res;
   // 最後送出的不是引擎的決定（模仿層換掉）：引擎本來的動作是它最後的決定；其他時候是前向推理的動作（之後的層又換過時，那就是「原本」）。
   const final = made ? ironFinal(obs, made.action) : null;
@@ -632,20 +634,57 @@ function teamAfterRoleSteps(obs: PlayerObservation, tuning: AgentTuning, engine:
   return percivalFlowLeadTeam(tuning, obs, loyalIntervalTeam(tuning, obs, engine, { record: false }), { record: false });
 }
 
+/** 這一步之前，派西已經因為不照抄拇指換過一次隊（`from` 是換成的那一隊）：兩次都要說。沒有 = ''。 */
+function copyBanBefore(obs: PlayerObservation, tuning: AgentTuning, from: readonly string[]): string {
+  const pick = obs.myRole === 'percival' && percivalFlowLeadRoute(tuning, obs) === 'worlds' ? percivalFlowPick(tuning, obs) : null;
+  return pick?.copied && sameAction({ type: 'team_select', teamIds: pick.team }, { type: 'team_select', teamIds: [...from] }) ? plainCopyBan(obs, pick.copied, [...from]) : '';
+}
+
 /** 最後一步（`teamFloor`，TeamFloor.ts）真的換了隊時的理由；沒換 = null（照前面的步驟說）。 */
 function explainTeamFloor(obs: PlayerObservation, tuning: AgentTuning, engine: AgentAction, real: AgentAction): ReplayResult | null {
   if (engine.type !== 'team_select' || !teamFloorNow(tuning, obs)) return null;
-  const base = lakePlanTeam(tuning, obs, teamAfterRoleSteps(obs, tuning, engine));
+  const base = selfCheckTeam(tuning, obs, lakePlanTeam(tuning, obs, teamAfterRoleSteps(obs, tuning, engine)));
   const swap = base.type === 'team_select' ? teamFloorSwap(tuning, obs, base.teamIds) : null;
   if (!swap) return null;
   const sent: AgentAction = { type: 'team_select', teamIds: swap.to };
   const final = ironFinal(obs, sent);
-  // 這一步之前，派西已經因為不照抄拇指換過一次隊：兩次都要說。
-  const pick = obs.myRole === 'percival' && percivalFlowLeadRoute(tuning, obs) === 'worlds' ? percivalFlowPick(tuning, obs) : null;
-  const ban = pick?.copied && sameAction({ type: 'team_select', teamIds: pick.team }, { type: 'team_select', teamIds: swap.from }) ? plainCopyBan(obs, pick.copied, swap.from) : '';
+  const ban = copyBanBefore(obs, tuning, swap.from);
   const rule = `${ban ? `${ban}；` : ''}最後送出的隊不能比自己算得最穩的隊差太多（teamFloor）：${{ proven: '自己確定全好的隊一定派', passes: '紅方兩勝的第 4 局，派自己確定最多一個壞人的隊', follow: '強制局差不多穩時，照帶過自己、沒被推翻的隊', floor: '原本的隊差太多，換成最穩的隊' }[swap.why]}`;
   if (!sameAction(final, sent)) return { rule: `${rule}；鐵邏輯檢查再換：${ironExplain(obs, final)}`, mismatch: !sameAction(final, real), plain: `${ban ? `${ban}；再換成比較穩的 ${plainSeats(obs, swap.to)}。` : ''}${ironPlain(obs, final)}` };
   return { rule, mismatch: !sameAction(sent, real), derived: true, plain: `${ban ? `${ban}。` : ''}${plainTeamFloor(obs, swap)}` };
+}
+
+/** 紅方兩勝，最外面一步換回自己證明一定會過的隊（`keepProvenTeam`，KeepProven.ts）時的理由；沒換 = null。梅林只說公開的理由，不說他證明了什麼。 */
+function explainKeepProven(obs: PlayerObservation, tuning: AgentTuning, engine: AgentAction, real: AgentAction, fa: ForwardAgent): ReplayResult | null {
+  if (engine.type !== 'team_select' || !((tuning.keepProvenTeam ?? 0) > 0) || (obs.questResults ?? []).filter((r) => r === 'fail').length < 2) return null;
+  const merlin = obs.myRole === 'merlin';
+  const base = merlin ? engine : teamFloor(tuning, obs, selfCheckTeam(tuning, obs, lakePlanTeam(tuning, obs, teamAfterRoleSteps(obs, tuning, engine))));
+  const loyal = merlin ? fa.loyalSeatTeam(obs) : null;
+  const to = base.type === 'team_select' ? keepProvenSwap(tuning, obs, base.teamIds, () => loyal) : null;
+  if (!to || base.type !== 'team_select') return null;
+  const sent: AgentAction = { type: 'team_select', teamIds: to };
+  const final = ironFinal(obs, sent);
+  const rule = '紅方兩勝，派錯一次就輸：後面的步驟不能把一定會過的隊換掉（keepProvenTeam）';
+  if (!sameAction(final, sent)) return { rule: `${rule}；鐵邏輯檢查再換：${ironExplain(obs, final)}`, mismatch: !sameAction(final, real), plain: ironPlain(obs, final) };
+  const asLoyal = loyal !== null && sameAction({ type: 'team_select', teamIds: loyal }, sent);
+  const plain = merlin
+    ? merlinLoyalBasePlain(obs, { team: to, from: base.teamIds, mode: asLoyal ? 'loyal' : 'critical', doomed: false, mostRobust: false, hasCells: false, teamBites: false, inL: false, isLoyalPick: asLoyal })
+    : plainTeamFloor(obs, { from: base.teamIds, to, why: roundStake(obs).need >= 2 ? 'passes' : 'proven', stake: roundStake(obs) });
+  return { rule: merlin ? '梅林：紅方兩勝，只看這隊能不能過（keepProvenTeam）' : rule, mismatch: !sameAction(sent, real), derived: true, plain };
+}
+
+/** 送出前坐到外面再看一次（`selfCheck`，SelfCheck.ts）真的換了隊時的理由；沒換 = null（照前面的步驟說）。 */
+function explainSelfCheck(obs: PlayerObservation, tuning: AgentTuning, engine: AgentAction, real: AgentAction): ReplayResult | null {
+  if (engine.type !== 'team_select' || !selfCheckNow(tuning, obs)) return null;
+  const base = lakePlanTeam(tuning, obs, teamAfterRoleSteps(obs, tuning, engine));
+  const swap = base.type === 'team_select' ? selfCheckSwap(tuning, obs, base.teamIds) : null;
+  if (!swap) return null;
+  const sent: AgentAction = { type: 'team_select', teamIds: swap.to };
+  const final = ironFinal(obs, sent);
+  const ban = copyBanBefore(obs, tuning, swap.from);
+  const rule = `${ban ? `${ban}；` : ''}送出前坐到外面再看一次（selfCheck：${swap.key}）：${swap.near ? '只在差不多穩的隊裡換' : '原本的隊自己反對過，換成比較穩的隊'}`;
+  if (!sameAction(final, sent)) return { rule: `${rule}；鐵邏輯檢查再換：${ironExplain(obs, final)}`, mismatch: !sameAction(final, real), plain: ironPlain(obs, final) };
+  return { rule, mismatch: !sameAction(sent, real), derived: true, plain: `${ban ? `${ban}。` : ''}${plainSelfCheck(obs, swap)}` };
 }
 
 /** 派隊和湖一起想、真的換了隊時的理由；沒換 = null（照原本的理由說）。 */
@@ -702,9 +741,14 @@ function replayPath(
     const desc = consensusNo ? LATER_VOTE : trace.chosen.description;
     const summary = typeof trace.summary === 'string' ? trace.summary : '';
     seen(action, desc, summary);
-    // `teamFloor`（TeamFloor.ts）：HeuristicAgent.act0 最外面那一步，換了隊就說是它。
+    // `keepProvenTeam`（KeepProven.ts）：HeuristicAgent.act0 最外面那一步，換了隊就說是它；再來是裡面一步的 `teamFloor`（TeamFloor.ts）。
+    const proven = explainKeepProven(obs, shadow.tuning, action, real, fa0);
+    if (proven) return proven;
     const floored = explainTeamFloor(obs, shadow.tuning, action, real);
     if (floored) return floored;
+    // `selfCheck`（SelfCheck.ts）：`teamFloor` 前一步。
+    const checked = explainSelfCheck(obs, shadow.tuning, action, real);
+    if (checked) return checked;
     // `lakeValue` 位元 2（LakeValue.ts）：派完自己拿湖的尾家為了湖換了隊（act0 再裡面一步）。
     const planned = explainLakePlan(obs, shadow.tuning, action, real);
     if (planned) return planned;
@@ -732,9 +776,10 @@ function replayPath(
       const iv = loyalIntervalTeam(shadow.tuning, obs, action, { record: false });
       if (iv !== action) {
         const final = ironFinal(obs, iv);
-        const p = loyalIntervalPick(shadow.tuning, obs, action.teamIds);
-        const rule = '忠臣照區間判斷挑隊（loyalInterval）：錨點 → 兩條路 → 守住不變量 → 比較重的那條路';
-        if (sameAction(final, iv)) return { rule, mismatch: !sameAction(iv, real), derived: p !== null, plain: p ? loyalIntervalPlain(obs, p) : '忠臣照區間判斷挑隊' };
+        const s = loyalIntervalSwap(shadow.tuning, obs, action.teamIds);
+        const rule = s?.why === 'four' ? '忠臣送出前檢查四個壞人在哪裡（loyalInterval）：最說得通的幾組四壞裡，要有一組整隊全好'
+          : '忠臣照區間判斷挑隊（loyalInterval）：錨點 → 兩條路 → 守住不變量 → 比較重的那條路';
+        if (sameAction(final, iv)) return { rule, mismatch: !sameAction(iv, real), derived: s !== null, plain: s ? loyalIntervalSwapPlain(obs, s) : '忠臣照區間判斷挑隊' };
         return { rule: `${rule}；鐵邏輯檢查再換：${ironExplain(obs, final)}`, mismatch: !sameAction(final, real), plain: ironPlain(obs, final) };
       }
     }

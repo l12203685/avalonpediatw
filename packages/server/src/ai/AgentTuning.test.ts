@@ -260,6 +260,7 @@ describe('AgentTuning — flags', () => {
       'infoValue92=0.3',
       'ironReadBelief=5', // 鐵讀法和後驗同一個方向、只付一次（#678；百科 wiki-66、226）
       'ironRuler=11', // 五格最多四紅、超前未定只分先後（#678；百科 wiki-50、66）
+      'keepProvenTeam=1', // 紅方兩勝，證明一定會過的隊不換掉（百科 wiki-207）
       'knightCopyAny95=1',
       'knightExactCopy95=1',
       'knightRideGuard94=1',
@@ -274,7 +275,7 @@ describe('AgentTuning — flags', () => {
       'loyalFlowPick=2',
       'loyalFlowView=51',
       'loyalFresh43=1285',
-      'loyalInterval=3',
+      'loyalInterval=127',
       'loyalMerlinRead=2',
       'loyalR2View=6',
       'loyalRationality50=3',
@@ -295,6 +296,7 @@ describe('AgentTuning — flags', () => {
       'merlinPublicThumb58=0.7',
       'merlinReuseExact',
       'merlinReuseNorm=3',
+      'merlinSwapNarrow=1', // 閘門換完會違反 INV-M1 才先換
       'merlinWithinLoyalRB=0.05', // 2026-12-16 梅林忠臣視角（PERCIVAL_CALIBRATION.md）
       'mordredHideR1',
       'mordredSoloApprove=1',
@@ -307,7 +309,7 @@ describe('AgentTuning — flags', () => {
       'percivalCarry39=3',
       'percivalCertainExclusion',
       'percivalFlowLate=31',
-      'percivalFlowLead=63',
+      'percivalFlowLead=255',
       'percivalLeaderReads=0.5',
       'percivalLoyalVote',
       'percivalMerlinInfo=1',
@@ -351,6 +353,7 @@ describe('AgentTuning — flags', () => {
       'rule3PostLakeOnly',
       'rules488=47', // Issue #488：5、6 人局與 10 人局的站長規則
       'saveTime91=1', // 第 91 回合（像真人）
+      'selfCheck=6', // 送出前再看一次：前後一致、好人兩勝先派公開說得通的隊（#678；百科 wiki-90、207）
       'showBadRules=1',
       'tailClean52=2',
       'tailFirstVote=3', // 投票先看尾家（#678；百科 wiki-206、207、148）

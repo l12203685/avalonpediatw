@@ -20,6 +20,7 @@ import { HeuristicAgent } from '../ai/HeuristicAgent';
 import { buildPublicCertainty } from '../ai/belief/Certainty';
 import { enforceObserverRules, exposedRed, observerLakeBreach } from '../ai/ObserverRules';
 import { enforceIronRules, ironFixDeclare, ironFixLake } from '../ai/IronGate';
+import { dropsProven } from '../ai/KeepProven';
 import { saveTimeKeepsApprove91, saveTimeWithheld91 } from '../ai/Realism91';
 import { merlinSeatLoyalObs } from '../ai/MerlinLoyalBase';
 import { percivalSeatRulesBreach } from '../ai/PercivalR1Lead';
@@ -36,6 +37,7 @@ import { AVALON_CONFIG, chatMoodActive, type ChatMoodConfig } from '@avalon/shar
 import { RESIDUAL_VERSION, ResidualPolicy, sigmoid, softmax, topK, type RankedTeam, type ResidualWeights } from './residual';
 import { ImitationPolicy, type ImitationWeights } from './imitation';
 import { ImitationPolicy4, type Imitation4Bundle, type Imitation4Layer } from './imitation4';
+import { styleLakeOpen, styleTeamGuard, styleVoteOpen } from './styleGuard';
 import { ChatMoodState, type ChatMoodView } from './chatMood';
 import type { ResidualAction } from './profile';
 
@@ -168,9 +170,13 @@ export function blueTeamBreach(tuning: Readonly<AgentTuning>, obs: PlayerObserva
   if ((obs.seatTeam ?? obs.myTeam) !== 'good') return false;
   if (blueGateBreach(obs, team) !== null) return true;
   if (percivalSeatRulesBreach(tuning, obs, team, engineTeam)) return true;
+  if (engineTeam && dropsProven(tuning, obs, engineTeam, team)) return true;
   const view = certaintyFor(obs);
   return !!engineTeam && view.minReds(team, 'L1*') > view.minReds(engineTeam, 'L1*');
 }
+
+/** 風格在差不多穩的隊裡挑時，看自己前幾名。 */
+const STYLE_RANKS = 60;
 
 /**
  * 殘差層的隊：前幾名裡第一個可以用的（引擎的隊本身一定可以）；都不行 → 引擎的隊。
@@ -181,8 +187,11 @@ export function blueTeamBreach(tuning: Readonly<AgentTuning>, obs: PlayerObserva
 export function residualTeam(r: KnightPolicy, tuning: Readonly<AgentTuning>, obs: PlayerObservation, engineTeam: readonly string[]): string[] {
   const engineKey = teamKey(engineTeam);
   const blue = (obs.seatTeam ?? obs.myTeam) === 'good';
-  for (const { team } of r.rankTeams(obs, engineTeam, 5)) {
+  // 風格只在差不多穩的隊裡挑（`styleNearEqual`，styleGuard.ts）：名次往下看多一點，才挑得到範圍裡自己最喜歡的那一隊。
+  const fits = styleTeamGuard(tuning, obs, engineTeam);
+  for (const { team } of r.rankTeams(obs, engineTeam, fits ? STYLE_RANKS : 5)) {
     if (teamKey(team) === engineKey) return team;
+    if (fits && !fits(team)) continue;
     if (residualCopyBreach(obs, team, engineTeam) || bannedFirstTeam(tuning, obs, team)) continue;
     // 第 94 回合 `knightRideGuard94`（站長裁定 2026-12-03 #371 起預設開）：紅方座位不把引擎沒騎著的公開乾淨核心換成騎著核心的隊。
     if (!blue && knightRideBreach94(tuning, obs, team, engineTeam)) continue;
@@ -207,6 +216,7 @@ export function blueVoteBlocked(tuning: Readonly<AgentTuning>, obs: PlayerObserv
 /** 殘差層的票：藍方把引擎的反對改成贊成，而 `blueVoteBlocked` → 照引擎。 */
 export function residualBlueVote(r: KnightPolicy, tuning: Readonly<AgentTuning>, obs: PlayerObservation, engineVote: boolean): boolean {
   const v = r.vote(obs, engineVote);
+  if (v !== engineVote && !styleVoteOpen(tuning, obs, engineVote)) return engineVote;
   // 第 91 回合 `saveTime91` 位元 1（Realism91.ts）：引擎贊成一支自己證明不可能失敗的隊 → 殘差層不改成反對（省時間；開關關著時不看）。
   if (!v && engineVote && saveTimeKeepsApprove91(tuning, obs)) return engineVote;
   if (!v || engineVote) return v;
@@ -298,7 +308,9 @@ function layerView(tuning: Readonly<AgentTuning>, obs: PlayerObservation, engine
  */
 export function guardedLakeTarget(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, t: string, r: string): string {
   const sbr = (tuning.showBadRules ?? 0) > 0;
-  if (r === t || !(sbr || knightGuards.lake)) return r;
+  if (r === t) return r;
+  if (!safely(() => styleLakeOpen(tuning, obs, t, r), false)) return t;
+  if (!(sbr || knightGuards.lake)) return r;
   return safely(() => {
     const pub = buildPublicCertainty(obs);
     if (pub.worlds('L1*').length === 0) return r;
@@ -403,10 +415,11 @@ export class KnightAgent extends HeuristicAgent {
       case 'team_select': {
         if (engine.type !== 'team_select' || s.teamIds.length !== engine.teamIds.length) return null;
         const same = teamKey(s.teamIds) === teamKey(engine.teamIds);
-        return !same && (residualCopyBreach(obs, s.teamIds, engine.teamIds) || bannedFirstTeam(this.tuning, obs, s.teamIds) || blueTeamBreach(this.tuning, obs, s.teamIds, engine.teamIds)) ? null : s;
+        return !same && (!(styleTeamGuard(this.tuning, obs, engine.teamIds)?.(s.teamIds) ?? true) || residualCopyBreach(obs, s.teamIds, engine.teamIds) || bannedFirstTeam(this.tuning, obs, s.teamIds) || blueTeamBreach(this.tuning, obs, s.teamIds, engine.teamIds)) ? null : s;
       }
       case 'team_vote':
         if (engine.type !== 'team_vote' || obs.failCount >= 4) return null;
+        if (s.vote !== engine.vote && !styleVoteOpen(this.tuning, obs, engine.vote)) return null;
         return blue && s.vote && !engine.vote && blueApproveBlocked(this.tuning, obs) ? null : s;
       case 'quest_vote':
         if (obs.myTeam !== 'evil') return { type: 'quest_vote', vote: 'success' };
@@ -445,9 +458,10 @@ export class KnightAgent extends HeuristicAgent {
       case 'team_select': {
         if (this.residualOff.has('team') || (T <= 0 && !bias)) return this.residualAct(obs, a);
         const engineKey = teamKey(a.teamIds);
-        const cands = r.teamScores(obs, a.teamIds, 8)
+        const fits = styleTeamGuard(this.tuning, obs, a.teamIds);
+        const cands = r.teamScores(obs, a.teamIds, fits ? STYLE_RANKS : 8)
           .filter(({ team }) => teamKey(team) === engineKey
-            || (!residualCopyBreach(obs, team, a.teamIds) && !bannedFirstTeam(this.tuning, obs, team) && (!blue || !blueTeamBreach(this.tuning, obs, team, a.teamIds))));
+            || ((fits === null || fits(team)) && !residualCopyBreach(obs, team, a.teamIds) && !bannedFirstTeam(this.tuning, obs, team) && (!blue || !blueTeamBreach(this.tuning, obs, team, a.teamIds))));
         if (cands.length === 0) return a;
         const z = cands.map(({ team, z: s }) => s - MOOD.grudge * maxOver(team, v.grudge) + MOOD.trust * maxOver(team, v.trust));
         return { type: 'team_select', teamIds: [...cands[pickTempered(z, T, this.moodRand)].team] };
@@ -459,6 +473,7 @@ export class KnightAgent extends HeuristicAgent {
         const z = (r.voteLogit(obs, a.vote) ?? (a.vote ? 2 : -2))
           - MOOD.grudge * maxOver(team, v.grudge) + MOOD.trust * maxOver(team, v.trust) + risk;
         const vote = pickBinary(z, T, this.moodRand);
+        if (vote !== a.vote && !styleVoteOpen(this.tuning, obs, a.vote)) return a;
         if (blue && vote && !a.vote && blueApproveBlocked(this.tuning, obs)) return a;
         // 第 91 回合 `saveTime91`：一定過的隊，心情也不把贊成改成反對。
         if (blue && !vote && a.vote && saveTimeKeepsApprove91(this.tuning, obs)) return a;

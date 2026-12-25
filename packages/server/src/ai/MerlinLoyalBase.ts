@@ -77,7 +77,7 @@ export const MERLIN_BASE_DOOMED_LOYAL = 16;
 export const MERLIN_BASE_FOLLOW_LOYAL = 32;
 /**
  * 位元 64（#678）：紅方兩勝（3c）時，忠臣流程的隊在梅林眼裡一樣會過任務（差不到一個百分點）→ 照派它。換成別的隊沒有比較容易過，只會和坐在這個位置的忠臣派的不一樣。
- * 他派得出確定會過的隊時沒有「差不多」：忠臣的隊也要確定會過才照派（輸了這一局就輸了，不拿確定的換很可能的）。
+ * 他手上有證明一定會過的隊時，最後由 `keepProvenTeam` 換回去，這裡不另外管。
  */
 export const MERLIN_BASE_CRITICAL_LOYAL = 64;
 /** 莫德雷德一層：自己後驗 P(紅) 至少這樣的看不到的人 = 嫌疑人。 */
@@ -307,7 +307,7 @@ export function merlinLoyalBasePick(tuning: Readonly<Partial<AgentTuning>>, obs:
     if ((bits & MERLIN_BASE_CRITICAL_LOYAL) !== 0 && lpCand && clean.some((c) => c.key === lpCand.key)) {
       const pass = (c: Cand): number => safeChance(obs, c.team, need, ownOpts) ?? 0;
       const best = Math.max(...clean.map(pass));
-      if (pass(lpCand) >= best - (best >= 1 - EPS ? EPS : 0.01)) return done(lpCand, 'loyal', false, []);
+      if (pass(lpCand) >= best - 0.01) return done(lpCand, 'loyal', false, []);
     }
     const own = new Map(clean.map((c) => [c.key, bayesTeamClean(obs, c.team, ownOpts) ?? 0] as const));
     // 同分（例：第 4 局要兩張失敗、每一支不帶看得到的紅的隊都一定過）時先不鐵咬，再照公開排名。

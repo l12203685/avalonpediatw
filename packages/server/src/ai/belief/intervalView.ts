@@ -16,9 +16,13 @@
  *   S7 區間份量：每個區間在後驗裡的份量（`weight`）。
  *   S8 選隊（`intervalPick`）：一律照比較重的那條路挑最好的隊；走的那條份量不到 `INTERVAL_PATH`（兩條路差不多可能）而且分數差不多時，
  *      換成容錯比較高的隊（平滑、容錯），再照光譜、公開紀錄。
+ *
+ * 2026-12-24（#678）：分岔點不只「誰把失敗的隊送出去」。`IntervalBranches` 打開之後另外看：最近一支乾淨的隊全好還是有人藏、湖說的話信不信、
+ * 第 1 局話說得最多的隊長是好人還是壞人、自己跟著誰派卻開紅；每條路把四個壞人放滿（`branchReds`）；兩條路差不多時只在兩條路自己的隊裡挑。
  */
 import type { PlayerObservation, VoteRecord } from '../types';
 import { failCards } from '../missionFacts';
+import { relayGroups } from './relayGroups';
 
 /** 後驗：每一種紅方組合（座位位元）一個權重。 */
 export interface IntervalPosterior {
@@ -40,13 +44,31 @@ export interface TiedGroup {
   members: string[];
   /** 「最多 k 壞」／「至少 k+1 壞」的 k（= ⌊人數／2⌋，3 人 = 最多一壞／至少兩壞）。 */
   k: number;
-  /** 'anchor'：送出一支出過失敗牌的隊（隊長自己不上、隊外白）；'white'：同一次提議的隊外白；'team'：別人當隊長派過的隊。 */
-  kind: 'anchor' | 'white' | 'team';
+  /**
+   * 'anchor'：送出一支出過失敗牌的隊（隊長自己不上、隊外白）；'white'：同一次提議的隊外白；'team'：別人當隊長派過的隊。
+   * 下面幾種要 `IntervalBranches` 打開才有。k = 0 的（最多 0 壞＝全好）：
+   * 'mission'：最近一支沒有失敗牌的隊，全好／有人藏；'lake'：湖過人、說過話的人，他是好人（話是真的）／壞人（`team` = 他湖的人）；
+   * 'leader'：第 1 局前面的隊長，他是好人／壞人；'source'：我照他的隊派、結果開紅的那位隊長。
+   * k 照人數的：'mine'：我坐過的失敗隊的其他人；'relay'：好幾位隊長各自帶到的同一群人。
+   */
+  kind: 'anchor' | 'white' | 'team' | 'mission' | 'lake' | 'leader' | 'source' | 'mine' | 'relay';
   /** 綁的那一次提議。 */
   round: number;
   attempt: number;
   leader: string;
   team: string[];
+  /** 'lake'：他說湖的人是好是壞。 */
+  claim?: 'good' | 'evil';
+}
+
+/** 多看哪些分岔點（沒給 = 只有原本的三種）。 */
+export interface IntervalBranches {
+  /** 最近一支乾淨的隊、湖說的話。 */
+  anchors?: boolean;
+  /** 第 1 局：前面隊長的身分（只看這一種）。 */
+  leaders?: boolean;
+  /** 跟著誰派卻開紅、我坐過的失敗隊、好幾位隊長帶到的同一群人；來源被結果推翻的群組不要。 */
+  sources?: boolean;
 }
 
 /** 一個區間（一條路）。 */
@@ -105,6 +127,8 @@ export interface IntervalView {
   safe: (team: readonly string[]) => boolean;
   /** 不帶要避開的人（「至少 n 壞」那群人、兩條路都偏壞的人）；不看每條路上乾不乾淨（`safe` 的前一半）。 */
   clear: (team: readonly string[]) => boolean;
+  /** 一條路上四個壞人各在哪一塊（那群人、出過失敗的隊、剩下的人；互不重疊）。`team` 給了：只看整隊全好的放法，沒有 = 空的。 */
+  branchReds: (side: 'low' | 'high', team?: readonly string[]) => BranchReds;
 }
 
 /** 座位在一條路上的 P(紅) 和整體差這麼多以上 = 往那邊偏。 */
@@ -174,6 +198,57 @@ export function tiedGroups(obs: PlayerObservation): TiedGroup[] {
   return out;
 }
 
+/** 隊上至少留了那支隊幾個人才算「照著他派」：只差一個人（隊長把自己放進去也算）。 */
+const follows = (team: readonly string[], leader: string, q: VoteRecord): boolean =>
+  q.leader !== leader && q.team.filter((id) => !team.includes(id)).length <= 1 && q.team.filter((id) => id !== leader && team.includes(id)).length >= 2;
+
+/**
+ * `IntervalBranches` 打開的分岔點。只是把後驗換一種切法，不加任何新證據：每條路的份量照後驗，一個動作不會被讀第二次。
+ */
+export function branchGroups(obs: PlayerObservation, on: IntervalBranches): TiedGroup[] {
+  const me = obs.myPlayerId;
+  const vh = (obs.voteHistory ?? []).filter((v) => Array.isArray(v.team) && v.team.length > 0);
+  const round = obs.currentRound ?? 1;
+  if (on.leaders && round === 1) {
+    return vh.filter((v) => v.round === 1 && v.leader !== me)
+      .map((v) => ({ members: [v.leader], k: 0, kind: 'leader', round: 1, attempt: v.attempt, leader: v.leader, team: [...v.team] }));
+  }
+  const out: TiedGroup[] = [];
+  const quests = obs.questHistory ?? [];
+  const sentOf = (r: number): VoteRecord | undefined => vh.filter((v) => v.round === r && v.approved).pop();
+  if (on.anchors) {
+    const clean = quests.filter((q) => failCards(q) === 0).pop();
+    const v = clean && sentOf(clean.round);
+    if (clean && v) out.push({ members: clean.team.filter((id) => id !== me), k: 0, kind: 'mission', round: clean.round, attempt: v.attempt, leader: v.leader, team: [...clean.team] });
+    for (const l of obs.lakeHistory ?? []) {
+      if (l.holderId === me || l.declaredClaim === 'none') continue;
+      out.push({ members: [l.holderId], k: 0, kind: 'lake', round: l.round, attempt: 0, leader: l.holderId, team: [l.targetId], claim: l.declaredClaim });
+    }
+  }
+  if (on.sources) {
+    for (const q of quests.filter((x) => failCards(x) > 0)) {
+      const v = sentOf(q.round);
+      if (!v) continue;
+      const others = q.team.filter((id) => id !== me);
+      if (q.team.includes(me) && others.length >= 2) out.push({ members: others, k: Math.floor(others.length / 2), kind: 'mine', round: q.round, attempt: v.attempt, leader: v.leader, team: [...q.team] });
+      // 我派的、或我在隊外贊成的隊，是照著誰派的：最近一位。強制局的票不是支持。
+      if (v.leader !== me && !(v.attempt < 5 && !v.team.includes(me) && v.votes?.[me] === true)) continue;
+      const src = vh.filter((x) => x.round === q.round && x.attempt < v.attempt && x.leader !== me && follows(q.team, v.leader, x)).pop();
+      if (src) out.push({ members: [src.leader], k: 0, kind: 'source', round: src.round, attempt: src.attempt, leader: src.leader, team: [...src.team] });
+    }
+    for (const g of relayGroups(obs)) {
+      out.push({ members: [...g.members], k: Math.floor(g.members.length / 2), kind: 'relay', round: g.round, attempt: g.last.attempt, leader: g.last.leader, team: [...g.last.team] });
+    }
+  }
+  return out;
+}
+
+/** 一條路上的一塊：這條路最說得通的那組四壞放了幾個在這幾家。 */
+export interface BranchPart { seats: string[]; reds: number }
+
+/** 一條路把四個壞人放滿：每一塊幾個，加起來剛好是紅方總數。 */
+export interface BranchReds { parts: BranchPart[]; reds: string[] }
+
 interface Weighted { idx: number[]; mass: number }
 
 /**
@@ -183,7 +258,7 @@ interface Weighted { idx: number[]; mass: number }
 export function intervalView(
   post: IntervalPosterior,
   obs: PlayerObservation,
-  opts: { teams: readonly (readonly string[])[]; need: number; filter?: (w: number) => boolean; groups?: readonly TiedGroup[]; within?: readonly number[] },
+  opts: { teams: readonly (readonly string[])[]; need: number; filter?: (w: number) => boolean; groups?: readonly TiedGroup[]; within?: readonly number[]; branches?: IntervalBranches },
 ): IntervalView {
   const within = opts.within && opts.within.length === post.worlds.length ? opts.within : undefined;
   if (!within) return intervalViewCore(post, obs, opts);
@@ -211,7 +286,7 @@ export function intervalView(
 function intervalViewCore(
   post: IntervalPosterior,
   obs: PlayerObservation,
-  opts: { teams: readonly (readonly string[])[]; need: number; filter?: (w: number) => boolean; groups?: readonly TiedGroup[] },
+  opts: { teams: readonly (readonly string[])[]; need: number; filter?: (w: number) => boolean; groups?: readonly TiedGroup[]; branches?: IntervalBranches },
   /** 已經選好的那群人（`within` 重算）：兩條路挑同一隊也照樣是主要區間。 */
   keep = false,
 ): IntervalView {
@@ -244,10 +319,16 @@ function intervalViewCore(
     return { t, c };
   };
   const overall = redOf(base);
-  const groups = opts.groups ?? tiedGroups(obs);
+  // 來源被結果推翻的群組不要：派那支隊的人確定是紅（他的隊說的是假話），或那支隊自己開紅（任務已經講完，錨點另外讀）。
+  const failedTeams = new Set((obs.questHistory ?? []).filter((q) => failCards(q) > 0).map((q) => [...q.team].sort().join(',')));
+  const refuted = (g: TiedGroup): boolean => (g.kind === 'team' || g.kind === 'relay')
+    && (failedTeams.has([...g.team].sort().join(',')) || (g.kind === 'team' && overall.get(g.leader)! >= 1 - 1e-9));
+  const more = opts.branches ?? {};
+  const groups = opts.groups ?? (more.leaders && (obs.currentRound ?? 1) === 1 ? branchGroups(obs, more)
+    : [...branchGroups(obs, more), ...tiedGroups(obs)].filter((g) => !(more.sources && refuted(g))));
   const empty: IntervalView = {
     anchors, splits: [], primary: null, spectrum: null, invariantLeans: [], flips: [], invariants: [], fixed: [],
-    cleanIn: () => [0, 0], safe: () => true, clear: () => true,
+    cleanIn: () => [0, 0], safe: () => true, clear: () => true, branchReds: () => ({ parts: [], reds: [] }),
   };
   if (!(base.mass > 0)) return empty;
   // S2：每一群人切兩條路；兩條都有份量才算。
@@ -280,8 +361,15 @@ function intervalViewCore(
       }, 0);
     }
   }
-  const tier = (c: Cand): number => (c.g.kind === 'anchor' && c.regret > 1e-6 ? 0 : 1);
-  const val = (c: Cand): number => c.regret * Math.min(c.lo.mass, c.hi.mass) / base.mass;
+  // 任務、湖說的話、我跟錯的人和「誰送出失敗的隊」一樣是錨點；別人的派票、接力只是讀法，排後面。
+  const ANCHORED: ReadonlySet<TiedGroup['kind']> = new Set(['anchor', 'mission', 'lake', 'source', 'mine']);
+  const tier = (c: Cand): number => (ANCHORED.has(c.g.kind) && c.regret > 1e-6 ? 0 : 1);
+  // 第 1 局挑「身分一變、最多人跟著變」的那位隊長（不是兩條路的隊差最多的）。
+  const moves = (c: Cand): number => ids.reduce((a, id) => {
+    const b = post.bitOf(id);
+    return b === 0 || id === me || c.g.members.includes(id) ? a : a + Math.abs(prob(c.lo, (w) => (w & b) !== 0) - prob(c.hi, (w) => (w & b) !== 0));
+  }, 0);
+  const val = (c: Cand): number => (c.g.kind === 'leader' ? moves(c) : c.regret) * Math.min(c.lo.mass, c.hi.mass) / base.mass;
   cands.sort((a, b) => tier(a) - tier(b) || val(b) - val(a));
   const kept = cands.filter((c) => keep || c.regret > 1e-6).slice(0, 2);
   const mkInterval = (s: Weighted, side: 'low' | 'high', g: TiedGroup): Interval => {
@@ -335,9 +423,65 @@ function intervalViewCore(
   const safe = (team: readonly string[]): boolean => {
     if (!clear(team)) return false;
     const c = cleanIn(team);
+    // 分岔點是「這幾家是不是好人」（k = 0）：帶他的隊在另一條路上本來就一定有壞人，那不是極化，是照這條路走到底；只要有一條路上還可能乾淨。
+    if (P.g.k === 0) return (liveLo && c[0] >= INTERVAL_SAFE_CLEAN) || (liveHi && c[1] >= INTERVAL_SAFE_CLEAN);
     return (!liveLo || c[0] >= INTERVAL_SAFE_CLEAN) && (!liveHi || c[1] >= INTERVAL_SAFE_CLEAN);
   };
-  return { anchors, splits, primary, spectrum, invariantLeans, flips, invariants, fixed, cleanIn, safe, clear };
+  const branchReds = (side: 'low' | 'high', team: readonly string[] = []): BranchReds => redsOf(post, side === 'low' ? P.lo : P.hi, P.g.members, anchors, ids, me, maskOf(team));
+  return { anchors, splits, primary, spectrum, invariantLeans, flips, invariants, fixed, cleanIn, safe, clear, branchReds };
+}
+
+/**
+ * 一條路上四個壞人在哪裡（〈資訊的來源與驗證〉「你的四壞在哪裡？」、〈任務派票〉「算出了第 5 個壞人，表示至少有一個壞人算錯了」）：
+ * 座位切成互不重疊的幾塊——那群人、出過失敗的隊（扣掉已經算過的人；新的在前）、剩下的人。四壞取這條路最說得通的那一組
+ * （`clean` 那幾家都是好人的），所以加起來一定剛好四個。
+ */
+function redsOf(
+  post: IntervalPosterior,
+  s: Weighted,
+  members: readonly string[],
+  anchors: readonly IntervalAnchor[],
+  ids: readonly string[],
+  me: string,
+  clean: number,
+): BranchReds {
+  let top = -1;
+  for (const i of s.idx) if ((post.worlds[i] & clean) === 0 && (top < 0 || post.wts[i] > post.wts[top])) top = i;
+  if (top < 0) return { parts: [], reds: [] };
+  const world = post.worlds[top];
+  const used = new Set<string>([me]);
+  const parts: BranchPart[] = [];
+  const add = (seats: readonly string[]): void => {
+    const xs = ids.filter((id) => seats.includes(id) && !used.has(id));
+    if (xs.length === 0) return;
+    xs.forEach((id) => used.add(id));
+    const m = xs.reduce((a, id) => a | post.bitOf(id), 0);
+    parts.push({ seats: xs, reds: popc(world & m) });
+  };
+  add(members);
+  for (const a of [...anchors].reverse()) if (a.kind === 'fail') add(a.team);
+  add(ids);
+  return { parts, reds: ids.filter((id) => (world & post.bitOf(id)) !== 0) };
+}
+
+/** 最說得通的幾組四壞：由重到輕，加起來到一半。 */
+export const LIKELY_REDS_SHARE = 0.5;
+
+/** 送出前的檢查：最說得通的那幾組四壞裡，至少有一組整隊全好（〈心法語錄〉「若假設不出來，代表你一定派錯」）。回傳那一組；沒有 = null。 */
+export function cleanUnderLikely(post: IntervalPosterior, ids: readonly string[], team: readonly string[]): string[] | null {
+  const m = team.reduce((a, id) => a | post.bitOf(id), 0);
+  const order = post.worlds.map((_, i) => i).filter((i) => post.wts[i] > 0).sort((a, b) => post.wts[b] - post.wts[a]);
+  const total = order.reduce((a, i) => a + post.wts[i], 0);
+  let acc = 0;
+  let last = 0;
+  for (const i of order) {
+    // 和前一組一樣重的照樣算進去，不看排列的先後。
+    if (acc >= total * LIKELY_REDS_SHARE - 1e-12 && post.wts[i] < last * (1 - 1e-9)) break;
+    if ((post.worlds[i] & m) === 0) return ids.filter((id) => (post.worlds[i] & post.bitOf(id)) !== 0);
+    acc += post.wts[i];
+    last = post.wts[i];
+  }
+  return null;
 }
 
 /** S4：那群人每一種份量夠的紅數 j（0 ＜ j ＜ 人數）下照 P(紅 | j 壞) 由好到壞；每一種 j 的順序都一樣才回傳。 */
@@ -450,8 +594,9 @@ export interface IntervalPickResult<T extends IntervalCandidate> {
   side: 'low' | 'high';
   /** 兩條路各自提出的隊（每條路上最好、而且每條路都不差的隊；那條路份量不夠 = null）。 */
   proposals: [T | null, T | null];
-  /** 'likely' = 照比較重的那條路；'same' = 兩條路提同一隊。 */
-  because: 'likely' | 'same';
+  /** 'likely' = 照比較重的那條路；'same' = 兩條路提同一隊；'even' = 兩條路差不多可能，而且比較輕的那條路的隊兩條路合起來明顯比較穩 → 派它；
+   *  'far' = 走的那條路比較可能，但比較輕的那條路的隊兩條路合起來穩得多（`INTERVAL_FAR`；分岔點是身分時）；'late' = 這一局輸不起，派兩條路合起來比較穩的。 */
+  because: 'likely' | 'same' | 'even' | 'far' | 'late';
   /** 那條路的隊、再因為容錯／光譜／公開紀錄換掉之前的隊（沒換 = null）。 */
   from: T | null;
   /** 換隊的原因（說明用）。 */
@@ -462,6 +607,8 @@ export interface IntervalPickResult<T extends IntervalCandidate> {
 export const INTERVAL_TIE_TOL = 0.15;
 /** S8：容錯（最差那條路的分數）至少要多這麼多才換（和 C7 一樣）。 */
 export const INTERVAL_ROBUST_GAIN = 0.05;
+/** 一支隊兩條路合起來看要比照方法挑的隊穩這麼多倍，才不照比較重的那條路（忠臣 `LOYAL_INTERVAL_BOLD`、分岔點是身分時都用它）。 */
+export const INTERVAL_FAR = 1.5;
 /** S8：光譜只在分數差 2% 以內時決定。 */
 export const INTERVAL_SPECTRUM_TOL = 0.02;
 
@@ -478,7 +625,8 @@ export function intervalPick<T extends IntervalCandidate>(
   view: Pick<IntervalView, 'spectrum' | 'primary'>,
   pool: readonly T[],
   better: (a: T, b: T) => boolean,
-  opts: { support?: (team: readonly string[]) => number; safe?: (team: readonly string[]) => boolean } = {},
+  /** `ownTeams`：兩條路差不多可能時只在兩條路自己的隊裡挑，不為了容錯、光譜、公開紀錄換成第三支（兩條路的人湊成的隊）。`late`：後面的換隊也不能比較不穩。 */
+  opts: { support?: (team: readonly string[]) => number; safe?: (team: readonly string[]) => boolean; ownTeams?: boolean; late?: boolean } = {},
 ): IntervalPickResult<T> | null {
   if (pool.length === 0 || !view.primary) return null;
   const wl = view.primary.low.weight;
@@ -502,8 +650,17 @@ export function intervalPick<T extends IntervalCandidate>(
     proposals[j] = b;
   }
   const likely = wh > wl ? 1 : 0;
-  const side = proposals[likely] ? likely : 1 - likely;
-  const because: IntervalPickResult<T>['because'] = proposals[0] && proposals[1] && proposals[0] === proposals[1] ? 'same' : 'likely';
+  const [p0, p1] = proposals;
+  // 差不多可能：比兩支隊兩條路合起來多穩；差在 `INTERVAL_TIE_TOL` 以內算一樣穩，照比較重的那條路。一條路比較可能就照它走到底，
+  // 只有分岔點是「這幾家是不是好人」、另一支隊兩條路合起來穩得多時例外；輸不起的局（`late`）只看哪一支比較穩。
+  const [flipWhy, times]: ['late' | 'even' | 'far', number] = opts.late ? ['late', 1]
+    : Math.max(wl, wh) < INTERVAL_PATH ? ['even', opts.ownTeams ? 1 / (1 - INTERVAL_TIE_TOL) : Infinity]
+      : ['far', view.primary.group?.k === 0 ? INTERVAL_FAR : Infinity];
+  const other = proposals[1 - likely];
+  const mine = proposals[likely];
+  const flip = other !== null && mine !== null && other !== mine && avg(other) > avg(mine) * times + 1e-9;
+  const side = !mine || flip ? 1 - likely : likely;
+  const because: IntervalPickResult<T>['because'] = p0 && p1 && p0 === p1 ? 'same' : flip ? flipWhy : 'likely';
   const top = proposals[side]!;
   const cmp = onPath(side);
   let pick = top;
@@ -511,12 +668,14 @@ export function intervalPick<T extends IntervalCandidate>(
   const sideName: 'low' | 'high' = side === 0 ? 'low' : 'high';
   if (!(s0 > 0)) return { pick: top, side: sideName, proposals, because, from: null, why: null };
   // 換隊只在同一條路上、分數差不多的隊裡（top 守住不變量時，換的也要守住）。
-  const near = (safePool.includes(top) ? safePool : pool).filter((c) => c.byPath[side] >= s0 * (1 - INTERVAL_TIE_TOL) - 1e-12);
+  const own = opts.ownTeams === true && Math.max(wl, wh) < INTERVAL_PATH;
+  const near = (safePool.includes(top) ? safePool : pool).filter((c) => c.byPath[side] >= s0 * (1 - INTERVAL_TIE_TOL) - 1e-12
+    && (!own || proposals.includes(c)) && (!opts.late || avg(c) >= avg(top) - 1e-12));
   let why: IntervalPickResult<T>['why'] = null;
   const r0 = worst(top);
   let pr = r0;
   const sideW = side === 0 ? wl : wh;
-  for (const c of sideW < INTERVAL_PATH ? near : []) {
+  for (const c of sideW < INTERVAL_PATH && opts.ownTeams !== true ? near : []) {
     const r = worst(c);
     if (r < r0 + INTERVAL_ROBUST_GAIN - 1e-9) continue;
     if (r > pr + 1e-9 || (Math.abs(r - pr) <= 1e-9 && cmp(c, pick))) { pick = c; pr = r; }
@@ -570,8 +729,16 @@ export function intervalBoundText(obs: PlayerObservation, b: IntervalBound): str
   return `${intervalSeats(obs, b.seats)}${b.dir === 'atMost' ? '最多' : '至少'}${CN[b.n] ?? b.n}壞`;
 }
 
+/** 為什麼這一局只看哪隊穩：強制局一定出任務；紅方兩勝（含第 5 局）輸不起；好人兩勝再開藍就三藍。 */
+export const intervalLateText = (obs: PlayerObservation): string => ((obs.failCount ?? 0) >= 4 ? '這隊一定會出任務'
+  : (obs.questResults ?? []).filter((r) => r === 'fail').length >= 2 ? '這一局輸不起' : '這一局開藍就三藍');
+
 /** 一條路的條件（「1、4、9家最多一壞（多好）」）。 */
 export function intervalSideText(obs: PlayerObservation, g: TiedGroup, side: 'low' | 'high'): string {
+  if (g.k === 0) {
+    const who = intervalSeats(obs, g.members);
+    return g.kind === 'mission' ? (side === 'low' ? `${who}全好` : `${who}有人藏`) : `${who}是${side === 'low' ? '好人' : '壞人'}`;
+  }
   return side === 'low' ? `${intervalSeats(obs, g.members)}最多${CN[g.k] ?? g.k}壞（多好）` : `${intervalSeats(obs, g.members)}至少${CN[g.k + 1] ?? g.k + 1}壞（多壞）`;
 }
 
@@ -579,13 +746,15 @@ export function intervalSideText(obs: PlayerObservation, g: TiedGroup, side: 'lo
  * 區間判斷法的白話（S1–S8；派西、忠臣共用）：錨點 → 那群人怎麼綁在錨點上 → 兩條路各自誰偏好／偏壞 → 光譜 → 不變量 → 照哪條路、挑的隊。
  * `pick`：S8 的結果（沒有 = 只寫讀法）。`team`：最後派的隊。不寫機率。
  * `opts.once`：每個動作只算一次（`loyalFlowView` 位元 32）時「多壞」那條路的份量（派西 `PercivalFlowPick.interval.once`；沒有 = 不比）。
+ * `opts.cleanest`：[low, high] 提的隊真的是那條路上最乾淨的隊（沒有 = 是）；不是就只說「挑的是」。
+ * `opts.left`：[low, high] 每條路上更好、卻沒有拿來挑的隊和原因（忠臣；沒有 = null）。
  */
 export function intervalPlain(
   obs: PlayerObservation,
   view: IntervalView,
   pick: IntervalPickResult<IntervalCandidate> | null,
   team: readonly string[] | null,
-  opts: { once?: number | null } = {},
+  opts: { once?: number | null; left?: readonly (string | null)[]; cleanest?: readonly boolean[] } = {},
 ): string {
   const P = view.primary;
   if (!P) return '';
@@ -594,12 +763,25 @@ export function intervalPlain(
   const fails = view.anchors.filter((a) => a.kind === 'fail');
   if (fails.length > 0) parts.push(`錨點：${fails.map((a) => `${digits(obs, a.team)}至少${CN[a.n] ?? a.n}壞`).join('、')}`);
   const whites = g.members.filter((id) => id !== g.leader);
-  const tie = g.kind === 'anchor'
+  const at = `${g.round}-${g.attempt}的${digits(obs, g.team)}`;
+  const tie = g.kind === 'mission'
+    ? `第${g.round}局的${digits(obs, g.team)}沒有失敗牌`
+    : g.kind === 'lake'
+      ? `${seat1(obs, g.leader)}湖${seat1(obs, g.team[0])}說是${g.claim === 'evil' ? '壞人' : '好人'}`
+      : g.kind === 'leader'
+        ? `${seat1(obs, g.leader)}派過${at}，他的身分牽動最多人`
+        : g.kind === 'source'
+          ? `它照著${seat1(obs, g.leader)}${at}走，結果開紅`
+          : g.kind === 'mine'
+            ? `它自己坐過開紅的${digits(obs, g.team)}，壞人在另外幾家`
+            : g.kind === 'relay'
+              ? `第${g.round}局好幾位隊長各自都帶到${intervalSeats(obs, g.members)}`
+              : g.kind === 'anchor'
     ? `${g.members.includes(g.leader) ? `${seat1(obs, g.leader)}派${digits(obs, g.team)}自己不上、` : ''}${whites.length > 0 ? `${intervalSeats(obs, whites)}外白${digits(obs, g.team)}` : ''}，${intervalSeats(obs, g.members)}和這個錨點綁在一起`
     : g.kind === 'white'
       ? `${intervalSeats(obs, g.members)}一起外白${g.round}-${g.attempt}的${digits(obs, g.team)}`
       : `${seat1(obs, g.leader)}派過${g.round}-${g.attempt}的${digits(obs, g.team)}`;
-  parts.push(`區間：${tie}，照${intervalSeats(obs, g.members)}有幾壞分兩條路`);
+  parts.push(`區間：${tie}，照${g.k > 0 ? `${intervalSeats(obs, g.members)}有幾壞` : `${intervalSideText(obs, g, 'low')}還是${intervalSideText(obs, g, 'high').replace(intervalSeats(obs, g.members), '').replace(/^是/, '')}`}分兩條路`);
   const leanTxt = (iv: Interval): string => {
     const flips = view.flips.map((x) => x.seat);
     // 翻轉的人兩條路都寫（份量重的那條路離整體近，`leans` 不一定有他）。
@@ -627,8 +809,9 @@ export function intervalPlain(
   if (ib.length > 0) inv.push(`${intervalSeats(obs, ib)}比較可疑`);
   if (inv.length > 0) parts.push(`不管走哪條路都成立的（不變量）：${inv.join('、')}`);
   if (pick && team) {
-    const props = (['low', 'high'] as const).map((s, j) => (pick.proposals[j] ? `${intervalSideText(obs, g, s)}這條路最好的是${intervalSeats(obs, pick.proposals[j]!.team)}` : '')).filter((x) => x.length > 0);
-    if (pick.because === 'same') parts.push(`兩條路都挑${intervalSeats(obs, pick.proposals[pick.side === 'low' ? 0 : 1]!.team)}`);
+    const left = [...new Set((opts.left ?? []).filter((x) => x))];
+    const props = (['low', 'high'] as const).map((s, j) => (pick.proposals[j] ? `${intervalSideText(obs, g, s)}這條路${opts.left?.[j] ? `挑的是${intervalSeats(obs, pick.proposals[j]!.team)}（${opts.left[j]}）` : `${opts.cleanest?.[j] === false ? '挑的是' : '最好的是'}${intervalSeats(obs, pick.proposals[j]!.team)}`}` : '')).filter((x) => x.length > 0);
+    if (pick.because === 'same') parts.push(`兩條路都挑${intervalSeats(obs, pick.proposals[pick.side === 'low' ? 0 : 1]!.team)}${left.length > 0 ? `（${left.join('；')}）` : ''}`);
     else parts.push(`兩條路各自的隊（${inv.length > 0 ? '守住不變量、' : ''}不把兩條路的人湊成一隊）：${props.join('；')}`);
     const sideTxt = intervalSideText(obs, g, pick.side);
     const w = pick.side === 'low' ? P.low.weight : P.high.weight;
@@ -641,7 +824,9 @@ export function intervalPlain(
       : once !== null && w >= INTERVAL_PATH && once < INTERVAL_PATH
         ? `${sideTxt}這條路比較重，但有一部分份量是同一個動作被讀了好幾次${dupTxt}；每個動作只算一次時，兩條路差不多可能`
         : w >= INTERVAL_PATH ? `${sideTxt}這條路比較可能` : `兩條路差不多可能，${sideTxt}這條路稍微重一點`;
-    if (pick.because !== 'same') parts.push(`${likelyTxt}，照這條路走`);
+    const flipHead = pick.because === 'even' ? '兩條路差不多可能' : pick.because === 'late' ? `${intervalLateText(obs)}，不管哪條路比較可能` : pick.because === 'far' ? `${intervalSideText(obs, g, pick.side === 'low' ? 'high' : 'low')}這條路比較可能，但那條路的隊也不穩` : '';
+    if (flipHead) parts.push(`${flipHead}：${intervalSeats(obs, (pick.from ?? pick.pick).team)}兩條路合起來看比較穩`);
+    else if (pick.because !== 'same') parts.push(`${likelyTxt}，照這條路走`);
     const from = pick.from;
     const head = `派${intervalSeats(obs, from ? from.team : team)}`;
     const tail = !from

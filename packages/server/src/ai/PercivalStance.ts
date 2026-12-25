@@ -15,6 +15,7 @@ import type { AgentTuning } from './AgentTuning';
 import { bayesOptionsOf, bayesWorlds } from './belief/BayesBelief';
 import { percivalThumbWhites } from './belief/flowRead1210';
 import { percivalConsistencyItems } from './belief/loyalFlowView';
+import { sameTeam } from './belief/relayGroups';
 import type { PlayerObservation } from './types';
 
 /** `percivalStance` 的位元：分不出來時照比較差的那個世界挑、兩根都不帶。 */
@@ -77,7 +78,6 @@ export function percivalStance(obs: PlayerObservation, tuning: Readonly<Partial<
   return stanceOf(m[0] / (m[0] + m[1]), [m[0] > 0, m[1] > 0], percivalThumbActs(obs), tuning.percivalStanceTau || STANCE_TAU);
 }
 
-const sameTeam = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((id) => b.includes(id));
 
 /**
  * 拇指派過、還沒出任務成功的那一整隊（照抄等於替他背書，也讓別人看出派西信誰）。`swap`：把那根拇指換成我的那一隊也算（分不出來時）。

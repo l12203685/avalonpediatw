@@ -186,8 +186,8 @@ describe('區間判斷法：忠臣視角（Spot 3 的 5 家當忠臣）', () => 
     expect(why(at(0.3, 0))).toContain(`1、4、5、9家在${intervalSideText(badObs, bad.view.primary!.group, bad.side === 'low' ? 'high' : 'low')}時一定有壞人，這隊在比較重的那條路上也明顯比較髒`);
   });
 
-  it('2026-12-17 起預設開（派隊＋投票 = 3）', () => {
-    expect(tuningOf({}).loyalInterval).toBe(3);
+  it('2026-12-17 起預設開（派隊＋投票 = 3），2026-12-24 補完（127）', () => {
+    expect(tuningOf({}).loyalInterval).toBe(127);
   });
 
   it('投票（#619 第 4 點）：沒帶我的隊不會被讀法改成同意（不主動外白）；讀法說不清楚時白話照實寫；份量不到 `INTERVAL_PATH` 不說「比較可能」', () => {
@@ -372,14 +372,14 @@ describe('區間判斷法：派西＝同一套方法＋拇指的兩個世界（S
   });
 });
 
-describe('現在的預設（percivalFlowLead=63）與練習房：Spot 2、Spot 3 的答案', () => {
+describe('現在的預設（percivalFlowLead=255）與練習房：Spot 2、Spot 3 的答案', () => {
   const PRACTICE = overridesForTable('avgHuman', { practice: true }) as Partial<AgentTuning>;
   for (const [name, ov] of [['default', {}], ['practice', PRACTICE]] as const) {
     // 指定 6 梅：2026-12-18 跨層只算一次之後預設、練習房都是「149 最多一壞」稍微重 → 1567（另一條路 5670）；兩邊都不到 0.55（兩條路差不多可能）。
     // 兩隊都是 Edward 6 梅的合法路徑（「156 ＋ 7／8／0 選一，或 15 ＋ 7／8 選一 ＋ 0」；PERCIVAL_CALIBRATION.md）。
     it(`${name}: Spot 2 579；Spot 3 1235；指定 3 梅 1235；指定 6 梅 1567（另一條路 5670）`, () => {
       const tun = tuningOf(ov);
-      expect(tun.percivalFlowLead).toBe(63);
+      expect(tun.percivalFlowLead).toBe(255);
       const S2 = { ...scenario('324059', SPOT2), currentLeader: 'P5' };
       expect(seats(withSeededRandom('pick', () => percivalFlowPick(tun, S2))!.team)).toBe('579');
       expect(seats(withSeededRandom('pick', () => percivalFlowPick(tun, S3()))!.team)).toBe('1235');
@@ -568,7 +568,9 @@ describe('容錯的例外：只在一條路上沒守住（一定或幾乎一定�
   it('忠臣留著成功的隊（5678），不拆成 6780；白話寫出守住兩條路的隊和為什麼不派它', () => {
     const obs = L();
     expect(obs.myRole).toBe('loyal');
-    const p = loyalIntervalPick(tuningOf(), obs)!;
+    // 2026-12-24 起預設先照「578 全好還是有人藏」分路，一樣留 5678；這條例外釘在「157 有幾壞」的分法（位元 1、2）。
+    expect(seats(loyalIntervalPick(tuningOf(), obs)!.team)).toBe('5678');
+    const p = loyalIntervalPick(tuningOf({ loyalInterval: 3 }), obs)!;
     expect(seats(p.team)).toBe('5678');
     expect(p.bold).toBeDefined();
     expect(seats(p.result.pick.team)).toBe('6780');

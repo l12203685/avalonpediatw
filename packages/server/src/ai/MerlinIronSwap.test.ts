@@ -23,7 +23,7 @@ describe('鐵邏輯換掉梅林照派的隊', () => {
   } as never);
   const obs = observationOf(built) as PlayerObservation;
   const seat = (n: number): string => obs.allPlayerIds[n - 1];
-  const tuning = (respondLead: number): AgentTuning => ({ ...DEFAULT_AGENT_TUNING, respondLead });
+  const tuning = (respondLead: number): AgentTuning => ({ ...DEFAULT_AGENT_TUNING, respondLead, merlinSwapNarrow: 0 }); // 每次都先換的樣子；預設見 MerlinSwapNarrow.test.ts
   it('照派 2450 加自己違反鐵邏輯 → 換出來的隊不帶 1、5、6', () => {
     const reuse = [2, 4, 5, 9, 10].map(seat);
     expect(ironTeamBreach(obs, reuse).length).toBeGreaterThan(0);
@@ -43,7 +43,7 @@ describe('鐵邏輯換掉梅林照派的隊', () => {
     expect(respondMerlinSwap(tuning(47), { ...obs, currentRound: 2 }, action)).toBe(action);
     expect(respondMerlinSwap(tuning(47), { ...obs, myRole: 'loyal' } as PlayerObservation, action)).toBe(action);
   });
-  it('正式路徑（預設）也不帶', () => {
+  it('正式路徑也不帶', () => {
     const agent = new HeuristicAgent(obs.myPlayerId, undefined, undefined, tuning(47));
     agent.onGameStart(buildReplayObservation(built.game, built.seat, { kind: 'team_select', proposal: 0 } as never) as PlayerObservation);
     const a = withSeededRandom('s0', () => agent.act(obs));

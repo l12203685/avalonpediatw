@@ -13,24 +13,13 @@ import { buildReplayObservation, seatId, seatOfId } from './benchmark/replayObse
 import { withSeededRandom } from './benchmark/agreement';
 import { explainSnapshot, replayRule } from './explain';
 import { plainCopyBan, plainTeamFloor } from './explainPlain';
-import { overridesForTable } from './humanProfile';
 import { defaultBot } from '../bots/simulation/aiRead';
-import { answerScenario, buildScenario, observationOf, seatChar, type BuiltScenario, type ScenarioFixture } from './scenarios/scenarioSuite';
+import { answerScenario, observationOf, seatChar } from './scenarios/scenarioSuite';
+import { digits, ids, NAMES, ON_TEAM, randomSpot, renamed, renameId, rng, spot, TABLES, type BuiltScenario } from './scenarios/testSpots';
 import type { AgentAction, PlayerObservation } from './types';
 
 const SLOW = 180_000;
 const FLOOR_KEY = 0.85;
-const TABLES: Record<string, AgentTuning> = {
-  bot: DEFAULT_AGENT_TUNING,
-  human: { ...DEFAULT_AGENT_TUNING, ...overridesForTable('avgHuman') },
-  practice: { ...DEFAULT_AGENT_TUNING, ...overridesForTable('avgHuman', { practice: true }) },
-};
-const NAMES = Object.keys(TABLES);
-
-/** 牌譜寫法 → 問某一家這時候派哪一隊（`roles` = 刺娜德奧派梅）。 */
-const spot = (roles: string, record: string, seat?: string): BuiltScenario => buildScenario({
-  id: 'floor', cls: 'floor', title: '', source: '', roles, record: record.split(',').map((x) => x.trim()), ask: { kind: 'team', ...(seat ? { seat } : {}) }, expect: [],
-} as ScenarioFixture);
 /** 真人牌譜：派西前面挑的隊帶著還分不清的拇指，換掉它不是因為明顯危險（真人桌）。 */
 const PERCIVAL_THUMB = [
   { id: '3-2', roles: '570123', record: '126, 260, 368, 459, 589, ooo, 1269, 2378, 4589, 3589, 5890, ooox, 0>4 o, 1259' },
@@ -38,8 +27,6 @@ const PERCIVAL_THUMB = [
   // 練習房的拆車放寬下限（0.5），兩隊還是差很多（0.27 對 0.44）：不能說「差不多穩」。
   { id: '3-1 拆車', roles: '062517', record: '148, 278, 678 3+, 457, 245, ooo, 2456, 1378, 5780, 2459, 2450, ooox, 0>7 o' },
 ];
-const digits = (seats: readonly number[]): string => [...seats].sort((a, b) => a - b).map(seatChar).join('');
-const ids = (team: string): string[] => [...team].map((c) => seatId(c === '0' ? 10 : Number(c)));
 const sent = (b: BuiltScenario, table: string, over: Partial<AgentTuning> = {}): string => digits(answerScenario(b, { ...TABLES[table], ...over }, '').team!);
 const chance = (b: BuiltScenario, table: string, team: string): number => {
   const obs = observationOf(b);
@@ -175,9 +162,12 @@ describe('梅林照忠臣會派的隊，但不跟到自己看起來明顯比較�
     const b = spot(s.roles, s.record, s.seat);
     const obs = observationOf(b);
     expect(obs.myRole).toBe('merlin');
-    const before = sent(b, s.table, { teamFloor: 0 });
-    const after = sent(b, s.table);
+    // 「跟」那一例：2026-12-24 區間判斷法補完之後，關掉下限忠臣也已經派這一隊，看不出差別；釘在補完之前的位元。
+    const pin: Partial<AgentTuning> = s.follows ? { loyalInterval: 3, percivalFlowLead: 63 } : {};
+    const before = sent(b, s.table, { ...pin, teamFloor: 0 });
+    const after = sent(b, s.table, pin);
     expect(after === before).toBe(!s.follows);
+    expect(sent(b, s.table)).toBe(after);
     expect(chance(b, s.table, after)).toBeGreaterThanOrEqual(0.85 * chance(b, s.table, before) - 1e-9);
   }, SLOW);
 
@@ -218,48 +208,6 @@ describe('開關', () => {
     expect(teamFloor(TABLES.human, obs, vote)).toBe(vote);
   }, SLOW);
 });
-
-/** 固定種子的亂數（只給測試產生局面用）。 */
-const rng = (seed: number) => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-const ON_TEAM = [3, 4, 4, 5, 5];
-const CH = '0123456789';
-
-/** 隨機的合法局面：亂派隊、亂投異常票，任務照身分開（紅可能藏），打到第 3 局以後的某一次提議。 */
-function randomSpot(seed: number, percival: boolean): BuiltScenario | null {
-  const rand = rng(seed);
-  const pick = (from: string, n: number): string => { const left = [...from]; let out = ''; while (out.length < n) out += left.splice(Math.floor(rand() * left.length), 1)[0]; return out; };
-  let roles = pick(CH, 6);
-  const evil = roles.slice(0, 4);
-  const stopRound = 3 + Math.floor(rand() * 3);
-  const rows: string[] = [];
-  let red = 0; let blue = 0; let leader = 1;
-  for (let round = 1; round <= stopRound; round++) {
-    const tries = 1 + Math.floor(rand() * 5);
-    const last = round === stopRound;
-    for (let k = 1; k <= (last ? tries - 1 : tries); k++) {
-      const me = CH[leader % 10];
-      const team = me + pick(CH.replace(me, ''), ON_TEAM[round - 1] - 1);
-      rows.push(k === tries ? team : `${team} ${pick(team, 1)}-`);
-      leader++;
-      if (k !== tries) continue;
-      const fails = [...team].filter((c) => evil.includes(c) && rand() < 0.75).length;
-      rows.push('o'.repeat(team.length - fails) + 'x'.repeat(fails));
-      if (fails >= (round === 4 ? 2 : 1)) red++; else blue++;
-    }
-    if (red >= 3 || blue >= 3) return null;
-  }
-  const seat = CH[leader % 10];
-  if (evil.includes(seat)) return null;
-  // 派西、梅林是誰不影響前面的紀錄（任務只看紅方）：派西的題讓隊長當派西。
-  const rest = [...CH].filter((c) => !evil.includes(c) && c !== seat);
-  roles = evil + (percival ? seat + rest[0] : rest[0] + rest[1]);
-  try { return spot(roles, rows.join(','), seat); } catch { return null; }
-}
-
-/** 換名字：字串順序、名字裡的號碼都和位置無關，位置不變。 */
-const SHUFFLE = [7, 3, 10, 5, 1, 9, 2, 8, 4, 6];
-const renameId = (id: string): string => seatId(SHUFFLE[seatOfId(id) - 1]);
-const renamed = (obs: PlayerObservation): PlayerObservation => JSON.parse(JSON.stringify(obs).replace(/"(P\d+)"/g, (_, id: string) => `"${renameId(id)}"`)) as PlayerObservation;
 
 describe('隨機的合法局面', () => {
   it.each([false, true])('不讓會過的機會變低、不亂帶拇指、每次一樣、不看名字（派西 = %s）', (percival) => {
@@ -392,7 +340,7 @@ describe('同一條路徑、理由對得上', () => {
     const b = spot('290831', '136 2+, 479 2+, 367 2+, 480 2+, 135, ooo, 1356, 1356 7+, 2489 4-, 1359 6+ 3-, 1350, ooox, 0>7 o, 1367, 2367 36-', '3');
     const why = (over: Partial<AgentTuning> = {}) => {
       const obs = observationOf(b);
-      const agent = new HeuristicAgent(seatId(3), undefined, undefined, { ...TABLES.bot, ...over });
+      const agent = new HeuristicAgent(seatId(3), undefined, undefined, { ...TABLES.bot, percivalFlowLead: 63, ...over }); // 新分岔點（位元 64）直接挑到 1356，不用換兩次
       agent.onGameStart(obs);
       const real = withSeededRandom('explain', () => agent.act(obs));
       return { real, r: replayRule(explainSnapshot(obs, agent)!, agent, real)! };

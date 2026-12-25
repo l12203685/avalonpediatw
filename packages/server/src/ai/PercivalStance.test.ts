@@ -349,20 +349,23 @@ describe('理由', () => {
 
   it('不照抄只在最後挑隊時拿掉那一隊：區間怎麼分、選哪個世界和沒有這一條時一樣；改到答案才說', () => {
     // 派西 3（拇指 7、0）：會派的 2367 不是照抄，之前卻因為先拿掉 2378，區間從 1、2、8 家換成 2、4、9 家，改派 2368。
-    // 派西 4（拇指 2、5）：會派的 2480 是 2 家派過的隊，拿掉之後照同一個區間派 1248。
+    // 派西 4（拇指 2、5）：會派的 2480 是 2 家派過的隊，拿掉之後照同一個區間（4 家湖 0 家說好人）派 1480。
+    // 位元 128（預設開）：1480 在選定的世界裡比沒有新分岔點時的 1248 髒，所以整個照沒有新分岔點的讀法派 1248（區間和那一份讀法的一樣）。
     const cases = [
-      ['209637', '128, 245, 358, 249, 245, ooo, 2456 8+, 2378, 2458 1+, 1245 9+, 2450, ooxx, 0>8 o, 2378 1+, 2378 1+', '3', '2367', null],
-      ['156042', '147, 248, 359, 140, 357, ooo, 3567, 3579, 2480, 3579, 3570, ooxx, 0>4 o, 1248, 2480 4-, 3469', '4', '1248', '2480'],
+      ['209637', '128, 245, 358, 249, 245, ooo, 2456 8+, 2378, 2458 1+, 1245 9+, 2450, ooxx, 0>8 o, 2378 1+, 2378 1+', '3', '2367', null, 127, 127],
+      ['209637', '128, 245, 358, 249, 245, ooo, 2456 8+, 2378, 2458 1+, 1245 9+, 2450, ooxx, 0>8 o, 2378 1+, 2378 1+', '3', '2367', null, 255, 255],
+      ['156042', '147, 248, 359, 140, 357, ooo, 3567, 3579, 2480, 3579, 3570, ooxx, 0>4 o, 1248, 2480 4-, 3469', '4', '1480', '2480', 127, 127],
+      ['156042', '147, 248, 359, 140, 357, ooo, 3567, 3579, 2480, 3579, 3570, ooxx, 0>4 o, 1248, 2480 4-, 3469', '4', '1248', '2480', 255, 63],
     ] as const;
     const read = (o: PlayerObservation, p: NonNullable<ReturnType<typeof percivalFlowPick>>): unknown => {
       const g = p.interval!.views[p.committed!]!.primary!.group;
       return [p.committed, digits(o, g.members), g.k];
     };
-    for (const [roles, rec, seat, team, copy] of cases) {
+    for (const [roles, rec, seat, team, copy, lead, reading] of cases) {
       const o = spot(roles, rec, seat);
       for (const n of ['human', 'practice']) {
-        const t = told(o, TABLES[n]);
-        const free = percivalFlowPick(tuningOf(TABLES[n]), o, { copies: true })!;
+        const t = told(o, { ...TABLES[n], percivalFlowLead: lead });
+        const free = percivalFlowPick(tuningOf({ ...TABLES[n], percivalFlowLead: reading }), o, { copies: true })!;
         expect(t.team, `${n} ${seat}`).toBe(team);
         expect(read(o, t.p), `${n} ${seat}`).toEqual(read(o, free));
         expect(t.p.copied && digits(o, t.p.copied.team), `${n} ${seat}`).toBe(copy);

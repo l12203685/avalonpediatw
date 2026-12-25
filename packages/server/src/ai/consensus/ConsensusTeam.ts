@@ -37,7 +37,7 @@ import { camp, failsRequired, isExactCopy93, key, knownReds, prevProposal93, pub
 import { ironOk97 } from '../Round97';
 import { buildCertainty } from '../belief/Certainty';
 import { observerLakeBreach } from '../ObserverRules';
-import { provenReds } from '../ProvenRed';
+import { hardTeamRules } from '../IronGate';
 import { teamsWithMe97 } from '../info/core97';
 import { hash01 } from '../Realism91';
 import { tailFirstApplies } from '../TailFirstVote';
@@ -162,15 +162,13 @@ function pickBy(obs: PlayerObservation, cands: readonly string[][], score: (t: r
 }
 
 /**
- * 硬不變量（換隊時不能弄壞）：INV-PR1（不放湖＋任務證明的紅）、INV-K1（不派嚴格被支配的隊：派了 a、沒派 a 湖說好的 b）、
- * 不派一定有紅的隊。
- * 引擎原本的守門 `allowed` 不一定含這兩條，這裡自己再擋一次。
+ * 換上的隊要守的硬規則（`IronGate.hardTeamRules`，每一步共用同一份），再加上不派一定有紅的隊。引擎原本的守門 `allowed` 不一定都含，這裡自己再擋一次。
  */
 function hardOk(obs: PlayerObservation): Allowed {
-  const proven = new Set(provenReds(obs));
+  const hard = hardTeamRules(obs);
   const view = buildCertainty(obs);
   // 另外不派「一定有紅」的隊（L1 下每個世界都至少一紅；鐵邏輯模組的 R-CERT）
-  return (team) => !team.some((id) => proven.has(id)) && view.strictlyDominated(team) === null && (view.l1Empty || view.minReds(team, 'L1') === 0);
+  return (team) => hard(team) && (view.l1Empty || view.minReds(team, 'L1') === 0);
 }
 
 /**
@@ -244,12 +242,11 @@ export function consensusTeamRB(tuning: Readonly<AgentTuning>, obs: PlayerObserv
       const own: Post | null = ow.worlds.length > 0 ? { worlds: ow.worlds, wts: ow.wts, bitOf: ow.bitOf } : null;
       const seen = new Set(obs.knownEvils ?? []);
       const clean = (t: readonly string[]): number => (t.some((id) => seen.has(id)) || !own ? 0 : 1 - dirtyIn(own, t, need));
-      // 五格是公開的讀法，梅林知道的比較多（`ironRuler` 位元 2）：失敗就輸掉或丟掉領先的局，不換成他自己看明顯比較不會過的隊；原本的隊確定會過時，
-      // 換上的也要確定會過。注定被否決的提議不出任務，照舊。
+      // 五格是公開的讀法，梅林知道的比較多（`ironRuler` 位元 2）：失敗就輸掉或丟掉領先的局，不換成他自己看明顯比較不會過的隊。
+      // 注定被否決的提議不出任務，照舊。證明一定會過的隊由 `keepProvenTeam` 保住。
       if (!fits && own && ((tuning.ironRuler ?? 0) & 2) !== 0 && failureCosts(obs) && !merlinBaseDoomed(obs)) {
         const pass = (t: readonly string[]): number => 1 - dirtyIn(own, t, need);
-        const mine = pass(action.teamIds);
-        const floor = mine >= 1 - 1e-9 ? 1 - 1e-9 : mine - SAME_CLEAN;
+        const floor = pass(action.teamIds) - SAME_CLEAN;
         pool = pool.filter((t) => pass(t) >= floor);
         if (pool.length === 0) return action;
       }
