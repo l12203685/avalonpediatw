@@ -54,6 +54,7 @@ import { respondOutText, respondPool, respondPools, type RespondOut } from './Re
 import { AVALON_CONFIG } from '@avalon/shared';
 import type { AgentTuning } from './AgentTuning';
 import type { AgentAction, PlayerObservation } from './types';
+import { keepsSucceeded, succeededCore } from './LoyalInterval';
 import { bayesOptionsOf, bayesWorlds, flowReadFired } from './belief/BayesBelief';
 import { buildCertainty } from './belief/Certainty';
 import { provenRedBar } from './ProvenRed';
@@ -114,6 +115,8 @@ export const PERCIVAL_FLOW_ROBUST = 16;
  * 那個世界沒有可以分的群組時照舊。
  */
 export const PERCIVAL_FLOW_INTERVAL = 32;
+/** 64 = 區間判斷法的新分岔點和「兩條路差不多時只挑兩條路自己的隊」（#678；和忠臣 `loyalInterval` 位元 4、16、64 同一套，`docs/ai/LOYAL_VIEW.md` §23）。要 32 開著。 */
+export const PERCIVAL_FLOW_BRANCHES = 64;
 /**
  * C7（Edward 2026-12-15：「極化的決策又是正確的，要嘛剛好賭對，要嘛你就是能力者……所以才會說盡可能平滑、容錯率高
  * （假設錯誤或過程錯誤但結果可能還是對的）」）：選定的世界裡分數差在這個比例以內的隊，選「最壞的那個子假設裡也最乾淨」的隊
@@ -743,12 +746,28 @@ function overlapOf(commonGood: number, size: number): number {
 function validSlot(x: number | undefined): boolean { return typeof x === 'number' && Number.isFinite(x) && x >= 0; }
 function validLean(x: number | undefined): boolean { return typeof x === 'number' && Number.isFinite(x) && x >= 1; }
 
-/** 兩個世界的讀法與每一隊的分數（不檢查閘門以外的條件）；沒有可以派的隊、或兩個世界都沒有質量時 null。 */
+/**
+ * 兩個世界的讀法與每一隊的分數（不檢查閘門以外的條件）；沒有可以派的隊、或兩個世界都沒有質量時 null。
+ * 新分岔點（位元 64）不拆剛成功的隊（或加上自己；站長 11/03，和忠臣同一條）：沒有它時會整隊留著的，照沒有它的那一次挑。
+ */
 export function percivalFlowPick(
   tuning: Readonly<Partial<AgentTuning>>,
   obs: PlayerObservation,
   /** `copies` = 不套「不照抄拇指派過的隊」（比對用）。`respond` = false：不看回應上家（`respondLead`）。 */
   opts: { loyalView?: boolean; params?: PercivalFlowParams; copies?: boolean; respond?: boolean } = {},
+): PercivalFlowPick | null {
+  const p = flowPickAnswered(tuning, obs, opts);
+  const bits = Math.round(tuning.percivalFlowLead ?? 0);
+  if (!p || (bits & PERCIVAL_FLOW_BRANCHES) === 0 || succeededCore(tuning, obs) === null || keepsSucceeded(tuning, obs, p.team)) return p;
+  const before = flowPickAnswered({ ...tuning, percivalFlowLead: bits & ~PERCIVAL_FLOW_BRANCHES }, obs, opts);
+  return before && keepsSucceeded(tuning, obs, before.team) ? before : p;
+}
+
+/** 照讀法挑，再看回應得了上家沒有（`respondLead`）。 */
+function flowPickAnswered(
+  tuning: Readonly<Partial<AgentTuning>>,
+  obs: PlayerObservation,
+  opts: { loyalView?: boolean; params?: PercivalFlowParams; copies?: boolean; respond?: boolean },
 ): PercivalFlowPick | null {
   const p = flowPickFresh(tuning, obs, opts);
   if (!p || opts.respond === false || !respondPools(tuning, obs)) return p;
@@ -1246,9 +1265,10 @@ function flowPickOnce(
     const hard = bo.loyalFlow && (bo.loyalFlow.phases & LOYAL_FLOW_RED_OPPOSE) !== 0
       ? bayesWorlds(obs, { ...bo, loyalFlow: { ...bo.loyalFlow, phases: bo.loyalFlow.phases & ~LOYAL_FLOW_RED_OPPOSE } }) : null;
     const within = hard && hard.worlds.length === post.worlds.length && hard.worlds.every((w, i) => w === post.worlds[i]) ? hard.wts : undefined;
+    const newer = (flowBits & PERCIVAL_FLOW_BRANCHES) !== 0;
     for (const k of [0, 1] as const) {
       const mor = k === 0 ? B : A;
-      ivViews[k] = intervalView(post, obs, { teams: finite.filter((s) => !s.team.includes(mor)).map((s) => s.team), need, filter: (w) => inWorldK(w, k), within });
+      ivViews[k] = intervalView(post, obs, { teams: finite.filter((s) => !s.team.includes(mor)).map((s) => s.team), need, filter: (w) => inWorldK(w, k), within, ...(newer ? { branches: { anchors: true, sources: true } } : {}) });
     }
     const v = ivViews[committed!];
     // S7 照實說：同一份讀法、但每個動作只算一次（位元 32）時，多壞那條路的份量（只給白話用；挑隊照 `post`）。
@@ -1271,7 +1291,7 @@ function flowPickOnce(
         return { team: s.team, byPath: [c[0] * f, c[1] * f] as [number, number], s };
       });
       const support = (flowBits & PERCIVAL_FLOW_EXPLAIN) !== 0 ? (team: readonly string[]): number => percivalPublicSupportScore(obs, team, [morC]) : undefined;
-      ivRes = intervalPick(v, cands, (a, b) => better(a.s, b.s), { support, safe: v.safe });
+      ivRes = intervalPick(v, cands, (a, b) => better(a.s, b.s), { support, safe: v.safe, ownTeams: (flowBits & PERCIVAL_FLOW_BRANCHES) !== 0 });
       if (ivRes) {
         const pathIdx = ivRes.side === 'low' ? 0 : 1;
         // 挑隊的分數 = 走的那條路上的分數（乾淨 × 派梅林的代價 × vouch／湖）。

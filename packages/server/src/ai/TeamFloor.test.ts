@@ -175,9 +175,12 @@ describe('梅林照忠臣會派的隊，但不跟到自己看起來明顯比較�
     const b = spot(s.roles, s.record, s.seat);
     const obs = observationOf(b);
     expect(obs.myRole).toBe('merlin');
-    const before = sent(b, s.table, { teamFloor: 0 });
-    const after = sent(b, s.table);
+    // 「跟」那一例：2026-12-24 區間判斷法補完之後，關掉下限忠臣也已經派這一隊，看不出差別；釘在補完之前的位元。
+    const pin: Partial<AgentTuning> = s.follows ? { loyalInterval: 3, percivalFlowLead: 63 } : {};
+    const before = sent(b, s.table, { ...pin, teamFloor: 0 });
+    const after = sent(b, s.table, pin);
     expect(after === before).toBe(!s.follows);
+    expect(sent(b, s.table)).toBe(after);
     expect(chance(b, s.table, after)).toBeGreaterThanOrEqual(0.85 * chance(b, s.table, before) - 1e-9);
   }, SLOW);
 
@@ -392,7 +395,7 @@ describe('同一條路徑、理由對得上', () => {
     const b = spot('290831', '136 2+, 479 2+, 367 2+, 480 2+, 135, ooo, 1356, 1356 7+, 2489 4-, 1359 6+ 3-, 1350, ooox, 0>7 o, 1367, 2367 36-', '3');
     const why = (over: Partial<AgentTuning> = {}) => {
       const obs = observationOf(b);
-      const agent = new HeuristicAgent(seatId(3), undefined, undefined, { ...TABLES.bot, ...over });
+      const agent = new HeuristicAgent(seatId(3), undefined, undefined, { ...TABLES.bot, percivalFlowLead: 63, ...over }); // 新分岔點（位元 64）直接挑到 1356，不用換兩次
       agent.onGameStart(obs);
       const real = withSeededRandom('explain', () => agent.act(obs));
       return { real, r: replayRule(explainSnapshot(obs, agent)!, agent, real)! };

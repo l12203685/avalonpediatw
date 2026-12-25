@@ -39,7 +39,7 @@ import { redR1TeamPlanDraws, replayBothDraws, visibleTeammatesOn } from './RedR1
 import { percivalNoThumbsR1Active, percivalR1ThumbException } from './PercivalThumbs';
 import { percivalR1LeadApplies, percivalR1TeamLegal } from './PercivalR1Lead';
 import { percivalFlowLeadRoute, percivalFlowLeadTeam, percivalFlowPick, percivalFlowPlain, percivalThumbSeatCheck, percivalThumbSeatPlain } from './PercivalFlowLead';
-import { loyalIntervalPick, loyalIntervalPlain, loyalIntervalTeam, loyalIntervalVote, loyalIntervalVotePlain, loyalIntervalVoteRead } from './LoyalInterval';
+import { loyalIntervalSwap, loyalIntervalSwapPlain, loyalIntervalTeam, loyalIntervalVote, loyalIntervalVotePlain, loyalIntervalVoteRead } from './LoyalInterval';
 import { MERLIN_LV_ABILITY_TRACE, MERLIN_LV_TRACE, merlinLoyalViewPlain } from './MerlinLoyalView';
 import { MERLIN_BASE_TRACE, merlinLoyalBasePlain } from './MerlinLoyalBase';
 import { r12MixFirst94 } from './Round94';
@@ -352,7 +352,7 @@ export function explainSnapshot(obs: PlayerObservation, agent?: AvalonAgent): Pl
   }
   shareOwnViewOffsets(obs, snap);
   const made = decisionOf(obs, agent);
-  if (made) decisions.set(snap, made);
+  if (made) decisions.set(snap, { ...made, obs: undefined }); // 原本那一份的紀錄會跟著房間變長：複本照自己（抽樣已經接過來）
   const lake = agent instanceof HeuristicAgent && agent.lastLake?.obs === obs ? agent.lastLake : null;
   if (lake) lakes.set(snap, { target: lake.target && { ...lake.target }, claim: lake.claim && { ...lake.claim }, knight: hasResidualLayer(agent) });
   return snap;
@@ -370,7 +370,7 @@ function keptLakeRule(obs: PlayerObservation, targetId: string): LakeRule | null
 }
 
 /** 一個決定當時真的走的前向推理（動作和軌跡在 `forward.last`）和所有層之後的動作（最後一步的鐵邏輯閘門之前，見 `ironFinal`）。 */
-interface MadeDecision { agent: HeuristicAgent; forward: ForwardAgent; action: AgentAction }
+interface MadeDecision { agent: HeuristicAgent; forward: ForwardAgent; action: AgentAction; /** 那個決定讀的那一份觀察（複本沒有）。 */ obs?: PlayerObservation }
 const decisions = new WeakMap<PlayerObservation, MadeDecision>();
 
 /** `agent` 在 `obs`（或它的複本，`explainSnapshot`）上做的那個決定；它上一個決定不是這一手、或沒有留下來 = null（呼叫端重算）。 */
@@ -381,7 +381,7 @@ function decisionOf(obs: PlayerObservation, agent: AvalonAgent | undefined): Mad
   if (kept) return kept.agent === agent ? kept : null;
   // 同一手的複本才認；換成別的角色去想的那種觀察（梅林用忠臣視角）也連得到原本那一手，不算。
   const last = agent.lastForward;
-  return last?.forward.last && last.obs.myRole === obs.myRole && [last.obs, ...ownViewParents(last.obs)].includes(obs) ? { agent, forward: last.forward, action: last.action } : null;
+  return last?.forward.last && last.obs.myRole === obs.myRole && [last.obs, ...ownViewParents(last.obs)].includes(obs) ? { agent, forward: last.forward, action: last.action, obs: last.obs } : null;
 }
 
 interface ReplayResult {
@@ -566,7 +566,7 @@ export function replayRule(
   // The engine's own action, kept so a mismatch can say what the engine would have done (explainPlain.plainMismatch).
   const seen: { engine?: AgentAction; path?: string; summary?: string } = {};
   const made = decisionOf(obs, agent);
-  const { out: res, draws } = countDraws(() => replayPath(obs, agent, real, (a, p, s) => { seen.engine = a; seen.path = p; seen.summary = s; }, made?.forward));
+  const { out: res, draws } = countDraws(() => replayPath(made?.obs ?? obs, agent, real, (a, p, s) => { seen.engine = a; seen.path = p; seen.summary = s; }, made?.forward));
   if (!res) return res;
   // 最後送出的不是引擎的決定（模仿層換掉）：引擎本來的動作是它最後的決定；其他時候是前向推理的動作（之後的層又換過時，那就是「原本」）。
   const final = made ? ironFinal(obs, made.action) : null;
@@ -722,9 +722,10 @@ function replayPath(
       const iv = loyalIntervalTeam(shadow.tuning, obs, action, { record: false });
       if (iv !== action) {
         const final = ironFinal(obs, iv);
-        const p = loyalIntervalPick(shadow.tuning, obs, action.teamIds);
-        const rule = '忠臣照區間判斷挑隊（loyalInterval）：錨點 → 兩條路 → 守住不變量 → 比較重的那條路';
-        if (sameAction(final, iv)) return { rule, mismatch: !sameAction(iv, real), derived: p !== null, plain: p ? loyalIntervalPlain(obs, p) : '忠臣照區間判斷挑隊' };
+        const s = loyalIntervalSwap(shadow.tuning, obs, action.teamIds);
+        const rule = s?.why === 'four' ? '忠臣送出前檢查四個壞人在哪裡（loyalInterval）：最說得通的幾組四壞裡，要有一組整隊全好'
+          : '忠臣照區間判斷挑隊（loyalInterval）：錨點 → 兩條路 → 守住不變量 → 比較重的那條路';
+        if (sameAction(final, iv)) return { rule, mismatch: !sameAction(iv, real), derived: s !== null, plain: s ? loyalIntervalSwapPlain(obs, s) : '忠臣照區間判斷挑隊' };
         return { rule: `${rule}；鐵邏輯檢查再換：${ironExplain(obs, final)}`, mismatch: !sameAction(final, real), plain: ironPlain(obs, final) };
       }
     }

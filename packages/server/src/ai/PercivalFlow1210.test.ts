@@ -147,8 +147,8 @@ describe('switches', () => {
   it('on in the default (Edward「當然是全套用」), off in the legacy table, flags and env', () => {
     expect(DEFAULT_AGENT_TUNING.flowRead1210).toBe(1);
     expect(DEFAULT_AGENT_TUNING.percivalMerlinInfo).toBe(1);
-    // 2026-12-16 第七輪：1 ＋ 先選一個世界 2 ＋ 可派性 4 ＋ 公開資訊說得通 8 ＋ 容錯 16 ＋ 區間判斷法 32。
-    expect(DEFAULT_AGENT_TUNING.percivalFlowLead).toBe(63);
+    // 2026-12-16 第七輪：1 ＋ 先選一個世界 2 ＋ 可派性 4 ＋ 公開資訊說得通 8 ＋ 容錯 16 ＋ 區間判斷法 32；2026-12-24 ＋ 新分岔點 64。
+    expect(DEFAULT_AGENT_TUNING.percivalFlowLead).toBe(127);
     expect(LEGACY_AGENT_TUNING.flowRead1210).toBe(0);
     expect(LEGACY_AGENT_TUNING.percivalMerlinInfo).toBe(0);
     expect(LEGACY_AGENT_TUNING.percivalFlowLead).toBe(0);
@@ -156,15 +156,15 @@ describe('switches', () => {
     expect(parseTuningFlag('flowRead1210=3')).toEqual({ flowRead1210: 3 });
     expect(() => parseTuningFlag('flowRead1210=4')).toThrow();
     expect(parseTuningFlag('percivalMerlinInfo=0')).toEqual({ percivalMerlinInfo: 0 });
-    expect(parseTuningFlag('percivalFlowLead')).toEqual({ percivalFlowLead: 63 });
+    expect(parseTuningFlag('percivalFlowLead')).toEqual({ percivalFlowLead: 127 });
     expect(parseTuningFlag('percivalFlowLead=1')).toEqual({ percivalFlowLead: 1 });
     expect(parseTuningFlag('percivalFlowLead=7')).toEqual({ percivalFlowLead: 7 });
     expect(parseTuningFlag('percivalFlowLead=63')).toEqual({ percivalFlowLead: 63 });
-    expect(() => parseTuningFlag('percivalFlowLead=64')).toThrow();
+    expect(() => parseTuningFlag('percivalFlowLead=128')).toThrow();
     expect(() => parseTuningFlag('percivalFlowLead=1.5')).toThrow();
     expect(AGENT_TUNING_ENV.flowRead1210).toBe('AVALON_TUNING_FLOW_READ_1210');
     const d = describeAgentTuning(DEFAULT_AGENT_TUNING);
-    for (const k of ['flowRead1210=1', 'percivalMerlinInfo=1', 'percivalFlowLead=63']) expect(d).toContain(k);
+    for (const k of ['flowRead1210=1', 'percivalMerlinInfo=1', 'percivalFlowLead=127']) expect(d).toContain(k);
   });
 
   it('bayesOptionsOf: the option follows the switches; the recursive reader level 0 never reads it', () => {
