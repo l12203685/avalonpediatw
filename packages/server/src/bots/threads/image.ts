@@ -804,7 +804,7 @@ function gridRow(r: SheetRow, y: number, rh: number): string {
     parts.push(text(GX0 + LEAD_W / 2, mid, '任務', { size: fs - 4, fill: '#fef08a', anchor: 'middle', weight: true }));
     const dots = [...r.mission].map((c) => (c === 'x' ? { t: '●', fill: '#ef4444' } : { t: '●', fill: '#3b82f6' }));
     const verdict = r.failed ? `失敗（${r.failCount} 張）` : r.failCount ? `成功（${r.failCount} 張失敗）` : '成功';
-    parts.push(segs(seatX(1) + SEAT_W * 5, mid, [{ t: `第 ${r.round} 輪任務 `, fill: '#fef9c3', weight: true }, ...dots, { t: ` ${verdict}`, fill: r.failed ? '#fca5a5' : '#93c5fd', weight: true }], fs - 2, 'middle'));
+    parts.push(segs(seatX(1) + SEAT_W * 5, mid, [{ t: `第 ${r.round} 局任務 `, fill: '#fef9c3', weight: true }, ...dots, { t: ` ${verdict}`, fill: r.failed ? '#fca5a5' : '#93c5fd', weight: true }], fs - 2, 'middle'));
     parts.push(rect(RES_X + 6, y + 4, RES_W - 12, rh - 8, r.failed ? '#dc2626' : '#2563eb', ' rx="6"'));
     parts.push(text(RES_X + RES_W / 2, mid, r.mission, { size: fs - 2, fill: '#ffffff', anchor: 'middle', weight: true }));
     parts.push(text(TEXT_X + 12, mid, r.mission, { size: fs, fill: r.failed ? '#fca5a5' : '#93c5fd', weight: true }));

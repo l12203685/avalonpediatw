@@ -303,11 +303,11 @@ export function mistakeTags(post: RecordPost): string[] {
   return RECORD_MISTAKE_TAGS.map((m) => m.tag).filter((t) => own.has(t));
 }
 
-/** 滑鼠提示：每次發生的輪次與座位（「第 2 輪：5、6、7、0 家」）。 */
+/** 滑鼠提示：每次發生的輪次與座位（「第 2 局：5、6、7、0 家」）。 */
 export function mistakeDetails(post: RecordPost, tag: string): string[] {
   return (post.mistakes ?? [])
     .filter((m) => m[0] === tag && m[1] > 0)
-    .map(([, round, seats]) => `第 ${round} 輪${seats ? `：${[...seats].join('、')} 家` : ''}`);
+    .map(([, round, seats]) => `第 ${round} 局${seats ? `：${[...seats].join('、')} 家` : ''}`);
 }
 
 /** 貼文的陣容強度 → 共用判斷用的形狀（沒評分 = null）。 */
@@ -621,7 +621,7 @@ export function seatLabel(game: RecordGame, seat: string, prefs: RecordDisplayPr
 export function resultSentence(game: RecordGame, prefs: RecordDisplayPrefs): string {
   if (game.outcome === '') {
     const done = game.rounds.filter((r) => r.mission).length;
-    return `模擬：${done ? `打完 ${done} 輪任務` : '還沒出任務'}，還沒分出勝負`;
+    return `模擬：${done ? `打完 ${done} 局任務` : '還沒出任務'}，還沒分出勝負`;
   }
   if (game.outcome === '三紅') return '紅方拿下三次任務';
   if (!game.assassination) {

@@ -43,9 +43,9 @@ export default function BoardLoginPrompt({ testId = 'board-login' }: { testId?: 
   );
 }
 
-/** 伺服器開了留言板沒（MESSAGE_BOARD=on）；還在問、問不到 → false（照舊不用登入）。 */
+/** 伺服器開了留言板沒（預設開）；還在問、問不到 → true，伺服器明講關了才是 false。 */
 export function useBoardEnabled(): boolean {
-  const [board, setBoard] = useState(false);
+  const [board, setBoard] = useState(true);
   useEffect(() => {
     let cancelled = false;
     void fetchBoardEnabled().then((b) => { if (!cancelled) setBoard(b); });

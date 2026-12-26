@@ -8,7 +8,7 @@ import { FilterChip, SeatChip as ReviewSeatChip } from '../ReviewChips';
 import { seatText } from '../../utils/seatDisplay';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ChevronDown, ChevronUp, Link2, Loader2, MessageSquare, RotateCcw } from 'lucide-react';
+import { ChevronDown, ChevronUp, Link2, Loader2, MessageSquare } from 'lucide-react';
 import '../../i18n/practice';
 import { PRACTICE_NS } from '../../i18n/practice';
 import { usePracticeStore } from '../../store/practiceStore';
@@ -27,6 +27,8 @@ import {
   type PracticeTraceEntry,
   type PracticeTracePayload,
 } from '../../services/practice';
+import { actionErrorText, loadErrorText } from '../../utils/loadError';
+import { LoadError } from '../LoadState';
 
 interface Props {
   roomId: string;
@@ -63,7 +65,7 @@ export default function PracticeReviewPanel({ roomId, currentPlayerId, room }: P
     setLoadError(null);
     fetchPracticeTrace(roomId)
       .then((payload) => setTrace(payload))
-      .catch((err: unknown) => setLoadError(err instanceof Error ? err.message : String(err)));
+      .catch((err: unknown) => setLoadError(loadErrorText(err)));
   };
 
   // The trace is pushed at game end; pull it if the push was missed.
@@ -82,12 +84,7 @@ export default function PracticeReviewPanel({ roomId, currentPlayerId, room }: P
         )}
         <div className="flex flex-col items-center justify-center gap-3 py-10 text-sm text-zinc-300">
           {loadError ? (
-            <>
-              <p className="text-rose-300">{t('loadFailed', { error: loadError })}</p>
-              <button type="button" onClick={load} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-zinc-600 hover:bg-zinc-800">
-                <RotateCcw size={14} /> {t('retry')}
-              </button>
-            </>
+            <LoadError message={loadError} onRetry={load} className="" />
           ) : (
             <p className="inline-flex items-center gap-2"><Loader2 size={16} className="animate-spin" />{t('loading')}</p>
           )}
@@ -284,7 +281,7 @@ function ReviewBody({ trace, room, currentPlayerId, hideHistoryNote, botSeat, se
 
       {sections.map((section) => (
         <section key={section.key} className="space-y-2">
-          <h3 className="sticky top-0 z-10 bg-black/90 py-1 text-sm font-bold text-amber-200 border-b border-zinc-800">{section.title}</h3>
+          <h3 className="sticky top-nav z-10 bg-black/90 py-1 text-sm font-bold text-amber-200 border-b border-zinc-800">{section.title}</h3>
           {section.blocks.map((block) => {
             const blockKey = `${section.key}-${block.key}`;
             const collapsed = block.isVotes && botSeat === null && !openVotes[blockKey];
@@ -387,7 +384,7 @@ function EntryCard({ entry, trace, seat }: {
       markFlagged(trace.roomId, entry.id, res.flagsLeft);
       return { ok: true, text: t('flagOk') };
     } catch (err) {
-      return { ok: false, text: t('flagFailed', { error: err instanceof Error ? err.message : String(err) }) };
+      return { ok: false, text: t('flagFailed', { error: actionErrorText(err) }) };
     }
   };
 

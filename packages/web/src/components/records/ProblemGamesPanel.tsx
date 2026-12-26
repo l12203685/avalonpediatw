@@ -1,6 +1,6 @@
 import { RecordTextBlock } from './RecordTextLine';
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronDown, ChevronRight, RotateCw } from 'lucide-react';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 import SuggestBox from '../console/SuggestBox';
 import { openRecords } from './recordsLink';
 import {
@@ -23,6 +23,8 @@ import {
   type ProblemSource,
   type PublicProblemGames,
 } from '../../services/siteConsole';
+import { loadErrorText } from '../../utils/loadError';
+import { LoadError } from '../LoadState';
 
 /**
  * 牌譜紀錄的「有問題的局」（站長 2026-12-02：「有問題的局也可以直接跟牌譜記錄合在一起 修正按鈕那些也一起放過去
@@ -223,7 +225,7 @@ export default function ProblemGamesPanel({ postIds }: { postIds: Set<string> })
   useEffect(() => { fetchDecisionIssues().then(setIssues).catch(() => setIssues([])); }, []);
 
   const fetchData = (force: boolean): void => {
-    fetchPublicProblemGames(force).then((d) => { setError(null); setData(d); }).catch((e: unknown) => setError(e instanceof Error ? e.message : '讀不到問題牌譜'));
+    fetchPublicProblemGames(force).then((d) => { setError(null); setData(d); }).catch((e: unknown) => setError(loadErrorText(e)));
   };
   const load = (force: boolean): void => { setError(null); fetchData(force); };
   useEffect(() => { fetchData(false); }, []);
@@ -239,12 +241,7 @@ export default function ProblemGamesPanel({ postIds }: { postIds: Set<string> })
   const chip = (on: boolean): string => `rounded-md px-2.5 py-1 text-xs font-semibold ${on ? 'bg-amber-400 text-black' : 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700'}`;
 
   if (error) {
-    return (
-      <div className="space-y-2 rounded-lg border border-zinc-800 bg-zinc-900/80 p-4 text-sm text-zinc-300">
-        <p>{error}</p>
-        <button type="button" onClick={() => load(true)} className="inline-flex items-center gap-1 text-amber-300 underline"><RotateCw size={12} />再試一次</button>
-      </div>
-    );
+    return <LoadError message={error} onRetry={() => load(true)} className="rounded-lg border border-zinc-800 bg-zinc-900/80 p-4" align="start" />;
   }
   if (!data) return <p className="py-6 text-center text-sm text-zinc-400">正在讀取有問題的局…</p>;
 

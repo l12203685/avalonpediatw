@@ -428,7 +428,7 @@ export async function startMyKnightSelfBatch(uid: string, deps: MyKnightSelfDeps
   const el = eligibility(uid, deps);
   if (!el.ok || !el.knight) return { ok: false, code: el.code ?? 'no_knight', error: el.reason ?? '要先訓練你的 AI騎士' };
   if (hasBatchJob(uid)) return { ok: false, code: 'running', error: '你的 AI 已經在打（或排隊中），打完再按' };
-  if (branchJobsOf(uid).length > 0 || branchReserved.some((r) => r.uid === uid)) return { ok: false, code: 'running', error: '你改的 if 世界線還在打，打完、看完再按' };
+  if (branchJobsOf(uid).length > 0 || branchReserved.some((r) => r.uid === uid)) return { ok: false, code: 'running', error: '你改出來的分支還在打，打完、看完再按' };
   const history = historyOf(deps);
   if (!history) return { ok: false, code: 'unavailable', error: '這台伺服器目前存不了練習局紀錄' };
   const ownerKey = history.ownerKeyOf(uid);
@@ -916,15 +916,15 @@ export async function markMyKnightSelfViewed(
   deps: MyKnightSelfDeps = {},
 ): Promise<MyKnightViewedResult> {
   const branch = parseBranch(body.branch);
-  if (branch === null) return { ok: false, code: 'invalid', error: '找不到這條世界線' };
+  if (branch === null) return { ok: false, code: 'invalid', error: '找不到這條分支' };
   const history = historyOf(deps);
   if (!history) return { ok: false, code: 'unavailable', error: '這台伺服器目前存不了練習局紀錄' };
   const rec = await getMyKnightSelfGame(uid, gameId, deps);
   if (!rec?.myKnight) return { ok: false, code: 'not_found', error: '找不到這一局' };
   if (branch > 0) {
     const br = rec.myKnight.branches?.find((b) => b.id === branch);
-    if (!br) return { ok: false, code: 'invalid', error: '找不到這條世界線' };
-    if (!br.line.winner) return { ok: false, code: 'invalid', error: '這條世界線還沒打完' };
+    if (!br) return { ok: false, code: 'invalid', error: '找不到這條分支' };
+    if (!br.line.winner) return { ok: false, code: 'invalid', error: '這條分支還沒打完' };
   }
   const now = (deps.now ?? Date.now)();
   let viewedAt = now;

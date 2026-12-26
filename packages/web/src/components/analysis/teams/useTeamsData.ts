@@ -2,12 +2,12 @@ import { useEffect, useState } from 'react';
 import {
   fetchAnalysisCaptain,
   fetchAnalysisRounds,
-  getErrorMessage,
   isAnalysisNotGenerated,
   type CaptainAnalysisData,
   type RoundsAnalysisData,
 } from '../../../services/api';
 import { filterScopedLoader, type FilterScopedLoader } from '../../../stats/filterScopedLoader';
+import { loadErrorText } from '../../../utils/loadError';
 
 /**
  * 派隊分頁的資料 (2026-10-14 Edward：派隊「分析很好但太散」→ 依主題拆成小分頁)。
@@ -43,7 +43,7 @@ function useResource<T>(loader: Loader<T>): TeamsResource<T> {
       })
       .catch(err => {
         if (!cancelled) {
-          setState({ data: null, loading: false, error: getErrorMessage(err), notGenerated: isAnalysisNotGenerated(err) });
+          setState({ data: null, loading: false, error: loadErrorText(err), notGenerated: isAnalysisNotGenerated(err) });
         }
       });
     return (): void => { cancelled = true; };

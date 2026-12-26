@@ -80,11 +80,18 @@ export { NO_OAUTH_PROVIDERS } from '../utils/loginProviders';
 
 let providersRequest: Promise<LoginProviders> | null = null;
 
-/** GET /auth/providers once per page load; on any failure every OAuth button stays hidden (retried next call). */
+/**
+ * GET /auth/providers once per page load. Only an OK response is remembered: any failure (network, or the 502 the
+ * proxy returns while the free server wakes up) resolves to the NO_OAUTH_PROVIDERS object itself — every OAuth
+ * button stays hidden for now — and the next call asks again (useLoginProviders does so a few times).
+ */
 export function fetchLoginProviders(): Promise<LoginProviders> {
   if (!providersRequest) {
     providersRequest = fetch(`${SERVER_URL}/auth/providers`)
-      .then(async (res) => (res.ok ? parseLoginProviders(await res.json(), hasFirebaseConfig) : NO_OAUTH_PROVIDERS))
+      .then(async (res) => {
+        if (!res.ok) throw new Error(`auth/providers ${res.status}`);
+        return parseLoginProviders(await res.json(), hasFirebaseConfig);
+      })
       .catch(() => {
         providersRequest = null;
         return NO_OAUTH_PROVIDERS;
@@ -317,7 +324,7 @@ export function extractOAuthTokenFromUrl():
   if (!token) return null;
   // 清除 URL 參數，避免 token 留在瀏覽器記錄
   const cleanUrl = window.location.pathname + window.location.hash;
-  window.history.replaceState({}, '', cleanUrl);
+  window.history.replaceState(window.history.state, '', cleanUrl);
   return { token: decodeURIComponent(token), provider, linkMerged };
 }
 
@@ -371,7 +378,7 @@ export function extractOAuthErrorFromUrl(): string | null {
   const provider = params.get('provider');
   if (!error) return null;
   const cleanUrl = window.location.pathname + window.location.hash;
-  window.history.replaceState({}, '', cleanUrl);
+  window.history.replaceState(window.history.state, '', cleanUrl);
   const providerLabel = provider === 'discord' ? 'Discord'
                       : provider === 'line'    ? 'LINE'
                       : provider === 'google'  ? 'Google'
@@ -467,11 +474,21 @@ export function onAuthStateChange(
   }
 
   let unsubscribe = () => {};
+  let stopped = false;
   getFirebaseAuth().then(async (auth) => {
     const { onAuthStateChanged } = await import('firebase/auth');
+    if (stopped) return; // 還沒準備好就取消訂閱
     unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
       if (firebaseUser) {
-        const token = await firebaseUser.getIdToken();
+        let token: string;
+        try {
+          token = await firebaseUser.getIdToken();
+        } catch (err) {
+          // 換不到 token（斷線、帳號被停用）→ 照沒登入處理，不要卡在讀取中
+          console.warn('[auth] getIdToken failed:', err);
+          if (!stopped) callback(null);
+          return;
+        }
         const provider = firebaseUser.providerData[0]?.providerId?.split('.')[0] || 'google';
         const email = firebaseUser.email || '';
         callback({
@@ -490,9 +507,16 @@ export function onAuthStateChange(
         callback(null);
       }
     });
+  }).catch((err: unknown) => {
+    // Firebase 程式檔抓不到或設定失敗 → 照沒登入處理（訪客、email 登入照常可用）
+    console.warn('[auth] onAuthStateChange init failed:', err);
+    if (!stopped) callback(null);
   });
 
-  return () => unsubscribe();
+  return () => {
+    stopped = true;
+    unsubscribe();
+  };
 }
 
 export async function getIdToken(): Promise<string> {

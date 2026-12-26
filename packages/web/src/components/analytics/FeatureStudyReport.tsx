@@ -1,16 +1,18 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, Check, Link2, Loader, X } from 'lucide-react';
+import { ArrowLeft, Check, Link2, X } from 'lucide-react';
 import type { FeatureStudyEntry } from '../../services/api';
 import { SectionTabs } from '../analysis/ui';
 import { useAnalysisOverview } from '../analysis/useAnalysisOverview';
 import {
-  FEATURE_SNAPSHOT_SINCE, FeatureVisual, LoadFailed, StudyErrorBoundary, isLiveStudy, studyMinSample, useFeatureStudies,
+  FEATURE_SNAPSHOT_SINCE, FeatureVisual, LoadFailed, isLiveStudy, studyMinSample, useFeatureStudies,
 } from './FeatureStudiesPanel';
 import { closeStudy, useOpenStudy } from './studyLink';
 import NotFilteredNote from '../analysis/filter/NotFilteredNote';
 import { isFilterableStudy } from '../../stats/filteredRoutes';
+import { LoadingHint } from '../LoadState';
+import ErrorBoundary from '../ErrorBoundary';
 
 /**
  * 完整研究 (2026-10-14 Edward：「查看完整研究」大多點不開)。
@@ -219,11 +221,11 @@ function StudyBody({ feature }: { feature: FeatureStudyEntry }): JSX.Element {
                   <p className="text-xs leading-relaxed text-zinc-200">{takeaway}</p>
                 </Block>
                 <Block title={t('analytics.r6.tabsa.study.fullData')}>
-                  <StudyErrorBoundary
+                  <ErrorBoundary
                     fallback={<p className="text-xs text-amber-300">{t('analytics.featureStudies.chartError')}</p>}
                   >
                     <FeatureVisual feature={feature} full />
-                  </StudyErrorBoundary>
+                  </ErrorBoundary>
                 </Block>
               </>
             );
@@ -316,9 +318,7 @@ function StudyDialog({ loopId }: { loopId: string }): JSX.Element {
   let body: ReactNode;
   if (loading) {
     body = (
-      <div className="flex items-center justify-center gap-2 py-16 text-sm text-zinc-400">
-        <Loader size={16} className="animate-spin" /> {t('analytics.featureStudies.loading')}
-      </div>
+      <LoadingHint label={t('analytics.featureStudies.loading')} className="flex items-center justify-center gap-2 py-16 text-sm text-zinc-400" iconSize={16} />
     );
   } else if (error || !data) {
     body = <LoadFailed error={error} notGenerated={notGenerated} onRetry={reload} />;

@@ -3,7 +3,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { DEFAULT_COHORT_CUTS } from '@avalon/shared/stats';
-import i18n from '../src/i18n/index.ts';
+import i18n, { changeLocale } from '../src/i18n/index.ts';
+import { convertResourceTree, getLoadedTwToCnConverter } from '../src/i18n/opencc.ts';
 import { HELP_NS, STAT_TOPIC_IDS } from '../src/i18n/help.ts';
 import { RATING_DEFAULTS } from '../src/components/analysis/radar/trendSeries.ts';
 
@@ -42,8 +43,22 @@ test('中英文的 key 一樣，每一句帶的變數也一樣', () => {
   }
 });
 
-test('程式裡寫到的 key 都有文字（沒有的話，畫面會直接印出 key）', () => {
-  const known = new Set(NAMESPACES.flatMap((ns) => Object.keys(bundle('zh-TW', ns))));
+test('簡體：每一個 namespace 都從繁體轉換，沒有漏掉的（以前練習頁整頁是繁體）', async () => {
+  // 只有 index.ts 能直接放文字；每一頁的檔案走 registerNamespaceBundles，才會進簡體的轉換
+  for (const f of readdirSync(`${SRC}i18n`)) if (/\.ts$/.test(f) && f !== 'index.ts') assert.doesNotMatch(read(`i18n/${f}`), /\.addResourceBundle\(/, `i18n/${f} 要用 registerNamespaceBundles`);
+  try {
+    await changeLocale('zh-CN');
+    const convert = getLoadedTwToCnConverter();
+    assert.ok(convert);
+    for (const ns of NAMESPACES) assert.deepEqual(i18n.getResourceBundle('zh-CN', ns), convertResourceTree(i18n.getResourceBundle('zh-TW', ns), convert), ns);
+    assert.notEqual(i18n.getResourceBundle('zh-CN', 'practice').setupTab, i18n.getResourceBundle('zh-TW', 'practice').setupTab);
+  } finally {
+    await changeLocale('zh-TW');
+  }
+});
+
+test('程式裡寫到的 key 中英文都有文字（不能只靠 defaultValue：切到英文會看到中文）', () => {
+  const known = Object.fromEntries(['zh-TW', 'en'].map((lang) => [lang, new Set(NAMESPACES.flatMap((ns) => Object.keys(bundle(lang, ns)).map((key) => `${ns}:${key}`)))]));
   // const K = 'analytics.cohort' 再接 `${K}.note`：這個檔自己的常數，或別的檔 export 的
   const constants = (text, start) => {
     const out = {};
@@ -51,17 +66,27 @@ test('程式裡寫到的 key 都有文字（沒有的話，畫面會直接印出
     return out;
   };
   const shared = Object.assign({}, ...sources.map(({ text }) => constants(text, 'export ')));
+  const nsOf = Object.assign({}, ...sources.map(({ text }) => Object.fromEntries([...text.matchAll(/export const (\w+_NS) = '(\w+)'/g)].map(([, name, ns]) => [name, ns]))));
   let checked = 0;
   for (const { f, text } of sources) {
     const bases = { ...shared, ...constants(text, '') };
-    for (const [, key, hasDefault] of text.matchAll(/(?:\bt\(\s*'|\bi18nKey=")(?:\w+:)?(\w+(?:\.\w+)*)['"]\s*(,\s*\{[^}]*\bdefaultValue\b)?/g)) {
+    // const { t: ts } = useTranslation(START_NS) → ts('…') 是 start 的 key；從別處傳進來的 t 不知道是哪一個 namespace，算給全部
+    const opened = new Map();
+    for (const [, names, list] of text.matchAll(/(\{[^{}]*\}) = useTranslation\(([^)]*)\)/g)) {
+      const fn = /\bt: (\w+)/.exec(names)?.[1] ?? 't';
+      const first = /^\[?\s*(?:'(\w+)'|(\w+_NS)\b)/.exec(list);
+      opened.set(fn, [...(opened.get(fn) ?? []), first?.[1] ?? nsOf[first?.[2]] ?? 'common']);
+    }
+    const has = (fn, ns, key) => ['zh-TW', 'en'].every((lang) => (ns ? [ns] : opened.get(fn) ?? NAMESPACES).some((n) => known[lang].has(`${n}:${key}`)));
+    for (const [, fn = 't', ns, key] of text.matchAll(/(?:\b(t|t[a-z])\(\s*'|\bi18nKey=")(?:(\w+):)?(\w+(?:[.-]\w+)*)['"]/g)) {
+      if (fn !== 't' && !opened.has(fn)) continue;
       checked += 1;
-      assert.ok(hasDefault || known.has(key), `${f}：${key} 沒有文字`);
+      assert.ok(has(fn, ns, key), `${f}：${ns ? `${ns}:` : ''}${key} 沒有文字`);
     }
     for (const [, name, rest] of text.matchAll(/\bt\(\s*`\$\{(\w+)\}((?:\.\w+)+)`/g)) {
       if (!bases[name]) continue;
       checked += 1;
-      assert.ok(bases[name].some((base) => known.has(base + rest)), `${f}：\`\${${name}}${rest}\` 沒有文字`);
+      assert.ok(bases[name].some((base) => has('t', undefined, base + rest)), `${f}：\`\${${name}}${rest}\` 沒有文字`);
     }
   }
   assert.ok(checked > 1000, `只檢查到 ${checked} 個 key`);

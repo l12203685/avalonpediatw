@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, ClipboardList, ExternalLink, Loader2, MessageCircle, RefreshCw, Send } from 'lucide-react';
+import { ClipboardList, ExternalLink, Loader2, MessageCircle, RefreshCw, Send } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { BOARD_NS } from '../i18n/board';
 import { useGameStore } from '../store/gameStore';
 import { getStoredToken } from '../services/socket';
-import BoardLoginPrompt from '../components/BoardLoginPrompt';
+import BoardLoginPrompt, { useBoardEnabled } from '../components/BoardLoginPrompt';
 import FeedbackForm from '../components/FeedbackForm';
 import HelpLink from '../components/HelpLink';
+import { LoadError, LoadingHint } from '../components/LoadState';
 import { fetchReports, ReportsError, reportsErrorText, submitReply } from '../services/reports';
 import {
   BOARD_CATEGORIES, boardNeedsLogin, loadBoardDraft, saveBoardDraft, REPORT_STATUS_HINT, REPORT_STATUS_ORDER, REPORT_STATUS_STYLE, SOURCE_LABEL, countByCategory, countByStatus, filterByCategory,
@@ -21,7 +22,7 @@ import {
  * 處理說明與連結（例如修正的 PR）。資料來自伺服器 GET /api/reports（DC #同步閒聊 裡 bot 貼的【百科回報】與每日例行作業加的
  * 狀態行；伺服器快取 5 分鐘，剛送出的會馬上重讀）。不顯示暱稱。網址 #reports。不用登入。
  *
- * 留言板（站長 2026-12-08；伺服器 MESSAGE_BOARD=on 時 API 回 board: true，預設關）：同一頁變成留言板 — 多一個類型「提問」、
+ * 留言板（站長 2026-12-08；伺服器 API 回 board: true，MESSAGE_BOARD=off 才關）：同一頁變成留言板 — 多一個類型「提問」、
  * 分類篩選（提問／回報問題／功能建議）、每一串底下的回覆與回覆表單（也可以在 LINE／DC 打 /reply 代號 內容）。不用審核；
  * 提問與回覆顯示名字（LINE／DC 顯示名稱或網站登入的名字，伺服器對過玩家名單），回報問題／功能建議照舊不顯示。
  * 網站要登入才能留言與回覆：沒登入時表單的位置是說明＋登入按鈕，草稿存在瀏覽器，登入完回到這頁。
@@ -58,7 +59,9 @@ export default function ReportsPage(): JSX.Element {
     return (): void => { cancelled = true; };
   }, [reload]);
 
-  const board = list.state === 'ready' && list.board;
+  // 清單還沒讀到：照留言板開著顯示（伺服器預設開），不會先說「不用登入」再改口
+  const boardAsked = useBoardEnabled();
+  const board = list.state === 'ready' ? list.board : boardAsked;
   const inCategory = useMemo(() => (list.state === 'ready' ? filterByCategory(list.reports, board ? category : 'all') : []), [list, board, category]);
   const categoryCounts = useMemo(() => (list.state === 'ready' && board ? countByCategory(list.reports) : null), [list, board]);
   const counts = useMemo(() => (list.state === 'ready' ? countByStatus(inCategory) : null), [list, inCategory]);
@@ -66,10 +69,15 @@ export default function ReportsPage(): JSX.Element {
   const mineSet = useMemo(() => new Set(mine), [mine]);
   const justSentMissing = justSent !== null && list.state === 'ready' && !list.reports.some((r) => r.id === justSent);
 
+  const refresh = (): void => {
+    setList({ state: 'loading' });
+    setReload((r) => ({ n: r.n + 1, fresh: true }));
+  };
+
   return (
     <div className="relative z-10 mx-auto max-w-3xl space-y-4 overflow-x-hidden px-3 py-4 text-white sm:px-4">
       <header className="space-y-1">
-        <h1 className="flex items-center gap-2 text-lg font-bold"><ClipboardList size={20} className="text-sky-300" />{board ? t('title') : '回報與修正'}</h1>
+        <h1 className="flex items-center gap-2 text-lg font-bold"><ClipboardList size={20} className="text-sky-300" />{board ? t('title') : '問題回報'}</h1>
         <p className="text-xs leading-relaxed text-zinc-300">
           {board ? t('intro') : '網站壞了、文章有誤、想要什麼功能，都可以留言；網站上不顯示暱稱。'}{' '}
           <HelpLink anchor="help-feedback" />
@@ -83,8 +91,7 @@ export default function ReportsPage(): JSX.Element {
           onSent={(id) => {
             setJustSent(id);
             setMine(loadMyReports());
-            setList({ state: 'loading' });
-            setReload((r) => ({ n: r.n + 1, fresh: true }));
+            refresh();
           }}
         />
       </section>
@@ -127,7 +134,7 @@ export default function ReportsPage(): JSX.Element {
           })}
           <button
             type="button"
-            onClick={() => { setList({ state: 'loading' }); setReload((r) => ({ n: r.n + 1, fresh: true })); }}
+            onClick={refresh}
             className="ml-auto inline-flex items-center gap-1 rounded-lg border border-zinc-700 px-2 py-1 text-xs text-zinc-300 hover:bg-zinc-800"
             aria-label="重新讀取"
           >
@@ -136,12 +143,10 @@ export default function ReportsPage(): JSX.Element {
         </div>
 
         {list.state === 'loading' && (
-          <p className="inline-flex items-center gap-2 py-8 text-sm text-zinc-300"><Loader2 size={16} className="animate-spin" />讀取中…（伺服器剛喚醒時要等 30–60 秒）</p>
+          <LoadingHint className="flex items-center gap-2 py-8 text-sm text-zinc-300" iconSize={16} />
         )}
         {list.state === 'failed' && (
-          <div className="space-y-2 py-6 text-sm">
-            <p className="inline-flex items-center gap-1.5 text-rose-300"><AlertTriangle size={15} />{list.error}</p>
-          </div>
+          <LoadError message={list.error} onRetry={refresh} align="start" className="py-6" />
         )}
         {list.state === 'ready' && (
           <>

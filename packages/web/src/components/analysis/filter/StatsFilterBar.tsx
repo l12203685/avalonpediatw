@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AlertTriangle, Check, ChevronDown, ChevronUp, Filter, Link2, Loader, Plus, RotateCcw, Trash2, X } from 'lucide-react';
 import {
@@ -270,7 +270,12 @@ function PeriodRow({ filter, vocabAsOf, onChange }: {
     if (!Object.keys(options).length) delete next.options;
     return next;
   };
+  // 名單還沒載入時按了「近 N 天」：先亮起來，載到再套用；中途改按別顆或改日期，舊的那次不算
+  const [pending, setPending] = useState<number | null>(null);
+  const asked = useRef(0);
   const pick = (days: number): void => {
+    const turn = ++asked.current;
+    setPending(null);
     if (days === 0) {
       onChange(withActivity(withClauses(filter, 'date', null), false));
       return;
@@ -279,9 +284,20 @@ function PeriodRow({ filter, vocabAsOf, onChange }: {
       withClauses(useStatsFilter.getState().filter, 'date', { kind: 'date', ...range(days, asOf) }), true,
     ));
     if (vocabAsOf) apply(vocabAsOf);
-    else void loadFilterVocab().then((v) => apply(v.asOf), () => apply(new Date().toISOString().slice(0, 10)));
+    else {
+      setPending(days);
+      const done = (asOf: string): void => {
+        if (asked.current !== turn) return;
+        setPending(null);
+        apply(asOf);
+      };
+      void loadFilterVocab().then((v) => done(v.asOf), () => done(new Date().toISOString().slice(0, 10)));
+    }
   };
+  const lit = (days: number): boolean => (pending === null ? isOn(days) : pending === days);
   const setEnd = (patch: { from?: string; to?: string }): void => {
+    asked.current += 1;
+    setPending(null);
     const next = { ...(date ?? {}), ...patch };
     const clean = { kind: 'date' as const, ...(next.from ? { from: next.from } : {}), ...(next.to ? { to: next.to } : {}) };
     const hasDate = Boolean(clean.from || clean.to);
@@ -291,7 +307,7 @@ function PeriodRow({ filter, vocabAsOf, onChange }: {
     <div className="flex flex-wrap items-center gap-1.5" data-testid="filter-period">
       <span className="mr-1 text-xs font-semibold text-zinc-400">{t('analytics.filter.period.title')}</span>
       {PERIOD_DAYS.map((d) => (
-        <button key={d} type="button" aria-pressed={isOn(d)} onClick={() => pick(d)} className={chipClass(isOn(d))} data-testid={`filter-period-${d}`}>
+        <button key={d} type="button" aria-pressed={lit(d)} onClick={() => pick(d)} className={chipClass(lit(d))} data-testid={`filter-period-${d}`}>
           {d === 0 ? t('analytics.filter.period.all') : d === 365 ? t('analytics.filter.period.year') : t('analytics.filter.period.days', { count: d })}
         </button>
       ))}

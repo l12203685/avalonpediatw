@@ -162,10 +162,10 @@ export const METRICS: Readonly<Record<MetricId, MetricDef>> = {
     '有紅方的隊至少 10 票', (r) => r.voting?.teamComposition.all.evilTeamReject),
   goodTeamApprove: votingMetric('goodTeamApprove', '全藍的隊贊成率', 'Approve rate on all-blue teams',
     '全藍的隊至少 10 票', (r) => r.voting?.teamComposition.all.goodTeamApprove),
-  evilTeamRejectR3: votingMetric('evilTeamRejectR3', 'R3–R5 有紅方的隊反對率', 'Reject rate on teams with red, R3–R5',
-    'R3–R5 有紅方的隊至少 10 票', (r) => r.voting?.teamComposition.r3Plus.evilTeamReject),
-  goodTeamApproveR3: votingMetric('goodTeamApproveR3', 'R3–R5 全藍的隊贊成率', 'Approve rate on all-blue teams, R3–R5',
-    'R3–R5 全藍的隊至少 10 票', (r) => r.voting?.teamComposition.r3Plus.goodTeamApprove),
+  evilTeamRejectR3: votingMetric('evilTeamRejectR3', '第 3～5 局有紅方的隊反對率', 'Reject rate on teams with red, missions 3–5',
+    '第 3～5 局有紅方的隊至少 10 票', (r) => r.voting?.teamComposition.r3Plus.evilTeamReject),
+  goodTeamApproveR3: votingMetric('goodTeamApproveR3', '第 3～5 局全藍的隊贊成率', 'Approve rate on all-blue teams, missions 3–5',
+    '第 3～5 局全藍的隊至少 10 票', (r) => r.voting?.teamComposition.r3Plus.goodTeamApprove),
 };
 
 /** 有資格者之中的百分等級（0–100，一位小數，五成雙）。`population` 含 value 本人。 */

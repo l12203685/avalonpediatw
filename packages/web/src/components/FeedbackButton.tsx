@@ -10,7 +10,7 @@ import FeedbackForm from './FeedbackForm';
  * 舊的 DC 論壇 #百科問題回報 已刪除），管理者每天處理。也可以直接在 LINE／DC 打 /回報。
  * 兩邊都公開，所以表單上講清楚，暱稱選填（不帶登入帳號名稱）；頁面欄自動帶目前網址的路徑與 #（沒有 # 時帶現在的頁面）。
  * 2026-11-19（站長：「bug 修正可以直接呈現在百科網站上嗎? (留言功能)」）：表單抽成 FeedbackForm，送出後顯示編號與
- * 「回報與修正」頁的連結（#reports；處理狀態、怎麼修的都在那裡）。
+ * 「問題回報」頁的連結（#reports；處理狀態、怎麼修的都在那裡）。
  */
 
 /** DC #同步閒聊（跟 LINE 群組同步的頻道；回報與 ID 認領都貼在這裡）。 */
@@ -51,7 +51,7 @@ export default function FeedbackButton(): JSX.Element {
               <div className="space-y-3" data-testid="feedback-sent">
                 <p className="flex items-start gap-1.5 text-sm text-emerald-200">
                   <CheckCircle2 size={16} className="mt-0.5 flex-shrink-0" />
-                  <span>已送出，謝謝！{sent ? <>編號 <span className="font-mono">#{sent}</span>。</> : null}處理進度在「回報與修正」頁。</span>
+                  <span>已送出，謝謝！{sent ? <>編號 <span className="font-mono">#{sent}</span>。</> : null}處理進度在「問題回報」頁。</span>
                 </p>
                 <button
                   type="button"
@@ -59,7 +59,7 @@ export default function FeedbackButton(): JSX.Element {
                   data-testid="feedback-open-reports"
                   className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-600"
                 >
-                  <ClipboardList size={14} /> 看「回報與修正」的處理進度
+                  <ClipboardList size={14} /> 看「問題回報」的處理進度
                 </button>
                 <button type="button" onClick={() => setSent(undefined)} className="w-full text-center text-xs text-zinc-400 hover:text-white">
                   再回報一則
@@ -76,7 +76,7 @@ export default function FeedbackButton(): JSX.Element {
                       data-testid="feedback-reports-link"
                       className="flex w-full items-center gap-1 text-left text-xs text-sky-300 hover:text-sky-200"
                     >
-                      <ClipboardList size={12} className="flex-shrink-0" /> 看大家回報了什麼、修好了沒：「回報與修正」
+                      <ClipboardList size={12} className="flex-shrink-0" /> 看大家回報了什麼、修好了沒：「問題回報」
                     </button>
                     <button
                       type="button"

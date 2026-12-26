@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useGameStore } from '../store/gameStore';
 
 /**
- * 「看戰績、排行與分析都不用登入。」+「直接看戰績排行」— shown wherever a login
+ * 「看戰績、排行與分析都不用登入。」+「直接看戰績統計」— shown wherever a login
  * form appears (LoginPage, AuthGateModal). 2026-10-13 players' report: some
  * thought the stats needed a login, and one could not reach the leaderboard.
  * `onNavigate` runs before switching pages (e.g. a modal closes itself).
@@ -35,7 +35,7 @@ export default function StatsNoLoginNote({
         className="inline-flex items-center gap-1.5 rounded-md bg-emerald-700 hover:bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white transition-colors"
       >
         <BarChart3 size={14} />
-        {t('gate.goStats', { defaultValue: '直接看戰績排行' })}
+        {t('gate.goStats', { defaultValue: '直接看戰績統計' })}
       </button>
     </div>
   );

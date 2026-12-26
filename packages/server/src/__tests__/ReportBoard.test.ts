@@ -166,12 +166,13 @@ describe('去名字與頁面', () => {
     expect(JSON.stringify([pub, fix])).not.toMatch(/Kip|Lune|測試[寅卯辰]/);
   });
 
-  it('頁面只從「來自」那行拿、只認 avalonpediatw.com、只給頁面名稱（#player=名字 的名字不給）', () => {
-    expect(pageOfReport('【百科回報・錯誤】#R1 x\n（來自網站・頁面 <https://avalonpediatw.com/#player=KipLune>）')).toBe('/#player');
+  it('頁面只從「來自」那行拿、只認網站自己的網址（舊的 avalonpediatw.com 也認）、只給頁面名稱（#player=名字 的名字不給）', () => {
+    expect(pageOfReport('【百科回報・錯誤】#R1 x\n（來自網站・頁面 <https://avalon-game-platform.web.app/#player=KipLune>）')).toBe('/#player');
     expect(pageOfReport('【百科回報・錯誤】#R1 x\n（來自網站・頁面 <https://avalonpediatw.com/#stats?f=1.abc>）')).toBe('/#stats');
     expect(pageOfReport('【百科回報・錯誤】#R1 x\n（來自網站・頁面 <https://avalonpediatw.com/>）')).toBeNull();
-    expect(pageOfReport('【百科回報・錯誤】#R1 x\n（來自網站・測試甲・頁面 <https://avalonpediatw.com/#wiki=abc>）')).toBe('/#wiki');
+    expect(pageOfReport('【百科回報・錯誤】#R1 x\n（來自網站・測試甲・頁面 <https://avalon-game-platform.web.app/#wiki=abc>）')).toBe('/#wiki');
     expect(pageOfReport('【百科回報・錯誤】#R1 x\n（來自網站・頁面 https://avalonpediatw.com/#records）（已處理）')).toBe('/#records');
+    expect(pageOfReport('【百科回報・錯誤】#R1 x\n（來自網站・頁面 <https://example.com/#records>）')).toBeNull();
     expect(pageOfReport('【百科回報・錯誤】#R1 頁面 <https://avalonpediatw.com/#x>\n（來自LINE）')).toBeNull();
     expect(pageOfReport('（來自網站・頁面 <https://evil.example/#x>）')).toBeNull();
   });

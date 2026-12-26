@@ -3,7 +3,7 @@ import { rankClass } from './ui/tokens';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  Loader, AlertCircle, RefreshCw, Clock, Trophy, MapPin, Layers, History, TrendingUp, Crosshair,
+  Clock, Trophy, MapPin, Layers, History, TrendingUp, Crosshair,
   Sparkles, Crown, Calculator, ListOrdered, Percent, Activity, Vote, type LucideIcon,
 } from 'lucide-react';
 import { useStatsFilter, useStatsFiltered } from '../../stats/statsFilter';
@@ -21,7 +21,6 @@ import { boardGlance, pctText, shownPct } from './core/glance';
 import { useMediaQuery, WIDE_BOARD_QUERY } from '../../hooks/useMediaQuery';
 import {
   fetchAnalysisLeaderboard,
-  getErrorMessage,
   isAnalysisNotGenerated,
   isAnalysisRouteMissing,
   isTheoryBoard,
@@ -33,6 +32,8 @@ import {
   type AnalysisLeaderboardBoard,
   type AnalysisLeaderboardRow,
 } from '../../services/api';
+import { LoadError, LoadingHint, RetryButton } from '../LoadState';
+import { loadErrorText } from '../../utils/loadError';
 
 /**
  * 排行 (docs/stats/two_stage_outcome.md `leaderboard` 段，Edward 2026-10-13)：
@@ -203,7 +204,7 @@ export default function LeaderboardBoards({ precision, winRates, decisive }: Lea
         } else if (isAnalysisRouteMissing(e)) {
           setNotice('backendOutdated');
         } else {
-          setError(getErrorMessage(e));
+          setError(loadErrorText(e));
         }
       })
       .finally(() => {
@@ -255,21 +256,10 @@ export default function LeaderboardBoards({ precision, winRates, decisive }: Lea
     ...(precision ? [{ id: PRECISION_TAB, label: precision.label, icon: Calculator }] : []),
   ];
 
-  const retryButton = (
-    <button
-      onClick={retry}
-      className="mt-1 inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-semibold border border-zinc-700"
-    >
-      <RefreshCw size={12} /> {t('analytics.boards.retry')}
-    </button>
-  );
-
   const statusPanel = (): ReactNode => {
     if (loading) {
       return (
-        <div className="flex items-center justify-center py-10 text-gray-400 gap-3">
-          <Loader size={20} className="animate-spin" /> {t('analytics.boards.loading')}
-        </div>
+        <LoadingHint label={t('analytics.boards.loading')} className="flex items-center justify-center py-10 text-gray-400 gap-3" />
       );
     }
     if (notice) {
@@ -277,19 +267,12 @@ export default function LeaderboardBoards({ precision, winRates, decisive }: Lea
         <div className="flex items-center gap-3 flex-wrap px-4 py-4 rounded-xl border border-amber-800/40 bg-amber-900/10 text-amber-300 text-sm">
           <Clock size={18} className="flex-shrink-0" />
           <span className="flex-1">{t(`analytics.boards.${notice}`, { games: settings.mainGames })}</span>
-          {retryButton}
+          <RetryButton onRetry={retry} />
         </div>
       );
     }
     if (error || !data) {
-      return (
-        <div className="flex flex-col items-center justify-center py-10 gap-3 text-red-400">
-          <AlertCircle size={24} />
-          <p className="text-sm">{t('analytics.boards.loadFailed')}</p>
-          {error && <p className="text-xs text-gray-500 max-w-md text-center">{error}</p>}
-          {retryButton}
-        </div>
-      );
+      return <LoadError message={error} onRetry={retry} className="py-10" />;
     }
     return (
       <div className="px-4 py-4 rounded-xl border border-gray-700 bg-avalon-card/30 text-sm text-gray-500">

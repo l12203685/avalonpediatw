@@ -5187,8 +5187,8 @@ def compute_forced_p5_feature(games: list[GameRow], as_of: dt.date) -> dict:
 
     feature = {
         "loopId": "L139",
-        "title": "R3+ 強制 P5 局勢偏移",
-        "titleEn": "Forced P5 Round Outcome Shift",
+        "title": "強制局（第 5 次提議）的結局差異",
+        "titleEn": "How games end after a forced 5th proposal",
         "oneLineHook": "",
         "oneLineHookEn": "",
         "sampleSize": {"games": len(games)},
@@ -5198,8 +5198,8 @@ def compute_forced_p5_feature(games: list[GameRow], as_of: dt.date) -> dict:
             "baselineRedPct": round(base[OUTCOME_THREE_RED], 2),
             "rows": rows,
             "comparison": {"withR3Forced": side(with_r3), "withoutR3Forced": side(without_r3)},
-            "note": "R1 不列：本社群幾乎每局都打到 1-5（尾派），沒有對照組。",
-            "noteEn": "R1 is left out: nearly every game here reaches the forced 1-5, so there is no comparison group.",
+            "note": "第 1 局不列：本社群幾乎每場都打到 1-5（尾家），沒有對照組。",
+            "noteEn": "Mission 1 is left out: nearly every game here reaches the forced 1-5, so there is no comparison group.",
         },
         "takeaway": "",
         "takeawayEn": "",
@@ -5309,7 +5309,7 @@ def _annotate_l143(f: dict) -> None:
         "is mostly seat rotation, not how active they are"
     )
     f["takeaway"] = (
-        "誰當了幾次隊長主要由座位輪替（從誰開始、打了幾輪）決定，不是玩家主動程度的指標；被刺中率的差距不能讀成"
+        "誰當了幾次隊長主要由座位輪替（從誰開始、打了幾個任務）決定，不是玩家主動程度的指標；被刺中率的差距不能讀成"
         "「話多的人容易被刺」。想猜梅林，看發言與投票內容，不要看隊長次數或座位。"
     )
     f["takeawayEn"] = (
@@ -5328,18 +5328,18 @@ def _annotate_l136(f: dict) -> None:
     summary = data.get("summary") if isinstance(data.get("summary"), dict) else {}
     delta = float(summary.get("delta") or 0)
     f["oneLineHook"] = (
-        f"各角色改隊後的翻票率差距只有 {hi_ev:+.1f}pp（{_role_name(hi)}）～ {lo_ev:+.1f}pp（{_role_name(lo)}），差距很小"
+        f"各角色改隊後的翻票率差距只有 {hi_ev:+.1f}（{_role_name(hi)}）～ {lo_ev:+.1f}（{_role_name(lo)}）個百分點，差距很小"
     )
     f["oneLineHookEn"] = (
-        f"Vote-flip rates after a team change differ by only {hi_ev:+.1f}pp ({hi.get('roleEn')}) to "
-        f"{lo_ev:+.1f}pp ({lo.get('roleEn')}) across roles: a tiny gap"
+        f"Vote-flip rates after a team change differ by only {hi_ev:+.1f} ({hi.get('roleEn')}) to "
+        f"{lo_ev:+.1f} points ({lo.get('roleEn')}) across roles: a tiny gap"
     )
     f["takeaway"] = (
-        f"藍紅兩方整體翻票率只差 {delta:.1f}pp，各角色落在 {hi_ev:+.1f} ～ {lo_ev:+.1f}pp 之間，差距太小、不足以當判斷依據；"
+        f"藍紅兩方整體翻票率只差 {delta:.1f} 個百分點，各角色落在 {hi_ev:+.1f} ～ {lo_ev:+.1f} 個百分點之間，差距太小、不足以當判斷依據；"
         "不要用「他改票了」來推陣營。"
     )
     f["takeawayEn"] = (
-        f"Good and evil flip at almost the same rate (overall gap {delta:.1f}pp, roles within {hi_ev:+.1f} to {lo_ev:+.1f}pp): "
+        f"Good and evil flip at almost the same rate (overall gap {delta:.1f} points, roles within {hi_ev:+.1f} to {lo_ev:+.1f} points): "
         "far too small to base a read on. Do not infer a side from a changed vote."
     )
 
@@ -5351,19 +5351,19 @@ def _annotate_l139(f: dict) -> None:
     baseline = float(data.get("baselineRedPct") or 0)
     delta = float(r3.get("deltaThreeRed") or 0)
     f["oneLineHook"] = (
-        f"R3 出現 forced P5 的局三紅率 {float(r3.get('threeRedPct') or 0):.1f}%（n={r3.get('n')}），"
-        f"比基準 {baseline:.1f}% {'高' if delta >= 0 else '低'} {abs(delta):.1f}pp；但這是選擇偏誤，不是因果"
+        f"第 3 局打到強制局（第 5 次提議）的場次，三紅率 {float(r3.get('threeRedPct') or 0):.1f}%（樣本 {r3.get('n')}），"
+        f"比全部場次的 {baseline:.1f}% {'高' if delta >= 0 else '低'} {abs(delta):.1f} 個百分點；只是一起出現，不代表是強制局造成的"
     )
     f["oneLineHookEn"] = (
-        f"Games with a forced P5 in R3 end 3-red {float(r3.get('threeRedPct') or 0):.1f}% of the time (n={r3.get('n')}), "
-        f"{abs(delta):.1f}pp {'over' if delta >= 0 else 'under'} the {baseline:.1f}% baseline; selection bias, not causation"
+        f"Games with a forced 5th proposal in mission 3 end 3-red {float(r3.get('threeRedPct') or 0):.1f}% of the time (n={r3.get('n')}), "
+        f"{abs(delta):.1f} points {'over' if delta >= 0 else 'under'} the {baseline:.1f}% baseline; that does not mean the forced proposal causes it"
     )
     f["takeaway"] = (
-        "forced P5（連續五次否決，第五隊強制出發）本身就是局勢已經偏向紅方的結果：藍方掌握不了局面才會一路否決到底，"
-        "這些局本來就比較容易三紅。它只是局勢不利的徵兆，不是「紅方在掩護」的證據，也不能拿來當判斷依據。"
+        "打到強制局（前四次提議都被否決，第 5 隊不投票直接出發）本身就是局勢已經偏向紅方的結果：藍方掌握不了局面才會一路否決到底，"
+        "這些場次本來就比較容易三紅。它只是局勢不利的徵兆，不是「紅方在掩護」的證據，也不能拿來當判斷依據。"
     )
     f["takeawayEn"] = (
-        "A forced P5 (five straight rejections, fifth team goes) is itself the result of a game already tilting evil: "
+        "A forced 5th proposal (four teams rejected, the fifth goes without a vote) is itself the result of a game already tilting evil: "
         "good keeps rejecting because it cannot control the table, so these games were headed for 3-red anyway. "
         "It is a symptom of a bad position, not evidence of evil cover, and not a read to act on."
     )
@@ -5559,7 +5559,7 @@ def compute_lake_follow_feature(games: list[GameRow], as_of: dt.date) -> dict:
             "label": f"{_ROLE_SHORT[role]}|宣{claim}|{kind}",
             "labelEn": f"{_ROLE_EN[role]} | Declared {'Blue' if claim == '藍' else 'Red'} | {kind}",
             "n": n, "threeRedPct": _pct2(red, n), "deltaThreeRed": round(delta, 2),
-            "directionEn": f"3-red {delta:+.1f}pp against the {base:.1f}% baseline",
+            "directionEn": f"3-red {delta:+.1f} points against the {base:.1f}% baseline",
         })
     cells.sort(key=lambda c: (-abs(c["deltaThreeRed"]), -c["n"], c["label"]))
     feature = {

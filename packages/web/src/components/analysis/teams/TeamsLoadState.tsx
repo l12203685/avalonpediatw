@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
-import { Loader, AlertCircle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { LoadError, LoadingHint } from '../../LoadState';
+import { retryStats } from '../../../stats/statsFilter';
 
 /**
  * 派隊各小分頁共用的載入／失敗／尚無資料 (2026-10-14)。小分頁要一屏放得下，所以比舊的 py-20 矮。
@@ -19,9 +20,7 @@ export default function TeamsLoadState({
   const { t } = useTranslation('common');
   if (loading) {
     return (
-      <div className="flex items-center justify-center gap-2 py-10 text-xs text-zinc-400">
-        <Loader size={16} className="animate-spin" aria-hidden /> {t('analytics.r6.teams.loading')}
-      </div>
+      <LoadingHint label={t('analytics.r6.teams.loading')} className="flex items-center justify-center gap-2 py-10 text-xs text-zinc-400" iconSize={16} />
     );
   }
   if (notGenerated || (empty && !error)) {
@@ -31,9 +30,7 @@ export default function TeamsLoadState({
   }
   if (error !== null) {
     return (
-      <div className="flex items-center justify-center gap-2 py-10 text-xs text-red-400">
-        <AlertCircle size={16} aria-hidden /> {error || t('analytics.deep.loadFailed')}
-      </div>
+      <LoadError message={error} onRetry={retryStats} className="py-10 text-xs" />
     );
   }
   return <>{children()}</>;

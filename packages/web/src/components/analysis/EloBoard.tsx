@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AlertCircle, Clock, Loader, RefreshCw } from 'lucide-react';
+import { Clock } from 'lucide-react';
 import { useStatsFiltered } from '../../stats/statsFilter';
 import { useGameStore } from '../../store/gameStore';
 import { InfoTip, StatTable, formatInt, type StatColumn } from './ui';
@@ -12,12 +12,13 @@ import {
   fetchAnalysisRating,
   fmtElo,
   fmtTheoryPct,
-  getErrorMessage,
   isAnalysisNotGenerated,
   isAnalysisRouteMissing,
   type RatingBoardData,
   type RatingPlayerRow,
 } from '../../services/api';
+import { LoadingHint, LoadError, RetryButton } from '../LoadState';
+import { loadErrorText } from '../../utils/loadError';
 
 /**
  * 戰績排行 > Elo (Edward 2026-10-30「新版把網站上的 ELO 都完全統一成你研發的版本」)：網站唯一的 Elo。
@@ -65,7 +66,7 @@ export default function EloBoard(): JSX.Element {
       .catch(err => {
         if (cancelled) return;
         if (isAnalysisNotGenerated(err) || isAnalysisRouteMissing(err)) setState('notGenerated');
-        else { setError(getErrorMessage(err)); setState('error'); }
+        else { setError(loadErrorText(err)); setState('error'); }
       });
     return (): void => { cancelled = true; };
   }, [reload]);
@@ -121,22 +122,16 @@ export default function EloBoard(): JSX.Element {
 
   if (state === 'loading' && !data) {
     return (
-      <div className="flex items-center justify-center py-10 text-gray-400 gap-3">
-        <Loader size={20} className="animate-spin" /> {t('analytics.elo.loading')}
-      </div>
+      <LoadingHint label={t('analytics.elo.loading')} className="flex items-center justify-center py-10 text-gray-400 gap-3" />
     );
   }
-  if (state === 'notGenerated' || state === 'error' || !data) {
+  if (state === 'error') return <LoadError message={error} onRetry={() => setReload(k => k + 1)} className="py-10" />;
+  if (state === 'notGenerated' || !data) {
     return (
       <div className="flex items-center gap-3 flex-wrap px-4 py-4 rounded-xl border border-amber-800/40 bg-amber-900/10 text-amber-300 text-sm">
-        {state === 'error' ? <AlertCircle size={18} className="flex-shrink-0" /> : <Clock size={18} className="flex-shrink-0" />}
-        <span className="flex-1">{state === 'error' ? `${t('analytics.elo.loadFailed')} ${error ?? ''}` : t('analytics.elo.notGenerated')}</span>
-        <button
-          onClick={() => setReload(k => k + 1)}
-          className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-semibold border border-zinc-700"
-        >
-          <RefreshCw size={12} /> {t('analytics.boards.retry')}
-        </button>
+        <Clock size={18} className="flex-shrink-0" />
+        <span className="flex-1">{t('analytics.elo.notGenerated')}</span>
+        <RetryButton onRetry={() => setReload(k => k + 1)} />
       </div>
     );
   }

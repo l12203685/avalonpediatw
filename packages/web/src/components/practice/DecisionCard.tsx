@@ -7,6 +7,7 @@ import { Check, ChevronDown, ChevronUp, Flag, Loader2 } from 'lucide-react';
 import { teamTone } from '../../utils/reviewTeamTone';
 import type { ReasonFields } from '../../utils/practiceReasonView';
 import PracticeEntryReason from './PracticeEntryReason';
+import { actionErrorText } from '../../utils/loadError';
 
 export interface DecisionFlag {
   flagged: boolean;
@@ -87,7 +88,7 @@ function FlagRow({ flag }: { flag: DecisionFlag }): JSX.Element {
       setMessage(res);
       if (res.ok) setOpen(false);
     } catch (err) {
-      setMessage({ ok: false, text: err instanceof Error ? err.message : String(err) });
+      setMessage({ ok: false, text: actionErrorText(err) });
     } finally {
       setSending(false);
     }

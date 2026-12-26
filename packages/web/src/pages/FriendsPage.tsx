@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import {
-  ArrowLeft, Users, Loader, UserMinus, UserPlus,
+  ArrowLeft, Users, UserMinus, UserPlus,
   Search, CheckCircle2,
 } from 'lucide-react';
 import { useGameStore } from '../store/gameStore';
@@ -10,6 +10,8 @@ import {
   FriendEntry, UserSearchEntry,
 } from '../services/api';
 import { getStoredToken } from '../services/socket';
+import { LoadingHint, LoadError } from '../components/LoadState';
+import { errorStatus, loadErrorText } from '../utils/loadError';
 
 type FriendsTab = 'search' | 'following';
 
@@ -38,6 +40,8 @@ export default function FriendsPage(): JSX.Element {
   const [codeInput, setCodeInput] = useState('');
   const [codeAdding, setCodeAdding] = useState(false);
   const [codeError, setCodeError] = useState('');
+  const [friendsReload, setFriendsReload] = useState(0);
+  const [searchReload, setSearchReload] = useState(0);
 
   // ── Initial guest check ────────────────────────────────────────
   useEffect(() => {
@@ -56,11 +60,15 @@ export default function FriendsPage(): JSX.Element {
     }
     setAuthReady(true);
     // Load following list up-front so the count badge is ready
+    let cancelled = false;
+    setFriendsLoading(true);
+    setFriendsError('');
     fetchFriends(token)
-      .then(setFriends)
-      .catch(() => setFriendsError('無法載入追蹤清單，請確認伺服器連線'))
-      .finally(() => setFriendsLoading(false));
-  }, []);
+      .then((list) => { if (!cancelled) setFriends(list); })
+      .catch((err: unknown) => { if (!cancelled) setFriendsError(loadErrorText(err)); })
+      .finally(() => { if (!cancelled) setFriendsLoading(false); });
+    return (): void => { cancelled = true; };
+  }, [friendsReload]);
 
   // ── Debounced search ───────────────────────────────────────────
   useEffect(() => {
@@ -72,19 +80,21 @@ export default function FriendsPage(): JSX.Element {
 
     if (debounceRef.current) clearTimeout(debounceRef.current);
     setSearchError('');
+    let cancelled = false;
 
     debounceRef.current = setTimeout(() => {
       setSearchLoading(true);
       searchUsers(token, query)
-        .then(setSearchResults)
-        .catch(() => setSearchError('搜尋失敗，請稍後再試'))
-        .finally(() => setSearchLoading(false));
+        .then((list) => { if (!cancelled) setSearchResults(list); })
+        .catch((err: unknown) => { if (!cancelled) setSearchError(loadErrorText(err)); })
+        .finally(() => { if (!cancelled) setSearchLoading(false); });
     }, 300);
 
     return () => {
+      cancelled = true;
       if (debounceRef.current) clearTimeout(debounceRef.current);
     };
-  }, [query, tab, authReady, guestBlocked]);
+  }, [query, tab, authReady, guestBlocked, searchReload]);
 
   // ── Actions ────────────────────────────────────────────────────
   const handleFollow = async (target: UserSearchEntry): Promise<void> => {
@@ -165,9 +175,9 @@ export default function FriendsPage(): JSX.Element {
       }
       setCodeInput('');
     } catch (err) {
-      const msg = err instanceof Error ? err.message : '加好友失敗';
-      setCodeError(msg.includes('404') ? '找不到此短碼對應的玩家' :
-                   msg.includes('400') ? '短碼格式不對（需 8 字元英數）' :
+      const status = errorStatus(err);
+      setCodeError(status === 404 ? '找不到此短碼對應的玩家' :
+                   status === 400 ? '短碼格式不對（需 8 字元英數）' :
                    '加好友失敗，請稍後再試');
     } finally {
       setCodeAdding(false);
@@ -345,15 +355,11 @@ export default function FriendsPage(): JSX.Element {
                 </div>
 
                 {searchError && (
-                  <div className="bg-red-900/50 border border-red-600 rounded-xl p-3 text-red-200 text-sm text-center">
-                    {searchError}
-                  </div>
+                  <LoadError message={searchError} onRetry={() => setSearchReload((n) => n + 1)} className="rounded-xl border border-gray-700 bg-avalon-card/40 p-3" />
                 )}
 
                 {searchLoading && (
-                  <div className="flex justify-center pt-6">
-                    <Loader size={24} className="animate-spin text-blue-400" />
-                  </div>
+                  <LoadingHint className="flex items-center justify-center gap-2 pt-6 text-sm text-gray-400" iconSize={24} iconClassName="text-blue-400" />
                 )}
 
                 {!searchLoading && !searchError && searchResults.length === 0 && (
@@ -377,15 +383,11 @@ export default function FriendsPage(): JSX.Element {
             {tab === 'following' && (
               <div className="space-y-3">
                 {friendsLoading && (
-                  <div className="flex justify-center pt-10">
-                    <Loader size={32} className="animate-spin text-blue-400" />
-                  </div>
+                  <LoadingHint className="flex items-center justify-center gap-2 pt-10 text-sm text-gray-400" iconSize={32} iconClassName="text-blue-400" />
                 )}
 
                 {friendsError && (
-                  <div className="bg-red-900/50 border border-red-600 rounded-xl p-4 text-red-200 text-sm text-center">
-                    {friendsError}
-                  </div>
+                  <LoadError message={friendsError} onRetry={() => setFriendsReload((n) => n + 1)} className="rounded-xl border border-gray-700 bg-avalon-card/40 p-4" />
                 )}
 
                 {!friendsLoading && !friendsError && friends.length === 0 && (

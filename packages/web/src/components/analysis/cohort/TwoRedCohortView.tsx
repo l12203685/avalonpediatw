@@ -1,6 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AlertCircle, Loader } from 'lucide-react';
 import {
   PLAYER_TIERS, TWO_RED_CATEGORIES, TWO_RED_CATEGORY_ORDER, TWO_RED_R4_SAFE, TWO_RED_ROLES, TWO_RED_ROUNDS,
   TWO_RED_TOTAL_INDEX, cohortSum, twoRedCohortGrid, twoRedTierTables,
@@ -18,6 +17,8 @@ import CohortGrid, { type CohortMeasure } from './CohortGrid';
 import CohortCutsControl from './CohortCutsControl';
 import { COHORT_MIN_N, K, cohortPct, playerTierKey } from './cohortFormat';
 import { useTwoRedCohort } from './useCohortData';
+import { LoadError, LoadingHint } from '../../LoadState';
+import { retryStats } from '../../../stats/statsFilter';
 
 /**
  * 數據分析 > 發現與策略 >「兩紅派隊分組」（2026-11-16 從陣容強度搬過來）（Edward 2026-11-11：每位玩家的提議太少，改看 PR 分組；樣本太小就合併成組，
@@ -270,16 +271,12 @@ export default function TwoRedCohortView({ detailOpen = false }: { detailOpen?: 
   const state = useTwoRedCohort();
   if (state.status === 'error') {
     return (
-      <div className="flex items-center justify-center gap-3 py-12 text-red-400">
-        <AlertCircle size={20} /> {t('analytics.r6.radar.twoRed.error', { message: state.message })}
-      </div>
+      <LoadError message={state.message} onRetry={retryStats} className="py-12" />
     );
   }
   if (state.status === 'loading') {
     return (
-      <div className="flex items-center justify-center gap-3 py-12 text-gray-400">
-        <Loader size={20} className="animate-spin" /> {t('analytics.r6.radar.twoRed.loading')}
-      </div>
+      <LoadingHint label={t('analytics.r6.radar.twoRed.loading')} className="flex items-center justify-center gap-3 py-12 text-gray-400" />
     );
   }
   return <Body data={state.data} detailOpen={detailOpen} />;

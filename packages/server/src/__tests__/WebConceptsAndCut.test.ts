@@ -20,6 +20,7 @@ import {
   filterConcepts,
   parseConceptsHash,
   roundLabel,
+  sectionLabel,
   type ConceptBankFile,
 } from '../../../web/src/utils/concepts';
 import { cutLabel, cutRecordGame, cutViewer, parseRecordsHash, recordsHash, type RecordGame } from '../../../web/src/utils/records';
@@ -30,6 +31,13 @@ import { conceptPageUrl, cutoffRecordUrl } from '../bots/conceptDaily/plan';
 const BANK = CONCEPTS_FILE as unknown as ConceptBankFile;
 
 describe('concept cards page', () => {
+  it('章節名稱：- 換成空白，但 1-1、2-5 這種派法和比分的 - 要留著', () => {
+    expect(sectionLabel('1-1-派法')).toBe('1-1 派法');
+    expect(sectionLabel('從-1-1-到-2-5')).toBe('從 1-1 到 2-5');
+    expect(sectionLabel('4-1-5、2-5-的合理性')).toBe('(4) 1-5、2-5 的合理性');
+    expect(sectionLabel('四、內黑的用途')).toBe('四、內黑的用途');
+  });
+
   it('parses #concepts links and builds them', () => {
     expect(parseConceptsHash('#concepts')).toEqual({ id: null });
     expect(parseConceptsHash('#concepts=w205-loyal-seat1')).toEqual({ id: 'w205-loyal-seat1' });

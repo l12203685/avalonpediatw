@@ -14,14 +14,15 @@
  * an "資料不足" banner instead.
  */
 import { useEffect, useState } from 'react';
-import { Loader, AlertCircle } from 'lucide-react';
+import { AlertCircle } from 'lucide-react';
 import Term from '../analysis/ui/Term';
 import type { StatTermKey } from '../analysis/ui/statTerms';
 import {
   fetchPlayerArchetype,
-  getErrorMessage,
   type ArchetypePlayerResponse,
 } from '../../services/api';
+import { LoadError, LoadingHint } from '../LoadState';
+import { loadErrorText } from '../../utils/loadError';
 
 interface ArchetypeRadarProps {
   /** Display name as keyed in analysis_cache.json (e.g. "Sin", "HAO"). */
@@ -60,6 +61,7 @@ export default function ArchetypeRadar({ playerName }: ArchetypeRadarProps): JSX
   const [resp, setResp]       = useState<ArchetypePlayerResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError]     = useState<string | null>(null);
+  const [reload, setReload]   = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -67,24 +69,20 @@ export default function ArchetypeRadar({ playerName }: ArchetypeRadarProps): JSX
     setError(null);
     fetchPlayerArchetype(playerName)
       .then(d => { if (!cancelled) setResp(d); })
-      .catch(e => { if (!cancelled) setError(getErrorMessage(e)); })
+      .catch(e => { if (!cancelled) setError(loadErrorText(e)); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [playerName]);
+  }, [playerName, reload]);
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-10 text-gray-400 gap-3">
-        <Loader size={20} className="animate-spin" /> 載入玩家風格...
-      </div>
+      <LoadingHint label="載入玩家風格..." className="flex items-center justify-center py-10 text-gray-400 gap-3" />
     );
   }
 
   if (error) {
     return (
-      <div className="flex items-center justify-center py-10 text-red-400 gap-3">
-        <AlertCircle size={20} /> {error}
-      </div>
+      <LoadError message={error} onRetry={() => setReload(n => n + 1)} className="py-10" />
     );
   }
 

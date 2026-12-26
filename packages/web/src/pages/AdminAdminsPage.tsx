@@ -10,6 +10,8 @@ import {
   AuditLogEntryApi,
 } from '../services/api';
 import { getStoredToken } from '../services/socket';
+import { LoadingHint, LoadError } from '../components/LoadState';
+import { actionErrorText, loadErrorText } from '../utils/loadError';
 
 function formatDateTime(ts: number): string {
   if (!ts) return '—';
@@ -38,6 +40,8 @@ export default function AdminAdminsPage(): JSX.Element {
   const [working, setWorking] = useState(false);
   const [newEmail, setNewEmail] = useState('');
   const [authError, setAuthError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reload, setReload] = useState(0);
   const [myEmail, setMyEmail] = useState<string | null>(null);
 
   const token = getStoredToken();
@@ -46,13 +50,17 @@ export default function AdminAdminsPage(): JSX.Element {
     if (!token) {
       setAuthError('請先登入');
       setLoading(false);
-      return;
+      return undefined;
     }
+    let cancelled = false;
+    setLoading(true);
+    setLoadError(null);
     fetchAdminMe(token)
       .then(me => {
+        if (cancelled) return undefined;
         if (!me.isAdmin) {
           setAuthError('此頁面僅限管理員使用');
-          return;
+          return undefined;
         }
         setMyEmail(me.email);
         return Promise.all([
@@ -61,11 +69,11 @@ export default function AdminAdminsPage(): JSX.Element {
         ]);
       })
       .catch(err => {
-        const msg = err instanceof Error ? err.message : '載入失敗';
-        setAuthError(msg);
+        if (!cancelled) setLoadError(loadErrorText(err));
       })
-      .finally(() => setLoading(false));
-  }, [token]);
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return (): void => { cancelled = true; };
+  }, [token, reload]);
 
   const refreshAll = async (): Promise<void> => {
     if (!token) return;
@@ -100,7 +108,7 @@ export default function AdminAdminsPage(): JSX.Element {
       addToast(`已新增管理員 ${email}`, 'success');
       await refreshAll();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : '新增失敗';
+      const msg = actionErrorText(err, '新增失敗');
       addToast(msg, 'error');
     } finally {
       setWorking(false);
@@ -125,7 +133,7 @@ export default function AdminAdminsPage(): JSX.Element {
       addToast(`已移除 ${email}`, 'success');
       await refreshAll();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : '移除失敗';
+      const msg = actionErrorText(err, '移除失敗');
       addToast(msg, 'error');
     } finally {
       setWorking(false);
@@ -152,9 +160,7 @@ export default function AdminAdminsPage(): JSX.Element {
         </div>
 
         {loading && (
-          <div className="flex justify-center pt-10">
-            <Loader size={32} className="animate-spin text-yellow-400" />
-          </div>
+          <LoadingHint className="flex items-center justify-center gap-2 pt-10 text-sm text-gray-400" iconSize={32} iconClassName="text-yellow-400" />
         )}
 
         {authError && !loading && (
@@ -163,7 +169,11 @@ export default function AdminAdminsPage(): JSX.Element {
           </div>
         )}
 
-        {!loading && !authError && (
+        {loadError && !loading && (
+          <LoadError message={loadError} onRetry={() => setReload(n => n + 1)} className="rounded-xl border border-gray-700 bg-avalon-card/40 p-4" />
+        )}
+
+        {!loading && !authError && !loadError && (
           <>
             {/* Admin list */}
             <section className="bg-avalon-card/40 border border-gray-700 rounded-xl p-4">

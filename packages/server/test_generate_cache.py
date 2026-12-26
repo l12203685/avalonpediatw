@@ -4357,20 +4357,20 @@ class AnnotationTextTest(unittest.TestCase):
 
     def test_l136(self) -> None:
         l136 = self.annotate(L136_FIXTURE())
-        self.assertEqual(l136["oneLineHook"], "各角色改隊後的翻票率差距只有 +1.6pp（梅林）～ -2.2pp（莫甘娜），差距很小")
-        self.assertIn("only +1.6pp (Merlin) to -2.2pp (Morgana)", l136["oneLineHookEn"])
+        self.assertEqual(l136["oneLineHook"], "各角色改隊後的翻票率差距只有 +1.6（梅林）～ -2.2（莫甘娜）個百分點，差距很小")
+        self.assertIn("only +1.6 (Merlin) to -2.2 points (Morgana)", l136["oneLineHookEn"])
         self.assertIn("不足以當判斷依據", l136["takeaway"])
-        self.assertIn("只差 2.2pp", l136["takeaway"])
+        self.assertIn("只差 2.2 個百分點", l136["takeaway"])
 
     def test_l139(self) -> None:
         l139 = self.annotate(L139_FIXTURE())
-        self.assertEqual(l139["oneLineHook"], "R3 出現 forced P5 的局三紅率 50.6%（n=858），比基準 46.1% 高 4.5pp；但這是選擇偏誤，不是因果")
+        self.assertEqual(l139["oneLineHook"], "第 3 局打到強制局（第 5 次提議）的場次，三紅率 50.6%（樣本 858），比全部場次的 46.1% 高 4.5 個百分點；只是一起出現，不代表是強制局造成的")
         self.assertIn("結果", l139["takeaway"])
         self.assertIn("不是「紅方在掩護」的證據", l139["takeaway"])
-        self.assertIn("selection bias", l139["oneLineHookEn"])
+        self.assertIn("does not mean the forced proposal causes it", l139["oneLineHookEn"])
         below = L139_FIXTURE()
         below["data"]["rows"][1].update({"threeRedPct": 40.0, "deltaThreeRed": -6.09})
-        self.assertIn("比基準 46.1% 低 6.1pp", self.annotate(below)["oneLineHook"])
+        self.assertIn("比全部場次的 46.1% 低 6.1 個百分點", self.annotate(below)["oneLineHook"])
 
 
 def study_game(outcome: str, proposals: list[tuple], claims: tuple = (), kill: str = "") -> gc.GameRow:
@@ -4431,7 +4431,7 @@ class InPlaceStudiesTest(unittest.TestCase):
             ("娜", "red", 0.0, 2, 0.0, 0.0), ("奧", "red", 0.0, 2, 0.0, 0.0),
             ("刺", "red", -100.0, 2, 100.0, 0.0), ("德", "red", -100.0, 2, 100.0, 0.0),
         ])
-        self.assertIn("+100.0pp（派西維爾）", f["oneLineHook"])
+        self.assertIn("+100.0（派西維爾）", f["oneLineHook"])
         self.assertEqual(gc.compute_vote_flip_feature(games, AS_OF)["data"]["rows"], [])  # < 50 chances: no row
 
     def test_lake_follow(self) -> None:
@@ -4560,13 +4560,13 @@ class FeatureStudiesTest(unittest.TestCase):
         self.assertIn("座位輪替", l143["oneLineHook"])
         l136 = studies["L136"]
         evs = [r["signedEv"] for r in l136["data"]["rows"]]
-        self.assertIn(f"{max(evs):+.1f}pp", l136["oneLineHook"])
-        self.assertIn(f"{min(evs):+.1f}pp", l136["oneLineHook"])
-        self.assertIn(f"只差 {l136['data']['summary']['delta']:.1f}pp", l136["takeaway"])
+        self.assertIn(f"{max(evs):+.1f}（", l136["oneLineHook"])
+        self.assertIn(f"{min(evs):+.1f}（", l136["oneLineHook"])
+        self.assertIn(f"只差 {l136['data']['summary']['delta']:.1f} 個百分點", l136["takeaway"])
         l139 = studies["L139"]
         r3 = next(r for r in l139["data"]["rows"] if r["round"] == "R3")
-        self.assertIn(f"{r3['threeRedPct']:.1f}%（n={r3['n']}）", l139["oneLineHook"])
-        self.assertIn("選擇偏誤", l139["oneLineHook"])
+        self.assertIn(f"{r3['threeRedPct']:.1f}%（樣本 {r3['n']}）", l139["oneLineHook"])
+        self.assertIn("不代表是強制局造成的", l139["oneLineHook"])
 
     def test_forced_p5_feature_is_computed_from_the_games(self) -> None:
         # 站長 2026-11-20「所有跟數字統計有關的 都應該跟資料庫連動 而不是寫死」：L139 每次從牌譜重算。
@@ -4586,7 +4586,7 @@ class FeatureStudiesTest(unittest.TestCase):
         self.assertEqual(cmp["withR3Forced"]["n"] + cmp["withoutR3Forced"]["n"], len(games))
         base = 100 * sum(1 for g in games if g.outcome == gc.OUTCOME_THREE_RED) / len(games)
         self.assertAlmostEqual(data["baselineRedPct"], round(base, 2))
-        self.assertIn("選擇偏誤", f["oneLineHook"])
+        self.assertIn("不代表是強制局造成的", f["oneLineHook"])
 
     def test_annotate_tolerates_odd_sections(self) -> None:
         self.assertEqual(gc.annotate_feature_studies(None), {})

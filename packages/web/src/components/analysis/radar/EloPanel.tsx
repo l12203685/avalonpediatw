@@ -1,13 +1,12 @@
 import { dayValue, timeTicks, fmtTick } from './timeAxis';
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AlertCircle, Loader } from 'lucide-react';
+import { AlertCircle } from 'lucide-react';
 import {
   AnalysisApiError,
   fetchPlayerRating,
   fmtElo,
   fmtTheoryPct,
-  getErrorMessage,
   isAnalysisNotGenerated,
   isAnalysisRouteMissing,
   type PlayerRatingData,
@@ -18,6 +17,8 @@ import HelpLink from '../../HelpLink';
 import { Takeaway } from '../ui';
 import { eloGlance } from '../core/glance';
 import { sentenceText } from '../core/glanceView';
+import { LoadingHint, LoadError } from '../../LoadState';
+import { loadErrorText } from '../../../utils/loadError';
 
 /**
  * 玩家雷達 > Elo 走勢 (Edward 2026-10-30「ELO 曲線不錯，可以放在玩家頁面」)。
@@ -61,6 +62,7 @@ export default function EloPanel({
   const [data, setData] = useState<PlayerRatingData | null>(null);
   const [state, setState] = useState<'loading' | 'ok' | 'notRated' | 'notGenerated' | 'error'>('loading');
   const [error, setError] = useState<string | null>(null);
+  const [reload, setReload] = useState(0);
 
   useEffect(() => {
     if (!name) return;
@@ -73,23 +75,24 @@ export default function EloPanel({
         setData(null);
         if (err instanceof AnalysisApiError && err.status === 404 && /not rated/i.test(err.serverError ?? '')) setState('notRated');
         else if (isAnalysisNotGenerated(err) || isAnalysisRouteMissing(err)) setState('notGenerated');
-        else { setError(getErrorMessage(err)); setState('error'); }
+        else { setError(loadErrorText(err)); setState('error'); }
       });
     return (): void => { stale = true; };
-  }, [name]);
+  }, [name, reload]);
 
   if (state === 'loading' && !data) {
     return (
-      <div className="flex items-center justify-center py-16 text-gray-400 gap-3">
-        <Loader size={20} className="animate-spin" /> {t('analytics.elo.loading')}
-      </div>
+      <LoadingHint label={t('analytics.elo.loading')} className="flex items-center justify-center py-16 text-gray-400 gap-3" />
     );
   }
-  if (state === 'notRated' || state === 'notGenerated' || state === 'error' || !data) {
+  if (state === 'error') {
+    return <LoadError message={error} onRetry={() => setReload(n => n + 1)} className="rounded-xl border border-gray-700 bg-avalon-card/30 px-4 py-4" align="start" />;
+  }
+  if (state === 'notRated' || state === 'notGenerated' || !data) {
     return (
       <div className="flex items-center gap-3 px-4 py-4 rounded-xl border border-gray-700 bg-avalon-card/30 text-sm text-zinc-400">
         <AlertCircle size={18} className="flex-shrink-0" />
-        <span>{state === 'error' ? `${t('analytics.elo.loadFailed')} ${error ?? ''}` : t(`analytics.elo.${state === 'notGenerated' ? 'notGenerated' : 'notRated'}`)}</span>
+        <span>{t(`analytics.elo.${state === 'notGenerated' ? 'notGenerated' : 'notRated'}`)}</span>
       </div>
     );
   }

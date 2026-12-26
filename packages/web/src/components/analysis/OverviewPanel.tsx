@@ -1,4 +1,4 @@
-import { Loader, AlertCircle, ArrowRight, Trophy } from 'lucide-react';
+import { ArrowRight, Trophy } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useAnalysisOverview, deriveStages } from './useAnalysisOverview';
 import SummaryStrip from './overview/SummaryStrip';
@@ -6,6 +6,8 @@ import OutcomeGamesBlock from './overview/OutcomeGamesBlock';
 import { rememberSectionTab } from './ui/SectionTabs';
 import { BOARDS_PERSIST_KEY } from './decisive/decisiveLayout';
 import { useGameStore } from '../../store/gameStore';
+import { LoadError, LoadingHint } from '../LoadState';
+import { retryStats } from '../../stats/statsFilter';
 
 /**
  * 總覽右邊原本的理論勝率排行（overview/TheoryRankings，檔案保留）跟戰績排行 › 理論勝率幾乎一樣，2026-11-16
@@ -50,22 +52,17 @@ function TheoryBoardLink(): JSX.Element {
  *  schemaVersion 3 的快取 (沒有每人三種結果、位置／整體理論榜) 顯示「下次每日更新後提供」，不畫成 0%。
  */
 export default function OverviewPanel(): JSX.Element {
-  const { t } = useTranslation('common');
   const { overview, loading, error } = useAnalysisOverview();
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-20 text-gray-400 gap-3">
-        <Loader size={20} className="animate-spin" /> {t('analytics.deep.loading')}
-      </div>
+      <LoadingHint className="flex items-center justify-center py-20 text-gray-400 gap-3" />
     );
   }
 
   if (error || !overview) {
     return (
-      <div className="flex items-center justify-center py-20 text-red-400 gap-3">
-        <AlertCircle size={20} /> {error || t('analytics.deep.loadFailed')}
-      </div>
+      <LoadError message={error} onRetry={retryStats} className="py-20" />
     );
   }
 

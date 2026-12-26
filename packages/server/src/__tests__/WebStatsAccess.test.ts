@@ -52,6 +52,12 @@ describe('web: parseStatsHash', () => {
     expect(parseStatsHash('#player=%20')).toEqual({ kind: 'stats' });
   });
 
+  it('#analysis、#streams、#help 打開那一頁（以前 #streams 點了沒反應）', () => {
+    for (const [hash, kind] of [['#analysis', 'analysis'], ['#streams', 'streams'], ['#help', 'help'], ['#直播回放', 'streams'], [`#${encodeURIComponent('說明')}`, 'help']]) {
+      expect(parseStatsHash(hash)).toEqual({ kind });
+    }
+  });
+
   it('ignores other hashes (OAuth leftovers, empty)', () => {
     for (const h of ['', '#', '#settings', '#playerx', undefined, null]) {
       expect(parseStatsHash(h)).toBeNull();

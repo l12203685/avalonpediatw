@@ -3,6 +3,7 @@ import { Loader, Mail, ArrowLeft, CheckCircle2 } from 'lucide-react';
 import { forgotPassword } from '../services/auth';
 import { useGameStore } from '../store/gameStore';
 import BrandHeader from '../components/BrandHeader';
+import { actionErrorText } from '../utils/loadError';
 
 /**
  * 忘密頁（Phase C email-only 架構）：
@@ -32,7 +33,7 @@ export default function ForgotPasswordPage(): JSX.Element {
       setTtlMs(result.ttlMs);
       setSubmitted(true);
     } catch (err) {
-      setError(err instanceof Error ? err.message : '送出失敗');
+      setError(actionErrorText(err, '送出失敗'));
     } finally {
       setLoading(false);
     }

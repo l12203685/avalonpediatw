@@ -1,11 +1,13 @@
 import { useState, useEffect } from 'react';
-import { Loader, AlertCircle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { fetchAnalysisSeatOrder, getErrorMessage, outcomeBlocks, theorySettings } from '../../services/api';
+import { fetchAnalysisSeatOrder, outcomeBlocks, theorySettings } from '../../services/api';
 import type { OutcomeBlocks, SeatOrderData, SeatOrderPermutation } from '../../services/api';
 import { useAnalysisOverview } from './useAnalysisOverview';
 import { blockValues, useIsWide } from './seatRoleBlocks';
 import { MetricBlocks, StatTable, formatRate, type MetricBlockRow, type StatColumn } from './ui';
+import { LoadError, LoadingHint } from '../LoadState';
+import { loadErrorText } from '../../utils/loadError';
+import { retryStats } from '../../stats/statsFilter';
 
 /**
  * 派/梅/娜順序分析 — Edward 2026-04-26 spec；(2026-10-14 Edward：「用條件機率」「能用表格就不用圖」「一頁一屏」)
@@ -52,7 +54,7 @@ export default function SeatOrderAnalysis(): JSX.Element {
         const d = await fetchAnalysisSeatOrder();
         if (!cancelled) setData(d);
       } catch (err) {
-        if (!cancelled) setError(getErrorMessage(err));
+        if (!cancelled) setError(loadErrorText(err));
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -62,17 +64,13 @@ export default function SeatOrderAnalysis(): JSX.Element {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-12 text-gray-400 gap-3">
-        <Loader size={20} className="animate-spin" /> {t('analytics.deep.seatOrder.loading')}
-      </div>
+      <LoadingHint label={t('analytics.deep.seatOrder.loading')} className="flex items-center justify-center py-12 text-gray-400 gap-3" />
     );
   }
 
   if (error || !data) {
     return (
-      <div className="flex items-center justify-center py-12 text-red-400 gap-3">
-        <AlertCircle size={20} /> {error || t('analytics.deep.loadFailed')}
-      </div>
+      <LoadError message={error} onRetry={retryStats} className="py-12" />
     );
   }
 

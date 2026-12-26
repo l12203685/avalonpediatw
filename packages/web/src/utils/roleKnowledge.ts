@@ -59,7 +59,7 @@ export const ROLE_INFO: Record<Role, RoleInfo> = {
     color: 'text-cyan-300',
     bg: 'from-cyan-900/80 to-cyan-800/60',
     border: 'border-cyan-500',
-    description: '你是梅林的守護者。你能感知梅林的存在,但莫甘娜也會偽裝。',
+    description: '你是梅林的守護者。你能感知梅林的存在，但莫甘娜也會偽裝。',
     knowledge: '你能看到梅林(及莫甘娜),但無法分辨誰是真正的梅林。',
   },
   loyal: {
@@ -69,8 +69,8 @@ export const ROLE_INFO: Record<Role, RoleInfo> = {
     color: 'text-indigo-300',
     bg: 'from-indigo-900/80 to-indigo-800/60',
     border: 'border-indigo-500',
-    description: '你是亞瑟王的忠臣。你沒有特殊情報,只能靠邏輯與直覺。',
-    knowledge: '你沒有額外資訊。觀察其他玩家的行為來找出邪惡方!',
+    description: '你是亞瑟王的忠臣。你沒有特殊情報，只能靠邏輯與直覺。',
+    knowledge: '你沒有額外資訊。觀察其他玩家的行為來找出邪惡方！',
   },
   assassin: {
     name: '刺客',
@@ -79,8 +79,8 @@ export const ROLE_INFO: Record<Role, RoleInfo> = {
     color: 'text-red-300',
     bg: 'from-red-900/80 to-red-800/60',
     border: 'border-red-500',
-    description: '你是邪惡方的殺手。好人若贏得3次任務,你有一次機會刺殺梅林反敗為勝。',
-    knowledge: '你知道隊友的身分。遊戲結束時,猜出梅林並刺殺他!',
+    description: '你是邪惡方的殺手。好人若贏得3次任務，你有一次機會刺殺梅林反敗為勝。',
+    knowledge: '你知道隊友的身分。遊戲結束時，猜出梅林並刺殺他！',
   },
   morgana: {
     name: '莫甘娜',
@@ -90,7 +90,7 @@ export const ROLE_INFO: Record<Role, RoleInfo> = {
     bg: 'from-purple-900/80 to-purple-800/60',
     border: 'border-purple-500',
     description: '你偽裝成梅林迷惑派西維爾。讓派西維爾無法分辨你和梅林的差異。',
-    knowledge: '你知道邪惡方隊友。派西維爾眼中,你看起來像梅林。',
+    knowledge: '你知道邪惡方隊友。派西維爾眼中，你看起來像梅林。',
   },
   oberon: {
     name: '奧伯倫',
@@ -99,8 +99,8 @@ export const ROLE_INFO: Record<Role, RoleInfo> = {
     color: 'text-gray-300',
     bg: 'from-gray-900/80 to-gray-800/60',
     border: 'border-gray-500',
-    description: '你是隱藏在陰影中的邪惡。你不知道隊友,隊友也不知道你。',
-    knowledge: '你不知道其他邪惡方的身分,他們也不知道你。獨自行動,製造混亂。',
+    description: '你是隱藏在陰影中的邪惡。你不知道隊友，隊友也不知道你。',
+    knowledge: '你不知道其他邪惡方的身分，他們也不知道你。獨自行動，製造混亂。',
   },
   mordred: {
     name: '莫德雷德',
@@ -109,8 +109,8 @@ export const ROLE_INFO: Record<Role, RoleInfo> = {
     color: 'text-orange-300',
     bg: 'from-orange-900/80 to-orange-800/60',
     border: 'border-orange-500',
-    description: '你是隱藏在梅林視野之外的邪惡領袖。梅林看不到你,但你知道誰是邪惡方。',
-    knowledge: '你知道邪惡方隊友的身分。梅林無法察覺你——善加利用這個優勢!',
+    description: '你是隱藏在梅林視野之外的邪惡領袖。梅林看不到你，但你知道誰是邪惡方。',
+    knowledge: '你知道邪惡方隊友的身分。梅林無法察覺你——善加利用這個優勢！',
   },
   minion: {
     name: '爪牙',
@@ -119,7 +119,7 @@ export const ROLE_INFO: Record<Role, RoleInfo> = {
     color: 'text-red-300',
     bg: 'from-red-900/80 to-red-800/60',
     border: 'border-red-500',
-    description: '你是邪惡陣營的普通爪牙。你認識其他邪惡隊友,破壞任務是你的目標。',
+    description: '你是邪惡陣營的普通爪牙。你認識其他邪惡隊友，破壞任務是你的目標。',
     knowledge: '你知道邪惡方隊友的身分。',
   },
 };

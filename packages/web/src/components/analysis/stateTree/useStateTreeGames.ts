@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { stateTreeGames } from '../../../stats/statsEngine';
 import { useStatsFilter } from '../../../stats/statsFilter';
 import type { StateGamesResult } from './stateTree';
+import { loadErrorText } from '../../../utils/loadError';
 
 export type StateTreeState =
   | { status: 'loading' }
@@ -21,7 +22,7 @@ export function useStateTreeGames(): StateTreeState {
     stateTreeGames(filter, key)
       .then((r) => { if (!cancelled) setResult({ key, state: { status: 'ok', result: r } }); })
       .catch((err: unknown) => {
-        if (!cancelled) setResult({ key, state: { status: 'error', message: err instanceof Error ? err.message : String(err) } });
+        if (!cancelled) setResult({ key, state: { status: 'error', message: loadErrorText(err) } });
       });
     return (): void => { cancelled = true; };
   }, [filter, key]);

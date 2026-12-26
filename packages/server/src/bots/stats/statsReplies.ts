@@ -36,6 +36,7 @@ import {
   normalizeName,
 } from '@avalon/shared';
 import type { NameMatch, OutcomeBlocks } from '@avalon/shared';
+import { SITE_URL } from '../../services/siteUrl';
 import { SIM_CONFIG } from '../simulation/config';
 import { SEAT_FILLER_HELP_TEXT, SEAT_FILLER_USAGE } from '../seatFiller/commands';
 import { PAIPU_FIX_HELP_TEXT, PAIPU_FIX_USAGE } from '../paipuFix/commands';
@@ -58,7 +59,7 @@ export type { NameMatch };
  * `#stats` (數據分析) and `#player=<名字>` (that player's 玩家雷達). Players had
  * taken the site's login screen for "the stats need a login".
  */
-export const STATS_SITE_URL = 'https://avalon-game-platform.web.app';
+export const STATS_SITE_URL = SITE_URL;
 
 /** 數據分析 (排行 + 分析), no login. */
 export const STATS_PAGE_URL = `${STATS_SITE_URL}/#stats`;
@@ -330,7 +331,7 @@ function playstyleLine(ps: PlayerCardInput['playstyle'], voting: PlayerStats['vo
         : `${pct(cell.rate)}（${cell.hits}/${cell.votes} 票，PR${cell.pr}／${cell.cohortPlayers} 人）`;
       parts.push(`${label}第 3 局後反對率 ${rate}`);
     }
-    parts.push('R3–R5，排除第 5 次強制提議');
+    parts.push('第 3～5 局，排除第 5 次強制提議');
   }
   const { data, labels } = ps ?? {};
   if (Array.isArray(data?.assassinTopSeats) && data.assassinTopSeats.length > 0) {

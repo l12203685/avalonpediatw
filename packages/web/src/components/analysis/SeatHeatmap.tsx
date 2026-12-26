@@ -1,4 +1,3 @@
-import { Loader, AlertCircle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { theorySettings, outcomeBlocks } from '../../services/api';
 import { useAnalysisOverview } from './useAnalysisOverview';
@@ -8,6 +7,8 @@ import {
 } from './seatRoleBlocks';
 import { SectionTabs, StatTable, formatRate, type SectionTabItem, type StatColumn } from './ui';
 import { BenchmarkToggle, benchmarkPlayerRow, useBenchmarkPinned } from './BenchmarkRows';
+import { LoadingHint, LoadError } from '../LoadState';
+import { retryStats } from '../../stats/statsFilter';
 
 /** 30 場以上的玩家才列 (同舊版)；最多 25 位 (快取 players 依場數排序)。 */
 export const MIN_PLAYER_GAMES = 30;
@@ -55,19 +56,14 @@ export default function SeatHeatmap(): JSX.Element {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-12 text-gray-400 gap-3">
-        <Loader size={20} className="animate-spin" /> {t('analytics.deep.seat.loading')}
-      </div>
+      <LoadingHint label={t('analytics.deep.seat.loading')} className="flex items-center justify-center py-12 text-gray-400 gap-3" />
     );
   }
 
   const rows = (players ?? []).filter(p => p.totalGames >= MIN_PLAYER_GAMES).slice(0, MAX_ROWS);
-  if (error || rows.length === 0) {
-    return (
-      <div className="flex items-center justify-center py-12 text-red-400 gap-3">
-        <AlertCircle size={20} /> {error || t('analytics.deep.seat.noData')}
-      </div>
-    );
+  if (error) return <LoadError message={error} onRetry={retryStats} className="py-12" />;
+  if (rows.length === 0) {
+    return <p className="py-12 text-center text-sm text-zinc-400">{t('analytics.deep.seat.noData')}</p>;
   }
 
   const minCell = theorySettings(overview?.theoryConfig).theoryMinCellGames;

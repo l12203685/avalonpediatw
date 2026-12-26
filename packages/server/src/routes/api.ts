@@ -392,7 +392,7 @@ router.patch('/profile/me', publicLimiter, async (req: Request, res: Response) =
     }
     const trimmed = body.display_name.trim();
     if (trimmed.length === 0 || trimmed.length > 40) {
-      return res.status(400).json({ error: 'display_name must be 1-40 chars' });
+      return res.status(400).json({ error: '名字要 1～40 個字' });
     }
     patch.display_name = trimmed;
   }
@@ -855,12 +855,12 @@ router.post('/user/merge-by-uuid', publicLimiter, async (req: Request, res: Resp
   const primaryId = await resolveSupabaseUserId(auth);
   if (!primaryId) return res.status(404).json({ error: 'Current user row not found' });
   if (primaryId === secondaryId) {
-    return res.status(409).json({ error: 'Cannot merge account into itself' });
+    return res.status(409).json({ error: '這就是你現在的帳號，不用合併' });
   }
 
   const merged = await mergeUserAccounts(primaryId, secondaryId);
   if (!merged) {
-    return res.status(404).json({ error: 'Merge failed — target uuid may not exist or is already merged' });
+    return res.status(404).json({ error: '合併失敗：找不到這個帳號，或已經合併過了' });
   }
   const linked = await getLinkedAccounts(primaryId);
   return res.json({ ok: true, merged: true, primaryId, secondaryId, linked });

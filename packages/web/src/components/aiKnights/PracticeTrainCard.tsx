@@ -11,6 +11,7 @@ import {
   startKnightPracticeRefit,
   type MyKnightPracticeStatus,
 } from '../../services/myKnight';
+import { actionErrorText } from '../../utils/loadError';
 
 function fmt(ms: number | string | null | undefined): string {
   if (ms === null || ms === undefined) return '';
@@ -56,7 +57,7 @@ export default function PracticeTrainCard({ initial }: { initial: MyKnightPracti
       const res = await setKnightPractice(token, !status.enabled);
       setStatus(res.practice);
     } catch (err) {
-      setError(err instanceof Error ? err.message : '沒有存成功');
+      setError(actionErrorText(err, '沒有存成功'));
     } finally {
       setBusy(false);
     }
@@ -71,7 +72,7 @@ export default function PracticeTrainCard({ initial }: { initial: MyKnightPracti
       const res = await startKnightPracticeRefit(token);
       setStatus({ ...res.practice, running: true });
     } catch (err) {
-      setError(err instanceof Error ? err.message : '沒有開始');
+      setError(actionErrorText(err, '沒有開始'));
     } finally {
       setBusy(false);
     }

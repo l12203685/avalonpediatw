@@ -10,6 +10,7 @@ import { practiceLinkKey, readPracticeLinks } from '../utils/practiceLinks';
 import { useGameStore } from '../store/gameStore';
 import { usePracticeStore } from '../store/practiceStore';
 import type { DuoGameSummary } from './duo';
+import { pageOnlyState } from '../utils/pageHistory';
 
 export const PRACTICE_ROOM_PREFIX = 'PRACTICE-';
 
@@ -283,7 +284,7 @@ export async function startPractice(options: PracticeOptions, errorText: (error:
     await createPracticeRoom(options);
     // The #practice deep link has done its job (App normally consumes it already).
     if (window.location.hash === '#practice') {
-      try { window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`); } catch { /* ignore */ }
+      try { window.history.replaceState(pageOnlyState(window.history.state), '', `${window.location.pathname}${window.location.search}`); } catch { /* ignore */ }
     }
     return true;
   } catch (err) {

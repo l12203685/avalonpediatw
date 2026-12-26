@@ -1,11 +1,10 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { Loader, AlertCircle, Radar, Table2, Sigma, TrendingUp, Flag } from 'lucide-react';
+import { Loader, Radar, Table2, Sigma, TrendingUp, Flag } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import {
   fetchAnalysisPlayers,
   fetchAnalysisPlayerByName,
   fmtPct,
-  getErrorMessage,
   theorySettings,
 } from '../../services/api';
 import type { AnalysisPlayerStats, AnalysisPlayerRadar } from '../../services/api';
@@ -19,6 +18,9 @@ import TheoryPanel from './radar/TheoryPanel';
 import TrendsPanel from './radar/TrendsPanel';
 import TwoRedPanel from './radar/TwoRedPanel';
 import { buildRadarModel } from './radar/radarModel';
+import { LoadError, LoadingHint } from '../LoadState';
+import { loadErrorText } from '../../utils/loadError';
+import { retryStats } from '../../stats/statsFilter';
 
 /**
  * 玩家能力雷達 (2026-10-12 兩段結算改版、2026-10-13 理論勝率, docs/stats/two_stage_outcome.md)。
@@ -64,6 +66,7 @@ export default function PlayerRadarChart({ focus = null }: { focus?: { name: str
   const [radarLoading, setRadarLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [radarError, setRadarError] = useState<string | null>(null);
+  const [radarReload, setRadarReload] = useState(0);
   const [search, setSearch] = useState('');
   const [listOpen, setListOpen] = useState(false);
 
@@ -78,7 +81,7 @@ export default function PlayerRadarChart({ focus = null }: { focus?: { name: str
           if (players.length > 0 && !openedWithFocus.current) setSelectedName(prev => prev || players[0].name);
         }
       } catch (err) {
-        if (!cancelled) setError(getErrorMessage(err));
+        if (!cancelled) setError(loadErrorText(err));
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -126,10 +129,10 @@ export default function PlayerRadarChart({ focus = null }: { focus?: { name: str
     setRadarError(null);
     fetchAnalysisPlayerByName(selectedName)
       .then(data => { if (!stale) setRadarData(data); })
-      .catch(err => { if (!stale) setRadarError(getErrorMessage(err)); })
+      .catch(err => { if (!stale) setRadarError(loadErrorText(err)); })
       .finally(() => { if (!stale) setRadarLoading(false); });
     return (): void => { stale = true; };
-  }, [selectedName]);
+  }, [selectedName, radarReload]);
 
   const model = useMemo(
     () => (radarData ? buildRadarModel(radarData, settings, overview?.roleFinalWinRates) : null),
@@ -148,17 +151,13 @@ export default function PlayerRadarChart({ focus = null }: { focus?: { name: str
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-20 text-gray-400 gap-3">
-        <Loader size={20} className="animate-spin" /> {t('analytics.deep.radar.loadingPlayers')}
-      </div>
+      <LoadingHint label={t('analytics.deep.radar.loadingPlayers')} className="flex items-center justify-center py-20 text-gray-400 gap-3" />
     );
   }
 
   if (error && playerList.length === 0) {
     return (
-      <div className="flex items-center justify-center py-20 text-red-400 gap-3">
-        <AlertCircle size={20} /> {error}
-      </div>
+      <LoadError message={error} onRetry={retryStats} className="py-20" />
     );
   }
 
@@ -211,16 +210,12 @@ export default function PlayerRadarChart({ focus = null }: { focus?: { name: str
           }
           if (radarError) {
             return (
-              <div className="flex items-center justify-center py-16 text-red-400 gap-3">
-                <AlertCircle size={20} /> {radarError}
-              </div>
+              <LoadError message={radarError} onRetry={() => setRadarReload(n => n + 1)} className="py-16" />
             );
           }
           if (!model) {
             return radarLoading ? (
-              <div className="flex items-center justify-center py-16 text-gray-400 gap-3">
-                <Loader size={20} className="animate-spin" /> {t('analytics.deep.radar.loadingRadar')}
-              </div>
+              <LoadingHint label={t('analytics.deep.radar.loadingRadar')} className="flex items-center justify-center py-16 text-gray-400 gap-3" />
             ) : null;
           }
           // 換人時先留著上一位的表 (變淡)，新資料到了再換，版面不會跳。

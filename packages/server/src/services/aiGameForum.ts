@@ -11,6 +11,7 @@
  *
  * 不丟錯：沒有 token／論壇關掉 → skipped；DC 失敗 → failed（只記狀態碼）。log 只寫狀態碼與數量，不寫標題、暱稱或內容。
  */
+import { SITE_URL } from './siteUrl';
 import {
   AI_GAME_TAG_NAME, AI_GAME_TAG_NAME_OLD, AI_GAME_TITLE_MARKS, formatFlagReply, paipuPostBody, paipuResultTag, paipuThreadNameOf, parseAiGameTrace,
   type AiGameTrace,
@@ -28,7 +29,7 @@ export const DISCORD_API = 'https://discord.com/api/v10';
 /** 阿瓦隆百科 DC 群組（列出進行中的討論串要用）。 */
 export const DEFAULT_AI_GAME_GUILD_ID = '1132682489840812113';
 /** 網站上這一局的網址。 */
-export const aiGameSiteUrl = (threadId: string): string => `https://avalonpediatw.com/#ai-games=${threadId}`;
+export const aiGameSiteUrl = (threadId: string): string => `${SITE_URL}/#ai-games=${threadId}`;
 export const discordThreadUrl = (guildId: string, threadId: string): string => `https://discord.com/channels/${guildId}/${threadId}`;
 /** 討論串 7 天沒動才自動封存（封存的照樣列得出來，回覆時會自動解封）。 */
 const AUTO_ARCHIVE_MINUTES = 10080;

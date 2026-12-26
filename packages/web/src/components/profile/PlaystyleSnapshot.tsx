@@ -1,14 +1,14 @@
 /** 對戰風格：牌譜每日重算投票；刺座與同隊重提比仍沿用既有資料。 */
 import { useEffect, useState } from 'react';
-import { Loader, AlertCircle } from 'lucide-react';
 import { VOTING_MIN_VOTES } from '@avalon/shared/stats';
 import {
   fetchPlayerPlaystyle,
-  getErrorMessage,
   type PlaystylePlayerResponse,
 } from '../../services/api';
 import { seatListLabel, seatRangeLabel } from '../../utils/seatDisplay';
 import HelpLink from '../HelpLink';
+import { LoadError, LoadingHint } from '../LoadState';
+import { loadErrorText } from '../../utils/loadError';
 
 interface PlaystyleSnapshotProps {
   playerName: string;
@@ -18,6 +18,7 @@ export default function PlaystyleSnapshot({ playerName }: PlaystyleSnapshotProps
   const [resp, setResp]       = useState<PlaystylePlayerResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError]     = useState<string | null>(null);
+  const [reload, setReload]   = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -25,24 +26,20 @@ export default function PlaystyleSnapshot({ playerName }: PlaystyleSnapshotProps
     setError(null);
     fetchPlayerPlaystyle(playerName)
       .then(d => { if (!cancelled) setResp(d); })
-      .catch(e => { if (!cancelled) setError(getErrorMessage(e)); })
+      .catch(e => { if (!cancelled) setError(loadErrorText(e)); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [playerName]);
+  }, [playerName, reload]);
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-8 text-gray-400 gap-3">
-        <Loader size={20} className="animate-spin" /> 載入對戰風格...
-      </div>
+      <LoadingHint label="載入對戰風格..." className="flex items-center justify-center py-8 text-gray-400 gap-3" />
     );
   }
 
   if (error) {
     return (
-      <div className="flex items-center justify-center py-8 text-red-400 gap-3">
-        <AlertCircle size={20} /> {error}
-      </div>
+      <LoadError message={error} onRetry={() => setReload(n => n + 1)} className="py-8" />
     );
   }
 

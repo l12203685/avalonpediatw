@@ -128,7 +128,7 @@ export function MissionTrack({ game }: { game: RecordGame }): JSX.Element {
               red === null ? 'border-zinc-700 text-zinc-500' : red ? 'border-red-500/60 bg-red-500/15 text-red-200' : 'border-blue-500/60 bg-blue-500/15 text-blue-200'
             }`}
           >
-            <span className="text-[10px] text-zinc-400">第 {i + 1} 輪</span>
+            <span className="text-[10px] text-zinc-400">第 {i + 1} 局</span>
             <span className="font-mono text-sm font-bold tracking-wider">{round?.mission || '—'}</span>
           </div>
         );
@@ -212,7 +212,7 @@ export function Scoresheet({ game, prefs = HIDDEN_PREFS, fit = false, lineup, hi
       rows.push(
         <tr key={`p-${r}-${a}`} style={rowStyle} className={`border-b border-zinc-800/60${focusCls(px)}`} data-row={pKey} data-focus={px?.focus ? '1' : undefined}>
           <td
-            title={`第 ${r + 1} 輪第 ${a + 1} 次提議`}
+            title={`第 ${r + 1} 局第 ${a + 1} 次提議`}
             className={`bg-zinc-950 p-0 text-center font-mono leading-none ${leader ? 'font-bold text-yellow-400' : 'text-zinc-400'}`}
           >
             {leader ?? `${r + 1}-${a + 1}`}
@@ -251,10 +251,10 @@ export function Scoresheet({ game, prefs = HIDDEN_PREFS, fit = false, lineup, hi
     const mx = round.mission ? extraOf(mKey) : null;
     if (round.mission) rows.push(
       <tr key={`m-${r}`} style={rowStyle} className={`border-b border-yellow-900/50 bg-yellow-800/25${focusCls(mx)}`} data-row={mKey} data-focus={mx?.focus ? '1' : undefined}>
-        <td title={`第 ${r + 1} 輪任務`} className="bg-yellow-900/60 p-0 text-center font-bold leading-none text-yellow-200">任務</td>
+        <td title={`第 ${r + 1} 局任務`} className="bg-yellow-900/60 p-0 text-center font-bold leading-none text-yellow-200">任務</td>
         <td colSpan={seats.length} className="px-1 py-0">
           <div className="flex items-center justify-center gap-1.5 whitespace-nowrap leading-none text-yellow-100">
-            <span className="font-bold">第 {r + 1} 輪任務</span>
+            <span className="font-bold">第 {r + 1} 局任務</span>
             <span className="flex items-center gap-[2px]">
               {[...round.mission].map((c, i) => (c === 'x'
                 ? <QuestFailMark key={i} className="h-2 w-2 text-red-500 sm:h-2.5 sm:w-2.5" />
@@ -312,11 +312,11 @@ export function Scoresheet({ game, prefs = HIDDEN_PREFS, fit = false, lineup, hi
             {lead2 && <col className="w-[30px]" />}
             <col className="w-[78px] sm:w-[104px] xl:w-[120px]" />
           </colgroup>
-          <thead ref={headRef} className="sticky top-0 z-10 bg-zinc-950">
+          <thead ref={headRef} className={`sticky ${fit ? 'top-0' : 'top-nav'} z-10 bg-zinc-950`}>
             <tr className="border-b border-zinc-700">
               <th
                 scope="col"
-                title={leaders ? (known ? '隊長' : '隊長（牌譜沒寫，依輪替推算）') : '第幾輪第幾次提議'}
+                title={leaders ? (known ? '隊長' : '隊長（牌譜沒寫，依輪替推算）') : '第幾局第幾次提議'}
                 className="bg-zinc-950 px-0 py-0.5 text-center font-semibold text-zinc-500"
               >
                 {leaders ? '隊長' : '次'}
@@ -378,7 +378,7 @@ export function Scoresheet({ game, prefs = HIDDEN_PREFS, fit = false, lineup, hi
         <span className="inline-flex items-center gap-1"><span className="inline-block h-3 w-3 border border-zinc-500 bg-black" />反對</span>
         <span className="inline-flex items-center gap-1"><span className="inline-block h-3 w-3 border border-zinc-700 bg-zinc-900" />強制局（不投票）</span>
         {leaders && !known && <span>隊長依輪替推算（牌譜沒寫隊長）</span>}
-        {!leaders && <span>「次」= 第幾輪第幾次提議</span>}
+        {!leaders && <span>「次」＝第幾局第幾次提議</span>}
         {lineup && <span>座位號下的數字 = 開打前 PR（* 暫定）</span>}
       </div>
     </div>

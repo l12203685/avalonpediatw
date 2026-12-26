@@ -166,7 +166,7 @@ export function recordSheetSvg(game: RecordGame, opts: RecordSvgOptions): { svg:
       out.push(box(PAD, y, RECORD_SVG_WIDTH - PAD * 2, rh, '#3a2408'), box(PAD, y, LEAD_W, rh, '#713f12'));
       out.push(label(PAD + LEAD_W / 2, mid, '任務', fs - 4, '#fef08a', 'middle', true));
       out.push(segs(midX, mid, [
-        { t: `第 ${r + 1} 輪任務 `, fill: '#fef9c3', bold: true },
+        { t: `第 ${r + 1} 局任務 `, fill: '#fef9c3', bold: true },
         ...[...round.mission].map((c) => ({ t: '●', fill: c === 'x' ? '#ef4444' : '#3b82f6' })),
         { t: red ? ` 失敗（${fails} 張）` : fails ? ` 成功（${fails} 張失敗）` : ' 成功', fill: red ? '#fca5a5' : C.blue, bold: true },
       ], fs - 2, 'middle'));

@@ -1,4 +1,3 @@
-import { Loader } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { outcomeBlocks, roleFaction, theorySettings } from '../../services/api';
 import { useAnalysisOverview } from './useAnalysisOverview';
@@ -6,6 +5,8 @@ import { ROLE_ORDER, blockValues, rolePopulation, useAnalysisPlayerRows, useIsWi
 import { MetricBlocks, Takeaway, type MetricBlockRow } from './ui';
 import { winExtremesSentence } from './core/glance';
 import { sentenceText } from './core/glanceView';
+import { LoadingHint, LoadError } from '../LoadState';
+import { retryStats } from '../../stats/statsFilter';
 
 /**
  * 各角色的三塊結果 (全體)。
@@ -22,18 +23,19 @@ import { sentenceText } from './core/glanceView';
  */
 export default function RoleFinalWinRates(): JSX.Element {
   const { t } = useTranslation('common');
-  const { overview, loading: overviewLoading } = useAnalysisOverview();
-  const { players, loading: playersLoading } = useAnalysisPlayerRows();
+  const { overview, loading: overviewLoading, error: overviewError } = useAnalysisOverview();
+  const { players, loading: playersLoading, error: playersError } = useAnalysisPlayerRows();
   // 手機不印三塊的規則說明，三塊才放得進 390px (規則在表頭的滑鼠提示與表下說明裡)。
   const wide = useIsWide();
 
   if (overviewLoading || playersLoading) {
     return (
-      <div className="flex items-center gap-2 py-6 text-xs text-gray-500">
-        <Loader size={14} className="animate-spin" /> {t('analytics.deep.loading')}
-      </div>
+      <LoadingHint className="flex items-center gap-2 py-6 text-xs text-gray-500" iconSize={14} />
     );
   }
+
+  const error = overviewError ?? playersError;
+  if (error && !overview) return <LoadError message={error} onRetry={retryStats} className="py-6 text-xs" />;
 
   const population = rolePopulation(players);
   const rates = overview?.roleFinalWinRates && typeof overview.roleFinalWinRates === 'object'

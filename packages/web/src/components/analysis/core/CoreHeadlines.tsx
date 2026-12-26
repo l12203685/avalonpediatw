@@ -11,6 +11,8 @@ import { GlanceLegend, GlanceRow, KeyNumber, SplitBar, Term, formatInt, type Gla
 import { anyThin, killGlance, lakeHolderGlance, missionOneGlance, overallGlance, pctText, restText, votesGlance } from './glance';
 import { sampleText, sentenceText, voteLegend, voteSegments, winLegend, winSegments } from './glanceView';
 import type { CoreTab } from './coreTabs';
+import { LoadError, LoadingHint } from '../../LoadState';
+import { retryStats } from '../../../stats/statsFilter';
 
 /**
  * 總覽的大方向（2026-11-17 Edward：「先看大方向就好 真的要看細節才深入去看 要符合我們的核心: 任務結果 > 湖中女神 >
@@ -43,9 +45,11 @@ interface CardProps {
   /** 沒給 = 已經在這一層的分頁裡，不放「看細節」，卡片橫著排。 */
   onGo?: (tab: CoreTab) => void;
   loading?: boolean;
+  /** 這一層的數字沒讀到（有值就放「載入失敗」與「重試」；完整說明在最上面那張）。 */
+  failed?: boolean;
 }
 
-function HeadlineCard({ layer, icon: Icon, title, sentence, note, keyNumber, bars, action, target, onGo, loading }: CardProps): JSX.Element {
+function HeadlineCard({ layer, icon: Icon, title, sentence, note, keyNumber, bars, action, target, onGo, loading, failed }: CardProps): JSX.Element {
   const { t } = useTranslation('common');
   const wide = !onGo;
   return (
@@ -55,7 +59,8 @@ function HeadlineCard({ layer, icon: Icon, title, sentence, note, keyNumber, bar
         <Icon size={15} className="shrink-0 text-amber-300" aria-hidden />
         <h3 className="text-sm font-bold text-zinc-100">{title}</h3>
       </div>
-      {loading && !sentence && <p className="mt-2 text-xs text-zinc-500">{t('analytics.deep.loading')}</p>}
+      {loading && !sentence && <LoadingHint className="mt-2 flex items-center gap-2 text-xs text-zinc-500" iconSize={13} />}
+      {!loading && failed && !sentence && <LoadError message={t('analytics.deep.loadFailed')} onRetry={retryStats} className="mt-2 text-xs" align="start" />}
       <div className={`mt-2 grid gap-3 ${wide ? 'lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-center lg:gap-6' : ''}`}>
         {(sentence || keyNumber) && (
           <div className="space-y-2.5">
@@ -86,10 +91,12 @@ function HeadlineCard({ layer, icon: Icon, title, sentence, note, keyNumber, bar
 /** 總覽最上面：誰比較常贏（全部局的藍方贏｜紅方贏），紅方贏的兩種方式寫在下面小字。 */
 export function OverallHero(): JSX.Element | null {
   const { t } = useTranslation('common');
-  const { overview, loading } = useAnalysisOverview();
+  const { overview, loading, error } = useAnalysisOverview();
   const glance = useMemo(() => overallGlance(overview ? deriveStages(overview) : null), [overview]);
   if (!glance) {
-    return loading ? <p className="rounded-xl border border-zinc-800 bg-zinc-950/60 p-3 text-xs text-zinc-500">{t('analytics.deep.loading')}</p> : null;
+    const box = 'rounded-xl border border-zinc-800 bg-zinc-950/60 p-3 text-xs';
+    if (loading) return <LoadingHint className={`flex items-center gap-2 text-zinc-500 ${box}`} iconSize={14} />;
+    return error ? <LoadError message={error} onRetry={retryStats} className={box} align="start" /> : null;
   }
   const sample = sampleText(t, glance.games);
   return (
@@ -124,7 +131,7 @@ export function OverallHero(): JSX.Element | null {
 
 export function MissionsHeadline({ onGo }: { onGo?: (tab: CoreTab) => void }): JSX.Element {
   const { t } = useTranslation('common');
-  const { data: rounds, loading } = useRoundsData();
+  const { data: rounds, loading, error, notGenerated } = useRoundsData();
   const { overview } = useAnalysisOverview();
   const m1 = useMemo(() => missionOneGlance(rounds?.mission1Branch), [rounds]);
   const kill = useMemo(() => killGlance(overview ? deriveStages(overview).assassination : null), [overview]);
@@ -136,6 +143,7 @@ export function MissionsHeadline({ onGo }: { onGo?: (tab: CoreTab) => void }): J
       icon={Swords}
       title={t(`${K}.missions.title`)}
       loading={loading}
+      failed={error !== null && !notGenerated}
       sentence={sentenceText(t, m1?.sentence) ?? sentenceText(t, kill?.sentence)}
       note={m1 && anyThin(min, m1.passed, m1.failed) ? t(`${G}.thinNote`, { min }) : null}
       keyNumber={m1 ? { value: pctText(m1.failed.pct), label: t(`${G}.missions.m1.key`), tone: 'blue' } : null}
@@ -175,7 +183,7 @@ export function MissionsHeadline({ onGo }: { onGo?: (tab: CoreTab) => void }): J
 
 export function LakeHeadline({ onGo }: { onGo?: (tab: CoreTab) => void }): JSX.Element {
   const { t } = useTranslation('common');
-  const { data, loading } = useLakeData();
+  const { data, loading, error } = useLakeData();
   const glance = useMemo(
     () => lakeHolderGlance(data?.perLake?.[0]?.holderStats, t('analytics.deep.lake.tabFirst')),
     [data, t],
@@ -188,6 +196,7 @@ export function LakeHeadline({ onGo }: { onGo?: (tab: CoreTab) => void }): JSX.E
       icon={Droplets}
       title={t(`${K}.lake.title`)}
       loading={loading}
+      failed={error !== null}
       sentence={sentenceText(t, glance?.sentence)}
       note={glance && anyThin(min, glance.blueHolder, glance.redHolder) ? t(`${G}.thinNote`, { min }) : null}
       keyNumber={glance ? { value: pctText(glance.blueHolder.pct), label: t(`${G}.lake.key`), tone: 'blue' } : null}
@@ -212,7 +221,7 @@ export function LakeHeadline({ onGo }: { onGo?: (tab: CoreTab) => void }): JSX.E
 
 export function TeamsVotesHeadline({ onGo }: { onGo?: (tab: CoreTab) => void }): JSX.Element {
   const { t } = useTranslation('common');
-  const { players, loading } = useAnalysisPlayerRows();
+  const { players, loading, error } = useAnalysisPlayerRows();
   const glance = useMemo(() => votesGlance(players ? poolVoting(players) : null), [players]);
   return (
     <HeadlineCard
@@ -220,6 +229,7 @@ export function TeamsVotesHeadline({ onGo }: { onGo?: (tab: CoreTab) => void }):
       icon={Vote}
       title={t(`${K}.teamsVotes.title`)}
       loading={loading}
+      failed={error !== null}
       sentence={sentenceText(t, glance?.sentence)}
       keyNumber={glance ? { value: pctText(glance.withRed.pct), label: <Term term="evilTeamReject">{t(`${G}.votes.key`)}</Term>, tone: 'no' } : null}
       bars={glance && (

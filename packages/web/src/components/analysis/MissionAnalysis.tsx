@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react';
-import { Loader, AlertCircle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { fetchAnalysisMissions, getErrorMessage } from '../../services/api';
+import { fetchAnalysisMissions } from '../../services/api';
 import type { MissionAnalysisData } from '../../services/api';
 import {
   Advanced, GlanceLegend, GlanceRow, SectionTabs, SplitBar, StatTable, Takeaway, Term, OUTCOME_COLORS, formatInt, formatRate, type StatColumn,
@@ -11,6 +10,9 @@ import { missionRatesGlance, missionSwingGlance, pctText, restText } from './cor
 import { sampleText, sentenceText, winLegend, winSegments } from './core/glanceView';
 import OutcomeBlocksTable, { useMinCellGames, type OutcomeGroup } from './OutcomeBlocksTable';
 import { useAnalysisOverview } from './useAnalysisOverview';
+import { LoadError, LoadingHint } from '../LoadState';
+import { loadErrorText } from '../../utils/loadError';
+import { retryStats } from '../../stats/statsFilter';
 
 /**
  * 任務分析 — Edward 2026-04-26 spec
@@ -73,7 +75,7 @@ export default function MissionAnalysis(): JSX.Element {
         const d = await fetchAnalysisMissions();
         if (!cancelled) setData(d);
       } catch (err) {
-        if (!cancelled) setError(getErrorMessage(err));
+        if (!cancelled) setError(loadErrorText(err));
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -83,17 +85,13 @@ export default function MissionAnalysis(): JSX.Element {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-20 text-gray-400 gap-3">
-        <Loader size={20} className="animate-spin" /> {t('analytics.deep.mission.loading')}
-      </div>
+      <LoadingHint label={t('analytics.deep.mission.loading')} className="flex items-center justify-center py-20 text-gray-400 gap-3" />
     );
   }
 
   if (error || !data) {
     return (
-      <div className="flex items-center justify-center py-20 text-red-400 gap-3">
-        <AlertCircle size={20} /> {error || t('analytics.deep.loadFailed')}
-      </div>
+      <LoadError message={error} onRetry={retryStats} className="py-20" />
     );
   }
 

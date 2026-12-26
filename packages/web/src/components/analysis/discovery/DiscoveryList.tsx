@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Loader, Search } from 'lucide-react';
+import { Search } from 'lucide-react';
 import { UNIT_LABELS, type DiscoveryPage, type DiscoveryUnit } from '@avalon/shared/stats';
 import DiscoveryCard from './DiscoveryCard';
 import DiscoveryHelp from './DiscoveryHelp';
@@ -8,6 +8,7 @@ import { useDiscoveryNav } from './discoveryNav';
 import { EMPTY_DISCOVERY_QUERY, PAGE_LABELS, queryFindings, type DiscoveryQuery } from './discoveryText';
 import { Takeaway } from '../ui';
 import { useMediaQuery, WIDE_BOARD_QUERY } from '../../../hooks/useMediaQuery';
+import { LoadingHint, LoadError } from '../../LoadState';
 
 /** 一次列幾張卡：桌機 30；手機 10（2026-11-25 第四批：手機上一次 30 張卡有五千多像素高，先看最前面的）。 */
 const PAGE_SIZE = 30;
@@ -16,7 +17,7 @@ const selectClass = 'rounded-md border border-zinc-700 bg-zinc-900 px-2 py-1 tex
 
 /** 自動發現的完整清單：關鍵字、分頁、單位、要不要列結構性差異、排序。 */
 export default function DiscoveryList(): JSX.Element {
-  const state = useDiscovery();
+  const { state, retry } = useDiscovery();
   const navPage = useDiscoveryNav((s) => s.page);
   const nonce = useDiscoveryNav((s) => s.nonce);
   const [q, setQ] = useState<DiscoveryQuery>({ ...EMPTY_DISCOVERY_QUERY, page: navPage ?? 'all' });
@@ -32,8 +33,8 @@ export default function DiscoveryList(): JSX.Element {
     setQ(next);
     setShown(pageSize);
   };
-  if (state.status === 'loading') return <p className="flex items-center gap-2 py-8 text-sm text-zinc-400"><Loader size={16} className="animate-spin" />掃描中（約幾秒）…</p>;
-  if (state.status === 'error') return <p className="py-8 text-sm text-zinc-400">自動發現暫時算不出來，請稍後重新整理。</p>;
+  if (state.status === 'loading') return <LoadingHint label="掃描中（約幾秒）…" className="flex items-center gap-2 py-8 text-sm text-zinc-400" iconSize={16} />;
+  if (state.status === 'error') return <LoadError message={state.message} onRetry={retry} className="py-8" align="start" />;
   const list = queryFindings(state.result.findings, q);
   return (
     <div className="space-y-2" data-testid="discovery-list">
@@ -67,8 +68,8 @@ export default function DiscoveryList(): JSX.Element {
           <option value="diff">差距最大的在前</option>
           <option value="q">最不像運氣的在前</option>
         </select>
-        <label className="inline-flex items-center gap-1 text-zinc-400" title="局勢、第幾輪、第幾次提議、隊長座位：規則本來就會造成的差距">
-          <input type="checkbox" checked={q.structural} onChange={(e) => update({ ...q, structural: e.target.checked })} data-testid="discovery-structural" />包含局勢（任務順序）與輪次差異
+        <label className="inline-flex items-center gap-1 text-zinc-400" title="局勢、第幾局、第幾次提議、隊長座位：規則本來就會造成的差距">
+          <input type="checkbox" checked={q.structural} onChange={(e) => update({ ...q, structural: e.target.checked })} data-testid="discovery-structural" />包含局勢（任務順序）與第幾局的差異
         </label>
         <DiscoveryHelp />
       </div>

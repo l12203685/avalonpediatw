@@ -30,7 +30,7 @@ describe('先看這裡', () => {
     expect(myKnightFocus(line, { id: 's4brr', role: 'loyal' })?.spots).toEqual([{ kind: 'proposal', round: 4, attempt: 1 }, { kind: 'proposal', round: 4, attempt: 2 }]);
     expect(myKnightFocus(line, undefined)).toBeNull();
     // 用到備案的局：清單上註明。
-    expect(myKnightFocus(line, { id: 's4rbr', role: 'loyal', tries: 70, fallbackCards: [41] })?.label).toBe('紅藍紅 第四局・壞人任務牌照 spot 出');
+    expect(myKnightFocus(line, { id: 's4rbr', role: 'loyal', tries: 70, fallbackCards: [41] })?.label).toBe('紅藍紅 第四局・壞人任務牌照局面出');
     expect(myKnightFocus(line, { id: 's4rbr', role: 'loyal', tries: 3 })?.label).toBe('紅藍紅 第四局');
   });
 
@@ -174,7 +174,7 @@ describe('先看這裡', () => {
     const brr = q('success', 'fail', 'fail', 'success');
     const led = { voteHistory: [v(3, 5, 4), v(4, 1, 5), v(4, 2, 6), v(4, 3, 7)], questHistory: brr };
     expect(spots(myKnightFocus(led, s4, 's6'))).toEqual(['4-1', '4-2', '4-3']);
-    expect(myKnightFocus(led, s4, 's6')?.label).toBe('藍紅紅 第四局・壞人任務牌照 spot 出');
+    expect(myKnightFocus(led, s4, 's6')?.label).toBe('藍紅紅 第四局・壞人任務牌照局面出');
     const notLed = { voteHistory: [v(3, 5, 6), v(4, 1, 7), v(4, 2, 8)], questHistory: brr };
     expect(spots(myKnightFocus(notLed, s4, 's6'))).toEqual([]);
     expect(spots(myKnightFocus({ ...led, questHistory: q('fail', 'success', 'fail') }, s4, 's6'))).toEqual([]);

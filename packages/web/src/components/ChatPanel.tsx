@@ -188,7 +188,7 @@ export default function ChatPanel({
         id: `sys-lake-${l.round}-${idx}`,
         timestamp: room.createdAt + l.round * ROUND_BASE_MS + 80,
         kind: 'system',
-        text: '系統:',
+        text: '系統：',
         record: { line: lakeLine(lake), seats, suffix: l.declared && l.declaredVia === 'chat' ? '（取自聊天）' : undefined },
       });
     });

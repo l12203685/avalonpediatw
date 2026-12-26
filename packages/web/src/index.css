@@ -2,6 +2,20 @@
 @import 'tailwindcss/components';
 @import 'tailwindcss/utilities';
 
+/* 整站是深色：日期的小圖示、下拉選單、捲軸也用深色的，不然黑底上幾乎看不到 */
+html {
+  color-scheme: dark;
+}
+
+/* iOS 點到小於 16px 的輸入框會把整頁放大又不縮回來 */
+@supports (-webkit-touch-callout: none) {
+  input:not([type='checkbox']):not([type='radio']):not([type='range']),
+  select,
+  textarea {
+    font-size: max(16px, 1em) !important;
+  }
+}
+
 * {
   margin: 0;
   padding: 0;
@@ -61,6 +75,10 @@ body,
 }
 .top-safe {
   top: env(safe-area-inset-top);
+}
+/* 黏在頂端的標題：停在全站導覽列下面（高度由 components/SiteNav.tsx 寫；沒有導覽列的頁面是 0） */
+.top-nav {
+  top: var(--site-nav-h, 0px);
 }
 .top-safe-3 {
   top: calc(env(safe-area-inset-top) + 0.75rem);

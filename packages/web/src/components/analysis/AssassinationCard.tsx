@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion';
-import { Loader, AlertCircle, Crosshair } from 'lucide-react';
+import { Crosshair } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { outcomeBlocks } from '../../services/api';
 import { chiSquareIndependence, type ChiSquareResult } from '../../utils/chiSquare';
@@ -13,6 +13,8 @@ import { killDetailGlance, pctText, seatHalvesSentence, seatKillGlance, type Sea
 import { hitLegend, hitSegments, sampleText, sentenceText } from './core/glanceView';
 import { useMinCellGames } from './OutcomeBlocksTable';
 import { seatDisplay } from './seatRoleBlocks';
+import { LoadError, LoadingHint } from '../LoadState';
+import { retryStats } from '../../stats/statsFilter';
 
 /**
  * 刺殺結算卡 (docs/stats/two_stage_outcome.md)：只算三藍局 —
@@ -40,16 +42,12 @@ export default function AssassinationCard(): JSX.Element {
 
   if (loading) {
     return (
-      <div className="flex items-center gap-2 py-4 text-xs text-gray-500">
-        <Loader size={14} className="animate-spin" /> {t('analytics.deep.loading')}
-      </div>
+      <LoadingHint className="flex items-center gap-2 py-4 text-xs text-gray-500" iconSize={14} />
     );
   }
   if (error || !overview) {
     return (
-      <div className="flex items-center gap-2 py-4 text-xs text-red-400">
-        <AlertCircle size={14} /> {error || t('analytics.deep.loadFailed')}
-      </div>
+      <LoadError message={error} onRetry={retryStats} className="py-4 text-xs" align="start" />
     );
   }
 
@@ -208,16 +206,12 @@ export function AssassinationSeatTable(): JSX.Element {
 
   if (loading) {
     return (
-      <div className="flex items-center gap-2 py-4 text-xs text-gray-500">
-        <Loader size={14} className="animate-spin" /> {t('analytics.deep.loading')}
-      </div>
+      <LoadingHint className="flex items-center gap-2 py-4 text-xs text-gray-500" iconSize={14} />
     );
   }
   if (error || !overview) {
     return (
-      <div className="flex items-center gap-2 py-4 text-xs text-red-400">
-        <AlertCircle size={14} /> {error || t('analytics.deep.loadFailed')}
-      </div>
+      <LoadError message={error} onRetry={retryStats} className="py-4 text-xs" align="start" />
     );
   }
 

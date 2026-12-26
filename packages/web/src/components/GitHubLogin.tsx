@@ -161,7 +161,7 @@ export function GitHubBindRow({ isGuest }: { isGuest: boolean }): JSX.Element | 
         className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-[#24292f] hover:bg-[#32383f] disabled:opacity-50 text-white font-semibold py-2 px-3 rounded-lg border border-zinc-600 transition-colors"
       />
       <p className="text-[11px] text-zinc-500">
-        只讀名稱與已驗證信箱，不會代你發文或改 repo。
+        只讀名稱與已驗證信箱，不會代你發文或改你的程式碼。
       </p>
     </div>
   );

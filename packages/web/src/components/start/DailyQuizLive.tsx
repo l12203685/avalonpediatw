@@ -19,6 +19,7 @@ import HelpLink from '../HelpLink';
 import { RecordSheet } from '../records/RecordSheet';
 import { parseRecordText } from '../../utils/recordParse';
 import { copyTextToClipboard } from '../../utils/clipboard';
+import { LoadingHint } from '../LoadState';
 
 /**
  * 首頁「每日一題」（站長 2026-12-14：「那邊就純粹放真正的每日一題（跟 threads & IG 一致）」「直接給回覆區塊」）。
@@ -157,7 +158,7 @@ function AnswerBox({ q, account, mine, onAnswered, onStale }: {
     );
   }
   if (view === 'loading') {
-    return <p className="flex items-center gap-2 border-t border-zinc-800 pt-2.5 text-xs text-zinc-400"><Loader2 size={14} className="animate-spin" aria-hidden="true" />{t('dqLoading')}</p>;
+    return <LoadingHint label={t('dqLoading')} className="flex items-center gap-2 border-t border-zinc-800 pt-2.5 text-xs text-zinc-400" iconSize={14} />;
   }
   if (view === 'answered' && mine?.answer) {
     return (
@@ -330,7 +331,7 @@ export default function DailyQuizLive(): JSX.Element {
         )}
       </div>
 
-      {status === 'loading' && !board && <p className="flex items-center gap-2 text-xs text-zinc-400"><Loader2 size={14} className="animate-spin" aria-hidden="true" />{t('dqLoading')}</p>}
+      {status === 'loading' && !board && <LoadingHint label={t('dqLoading')} className="flex items-center gap-2 text-xs text-zinc-400" iconSize={14} />}
       {status === 'failed' && !board && <p className="text-xs text-zinc-400" data-testid="daily-quiz-failed">{t('dqFailed')}</p>}
 
       {tq && (

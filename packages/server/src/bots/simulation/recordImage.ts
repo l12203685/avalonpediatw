@@ -214,7 +214,7 @@ export function buildRecordSvg(game: SimGame, title: string, names?: readonly st
       parts.push(text(x0 + leadW / 2, mid, '任務', { size: fs - 4, fill: '#fef08a', anchor: 'middle', weight: true }));
       const dots = [...mission].map((c) => (c === 'x' ? { t: '●', fill: '#ef4444' } : { t: '●', fill: '#3b82f6' }));
       const verdict = e.failed ? `失敗（${e.failCount} 張）` : e.failCount ? `成功（${e.failCount} 張失敗）` : '成功';
-      parts.push(segs(seatX(1) + seatW * 5, mid, [{ t: `第 ${e.round} 輪任務 `, fill: '#fef9c3', weight: true }, ...dots, { t: ` ${verdict}`, fill: e.failed ? '#fca5a5' : '#93c5fd', weight: true }], fs - 2, 'middle'));
+      parts.push(segs(seatX(1) + seatW * 5, mid, [{ t: `第 ${e.round} 局任務 `, fill: '#fef9c3', weight: true }, ...dots, { t: ` ${verdict}`, fill: e.failed ? '#fca5a5' : '#93c5fd', weight: true }], fs - 2, 'middle'));
       parts.push(rect(resX + 6, y + 4, resW - 12, rh - 8, e.failed ? '#dc2626' : '#2563eb', ' rx="6"'));
       parts.push(text(resX + resW / 2, mid, mission, { size: fs - 2, fill: '#ffffff', anchor: 'middle', weight: true }));
       parts.push(text(textX + 12, mid, mission, { size: fs, fill: e.failed ? '#fca5a5' : '#93c5fd', weight: true }));

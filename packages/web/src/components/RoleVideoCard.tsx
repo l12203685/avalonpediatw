@@ -61,7 +61,7 @@ export default function RoleVideoCard({ video }: RoleVideoCardProps): JSX.Elemen
               playsInline
               className="w-full h-full object-contain"
             >
-              您的瀏覽器不支援 HTML5 影片播放。(Your browser does not support HTML5 video.)
+              你的瀏覽器不能播放這段影片。
             </video>
           )}
         </div>
@@ -73,7 +73,7 @@ export default function RoleVideoCard({ video }: RoleVideoCardProps): JSX.Elemen
           </div>
           <p className="text-gray-400 text-sm">影片即將上線</p>
           <p className="text-gray-600 text-xs max-w-[200px]">
-            短影音將於 R2 儲存桶建立後啟用 (Available after R2 bucket setup)
+            短影音還在準備，先到 YouTube 頻道看。
           </p>
           <a
             href={`https://www.youtube.com/@AvalonPediaTW`}

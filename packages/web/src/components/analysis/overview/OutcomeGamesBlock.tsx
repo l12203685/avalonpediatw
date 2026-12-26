@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { BarChart3, Loader, Table2 } from 'lucide-react';
+import { BarChart3, Table2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import {
   InfoTip, SectionTabs, StatTable, Term, useSectionTab,
@@ -14,6 +14,8 @@ import {
   hasRawOutcomes, playerOutcomeShares, sumRawOutcomes,
   type PlayerOutcomeShares, type ShareOutcome, type WinPart,
 } from './playerOutcomeShares';
+import { LoadingHint, LoadError } from '../../LoadState';
+import { retryStats } from '../../../stats/statsFilter';
 
 /**
  * 三種結果與場次排行 (Edward 2026-10-28：「我希望能用比例的方式呈現 那三種結果下 再切分贏的跟輸的…
@@ -378,11 +380,9 @@ export default function OutcomeGamesBlock({ overview }: { overview: AnalysisOver
       </div>
       <Legend overall={overall} />
       {loading ? (
-        <div className="flex items-center justify-center gap-2 py-10 text-xs text-zinc-500">
-          <Loader size={14} className="animate-spin" /> {t('analytics.deep.loading')}
-        </div>
+        <LoadingHint className="flex items-center justify-center gap-2 py-10 text-xs text-zinc-500" iconSize={14} />
       ) : error ? (
-        <p className="py-6 text-center text-xs text-red-400">{error}</p>
+        <LoadError message={error} onRetry={retryStats} className="py-6 text-xs" />
       ) : view === 'table' ? (
         <ShareTable rows={rows} pinned={pinned} />
       ) : (

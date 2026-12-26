@@ -154,11 +154,11 @@ describe('編號與訊息格式', () => {
   it('回報：類型、編號、內容、來源與暱稱；DC 跳脫 markdown、LINE 照原字', () => {
     const r = { kind: 'bug' as const, message: '牌譜頁 *手機* 上表格超出畫面 @everyone', source: 'web' as const, name: ' 小明 ', page: '/#records' };
     expect(formatReportMessage('R1234567', r, 'line')).toBe(
-      '【百科回報・錯誤】#R1234567 牌譜頁 *手機* 上表格超出畫面 @everyone\n（來自網站・小明・頁面 https://avalonpediatw.com/#records）',
+      '【百科回報・錯誤】#R1234567 牌譜頁 *手機* 上表格超出畫面 @everyone\n（來自網站・小明・頁面 https://avalon-game-platform.web.app/#records）',
     );
     const dc = formatReportMessage('R1234567', r, 'discord');
     expect(dc.startsWith('【百科回報・錯誤】#R1234567 牌譜頁 \\*手機\\* 上表格超出畫面')).toBe(true);
-    expect(dc).toContain('頁面 <https://avalonpediatw.com/#records>');
+    expect(dc).toContain('頁面 <https://avalon-game-platform.web.app/#records>');
     expect(formatReportMessage('R1234567', { kind: 'content', message: '刺客篇少一段', source: 'line' }, 'line')).toBe('【百科回報・文章內容】#R1234567 刺客篇少一段\n（來自LINE）');
     const long = formatReportMessage('R1234567', { kind: 'suggestion', message: '長'.repeat(5000), source: 'discord' }, 'discord');
     expect(long.length).toBeLessThanOrEqual(2000);
@@ -444,8 +444,8 @@ describe('網站路由改貼同步閒聊＋LINE', () => {
     expect(res.body).toEqual({ ok: true, posted: true, id: expect.stringMatching(/^R[0-9A-Z]{8}$/) });
     const calls = fetchSpy.mock.calls as unknown as [string, { body: string }][];
     expect(calls.map((c) => c[0])).toEqual([`https://discord.com/api/v10/channels/${SYNC}/messages`]);
-    expect(JSON.parse(calls[0][1].body).content).toBe(`【百科回報・文章內容】#${res.body.id} 刺客篇少一段\n（來自網站・小明・頁面 <https://avalonpediatw.com/#wiki>）`);
-    expect(pushed).toEqual([{ to: 'Cgroup', messages: { type: 'text', text: `【百科回報・文章內容】#${res.body.id} 刺客篇少一段\n（來自網站・小明・頁面 https://avalonpediatw.com/#wiki）` } }]);
+    expect(JSON.parse(calls[0][1].body).content).toBe(`【百科回報・文章內容】#${res.body.id} 刺客篇少一段\n（來自網站・小明・頁面 <https://avalon-game-platform.web.app/#wiki>）`);
+    expect(pushed).toEqual([{ to: 'Cgroup', messages: { type: 'text', text: `【百科回報・文章內容】#${res.body.id} 刺客篇少一段\n（來自網站・小明・頁面 https://avalon-game-platform.web.app/#wiki）` } }]);
   });
 
   it('POST /api/feedback：類型不對 → 400；DC 失敗 → 仍 ok，但 posted:false', async () => {

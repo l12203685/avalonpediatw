@@ -344,7 +344,7 @@ describe('web records: 陣容強度與失誤標籤', () => {
 
   it('mistake tags: any of the chosen tags, details with round and seats only', () => {
     expect(mistakeTags(SCORED)).toEqual(['嚴重失誤', '已證有紅的隊出任務', '藍方贊成已證有紅的隊']);
-    expect(mistakeDetails(SCORED, '藍方贊成已證有紅的隊')).toEqual(['第 2 輪：5、6、0 家', '第 3 輪：7 家']);
+    expect(mistakeDetails(SCORED, '藍方贊成已證有紅的隊')).toEqual(['第 2 局：5、6、0 家', '第 3 局：7 家']);
     expect(mistakeDetails(SCORED, '嚴重失誤')).toEqual([]);
     expect(matchesRecords(SCORED, { ...f, mistakes: ['嚴重失誤'] })).toBe(true);
     expect(matchesRecords(SCORED, { ...f, mistakes: ['紅方賽點未出失敗（待查）', '已證有紅的隊出任務'] })).toBe(true);
@@ -456,7 +456,7 @@ describe('web records: one database (DC + 試算表 牌譜 + 模擬瓦, Edward 2
 
   it('an unfinished 模擬: no result, no empty mission line', () => {
     expect(outcomeOf(SIM)).toBeNull();
-    expect(resultSentence(SIM_GAME, { roles: true, names: true })).toBe('模擬：打完 1 輪任務，還沒分出勝負');
+    expect(resultSentence(SIM_GAME, { roles: true, names: true })).toBe('模擬：打完 1 局任務，還沒分出勝負');
     const text = recordsText(SIM_GAME).split('\n');
     expect(text.slice(0, 7)).toEqual(['147', '260', '389 7+', '469', '568', 'ooo', '1357']);
     expect(text[7]).toBe('936758');

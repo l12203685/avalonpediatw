@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import '../i18n/start';
 import { START_NS } from '../i18n/start';
-import { ChevronRight, ExternalLink, RotateCw, ScrollText, Search, X } from 'lucide-react';
+import { ChevronRight, ExternalLink, ScrollText, Search, X } from 'lucide-react';
 import { fetchRecordsList, isAnalysisNotGenerated, isAnalysisRouteMissing } from '../services/api';
 import RecordsGameView, { OUTCOME_STYLE } from '../components/records/RecordsGameView';
 import { closeRecords, openRecords, replaceRecordsId, showFullRecord, useOpenRecords, useRecordsCut } from '../components/records/recordsLink';
@@ -34,6 +34,8 @@ import {
   type RecordPost,
   type RecordResultFilter,
 } from '../utils/records';
+import { LoadError, LoadingHint } from '../components/LoadState';
+import { loadErrorText } from '../utils/loadError';
 
 /**
  * 牌譜紀錄頁籤（Edward 2026-10-30：「百科網站可以直接多一個頁籤是『牌譜紀錄與覆盤』，功能跟現在 DC 相同嗎
@@ -75,7 +77,7 @@ function loadList(force = false): Promise<RecordList> {
 function errorMessage(err: unknown): string {
   if (isAnalysisNotGenerated(err)) return '牌譜紀錄清單還沒產生（每天凌晨從 DC 同步一次），請晚點再來看。';
   if (isAnalysisRouteMissing(err)) return '伺服器還沒更新到有牌譜紀錄的版本，請稍後重新整理。';
-  return '載入失敗，請檢查網路後重試（伺服器剛睡醒時可能要等半分鐘）。';
+  return loadErrorText(err);
 }
 
 /** 記住的篩選（localStorage；無痕或封鎖儲存時只是不記住）。 */
@@ -397,18 +399,9 @@ export default function RecordsPage(): JSX.Element {
 
       {problems && <ProblemGamesPanel postIds={postIds} />}
 
-      {!problems && state.status === 'loading' && <p className="py-8 text-center text-sm text-zinc-400">載入牌譜紀錄中…</p>}
+      {!problems && state.status === 'loading' && <LoadingHint label="載入牌譜紀錄中…" className="flex items-center justify-center gap-2 py-8 text-sm text-zinc-400" iconSize={16} />}
       {!problems && state.status === 'error' && (
-        <div className="space-y-2 py-8 text-center text-sm text-zinc-300">
-          <p>{state.message}</p>
-          <button
-            type="button"
-            onClick={retry}
-            className="inline-flex items-center gap-1 rounded-md border border-zinc-700 px-3 py-1 text-xs text-zinc-200 hover:bg-zinc-800"
-          >
-            <RotateCw size={13} />重試
-          </button>
-        </div>
+        <LoadError message={state.message} onRetry={retry} className="py-8" />
       )}
       {!problems && state.status === 'ok' && (
         <>

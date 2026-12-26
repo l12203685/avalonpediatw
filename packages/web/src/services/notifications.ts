@@ -19,7 +19,7 @@ export function sendTurnNotification(title: string, body: string): void {
   try {
     const n = new Notification(title, {
       body,
-      icon: '/favicon.ico',
+      icon: '/icon-192.png',
       tag: 'avalon-turn', // replaces previous notification
     });
     // Auto-close after 5 seconds

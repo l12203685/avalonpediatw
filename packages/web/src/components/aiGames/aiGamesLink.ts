@@ -1,5 +1,6 @@
 import { subscribeHashChannel } from '../../utils/hashChannel';
 import { useEffect, useState } from 'react';
+import { pageOnlyState } from '../../utils/pageHistory';
 import { aiGamesHash, parseAiGamesHash } from '../../utils/aiGames';
 
 /**
@@ -18,7 +19,7 @@ function current(): string | null {
 
 function replaceHash(hash: string): void {
   try {
-    window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}${hash}`);
+    window.history.replaceState(pageOnlyState(window.history.state), '', `${window.location.pathname}${window.location.search}${hash}`);
   } catch {
     window.location.hash = hash;
   }

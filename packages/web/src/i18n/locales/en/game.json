@@ -48,7 +48,7 @@
   },
   "assassin": {
     "questHistoryHeader": "Quest Team History",
-    "roundPrefix": "R{{round}}:",
+    "roundPrefix": "Mission {{round}}:",
     "failBadge": "({{count}} fail)",
     "title": "🗡️ Assassinate Merlin",
     "prompt": "Who do you think is Merlin? Choose your target",
@@ -108,6 +108,10 @@
     "inputPlaceholder": "Type a message…",
     "inlineTitle": "",
     "inlinePlaceholder": "Say something..."
+  },
+  "scoresheet": {
+    "collapse": "Hide the record",
+    "expand": "Show the record"
   },
   "missionTrack": {
     "rejectLabel": "Reject:",

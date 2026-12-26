@@ -322,7 +322,7 @@ describe('committed sim_bank.json (property test over the real bank)', () => {
     expect(png.subarray(1, 4).toString('latin1')).toBe('PNG');
     // 整局（沒有截斷）、有角色、沒有名字。
     const svg = buildRecordSvg(r!.image!.game, 'QRSZY-3-5');
-    expect(svg).toContain('第 4 輪任務');
+    expect(svg).toContain('第 4 局任務');
     expect(svg).toContain('刺殺：刺 7 家（沒刺中）');
     expect(svg).toContain('>梅<');
   });

@@ -59,6 +59,8 @@ import {
   toggleReason,
   unlikeCount,
 } from '../../utils/myKnightSelf';
+import { LoadingHint, LoadError } from '../LoadState';
+import { actionErrorText, loadErrorText } from '../../utils/loadError';
 
 /**
  * 我的騎士頁：「讓我的 AI 打 10 局」（站長 2026-12-09 規格；伺服器 services/myKnightSelfGames.ts）。
@@ -103,7 +105,7 @@ export default function MyKnightSelfGames(): JSX.Element {
       })
       .catch((err: unknown) => {
         if (!alive) return;
-        setError(err instanceof Error ? err.message : '讀取失敗');
+        setError(loadErrorText(err));
         next();
       });
     return (): void => { alive = false; window.clearTimeout(timer); };
@@ -122,7 +124,7 @@ export default function MyKnightSelfGames(): JSX.Element {
       activeRef.current = res.status.state === 'running' || res.status.state === 'queued' || (res.status.branchesRunning ?? 0) > 0;
       if (activeRef.current) reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : '沒有開始');
+      setError(actionErrorText(err, '沒有開始'));
       reload();
     } finally {
       setBusy(false);
@@ -156,7 +158,7 @@ export default function MyKnightSelfGames(): JSX.Element {
       </div>
 
       {!status && !error && (
-        <p className="flex items-center gap-2 text-xs text-zinc-400"><Loader2 size={14} className="animate-spin" aria-hidden="true" />讀取中…</p>
+        <LoadingHint label="讀取中…" className="flex items-center gap-2 text-xs text-zinc-400" iconSize={14} />
       )}
 
       {status && (
@@ -183,7 +185,9 @@ export default function MyKnightSelfGames(): JSX.Element {
           {note && <p className="text-[11px] text-zinc-400">{note}</p>}
         </div>
       )}
-      {error && <p className="text-xs text-rose-300">{error}</p>}
+      {error && (status
+        ? <p className="text-xs text-rose-300">{error}</p>
+        : <LoadError message={error} onRetry={() => { setError(null); reload(); }} className="text-xs" align="start" />)}
 
       {games.length > 0 && (
         <div className="grid gap-3 md:grid-cols-[10.5rem_minmax(0,1fr)]">
@@ -352,7 +356,7 @@ function SelfGameDetail({ gameId, refresh, onChanged }: { gameId: string; refres
       })
       .catch((err: unknown) => {
         if (!alive) return;
-        setError(err instanceof Error ? err.message : '讀取失敗');
+        setError(loadErrorText(err));
         if (!loadedRef.current) firstFailsRef.current++;
         next();
       });
@@ -442,7 +446,7 @@ function SelfGameDetail({ gameId, refresh, onChanged }: { gameId: string; refres
       });
       onChanged();
     } catch (err) {
-      setError(err instanceof Error ? err.message : '沒有存成功');
+      setError(actionErrorText(err, '沒有存成功'));
     } finally {
       setMarking(false);
     }
@@ -451,7 +455,7 @@ function SelfGameDetail({ gameId, refresh, onChanged }: { gameId: string; refres
   if (!view || !current) {
     return (
       <div className="min-w-0 rounded-lg border border-zinc-800 bg-zinc-950/60 p-3">
-        {error ? <p className="text-xs text-rose-300">{error}</p> : <p className="flex items-center gap-2 text-xs text-zinc-400"><Loader2 size={14} className="animate-spin" aria-hidden="true" />讀取中…</p>}
+        {error ? <LoadError message={error} onRetry={() => { setError(null); reload(); }} className="text-xs" align="start" /> : <LoadingHint label="讀取中…" className="flex items-center gap-2 text-xs text-zinc-400" iconSize={14} />}
       </div>
     );
   }
@@ -461,7 +465,7 @@ function SelfGameDetail({ gameId, refresh, onChanged }: { gameId: string; refres
   const canBranchHere = current.depth < info.limits.maxDepth && info.branches.length + info.branchJobs.length < info.limits.maxBranches;
   const branchBlocked = current.depth >= info.limits.maxDepth
     ? `已經是第 ${info.limits.maxDepth} 層，不能再分支（改動照樣記）。`
-    : `已經有 ${info.limits.maxBranches} 條世界線，不能再分支（改動照樣記）。`;
+    : `已經有 ${info.limits.maxBranches} 條分支，不能再分支（改動照樣記）。`;
 
   const actions = (entry: PracticeTraceEntry): JSX.Element => {
     if (!isRoot && entry.id < current.fromEntryId) return <p className="text-[11px] text-zinc-500">分歧前</p>;
@@ -737,7 +741,7 @@ function StepChange({ gameId, line, entry, mark, canBranch, branchBlocked, limit
       setMessage(parts.length > 0 ? parts.join(' ') : null);
       if (res.branch === 'queued') onQueued();
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : '沒有存成功');
+      setMessage(actionErrorText(err, '沒有存成功'));
     } finally {
       setSending(false);
     }
@@ -790,12 +794,12 @@ function StepChange({ gameId, line, entry, mark, canBranch, branchBlocked, limit
               <div className="space-y-1.5 rounded border border-sky-800/60 bg-sky-950/20 p-2">
                 <label className="flex items-center gap-1.5 text-[11px] text-sky-200">
                   <input type="checkbox" checked={fork} onChange={(e) => setFork(e.target.checked)} />
-                  從這步照我的改法重打（if 世界線）
+                  從這步照我的改法重打（開一條分支）
                 </label>
                 {fork && action && (
                   <ActionPicker entry={entry} action={action} onChange={setAction} />
                 )}
-                {fork && ready.same && <p className="text-[11px] text-zinc-500">跟原本一樣的話不會開新的世界線。</p>}
+                {fork && ready.same && <p className="text-[11px] text-zinc-500">跟原本一樣的話不會開新的分支。</p>}
               </div>
             ) : (
               <p className="text-[11px] text-zinc-500">{branchBlocked}</p>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -28,6 +28,8 @@ import {
   type SpotQuizPriorityKind,
   type SpotQuizRecentItem,
 } from '../../services/spotQuiz';
+import { LoadingHint, LoadError } from '../LoadState';
+import { actionErrorText, loadErrorText } from '../../utils/loadError';
 
 const cardCls = 'space-y-3 rounded-xl border border-zinc-800 bg-zinc-900/80 p-3 sm:p-4';
 const inputCls =
@@ -102,8 +104,12 @@ export default function SpotQuizPanel({ knightDisplayName }: SpotQuizPanelProps)
     setFeedback(null);
   }, []);
 
+  // 連換篩選時，先送出的那一次比較晚回來不能蓋掉現在這一次
+  const requestRef = useRef(0);
   const loadNext = useCallback(
     async (filter: ReplayQuizAction | 'all') => {
+      requestRef.current += 1;
+      const request = requestRef.current;
       setLoading(true);
       setError(null);
       resetInputs();
@@ -120,6 +126,7 @@ export default function SpotQuizPanel({ knightDisplayName }: SpotQuizPanelProps)
           fetchNextSpotQuiz(token, { action: filter === 'all' ? undefined : filter }),
           fetchMySpotQuizStats(token, { limit: 10 }),
         ]);
+        if (request !== requestRef.current) return;
         setPoolSize(nextRes.poolSize);
         setRemainingCount(nextRes.remainingCount);
         setQuestion(nextRes.question);
@@ -129,9 +136,10 @@ export default function SpotQuizPanel({ knightDisplayName }: SpotQuizPanelProps)
         setStats(nextRes.stats);
         setRecent(statsRes.recent);
       } catch (err) {
-        setError(err instanceof Error ? err.message : '無法讀取題目，請稍後再試');
+        if (request !== requestRef.current) return;
+        setError(loadErrorText(err));
       } finally {
-        setLoading(false);
+        if (request === requestRef.current) setLoading(false);
       }
     },
     [resetInputs],
@@ -215,7 +223,7 @@ export default function SpotQuizPanel({ knightDisplayName }: SpotQuizPanelProps)
       const updated = await fetchMySpotQuizStats(token, { limit: 10 });
       setRecent(updated.recent);
     } catch (err) {
-      setSubmitError(err instanceof Error ? err.message : '送出作答失敗');
+      setSubmitError(actionErrorText(err, '送出作答失敗'));
     } finally {
       setSubmitting(false);
     }
@@ -305,17 +313,11 @@ export default function SpotQuizPanel({ knightDisplayName }: SpotQuizPanelProps)
       </section>
 
       {error && (
-        <div className="flex items-center gap-2 rounded-xl border border-rose-700/60 bg-rose-950/30 p-3 text-xs text-rose-200">
-          <AlertTriangle size={16} className="flex-shrink-0" />
-          <span>{error}</span>
-        </div>
+        <LoadError message={error} onRetry={() => void loadNext(actionFilter)} className="rounded-xl border border-zinc-800 bg-zinc-900/80 p-3 text-xs" align="start" />
       )}
 
       {loading && (
-        <div className={`${cardCls} flex items-center gap-2 text-sm text-zinc-300`}>
-          <Loader2 size={16} className="animate-spin text-amber-300" />
-          正在為 {knightDisplayName} 挑選高價值匿名局面…
-        </div>
+        <LoadingHint label={`正在為 ${knightDisplayName} 挑選高價值匿名局面…`} className={`${cardCls} flex items-center gap-2 text-sm text-zinc-300`} iconSize={16} iconClassName="text-amber-300" />
       )}
 
       {!loading && !question && !error && (
@@ -345,7 +347,7 @@ export default function SpotQuizPanel({ knightDisplayName }: SpotQuizPanelProps)
           <section className={cardCls} data-testid="spot-quiz-answer-box">
             <h3 className="text-sm font-bold text-amber-200">
               你的決定：
-              {question.action === 'team' && `請選出本輪要派出的 ${question.requiredTeamSize} 位隊員`}
+              {question.action === 'team' && `請選出這次要派出的 ${question.requiredTeamSize} 位隊員`}
               {question.action === 'vote' &&
                 `${question.currentLeaderLabel} 派 ${(question.proposedTeamSeats ?? []).map(seatLabel).join('、')}，你要投贊成還是反對？`}
               {question.action === 'lakeTarget' && '你是持湖人，你要驗哪一個座位？'}

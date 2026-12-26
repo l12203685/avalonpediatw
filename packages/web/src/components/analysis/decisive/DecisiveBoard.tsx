@@ -1,7 +1,6 @@
 import { rankClass } from '../ui/tokens';
 import { useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Loader, AlertCircle } from 'lucide-react';
 import {
   DECISIVE_ABNORMAL, DECISIVE_GROUP_MIN, DECISIVE_GROUPS, DECISIVE_MIN_N, DECISIVE_RANK_SCOPES, DECISIVE_ROLES,
   DECISIVE_SORT_KEYS,
@@ -10,7 +9,7 @@ import {
   type DecisiveReport, type DecisiveRole, type DecisiveSortKey,
 } from '@avalon/shared/stats';
 import { useGameStore } from '../../../store/gameStore';
-import { useStatsFiltered } from '../../../stats/statsFilter';
+import { retryStats, useStatsFiltered } from '../../../stats/statsFilter';
 import {
   Advanced, GlanceRow, InfoTip, MeterBar, SectionTabs, StatTable, Takeaway, Term, useSectionTab,
   type SectionTabItem, type StatColumn, type StatTermKey,
@@ -24,6 +23,7 @@ import {
 } from './decisiveLayout';
 import { useDecisiveReport } from './useDecisiveReport';
 import DecisiveCohortView from '../cohort/DecisiveCohortView';
+import { LoadError, LoadingHint } from '../../LoadState';
 
 /**
  * 數據排行「關鍵外白／內黑」（社群點子「最佳第六人」，Edward 2026-11-11 擴大成「關鍵 場外／場內 × 白／黑 × 對／錯」）：
@@ -411,9 +411,7 @@ export default function DecisiveBoard(): JSX.Element {
     return (
       <div className="space-y-2">
         {header}
-        <div className="flex items-center justify-center gap-3 py-10 text-red-400">
-          <AlertCircle size={20} /> {t(`${K}.error`, { message: state.message })}
-        </div>
+        <LoadError message={state.message} onRetry={retryStats} className="py-10" />
       </div>
     );
   }
@@ -421,9 +419,7 @@ export default function DecisiveBoard(): JSX.Element {
     return (
       <div className="space-y-2">
         {header}
-        <div className="flex items-center justify-center gap-3 py-10 text-gray-400">
-          <Loader size={20} className="animate-spin" /> {t(`${K}.loading`)}
-        </div>
+        <LoadingHint label={t(`${K}.loading`)} className="flex items-center justify-center gap-3 py-10 text-gray-400" />
       </div>
     );
   }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BarChart3, BookOpen, Flag, HelpCircle, Home, LineChart, ScrollText, Shield } from 'lucide-react';
 import { openHelp } from '../utils/statsHelp';
@@ -69,10 +69,26 @@ export default function SiteNav({ active }: { active: GameState }): JSX.Element 
     return (): void => { cancelled = true; };
   }, [currentPlayer]);
 
+  // 頁面裡黏在頂端的標題要停在導覽列下面：高度寫進 --site-nav-h（index.css 的 .top-nav）
+  const navRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const nav = navRef.current;
+    if (!nav) return undefined;
+    const root = document.documentElement;
+    const write = (): void => root.style.setProperty('--site-nav-h', `${nav.offsetHeight}px`);
+    write();
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(write);
+    observer?.observe(nav);
+    return (): void => {
+      observer?.disconnect();
+      root.style.removeProperty('--site-nav-h');
+    };
+  }, []);
+
   const iconBtn = 'flex h-9 flex-shrink-0 items-center justify-center gap-1 rounded-lg border border-zinc-700 bg-zinc-900 px-2 text-xs font-semibold text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-white';
 
   return (
-    <nav data-testid="site-nav" className="sticky top-0 z-40 border-b border-zinc-800 bg-black pt-safe">
+    <nav ref={navRef} data-testid="site-nav" className="sticky top-0 z-40 border-b border-zinc-800 bg-black pt-safe">
       <div className="mx-auto flex max-w-6xl flex-col gap-2 px-3 py-2 sm:px-4 lg:flex-row lg:items-center lg:gap-3 xl:max-w-7xl">
         <div className="flex min-w-0 items-center gap-2 lg:contents">
           {installable ? (

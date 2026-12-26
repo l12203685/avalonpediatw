@@ -6,6 +6,7 @@ import { initializeSocket } from '../services/socket';
 import BrandHeader from '../components/BrandHeader';
 import StatsNoLoginNote from '../components/StatsNoLoginNote';
 import { GitHubLoginButton } from '../components/GitHubLogin';
+import { actionErrorText } from '../utils/loadError';
 
 /**
  * 純帳密登入頁（2026-06-25 Edward「外部協作部份全部拿掉，只保留 github；
@@ -39,7 +40,7 @@ export default function LoginPage(): JSX.Element {
       await initializeSocket(result.token);
       setGameState('home');
     } catch (err) {
-      setError(err instanceof Error ? err.message : '登入失敗');
+      setError(actionErrorText(err, '登入失敗'));
     } finally {
       setLoading(false);
     }

@@ -214,7 +214,7 @@ export function reportDateText(iso: string | null | undefined, now: number = Dat
 }
 
 const PAGE_LABELS: readonly [RegExp, string][] = [
-  [/^(stats|analytics|leaderboard|rank)\b/i, '戰績排行'],
+  [/^(stats|analytics|leaderboard|rank)\b/i, '戰績統計'],
   [/^(analysis|player|study)\b/i, '數據分析'],
   [/^(wiki|concepts)\b/i, '百科攻略'],
   [/^(streams)\b/i, '直播回放'],
@@ -223,7 +223,7 @@ const PAGE_LABELS: readonly [RegExp, string][] = [
   [/^practice\b/i, '與機器人練習'],
   [/^(id-?)?claim\b|^idClaim\b/i, 'ID 認領'],
   [/^(draw|recordDraw)\b/i, '牌譜轉圖'],
-  [/^(reports?|feedback)\b/i, '回報與修正'],
+  [/^(reports?|feedback)\b/i, '問題回報'],
 ];
 
 /** 回報時的頁面（'/#records=123'）→「牌譜紀錄」；認不得 → 原樣；沒有或只有 '/' → ''。 */
@@ -251,7 +251,7 @@ export function isReportsHash(hash: string | null | undefined): boolean {
   } catch {
     // 留原樣
   }
-  return /^(reports?|feedback|fixes|回報|回報與修正)$/i.test(raw);
+  return /^(reports?|feedback|fixes|回報|問題回報|回報與修正)$/i.test(raw);
 }
 
 export const REPORTS_HASH = '#reports';

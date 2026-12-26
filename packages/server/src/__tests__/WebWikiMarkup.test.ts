@@ -2,7 +2,8 @@
  * 百科舊式 HTML → 網站樣式（packages/web/src/utils/wikiMarkup.ts，Edward 2026-10-28）。
  */
 import { describe, expect, it } from 'vitest';
-import { hasWikiLayers, normalizeWikiMarkup, wikiArticleId, wikiArticleRef, wikiBlockLayer, wikiExcerpt, wikiLayerOf, wikiUrlTransform } from '../../../web/src/utils/wikiMarkup';
+import WIKI_DATA from '../../wiki_data.json';
+import { hasWikiLayers, normalizeWikiMarkup, wikiArticleId, wikiArticleRef, wikiBlockLayer, wikiExcerpt, wikiLayerOf, wikiShortTitle, wikiUrlTransform } from '../../../web/src/utils/wikiMarkup';
 
 describe('normalizeWikiMarkup', () => {
   it('a run of whole-line red text becomes a warning callout (the 點跳夾 notice)', () => {
@@ -47,6 +48,29 @@ describe('normalizeWikiMarkup', () => {
     expect(wikiUrlTransform('wiki-color:red', fallback)).toBe('wiki-color:red');
     expect(wikiUrlTransform('wiki:wiki-57', fallback)).toBe('wiki:wiki-57');
     expect(wikiUrlTransform('javascript:alert(1)', fallback)).toBe('');
+  });
+
+  it('標記在句子裡當名詞講時字要留著，不然畫面只剩「（表格：）」', () => {
+    expect(normalizeWikiMarkup('（表格：【經驗】）')).toBe('（表格：經驗[](wiki-tag:exp)）');
+    expect(normalizeWikiMarkup('本節屬於【經驗】。')).toBe('本節屬於經驗[](wiki-tag:exp)。');
+    expect(normalizeWikiMarkup('* 第一局票很少【經驗】。')).toBe('* 第一局票很少[](wiki-tag:exp)。');
+    expect(normalizeWikiMarkup('先記住立場【經驗】：')).toBe('先記住立場[](wiki-tag:exp)：');
+  });
+
+  it('內文直接寫的文章代號變成連結；標題、程式碼、原本就是連結的不動', () => {
+    expect(normalizeWikiMarkup('（wiki-203、wiki-50）')).toBe('（[wiki-203](wiki:wiki-203)、[wiki-50](wiki:wiki-50)）');
+    expect(normalizeWikiMarkup('wiki-90「該說謊沒說謊」')).toBe('[wiki-90](wiki:wiki-90)「該說謊沒說謊」');
+    for (const same of ['## 照 wiki-26 做', '`wiki-26`', '[看這篇](wiki:wiki-26#1-1)', 'https://x.test/#wiki=wiki-26', 'https://x.test/w/wiki-26/']) {
+      expect(normalizeWikiMarkup(same)).toBe(same);
+    }
+  });
+
+  it('文章代號顯示成文章名字：每一篇的短名都不一樣，也不會只剩「角色玩法」', () => {
+    expect(wikiShortTitle('湖中女神 - 規則、湖誰、怎麼讀與各比分的湖法')).toBe('湖中女神');
+    expect(wikiShortTitle('角色玩法 - 梅林')).toBe('梅林');
+    expect(wikiShortTitle('阿瓦隆規則說明書（10 人局）')).toBe('阿瓦隆規則說明書（10 人局）');
+    const names = (WIKI_DATA as { title: string }[]).map((a) => wikiShortTitle(a.title));
+    expect(new Set(names).size).toBe(names.length);
   });
 
   it('layer markers become empty wiki-tag: links; old labels map to 邏輯／經驗, 時效 disappears, list nesting stays', () => {

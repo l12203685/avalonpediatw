@@ -23,6 +23,7 @@ import {
   type RecordOutcome,
   type RecordPost,
 } from '../../utils/records';
+import { LoadingHint, RetryButton } from '../LoadState';
 
 /**
  * 牌譜紀錄的一局（Edward 2026-10-31：「牌譜我希望呈現在一個頁面內呈現，不需要往下拉」「角色跟玩家名稱可以選擇是否展示」）。
@@ -181,13 +182,14 @@ type RepliesState = { status: 'loading' } | { status: 'error' } | { status: 'ok'
 
 function Replies({ id, url, fit }: { id: string; url: string; fit: boolean }): JSX.Element {
   const [state, setState] = useState<RepliesState>({ status: 'loading' });
+  const [reload, setReload] = useState(0);
   useEffect(() => {
     let cancelled = false;
     fetchRecordsReplies(id)
       .then((data) => { if (!cancelled) setState({ status: 'ok', data }); })
       .catch(() => { if (!cancelled) setState({ status: 'error' }); });
     return (): void => { cancelled = true; };
-  }, [id]);
+  }, [id, reload]);
   const byId = useMemo(
     () => new Map(state.status === 'ok' ? state.data.replies.map((r) => [r.id, r]) : []),
     [state],
@@ -201,12 +203,15 @@ function Replies({ id, url, fit }: { id: string; url: string; fit: boolean }): J
         <MessageSquare size={15} />
         討論串回覆{state.status === 'ok' ? `（${state.data.replies.length}）` : ''}
       </h3>
-      {state.status === 'loading' && <p className="text-xs text-zinc-500">載入回覆中…</p>}
+      {state.status === 'loading' && <LoadingHint label="載入回覆中…" className="flex items-center gap-2 text-xs text-zinc-500" iconSize={13} />}
       {state.status === 'error' && (
-        <p className="text-xs text-zinc-400">
-          討論串回覆暫時無法載入，請
-          <a href={url} target="_blank" rel="noopener noreferrer" className="mx-1 text-indigo-300 underline">到 DC 查看</a>。
-        </p>
+        <div className="space-y-1.5 text-xs text-zinc-400">
+          <p>
+            討論串回覆暫時無法載入，也可以
+            <a href={url} target="_blank" rel="noopener noreferrer" className="mx-1 text-indigo-300 underline">到 DC 查看</a>。
+          </p>
+          <RetryButton onRetry={() => { setState({ status: 'loading' }); setReload((n) => n + 1); }} />
+        </div>
       )}
       {state.status === 'ok' && state.data.replies.length === 0 && (
         <p className="text-xs text-zinc-500">還沒有人回覆。</p>
@@ -263,7 +268,7 @@ export default function RecordsGameView({ post, guildId, onBack, cut, onShowFull
             type="button"
             onClick={onBack}
             data-testid="records-back"
-            className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-sm text-zinc-300 hover:bg-zinc-800 hover:text-white"
+            className="-ml-1.5 inline-flex min-h-[40px] items-center gap-1 rounded-md px-1.5 text-sm text-zinc-300 hover:bg-zinc-800 hover:text-white"
           >
             <ArrowLeft size={16} />牌譜列表
           </button>

@@ -268,7 +268,7 @@ export function parseRecordInput(text: string, opts: { seats?: number } = {}): R
   const closeRound = (item: Item, mission: string): void => {
     const r = rounds.length;
     if (current.length === 0) say(item, 'error', '這行任務結果前面沒有派隊');
-    if (mission.length !== sizes[r]) say(item, 'error', `第 ${r + 1} 輪出 ${sizes[r]} 個人，任務結果要剛好 ${sizes[r]} 個 o／x`);
+    if (mission.length !== sizes[r]) say(item, 'error', `第 ${r + 1} 局出 ${sizes[r]} 個人，任務結果要剛好 ${sizes[r]} 個 o／x`);
     checkVotes(true);
     rounds.push({ proposals: current.map((c) => c.p), mission });
     current = [];
@@ -295,12 +295,12 @@ export function parseRecordInput(text: string, opts: { seats?: number } = {}): R
         let ok = known(item, item.team);
         if (new Set(item.team).size !== item.team.length) {
           ok = false;
-          say(item, 'error', '同一隊裡有重複的座位（第 10 家寫 0）');
+          say(item, 'error', '同一隊裡有重複的座位（第十個座位寫 0）');
         } else if (item.team.length !== sizes[r] && item.tokens.every((t) => voteToken(t))) {
           ok = false;
-          say(item, 'error', `第 ${r + 1} 輪要派 ${sizes[r]} 個人，這行寫了 ${item.team.length} 個`);
+          say(item, 'error', `第 ${r + 1} 局要派 ${sizes[r]} 個人，這行寫了 ${item.team.length} 個`);
         }
-        if (current.length === 5) say(item, 'error', `第 ${r + 1} 輪已經派了 5 次。是不是漏了任務結果？`);
+        if (current.length === 5) say(item, 'error', `第 ${r + 1} 局已經派了 5 次。是不是漏了任務結果？`);
         const votes: string[] = [];
         for (const t of item.tokens) {
           const v = voteToken(t);
@@ -331,9 +331,9 @@ export function parseRecordInput(text: string, opts: { seats?: number } = {}): R
         const after = rounds.length;
         const prev = lakes[lakes.length - 1];
         if (after === 0) say(item, 'error', '湖要寫在任務結果後面，這行沒有畫');
-        else if (prev?.after === after) say(item, 'error', `第 ${after} 輪任務後已經用過湖，這行沒有畫`);
+        else if (prev?.after === after) say(item, 'error', `第 ${after} 局任務後已經用過湖，這行沒有畫`);
         else if (known(item, item.holder + item.target)) {
-          if (current.length > 0) say(item, 'error', `湖要寫在下一輪派隊前面，這裡當成第 ${after} 輪任務後用的`);
+          if (current.length > 0) say(item, 'error', `湖要寫在下一局派隊前面，這裡當成第 ${after} 局任務後用的`);
           if (item.holder === item.target) say(item, 'error', '持湖的人和被湖的人是同一家');
           else if (prev && item.holder !== prev.target) say(item, 'hint', `上一次湖給了 ${prev.target} 家，這次應該是 ${prev.target} 家用湖`);
           lakes.push({ after, holder: item.holder, target: item.target, claim: item.claim });
@@ -416,7 +416,7 @@ export function inputResultText(game: RecordGame, prefs: RecordDisplayPrefs): st
   const done = game.rounds.filter((r) => r.mission);
   const blue = done.filter((r, i) => !missionIsRed(r.mission, i, n)).length;
   if (blue >= 3) return `藍方拿下三次任務${game.assassination ? `；刺殺 ${game.assassination} 家` : ''}`;
-  return done.length > 0 ? `打完 ${done.length} 輪任務，還沒分出勝負` : '還沒出任務';
+  return done.length > 0 ? `打完 ${done.length} 局任務，還沒分出勝負` : '還沒出任務';
 }
 
 // ── 網址 ──────────────────────────────────────────────────────────────────────────────

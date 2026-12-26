@@ -243,7 +243,7 @@ describe('DC 訊息與文字', () => {
     expect(blocks[0]).toContain('第 1 次提議：隊長 1家 → 1、3、4家\u3000贊成 1、3、4、6、8、9家／反對 2、5、7、0家 → 通過');
     expect(blocks[0]).toContain('#1 3家 派西維爾 百科AI_21・投票：贊成');
     expect(blocks[1]).toContain('湖：0家 湖 3家，宣告好人');
-    const msgs = aiGameFollowups(t, 'https://avalonpediatw.com/#ai-games=123');
+    const msgs = aiGameFollowups(t, 'https://avalon-game-platform.web.app/#ai-games=123');
     expect(msgs.every((m) => m.length <= DISCORD_MESSAGE_MAX)).toBe(true);
     expect(msgs[msgs.length - 1]).toContain('#ai-games=123');
     expect(decisionWhere(t.decisions[3])).toBe('第 2 局第 2 次');

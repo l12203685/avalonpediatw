@@ -23,7 +23,8 @@ export async function requestJson<T>(path: string, init: RequestInit = {}): Prom
   const res = await fetch(`${SERVER_URL}${path}`, init);
   const data = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
   if (!res.ok) {
-    throw new ApiError(data.error || `請求失敗 (${res.status})`, res.status, data.code);
+    // 伺服器沒給原因時不編中文：畫面用 utils/loadError.ts 的共用說法
+    throw new ApiError(data.error || `API ${res.status}`, res.status, data.code);
   }
   return data as T;
 }

@@ -17,6 +17,8 @@ import DuoArenaBlock from '../components/aiKnights/DuoArenaBlock';
 import HelpLink from '../components/HelpLink';
 import { AcdSummary } from '../components/arena/AcdSummary';
 import { pooledControl, type PooledControl } from '../utils/knightRadar';
+import ErrorBoundary from '../components/ErrorBoundary';
+import { LoadError } from '../components/LoadState';
 
 // 雷達圖用 recharts，點開才載入
 const KnightRadar = lazy(() => import('../components/arena/KnightRadar'));
@@ -213,9 +215,11 @@ function KnightRow({ bot: b, toDisplay, pooled, open, onToggle }: {
       </div>
       {open && (
         <div id={panelId} className="mt-2 rounded-lg border border-zinc-800 bg-zinc-950/60 p-2" data-testid="arena-radar-panel">
-          <Suspense fallback={<p className="flex items-center gap-2 text-xs text-zinc-400"><Loader2 size={14} aria-hidden="true" className="animate-spin" />{t('radarLoading')}</p>}>
-            <KnightRadar bot={b} pooled={pooled} toDisplay={toDisplay} />
-          </Suspense>
+          <ErrorBoundary fallback={<LoadError message={t('common:load.chunkFailed')} onRetry={() => window.location.reload()} className="text-xs" align="start" />}>
+            <Suspense fallback={<p className="flex items-center gap-2 text-xs text-zinc-400"><Loader2 size={14} aria-hidden="true" className="animate-spin" />{t('radarLoading')}</p>}>
+              <KnightRadar bot={b} pooled={pooled} toDisplay={toDisplay} />
+            </Suspense>
+          </ErrorBoundary>
         </div>
       )}
     </li>
