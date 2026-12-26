@@ -214,14 +214,22 @@ describe('有問題的局：站長裁定過的不留在待處理', () => {
     expect(ids(open)).toEqual(['X1', 'X2']);
     expect(settled).toEqual([]);
   });
+  it('裁定之後補上 Discord 貼文、公開局號換了，還是對得到', () => {
+    const merged = { id: '900', group: 'excluded', sourceLabel: 'X1、900' };
+    const broken = { id: '901', group: 'error', sourceLabel: '試算表 X2、Discord 901' };
+    const { open, settled } = splitProblemGames([merged, broken], [h('X1', 'exclude'), h('X2', 'set')]);
+    expect(ids(open)).toEqual(['901']);
+    expect(settled).toEqual([{ ruling: h('X1', 'exclude'), game: merged }]);
+  });
   it('repo 現在的清單：每一局只在一邊、沒有少，待處理沒有裁定不記錄的局', () => {
     const data = JSON.parse(readText(join(__dirname, '../../../../docs/data/problem_games.json'))) as {
       games: { id: string; group: string }[]; handled: { id: string; kind: string }[];
     };
     const { open, settled } = splitProblemGames(data.games, data.handled);
-    const all = [...ids(open), ...settled.map((s) => s.ruling.id)];
-    expect(new Set(all).size).toBe(all.length);
-    expect(new Set(all)).toEqual(new Set([...ids(data.games), ...ids(data.handled)]));
+    const shown = new Set([...open, ...settled.map((s) => s.game)]);
+    expect(data.games.filter((x) => !shown.has(x))).toEqual([]);
+    const settledIds = new Set(settled.map((s) => s.ruling.id));
+    expect(ids(open).filter((id) => settledIds.has(id))).toEqual([]);
     const excluded = new Set(ids(data.handled.filter((x) => x.kind === 'exclude')));
     expect(open.filter((x) => x.group === 'excluded' && excluded.has(x.id))).toEqual([]);
   });

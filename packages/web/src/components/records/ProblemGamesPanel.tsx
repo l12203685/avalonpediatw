@@ -322,7 +322,7 @@ export default function ProblemGamesPanel({ postIds }: { postIds: Set<string> })
               key={ruling.id}
               ruling={ruling}
               game={game}
-              sources={sourcesOf(ruling.id)}
+              sources={sourcesOf(game?.id ?? ruling.id)}
               inList={postIds.has(ruling.duplicateOf ?? ruling.id)}
               issue={issueForGame(ruling.id, issues)}
             />
