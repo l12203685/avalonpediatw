@@ -2,6 +2,7 @@ import { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { WIKI_ARTICLES, WIKI_CATEGORIES } from '../../data/wiki';
 import type { WikiArticle } from '../../data/wiki';
+import { useZhText } from '../../hooks/useZhText';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { buildWikiGraph } from '../../utils/wikiGraph';
 import type { WikiGraphCategory } from '../../utils/wikiGraph';
@@ -33,6 +34,7 @@ interface WikiMindMapProps {
 
 export default function WikiMindMap({ articles, onOpen }: WikiMindMapProps): JSX.Element {
   const { t } = useTranslation('common');
+  const zh = useZhText();
   const isDesktop = useMediaQuery(DESKTOP_QUERY);
 
   const categories = useMemo((): WikiGraphCategory[] => {
@@ -47,8 +49,8 @@ export default function WikiMindMap({ articles, onOpen }: WikiMindMapProps): JSX
 
   const graph = useMemo(() => {
     const ordered = [...articles.filter((a) => !HARDCODED_IDS.has(a.id)), ...articles.filter((a) => HARDCODED_IDS.has(a.id))];
-    return buildWikiGraph(ordered, categories);
-  }, [articles, categories]);
+    return buildWikiGraph(ordered.map((a) => ({ ...a, title: zh(a.title) })), categories);
+  }, [articles, categories, zh]);
   const articlesById = useMemo(() => new Map(articles.map((a) => [a.id, a])), [articles]);
   const open = useCallback(
     (id: string): void => {

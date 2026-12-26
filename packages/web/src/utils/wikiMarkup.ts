@@ -273,3 +273,11 @@ export function wikiExcerpt(text: string): string {
     .replace(/\[TOC\]/gi, '')
     .trim();
 }
+
+/** 百科搜尋比對用的字：標題、摘要、內文、標籤接在一起，照畫面的語言轉過（簡體頁 = 簡體字）。 */
+export function wikiSearchText(
+  article: { title: string; excerpt: string; content: string; tags: readonly string[] },
+  display: (text: string) => string,
+): string {
+  return display([article.title, article.excerpt, article.content, ...article.tags].join('\n')).toLowerCase();
+}

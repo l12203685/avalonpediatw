@@ -77,6 +77,11 @@ describe('concept cards page', () => {
     const q = card.觀念.slice(0, 6);
     expect(filterConcepts(BANK.concepts, { ...EMPTY_CONCEPT_FILTER, query: q }).map((c) => c.id)).toContain(card.id);
     expect(filterConcepts(BANK.concepts, { ...EMPTY_CONCEPT_FILTER, query: '完全不會出現的字串zzz' })).toEqual([]);
+    // 簡體頁：卡片先轉成畫面上的簡體字，打簡體字才找得到（逐字假轉換，不載入真的轉換表）
+    const toCn = (t: string): string => t.replace(/隊/g, '队').replace(/長/g, '长');
+    const cn = filterConcepts(BANK.concepts, { ...EMPTY_CONCEPT_FILTER, query: '队长' }, toCn);
+    expect(cn.length).toBeGreaterThan(0);
+    expect(cn.map((c) => c.id)).toEqual(filterConcepts(BANK.concepts, { ...EMPTY_CONCEPT_FILTER, query: '隊長' }).map((c) => c.id));
     expect(roundLabel('2-*')).toBe('第 2 局');
     expect(roundLabel('1-5')).toBe('1-5');
     expect(roundLabel('A')).toBe('刺殺');

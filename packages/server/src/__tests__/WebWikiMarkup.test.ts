@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import WIKI_DATA from '../../wiki_data.json';
-import { hasWikiLayers, normalizeWikiMarkup, wikiArticleId, wikiArticleRef, wikiBlockLayer, wikiExcerpt, wikiLayerOf, wikiShortTitle, wikiUrlTransform } from '../../../web/src/utils/wikiMarkup';
+import { hasWikiLayers, normalizeWikiMarkup, wikiArticleId, wikiArticleRef, wikiBlockLayer, wikiExcerpt, wikiLayerOf, wikiSearchText, wikiShortTitle, wikiUrlTransform } from '../../../web/src/utils/wikiMarkup';
 
 describe('normalizeWikiMarkup', () => {
   it('a run of whole-line red text becomes a warning callout (the 點跳夾 notice)', () => {
@@ -166,5 +166,19 @@ describe('wikiCardExcerpt', () => {
     const { wikiCardExcerpt } = await import('../../../web/src/utils/wikiMarkup');
     expect(wikiCardExcerpt('title: 視角', '---\ntitle: 視角\n---\n## 視角\n* 視角通常用以描述該玩家對場上其他玩家陣營的看法')).toContain('視角通常用以描述');
     expect(wikiCardExcerpt('為遊戲新手解答基本問題', '# x')).toBe('為遊戲新手解答基本問題');
+  });
+});
+
+describe('wikiSearchText', () => {
+  const article = { title: '規則說明', excerpt: '勝利條件', content: '任務 ABC', tags: ['入門'] };
+  it('標題、摘要、內文、標籤都找得到；英文不分大小寫', () => {
+    const text = wikiSearchText(article, (s) => s);
+    for (const q of ['規則', '勝利', '任務 abc', '入門']) expect(text).toContain(q);
+  });
+  it('簡體頁：文章先轉成畫面上的簡體字，打簡體字才找得到', () => {
+    const toCn = (s: string): string => s.replace(/規/g, '规').replace(/則/g, '则').replace(/門/g, '门');
+    const text = wikiSearchText(article, toCn);
+    expect(text).toContain('规则');
+    expect(text).toContain('入门');
   });
 });
