@@ -68,7 +68,7 @@ export function findingStrategy(f: DiscoveryFinding): string | null {
   return f.strategy ? strategyLine(f.strategy) : null;
 }
 
-/** 數字所在的分頁：哪一頁、按鈕的字、數據排行要切的範圍（兩紅之後／第 3～5 局）。 */
+/** 數字所在的分頁：哪一頁、按鈕的字、那一頁要切的範圍（兩紅之後／第 3～5 局）。 */
 export interface FindingLink {
   kind: DiscoveryLink;
   label: string;
@@ -93,10 +93,10 @@ export function findingLink(f: DiscoveryFinding): FindingLink | null {
   const contextOnly = !LINK_DIMS[kind].has(f.dimension.id);
   const verb = contextOnly ? '看整體數字' : '看數字';
   const extra = contextOnly ? { contextOnly } : {};
-  if (kind === 'twoRedCohort') return { kind, label: `${verb}：發現與策略 › 兩紅派隊分組`, ...extra };
+  if (kind === 'twoRedCohort') return { kind, label: `${verb}：派隊與投票 › 兩紅之後的派隊`, ...extra };
   const scope: DecisiveRankScope = f.dimension.id === 'twoRedState' && f.a.label === '紅方已兩勝' ? 'twoRed' : 'r35';
   const which = kind === 'decisiveBoard' ? '決定性票' : '全部投票';
-  return { kind, scope, label: `${verb}：數據排行 › 決定性票／關鍵外白內黑（${which}、${scope === 'twoRed' ? '兩紅之後' : '第 3～5 局'}）`, ...extra };
+  return { kind, scope, label: `${verb}：派隊與投票 › 決定性票／關鍵外白內黑（${which}、${scope === 'twoRed' ? '兩紅之後' : '第 3～5 局'}）`, ...extra };
 }
 
 /** 可以直接套用的篩選子句（分類、年份、梅林座位）；沒有 = null。 */

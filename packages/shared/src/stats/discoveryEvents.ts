@@ -71,7 +71,7 @@ const dimsFor = (unit: EventUnit, actor: string): EventDimensionDef[] => [
   { id: 'tableTier', unit, label: '桌的分組', help: '那一局的 S：高端（S ≥ 上切點）對歡樂（S < 下切點），切點同分組九宮格', pair: TABLE_TIER_PAIR },
   // 角色的差異多半是定義上的資訊差（梅林看得到拇指），預設跟結構性維度一起收起來，可以打開
   { id: 'role', unit, label: `${actor}角色`, help: `${actor}的角色（梅林／派西維爾／忠臣）；角色本身的資訊差，預設不列`, role: true, structural: true },
-  { id: 'seat', unit, label: `${actor}座位`, help: `${actor}坐幾號位`, structural: true },
+  { id: 'seat', unit, label: `${actor}座位`, help: `${actor}坐第幾家`, structural: true },
   { id: 'round', unit, label: '第幾局', help: '第幾個任務', structural: true },
   { id: 'sequence', unit, label: '局勢（任務順序）', help: '這一局開始前各任務的結果，照順序（例：紅藍紅）', structural: true },
 ];

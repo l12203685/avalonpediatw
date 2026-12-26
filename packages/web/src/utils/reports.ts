@@ -214,7 +214,7 @@ export function reportDateText(iso: string | null | undefined, now: number = Dat
 }
 
 const PAGE_LABELS: readonly [RegExp, string][] = [
-  [/^(stats|analytics|leaderboard|rank)\b/i, '戰績排行'],
+  [/^(stats|analytics|leaderboard|rank)\b/i, '戰績統計'],
   [/^(analysis|player|study)\b/i, '數據分析'],
   [/^(wiki|concepts)\b/i, '百科攻略'],
   [/^(streams)\b/i, '直播回放'],

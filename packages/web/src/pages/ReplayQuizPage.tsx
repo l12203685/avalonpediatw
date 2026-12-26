@@ -400,7 +400,7 @@ export default function ReplayQuizPage(): JSX.Element {
               <section className={cardCls} data-testid="replay-quiz-answer-box">
                 <h2 className="text-sm font-bold text-amber-200">
                   換你決定：
-                  {question.action === 'team' && `請選擇本輪要派出的 ${question.requiredTeamSize} 位隊員`}
+                  {question.action === 'team' && `請選擇這次要派出的 ${question.requiredTeamSize} 位隊員`}
                   {question.action === 'vote' &&
                     `${question.currentLeaderLabel} 提議派 ${(question.proposedTeamSeats ?? []).map(seatLabel).join('、')}，你要投贊成還是反對？`}
                   {question.action === 'lakeTarget' && '你是持湖人，你要驗哪一個座位？'}
@@ -539,7 +539,7 @@ export default function ReplayQuizPage(): JSX.Element {
                     disabled={Boolean(feedback)}
                     value={reason}
                     onChange={(e) => setReason(e.target.value)}
-                    placeholder="例如：R2 的投票結構顯示 4家 幾乎必紅，這裡不能帶 4家…"
+                    placeholder="例如：第 2 局的投票結構顯示 4家 幾乎必紅，這裡不能帶 4家…"
                     className={inputCls}
                   />
                 </div>

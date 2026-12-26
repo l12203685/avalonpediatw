@@ -44,11 +44,11 @@
     "declareEvil": "宣告為壞人",
     "declareKeepPrivate": "不宣告=保持私密",
     "declared": "你已公開宣告：{{claim}}",
-    "skipDeclaration": "不宣告、進入下一輪"
+    "skipDeclaration": "不宣告、進入下一局"
   },
   "assassin": {
     "questHistoryHeader": "任務隊伍歷史",
-    "roundPrefix": "R{{round}}:",
+    "roundPrefix": "第 {{round}} 局：",
     "failBadge": "({{count}}票失敗)",
     "title": "🗡️ 刺殺梅林",
     "prompt": "你認為誰是梅林？選擇你的目標",
@@ -88,7 +88,7 @@
     "unlimitedTimer": "⏱ 不計時",
     "timer": "⏱ {{seconds}}s",
     "submitting": "提交中…",
-    "youAreLeaderBanner": "👑 你是本輪隊長",
+    "youAreLeaderBanner": "👑 你是這次的隊長",
     "youAreLeaderInstruction": "點頭像選 {{count}} 名隊員；逾時系統代選。",
     "toolbarSelected": "已選 {{selected}}/{{total}} 名隊員",
     "toolbarClear": "清空",
@@ -99,7 +99,7 @@
     "evilBadge": "邪惡方",
     "goodBadge": "正義方",
     "knowledgeTitle": "你知道的資訊",
-    "startBtn": "了解!開始遊戲",
+    "startBtn": "了解！開始遊戲",
     "youAreSeat": "你是 {{seat}}"
   },
   "chat": {
@@ -109,8 +109,12 @@
     "inlineTitle": "",
     "inlinePlaceholder": "在此發言..."
   },
+  "scoresheet": {
+    "collapse": "收回牌譜",
+    "expand": "展開牌譜"
+  },
   "missionTrack": {
-    "rejectLabel": "否決:",
+    "rejectLabel": "否決：",
     "evilWinsReject": "邪惡方獲勝！"
   }
 }

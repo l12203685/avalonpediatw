@@ -326,17 +326,17 @@ describe('featureStudies L139 (compute_forced_p5_feature), hand-calculated', () 
       withR3Forced: { n: 3, threeRedPct: 66.67, deltaBaseline: 33.33 },
       withoutR3Forced: { n: 3, threeRedPct: 0, deltaBaseline: -33.33 },
     });
-    expect(f.oneLineHook).toBe('R3 出現 forced P5 的局三紅率 66.7%（n=3），比基準 33.3% 高 33.3pp；但這是選擇偏誤，不是因果');
+    expect(f.oneLineHook).toBe('第 3 局打到強制局（第 5 次提議）的場次，三紅率 66.7%（樣本 3），比全部場次的 33.3% 高 33.3 個百分點；只是一起出現，不代表是強制局造成的');
     expect(f.oneLineHookEn).toBe(
-      'Games with a forced P5 in R3 end 3-red 66.7% of the time (n=3), 33.3pp over the 33.3% baseline; selection bias, not causation',
+      'Games with a forced 5th proposal in mission 3 end 3-red 66.7% of the time (n=3), 33.3 points over the 33.3% baseline; that does not mean the forced proposal causes it',
     );
   });
 
-  it('no game: no rows, and the hook prints n=None like Python', () => {
+  it('no game: no rows, and the hook prints 樣本 None like Python', () => {
     const f = computeForcedP5Feature([], AS_OF);
     expect(f.data.rows).toEqual([]);
     expect(f.data.comparison.withoutR3Forced).toEqual({ n: 0, threeRedPct: 0, deltaBaseline: 0 });
-    expect(f.oneLineHook).toContain('（n=None）');
+    expect(f.oneLineHook).toContain('（樣本 None）');
   });
 
   it('computeFeatureStudies swaps L139 in place, or appends it after the carried-over studies', () => {

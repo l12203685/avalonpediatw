@@ -2,7 +2,7 @@
  * 「用你的 AI 一起改百科」頁 strings (namespace `collab`)。站長 2026-11-26：所有人都可以開自己的 AI 下 prompt 協作。
  * 啟動提示和 docs/ai/EXTERNAL_AI_COLLABORATION.md §6 同一份（改一邊請改另一邊）。
  */
-import i18n from './index';
+import { registerNamespaceBundles } from './index';
 
 export const COLLAB_NS = 'collab';
 
@@ -98,5 +98,4 @@ You must:
 Always read the latest GitHub state at the start of each session; do not rely on memory.`,
 };
 
-if (!i18n.hasResourceBundle('zh-TW', COLLAB_NS)) i18n.addResourceBundle('zh-TW', COLLAB_NS, zhTW, true, true);
-if (!i18n.hasResourceBundle('en', COLLAB_NS)) i18n.addResourceBundle('en', COLLAB_NS, en, true, true);
+registerNamespaceBundles(COLLAB_NS, zhTW, en);

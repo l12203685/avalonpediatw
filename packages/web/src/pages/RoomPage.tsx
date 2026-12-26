@@ -820,11 +820,11 @@ export default function RoomPage(): JSX.Element {
                   key={i}
                   className="px-1 py-0.5 rounded font-semibold border bg-gray-800/40 border-gray-700 text-gray-300 whitespace-nowrap shrink-0"
                 >
-                  R{i + 1}:{sz}
+                  第 {i + 1} 局 {sz} 人
                 </span>
               ))}
               {room.roleOptions?.swapR1R2 && (
-                <span className="text-amber-400 ml-0.5 whitespace-nowrap shrink-0">·R1/2對調</span>
+                <span className="text-amber-400 ml-0.5 whitespace-nowrap shrink-0">·第 1、2 局對調</span>
               )}
               {is9Variant && (
                 <span className="text-amber-400 ml-0.5 whitespace-nowrap shrink-0">·奧伯倫</span>
@@ -871,8 +871,8 @@ export default function RoomPage(): JSX.Element {
             <div id="lobby-more-rules" className="space-y-1 pt-1">
               <label className="flex items-center justify-between bg-gray-800/40 border border-gray-700 rounded px-2 py-1 cursor-pointer">
                 <div className="flex-1 pr-2 min-w-0">
-                  <div className="text-[clamp(0.6rem,1.8vw,0.75rem)] font-bold text-white">第 1/2 輪人數對調</div>
-                  <p className="text-[9px] text-gray-500 leading-tight truncate">交換第一、二輪任務人數</p>
+                  <div className="text-[clamp(0.6rem,1.8vw,0.75rem)] font-bold text-white">第 1、2 局人數對調</div>
+                  <p className="text-[9px] text-gray-500 leading-tight truncate">交換第 1、2 局任務人數</p>
                 </div>
                 <input
                   type="checkbox"
@@ -1174,8 +1174,8 @@ export default function RoomPage(): JSX.Element {
                 FullScoresheetLayout (砍 PlayerCardGrid + ChatPanel), 再點收回. */}
             <button
               onClick={() => setScoresheetExpanded(v => !v)}
-              title={scoresheetExpanded ? t('game:scoresheet.collapse', { defaultValue: '收回牌譜' }) : t('game:scoresheet.expand', { defaultValue: '展開牌譜' })}
-              aria-label={scoresheetExpanded ? '收回牌譜' : '展開牌譜'}
+              title={scoresheetExpanded ? t('game:scoresheet.collapse') : t('game:scoresheet.expand')}
+              aria-label={scoresheetExpanded ? t('game:scoresheet.collapse') : t('game:scoresheet.expand')}
               aria-pressed={scoresheetExpanded}
               data-testid="game-btn-scoresheet-toggle"
               className={`flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-full transition-colors border ${

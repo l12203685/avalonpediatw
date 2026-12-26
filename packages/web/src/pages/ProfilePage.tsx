@@ -479,7 +479,7 @@ export default function ProfilePage(): JSX.Element {
           <button
             type="button"
             onClick={() => setGameState('home')}
-            aria-label={t('common:back', { defaultValue: '返回' })}
+            aria-label={t('common:nav.back')}
             className="p-2 rounded-lg text-gray-400 hover:text-white hover:bg-avalon-card/50 transition-all"
           >
             <ArrowLeft size={20} aria-hidden="true" />

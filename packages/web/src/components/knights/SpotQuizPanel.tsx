@@ -345,7 +345,7 @@ export default function SpotQuizPanel({ knightDisplayName }: SpotQuizPanelProps)
           <section className={cardCls} data-testid="spot-quiz-answer-box">
             <h3 className="text-sm font-bold text-amber-200">
               你的決定：
-              {question.action === 'team' && `請選出本輪要派出的 ${question.requiredTeamSize} 位隊員`}
+              {question.action === 'team' && `請選出這次要派出的 ${question.requiredTeamSize} 位隊員`}
               {question.action === 'vote' &&
                 `${question.currentLeaderLabel} 派 ${(question.proposedTeamSeats ?? []).map(seatLabel).join('、')}，你要投贊成還是反對？`}
               {question.action === 'lakeTarget' && '你是持湖人，你要驗哪一個座位？'}

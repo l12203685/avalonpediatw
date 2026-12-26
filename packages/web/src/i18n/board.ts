@@ -11,7 +11,7 @@ const zhTW = {
   intro: '提問、回報問題、建議功能都可以留言；會公開並顯示名字，同步到 LINE／DC。',
   formTitle: '我要留言',
   typeQuestion: '提問',
-  questionPlaceholder: '想問什麼？例如：第一輪被派上車的忠臣，要怎麼表態比較好',
+  questionPlaceholder: '想問什麼？例如：第 1 局被派上車的忠臣，要怎麼表態比較好',
   nameLoggedIn: '會用你登入的名字',
   askedBy: '{{name}} 提問',
   postedBy: '{{name}} 留言',

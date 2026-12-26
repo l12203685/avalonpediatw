@@ -56,7 +56,6 @@
   "gate": {
     "modalTitle": "Sign in to continue",
     "modalHint": "Sign in to use this feature.",
-    "backToLobby": "Back to lobby",
     "emailOption": "Email login / register",
     "emailPanelHint": "New emails sign up automatically.",
     "emailPasswordPlaceholder": "Password (8+ chars, letters + digits)",
@@ -133,7 +132,20 @@
     },
     "unlinkConfirm": "Unlink {{provider}}?",
     "unlinkSuccess": "Unlinked",
-    "unlinkFailed": "Could not unlink. Please try again."
+    "unlinkFailed": "Could not unlink. Please try again.",
+    "bind": "Link",
+    "unlink": "Unlink",
+    "linkedAs": "Linked",
+    "notLinked": "Not linked",
+    "primaryProvider": "primary",
+    "cannotUnlinkPrimary": "The primary account cannot be unlinked",
+    "loadingBindings": "Loading linked accounts…",
+    "bindSuccess": "{{provider}} linked",
+    "bindMerged": "{{provider}} linked (records merged)",
+    "bindError": "Could not link {{provider}}. {{reason}}",
+    "copyUuid": "Copy UUID",
+    "copy": "Copy",
+    "copied": "Copied"
   },
   "stats": {
     "claimHistoryBtn": "Claim historical records",
@@ -330,7 +342,7 @@
     "boards": {
       "loading": "Loading boards…",
       "notGenerated": "Leaderboard not generated yet (recomputed daily at 03:47)",
-      "backendOutdated": "The backend has not been updated to a version with the leaderboard API yet (404); try again later",
+      "backendOutdated": "The site is updating, so the leaderboards are not available yet; please try again later",
       "upgrading": "The leaderboard is switching to the role-theory win rate over each player's last {{games}} games; it appears after the next daily refresh (03:47)",
       "loadFailed": "Failed to load the leaderboard",
       "retry": "Retry",
@@ -366,9 +378,9 @@
         "overallLocked": "Fewer than {{min}} career games: no overall theory",
         "populationShare": "{{share}}% of the overall theory is the population average ({{cells}} of 70 cells have fewer than {{min}} games and are topped up at the population rate of that role in that seat)",
         "shareShort": "{{share}}% pop.",
-        "missionSplit": "Red (三紅) {{red}} · Blue (三藍) {{blue}}",
+        "missionSplit": "Red (3-red) {{red}} · Blue (3-blue) {{blue}}",
         "gamesTip": "Position theory, final, mission and assassination win rates over the last {{games}} games ({{career}} career games)",
-        "footnote": "Dimmed = not backed by its window (role windows not full, too few recent games) or cells with fewer than {{min}} games topped up at the population rate; the small number after overall theory = the population share in it; after mission WR = red / blue; n of assassination WR = 三藍 games."
+        "footnote": "Dimmed = not backed by its window (role windows not full, too few recent games) or cells with fewer than {{min}} games topped up at the population rate; the small number after overall theory = the population share in it; after mission WR = red / blue; n of assassination WR = 3-blue games."
       },
       "rules": {
         "title": "Listing rules",
@@ -418,7 +430,7 @@
       "findings": {
         "discovery": "Auto findings"
       },
-      "overviewTheoryLink": "Per-player role / seat / overall theory rankings are under Leaderboards › Theory win rate (with adjustable listing rules)",
+      "overviewTheoryLink": "Per-player role / seat / overall theory rankings are under Stats › Theory win rate (with adjustable listing rules)",
       "more": {
         "tab": "More details",
         "intro": "Less-used views, small samples or very narrow questions live here. Click a title to open it."
@@ -684,10 +696,10 @@
           "inconsistent": "inconsistent",
           "combo": "Combination",
           "threeRedRate": "3-red rate",
-          "deltaThreeRed": "Δ 3-red",
-          "deltaThreeBlueDead": "Δ 3-blue dead",
-          "deltaThreeBlueAlive": "Δ 3-blue alive",
-          "highEvNote": "Δ 3-red = this group's 3-red rate − the rate over all games; these were picked from many combinations and most samples are small.",
+          "deltaThreeRed": "3-red gap",
+          "deltaThreeBlueDead": "3-blue dead gap",
+          "deltaThreeBlueAlive": "3-blue alive gap",
+          "highEvNote": "3-red gap = this group's 3-red rate − the rate over all games, in points; these were picked from many combinations and most samples are small.",
           "flipRed": "Flip % (red)",
           "flipBlue": "Flip % (blue)",
           "flipColsTitle": "Red = games that ended 3-red, blue = games that reached 3-blue",
@@ -695,18 +707,18 @@
           "signedEvTitle": "Flip % (blue) − flip % (red), in points",
           "chances": "Chances",
           "chancesTitle": "Votes this role cast after the team changed",
-          "flipSummary": "Overall flip rate: good {{blue}}, evil {{red}}, only {{delta}}pp apart.",
+          "flipSummary": "Overall flip rate: good {{blue}}, evil {{red}}, only {{delta}} points apart.",
           "flipNote": "Flip gap = flip % (blue) − flip % (red); roles differ by only about ±2 points.",
           "flipNoteFull": "Flip gap = flip % (blue) − flip % (red). A player's several votes in one game are not independent samples, so no interval is given.",
-          "forcedRound": "Round reaching P5",
-          "forcedRoundTitle": "Games where this round's mission went all the way to the fifth proposal (P5, forced)",
-          "forcedBaseline": "Δ = this group's share − all games (baseline 3-red {{baseline}}%).",
-          "r3Compare": "With / without P5 in R3",
-          "r3CompareLine": "P5 reached in R3: 3-red {{withRate}} (n={{withN}}); not reached: {{withoutRate}} (n={{withoutN}}).",
-          "withR3": "P5 reached in R3",
-          "withoutR3": "P5 not reached in R3",
+          "forcedRound": "Forced 5th proposal in",
+          "forcedRoundTitle": "Games where this mission went all the way to the 5th proposal (forced, no vote)",
+          "forcedBaseline": "Gap = this group's share − the share over all games, in points (3-red over all games: {{baseline}}%).",
+          "r3Compare": "With / without a forced 5th proposal in mission 3",
+          "r3CompareLine": "Forced 5th proposal in mission 3: 3-red {{withRate}} (n={{withN}}); not reached: {{withoutRate}} (n={{withoutN}}).",
+          "withR3": "Forced in mission 3",
+          "withoutR3": "Not forced in mission 3",
           "group": "Group",
-          "deltaBaseline": "Δ baseline"
+          "deltaBaseline": "Gap to all games (points)"
         },
         "study": {
           "back": "Back",
@@ -767,7 +779,7 @@
               "The conclusion is written from the day's numbers; cells with fewer than {{min}} samples are flagged as small. When good holders' consistency is at least 5 points above evil holders' (both with {{min}}+ samples), it reads \"a team that contradicts the holder's own claim is worth suspecting as evil\".",
               "One event = one team picked by a holder who announced lake 1 / 2 / 3 (after mission 2 / 3 / 4) when they lead in a later round (leaders follow from the seat rotation); a team that has the target after a good call, or lacks the target after an evil call, is \"consistent\", otherwise \"inconsistent\" (the typical inconsistency is calling someone evil and then putting them on the team). Unannounced lake checks and games whose leaders cannot be derived (including games with a round of votes not recorded properly) are left out.",
               "Consistency = consistent ÷ (consistent + inconsistent), n = events for the role; the role is the holder's own role.",
-              "Largest gaps: among the combinations role × announced evil / good × consistent or not with {{min}}+ samples, the {{cellCount}} whose games ended 3-red furthest from the baseline (3-red rate over all games, {{baseline}}%); Δ 3-red = the group's 3-red rate − baseline.",
+              "Largest gaps: among the combinations role × announced evil / good × consistent or not with {{min}}+ samples, the {{cellCount}} whose games ended 3-red furthest from the baseline (3-red rate over all games, {{baseline}}%); 3-red gap = the group's 3-red rate − baseline.",
               "95% intervals are worked out by the site from the sample and the rate (Wilson method)."
             ],
             "read": [
@@ -778,7 +790,7 @@
             "caveats": [
               "Only holders who later lead produce events; one player can produce several events in a game, which are not independent, so the intervals are too narrow.",
               "Picking the largest gaps from all combinations exaggerates them.",
-              "Δ 3-red is a correlation, not a cause: consistency and how the game is going affect each other.",
+              "The 3-red gap is a correlation, not a cause: consistency and how the game is going affect each other.",
               "Leaders are derived from the seat rotation: a round of votes missing or mistyped in the log often breaks that, and the game is left out."
             ]
           },
@@ -814,7 +826,7 @@
             ],
             "read": [
               "Roles' flip gaps fall within {{span}} points; the sides differ by only {{delta}} overall.",
-              "A player has about {{perPlayerGame}} chances per game, so a {{delta}}pp gap is about {{perGameDiff}} more or fewer flips per game: impossible to tell at the table.",
+              "A player has about {{perPlayerGame}} chances per game, so a {{delta}}-point gap is about {{perGameDiff}} more or fewer flips per game: impossible to tell at the table.",
               "Do not infer a side from a changed vote."
             ],
             "caveats": [
@@ -824,21 +836,21 @@
             ]
           },
           "L139": {
-            "question": "In games where a round's mission went all the way to the fifth proposal (P5, forced), do the three endings come out differently from other games?",
+            "question": "In games where a mission went all the way to the 5th proposal (forced), do the three endings come out differently from other games?",
             "method": [
               "Recomputed every day from all game logs: currently {{games}} games.",
-              "P5 = the fifth proposal of a round: when the first four teams are all rejected, the fifth goes on the mission without a vote (forced). \"P5 in R3\" = games whose third mission went to the fifth proposal.",
-              "3-red rate = share of these games that ended 3-red; baseline {{baseline}}% = the 3-red rate over all games. Δ 3-red / Δ 3-blue dead / Δ 3-blue alive = the group's share of that ending − the share over all games (points); the three add up to about 0.",
-              "\"With / without P5 in R3\" splits all games in two: {{withN}} + {{withoutN}} = {{games}} games.",
-              "R1 is left out: nearly every game here reaches the forced 1-5, so there is no comparison group.",
+              "Forced = the 5th proposal of a mission: when the first four teams are all rejected, the fifth goes on the mission without a vote. \"Forced in mission 3\" = games whose third mission went to the 5th proposal.",
+              "3-red rate = share of these games that ended 3-red; baseline {{baseline}}% = the 3-red rate over all games. The 3-red / 3-blue dead / 3-blue alive gaps = the group's share of that ending − the share over all games (points); the three add up to about 0.",
+              "\"With / without a forced 5th proposal in mission 3\" splits all games in two: {{withN}} + {{withoutN}} = {{games}} games.",
+              "Mission 1 is left out: nearly every game here reaches the forced 1-5, so there is no comparison group.",
               "95% intervals are worked out by the site from the sample and the rate (Wilson method); fewer than {{min}} samples is flagged as small."
             ],
             "read": [
-              "This is a conditional rate: among games reaching P5 in R3, 3-red differs from the baseline by {{r3delta}}pp. It only says these games end 3-red at a different frequency, not that reaching P5 makes evil stronger.",
-              "R4 and R5 have few games ({{r4n}} and {{r5n}}) and wide intervals: check whether the interval covers the baseline before reading the gap."
+              "This is a conditional rate: among games forced in mission 3, 3-red differs from the baseline by {{r3delta}} points. It only says these games end 3-red at a different frequency, not that reaching the forced proposal makes evil stronger.",
+              "Few games are forced in missions 4 and 5 ({{r4n}} and {{r5n}}) and their intervals are wide: check whether the interval covers the baseline before reading the gap."
             ],
             "caveats": [
-              "Selection bias: rejecting all the way to P5 is itself the result of a game already tilting evil (good cannot control the table); P5 is a symptom of a bad position, not the cause, and not evidence of evil cover.",
+              "Selection bias: rejecting all the way to the forced proposal is itself the result of a game already tilting evil (good cannot control the table); it is a symptom of a bad position, not the cause, and not evidence of evil cover.",
               "The numbers are recomputed from the game log every day and do not follow the stats page filter."
             ],
             "baselineNow": "The {{baseline}}% baseline is the 3-red rate over all games; the Analysis page currently shows {{currentThreeRed}}%. If they differ, one of them is not updated yet."
@@ -2300,6 +2312,7 @@
     "renameLengthError": "Name must be 2–20 characters",
     "renameReservedPrefix": "Name cannot start with \"Guest_\" (reserved for system defaults)",
     "renameFailed": "Rename failed, please try again later",
+    "renameUnavailable": "Renaming is not available yet while the server updates; please try again later",
     "renameSuccess": "Name updated"
   },
   "statTerms": {
@@ -2359,13 +2372,13 @@
     "elo": {
       "name": "Elo",
       "def": "How strong you are once teammates, opponents and the role and seat you were dealt are accounted for. 1500 is the average veteran; the higher, the more often you beat an average player.",
-      "calc": "Replayed from the first game in time order. Before each game the model turns \"mean rating of the blue players − mean rating of the red players\", plus the blue base rate and a correction for every role in every seat, into the chance that blue wins; afterwards everyone gains if their side did better than expected and loses if it did worse, the same amount for every teammate (Merlin and the assassin included, no extra weight). 三藍死 counts as a red win. Newcomers start a little below the veterans' average; time away costs nothing. Only games with a name in all 10 seats count. Shown Elo = 1500 + 400 × log10(odds of your model theory win rate ÷ the average veteran's). ±1σ is the estimation error and shrinks with games.",
+      "calc": "Replayed from the first game in time order. Before each game the model turns \"mean rating of the blue players − mean rating of the red players\", plus the blue base rate and a correction for every role in every seat, into the chance that blue wins; afterwards everyone gains if their side did better than expected and loses if it did worse, the same amount for every teammate (Merlin and the assassin included, no extra weight). 3-blue dead counts as a red win. Newcomers start a little below the veterans' average; time away costs nothing. Only games with a name in all 10 seats count. Shown Elo = 1500 + 400 × log10(odds of your model theory win rate ÷ the average veteran's). ±1σ is the estimation error and shrinks with games.",
       "meaning": "Complements the theory win rates: those show how you do with each role, Elo also accounts for who was at the table. Two players within ±1σ are effectively tied; too few games is marked provisional. Elo depends on the order of games, so it ignores the filter."
     },
     "eloModelTheory": {
       "name": "Model theory win rate",
       "def": "The Elo model's estimate of your win rate when roles are dealt at the standard odds and everyone else is an average veteran.",
-      "calc": "Σ chance of the role (忠臣 4/10, every other role 1/10) × the model's win rate with you in that role, the other 9 average veterans and the recent average seat correction.",
+      "calc": "Σ chance of the role (Loyal Servant 4/10, every other role 1/10) × the model's win rate with you in that role, the other 9 average veterans and the recent average seat correction.",
       "meaning": "Elo is converted from it; it averages like the role theory win rate, so the two can be compared side by side."
     },
     "missionWinRate": {

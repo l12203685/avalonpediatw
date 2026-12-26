@@ -330,7 +330,7 @@ function playstyleLine(ps: PlayerCardInput['playstyle'], voting: PlayerStats['vo
         : `${pct(cell.rate)}（${cell.hits}/${cell.votes} 票，PR${cell.pr}／${cell.cohortPlayers} 人）`;
       parts.push(`${label}第 3 局後反對率 ${rate}`);
     }
-    parts.push('R3–R5，排除第 5 次強制提議');
+    parts.push('第 3～5 局，排除第 5 次強制提議');
   }
   const { data, labels } = ps ?? {};
   if (Array.isArray(data?.assassinTopSeats) && data.assassinTopSeats.length > 0) {
