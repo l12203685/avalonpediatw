@@ -148,7 +148,7 @@ export default function StrengthCompare({ report, kind, setKind, pr, setPr, coun
         rows={rows}
         rowKey={(r) => r.id}
         maxHeight="26rem"
-        footnote={`每格是這組的比率或平均，小字是跟「全部」的差。${cmp.excluded ? `${cmp.excluded} 局分不進任何一組，不算。` : ''}`}
+        footnote={`每格是這組的比率或平均，小字是跟「全部」的差${cmp.excluded ? `；${cmp.excluded} 局分不進任何一組，不算` : ''}。`}
         footnoteHelp="help-strength-tables"
       />
     </div>
