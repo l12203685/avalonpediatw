@@ -16,7 +16,8 @@
   4. dup       有 NEAR_DUP 或 DUP_SAME_SOURCE 的局（前面沒列過的）
   5. stuck     讀不懂的試算表局：一個任務前有 6 次以上的提議（第 N、N+1 局可能黏在一起），且原文看不出尾派沒出任務
 跟舊腳本不同的地方（刻意的）：
-  - 不再寫死「已經在 decisions 的三局」：站長的裁定進了 game_db_corrections.json，重建之後那幾局本來就不會再列出。
+  - 不再寫死「已經在 decisions 的三局」：站長的裁定進了 game_db_corrections.json，更正或併掉的局重建之後不會再列出；
+    裁定不記錄的局（exclude）還是列在 excluded 那組，網站拿裁定紀錄把它們放到「已處理」（web utils/siteConsole.ts 的 splitProblemGames）。
   - 來源不一致的投票細節用來源的公開 id 找來源（舊腳本對模擬瓦／ProAvalon 來源找不到，只寫「投票不一樣」）。
   - 不帶主控台自己的狀態欄（answer、status、updatedAt…）：那些是主控台 db 的資料，匯出只給內容。
   - 列的順序固定為（分組、日期、id），重跑結果一字不差。

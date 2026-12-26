@@ -9,7 +9,7 @@ import {
   GAME_FIX_OPTION, NEW_ISSUE_URL_MAX, OWNER_LOGIN, changedConceptFields, checklistProgress, cleanSuggestion, conceptConflict,
   conceptFeedbackIssue, decisionKind, extractJoinPrompt, feedbackIssue, gameFixComment, gameFixNewIssue, gameFixSummary, isOwnerRuling, isRuling,
   isSiteFeedbackIssue, issueComment, issueForGame, loadDrafts, mentionsId, newIssueUrl, saveDrafts, shortTitle, sortDecisionCards,
-  yamlField, type GhIssue,
+  splitProblemGames, yamlField, type GhIssue,
 } from '../../../web/src/utils/siteConsole';
 import { parseStatsHash } from '../../../web/src/utils/statsLinks';
 
@@ -196,5 +196,33 @@ describe('觀念卡修改：別處改過就不寫', () => {
 describe('#console 深連結', () => {
   it.each(['#console', '#site-console', '#主控台'])('%s → 百科主控台', (h) => {
     expect(parseStatsHash(h)).toEqual({ kind: 'siteConsole' });
+  });
+});
+
+describe('有問題的局：站長裁定過的不留在待處理', () => {
+  const g = (id: string, group: string): { id: string; group: string } => ({ id, group });
+  const h = (id: string, kind: string): { id: string; kind: string } => ({ id, kind });
+  const ids = (xs: readonly { id: string }[]): string[] => xs.map((x) => x.id);
+
+  it('裁定不記錄的局在已處理，帶著那一局的紀錄；規則自動排除、沒裁定的留在待處理', () => {
+    const { open, settled } = splitProblemGames([g('X1', 'excluded'), g('X2', 'excluded')], [h('X1', 'exclude'), h('X3', 'set')]);
+    expect(ids(open)).toEqual(['X2']);
+    expect(settled).toEqual([{ ruling: h('X1', 'exclude'), game: g('X1', 'excluded') }, { ruling: h('X3', 'set'), game: null }]);
+  });
+  it('更正過卻還檢查出問題的局只在待處理', () => {
+    const { open, settled } = splitProblemGames([g('X1', 'error'), g('X2', 'dup')], [h('X1', 'set'), h('X2', 'dup')]);
+    expect(ids(open)).toEqual(['X1', 'X2']);
+    expect(settled).toEqual([]);
+  });
+  it('repo 現在的清單：每一局只在一邊、沒有少，待處理沒有裁定不記錄的局', () => {
+    const data = JSON.parse(readText(join(__dirname, '../../../../docs/data/problem_games.json'))) as {
+      games: { id: string; group: string }[]; handled: { id: string; kind: string }[];
+    };
+    const { open, settled } = splitProblemGames(data.games, data.handled);
+    const all = [...ids(open), ...settled.map((s) => s.ruling.id)];
+    expect(new Set(all).size).toBe(all.length);
+    expect(new Set(all)).toEqual(new Set([...ids(data.games), ...ids(data.handled)]));
+    const excluded = new Set(ids(data.handled.filter((x) => x.kind === 'exclude')));
+    expect(open.filter((x) => x.group === 'excluded' && excluded.has(x.id))).toEqual([]);
   });
 });

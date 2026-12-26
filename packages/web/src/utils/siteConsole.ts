@@ -363,3 +363,22 @@ export function extractJoinPrompt(md: string): string | null {
 }
 
 export { seatText };
+
+// ── 有問題的局：待處理／已處理 ──────────────────────────────────────
+
+/**
+ * 每一局只在一邊：站長已經裁定不記錄的局（handled 的 exclude）算已處理，不留在待處理。每晚重建的清單照規則列出所有錯誤局，
+ * 不記錄的局不進總庫、下一次重建還是會被列出來，所以要在這裡對裁定紀錄。已更正（set）或已併（dup）卻還檢查出問題的局留在待處理。
+ */
+export function splitProblemGames<G extends { id: string; group: string }, H extends { id: string; kind: string }>(
+  games: readonly G[], handled: readonly H[],
+): { open: G[]; settled: { ruling: H; game: G | null }[] } {
+  const excluded = new Set(handled.filter((h) => h.kind === 'exclude').map((h) => h.id));
+  const open = games.filter((g) => !(g.group === 'excluded' && excluded.has(g.id)));
+  const openIds = new Set(open.map((g) => g.id));
+  const byId = new Map(games.map((g) => [g.id, g]));
+  return {
+    open,
+    settled: handled.filter((h) => !openIds.has(h.id)).map((h) => ({ ruling: h, game: byId.get(h.id) ?? null })),
+  };
+}
