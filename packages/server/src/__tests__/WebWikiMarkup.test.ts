@@ -1,6 +1,7 @@
 /**
  * 百科舊式 HTML → 網站樣式（packages/web/src/utils/wikiMarkup.ts，Edward 2026-10-28）。
  */
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import WIKI_DATA from '../../wiki_data.json';
 import { hasWikiLayers, normalizeWikiMarkup, wikiArticleId, wikiArticleRef, wikiBlockLayer, wikiExcerpt, wikiLayerOf, wikiShortTitle, wikiUrlTransform } from '../../../web/src/utils/wikiMarkup';
@@ -71,6 +72,17 @@ describe('normalizeWikiMarkup', () => {
     expect(wikiShortTitle('阿瓦隆規則說明書（10 人局）')).toBe('阿瓦隆規則說明書（10 人局）');
     const names = (WIKI_DATA as { title: string }[]).map((a) => wikiShortTitle(a.title));
     expect(new Set(names).size).toBe(names.length);
+  });
+
+  it('畫面上看不到代號了，文章裡就不能再教人認代號（例：「括號裡的 wiki-xx 是相關文章」）', () => {
+    for (const article of WIKI_DATA as { id: string; content: string }[]) {
+      expect(article.content, article.id).not.toMatch(/\bwiki-(?:x+|N|\?+)/i);
+    }
+  });
+
+  it('文章裡的連結是 <a>：句子太長時跟著字換行，也能另開分頁', () => {
+    const src = readFileSync(new URL('../../../web/src/components/WikiContent.tsx', import.meta.url), 'utf8');
+    expect(src).toMatch(/<a\s+href=\{wikiHash\(target\.id, ref\.section\)\}/);
   });
 
   it('layer markers become empty wiki-tag: links; old labels map to 邏輯／經驗, 時效 disappears, list nesting stays', () => {

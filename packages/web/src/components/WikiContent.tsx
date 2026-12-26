@@ -25,6 +25,7 @@ import { rehypeWikiHeadingIds, resolveWikiAnchor, wikiHeadingLocaleAliases } fro
 import { clearWikiHash, closeWikiArticle, currentWikiTarget, openWikiArticle, useOpenWiki } from './wikiLink';
 import ConceptCards from './ConceptCards';
 import { conceptsHash, parseConceptsHash } from '../utils/concepts';
+import { wikiHash } from '../utils/wikiHash';
 import { canonicalRoleWords } from '../utils/roleSlang';
 import { parseRecordGames, seatsFromRecord } from '../utils/recordParse';
 import { RecordSheet } from './records/RecordSheet';
@@ -452,18 +453,21 @@ export default function WikiContent({ selectedCategory, onPublishedCountChange }
         const ref = wikiArticleRef(href);
         if (ref === null) return markdownComponents.a({ children, href });
         const target = byId.get(resolveWikiRedirect(ref.id)?.id ?? ref.id);
+        // <a> 不是 <button>：按鈕整塊不能斷行，長篇名會讓前面的「（」單獨留在行尾；連結也能另開分頁
         return target ? (
-          <button
-            type="button"
-            onClick={() => {
+          <a
+            href={wikiHash(target.id, ref.section)}
+            onClick={(e) => {
+              if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+              e.preventDefault();
               // 簡體頁的連結連同錨點一起轉過字：網址列照樣寫原文的錨點
               const source = ref.section ? normalizeWikiMarkup(target.content) : '';
               openWikiArticle(ref.id, ref.section && (resolveWikiAnchor(source, ref.section, twToCn, WIKI_SECTION_ALIASES[target.id]) ?? ref.section));
             }}
-            className="inline text-left text-yellow-400 underline underline-offset-[0.2em] hover:text-yellow-300"
+            className="text-yellow-400 underline underline-offset-[0.2em] hover:text-yellow-300"
           >
             {/^wiki-\d+$/.test(String(children)) ? `〈${displayWikiText(wikiShortTitle(target.title))}〉` : children}
-          </button>
+          </a>
         ) : (
           <span>{children}</span>
         );
