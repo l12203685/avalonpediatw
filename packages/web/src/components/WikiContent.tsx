@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { normalizeLocale } from '../i18n';
 import { loadTwToCnConverter, type TextConverter } from '../i18n/opencc';
 import ReactMarkdown, { defaultUrlTransform } from 'react-markdown';
-import { WIKI_COLOR_SCHEME, WIKI_TAGS, hasWikiLayers, normalizeWikiMarkup, wikiArticleRef, wikiBlockLayer, wikiCardExcerpt, wikiImageSrc, wikiLayerOf, wikiShortTitle, wikiUrlTransform } from '../utils/wikiMarkup';
+import { WIKI_COLOR_SCHEME, WIKI_TAGS, hasWikiLayers, normalizeWikiMarkup, wikiArticleRef, wikiBlockLayer, wikiCardExcerpt, wikiImageSrc, wikiLayerOf, wikiSearchText, wikiShortTitle, wikiUrlTransform } from '../utils/wikiMarkup';
 import type { WikiHastNode } from '../utils/wikiMarkup';
 import remarkGfm from 'remark-gfm';
 import { WikiArticle, WIKI_ARTICLES, WIKI_ARTICLE_ROLE, WIKI_CATEGORIES, isWikiPending, mergeWikiArticles } from '../data/wiki';
@@ -25,6 +25,7 @@ import { rehypeWikiHeadingIds, resolveWikiAnchor, wikiHeadingLocaleAliases } fro
 import { clearWikiHash, closeWikiArticle, currentWikiTarget, openWikiArticle, useOpenWiki } from './wikiLink';
 import ConceptCards from './ConceptCards';
 import { conceptsHash, parseConceptsHash } from '../utils/concepts';
+import { wikiHash } from '../utils/wikiHash';
 import { canonicalRoleWords } from '../utils/roleSlang';
 import { parseRecordGames, seatsFromRecord } from '../utils/recordParse';
 import { RecordSheet } from './records/RecordSheet';
@@ -132,12 +133,12 @@ function layered(Tag: 'p' | 'li' | 'td' | 'th' | 'h1' | 'h2' | 'h3' | 'h4', chil
 }
 
 /** 文章開頭的顏色圖例（文章裡有標記時才顯示）。 */
-function WikiLayerLegend(): JSX.Element {
+function WikiLayerLegend({ display }: { display: (text: string) => string }): JSX.Element {
   return (
-    <div className="wiki-legend" aria-label="文字顏色說明">
+    <div className="wiki-legend" aria-label={display('文字顏色說明')}>
       {(Object.keys(WIKI_TAGS) as (keyof typeof WIKI_TAGS)[]).map((layer) => (
         <span key={layer}>
-          <b className={`wiki-layer-${layer}`}>{WIKI_TAGS[layer].color}＝{WIKI_TAGS[layer].label}</b>：{WIKI_TAGS[layer].hint}
+          <b className={`wiki-layer-${layer}`}>{display(`${WIKI_TAGS[layer].color}＝${WIKI_TAGS[layer].label}`)}</b>：{display(WIKI_TAGS[layer].hint)}
         </span>
       ))}
     </div>
@@ -394,22 +395,20 @@ export default function WikiContent({ selectedCategory, onPublishedCountChange }
     return counts;
   }, [publishedArticles]);
 
-  // 搜索和過濾文章
+  // 搜尋比對畫面上的字：簡體頁打簡體字也找得到（文章原文是繁體）。開始搜尋才轉，平常不多花時間。
+  const searching = searchQuery !== '';
+  const searchTexts = useMemo(
+    () => new Map<string, string>(searching ? allArticles.map((a) => [a.id, wikiSearchText(a, displayWikiText)]) : []),
+    [searching, allArticles, displayWikiText],
+  );
   const matchesFilters = useCallback(
     (article: WikiArticle): boolean => {
       const matchesCategory = !activeCategory || article.category === activeCategory;
       // 玩家口語的角色叫法也找得到（站長 2026-12-02；utils/roleSlang.ts）。
-      const q = canonicalRoleWords(searchQuery.toLowerCase());
-      const matchesSearch =
-        !q ||
-        article.title.toLowerCase().includes(q) ||
-        article.excerpt.toLowerCase().includes(q) ||
-        article.content.toLowerCase().includes(q) ||
-        article.tags.some((tag) => tag.toLowerCase().includes(q));
-
-      return matchesCategory && matchesSearch;
+      const q = displayWikiText(canonicalRoleWords(searchQuery.toLowerCase()));
+      return matchesCategory && (!q || (searchTexts.get(article.id) ?? '').includes(q));
     },
-    [activeCategory, searchQuery],
+    [activeCategory, searchQuery, searchTexts, displayWikiText],
   );
   const filteredArticles = useMemo(() => publishedArticles.filter(matchesFilters), [publishedArticles, matchesFilters]);
   const filteredPending = useMemo(() => pendingArticles.filter(matchesFilters), [pendingArticles, matchesFilters]);
@@ -452,18 +451,21 @@ export default function WikiContent({ selectedCategory, onPublishedCountChange }
         const ref = wikiArticleRef(href);
         if (ref === null) return markdownComponents.a({ children, href });
         const target = byId.get(resolveWikiRedirect(ref.id)?.id ?? ref.id);
+        // <a> 不是 <button>：按鈕整塊不能斷行，長篇名會讓前面的「（」單獨留在行尾；連結也能另開分頁
         return target ? (
-          <button
-            type="button"
-            onClick={() => {
+          <a
+            href={wikiHash(target.id, ref.section)}
+            onClick={(e) => {
+              if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+              e.preventDefault();
               // 簡體頁的連結連同錨點一起轉過字：網址列照樣寫原文的錨點
               const source = ref.section ? normalizeWikiMarkup(target.content) : '';
               openWikiArticle(ref.id, ref.section && (resolveWikiAnchor(source, ref.section, twToCn, WIKI_SECTION_ALIASES[target.id]) ?? ref.section));
             }}
-            className="inline text-left text-yellow-400 underline underline-offset-[0.2em] hover:text-yellow-300"
+            className="text-yellow-400 underline underline-offset-[0.2em] hover:text-yellow-300"
           >
             {/^wiki-\d+$/.test(String(children)) ? `〈${displayWikiText(wikiShortTitle(target.title))}〉` : children}
-          </button>
+          </a>
         ) : (
           <span>{children}</span>
         );
@@ -495,7 +497,7 @@ export default function WikiContent({ selectedCategory, onPublishedCountChange }
 
   const viewToggle = (
     <div className="flex items-center gap-2">
-      <div role="tablist" aria-label="百科檢視" className="shrink-0 inline-flex rounded-lg border border-zinc-700 bg-black/40 p-0.5">
+      <div role="tablist" aria-label={displayWikiText('百科檢視')} className="shrink-0 inline-flex rounded-lg border border-zinc-700 bg-black/40 p-0.5">
         {([
           ['map', '心智圖', Network],
           ['list', '列表', LayoutGrid],
@@ -512,15 +514,15 @@ export default function WikiContent({ selectedCategory, onPublishedCountChange }
             }`}
           >
             <Icon size={14} />
-            {label}
+            {displayWikiText(label)}
           </button>
         ))}
       </div>
       {view === 'map' && (
-        <span className="hidden sm:inline min-w-0 text-[11px] text-zinc-500 leading-snug">分類 → 文章的樹狀圖，線條是文章之間的互相引用</span>
+        <span className="hidden sm:inline min-w-0 text-[11px] text-zinc-500 leading-snug">{displayWikiText('分類 → 文章的樹狀圖，線條是文章之間的互相引用')}</span>
       )}
       {view === 'concepts' && (
-        <span className="hidden sm:inline min-w-0 text-[11px] text-zinc-500 leading-snug">每個觀念三句話：情境、觀念、應用</span>
+        <span className="hidden sm:inline min-w-0 text-[11px] text-zinc-500 leading-snug">{displayWikiText('每個觀念三句話：情境、觀念、應用')}</span>
       )}
     </div>
   );
@@ -551,7 +553,7 @@ export default function WikiContent({ selectedCategory, onPublishedCountChange }
             <Search size={16} className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" />
             <input
               type="text"
-              placeholder="搜尋百科內容..."
+              placeholder={displayWikiText('搜尋百科內容...')}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full bg-avalon-card/50 border border-gray-600 rounded-lg pl-9 pr-9 py-2 text-sm text-white placeholder-gray-400 focus:border-yellow-400 focus:outline-none transition-all"
@@ -622,8 +624,8 @@ export default function WikiContent({ selectedCategory, onPublishedCountChange }
               animate={{ opacity: 1 }}
               className="text-center py-8"
             >
-              <p className="text-gray-400 text-base">未找到相關文章</p>
-              <p className="text-gray-500 text-xs mt-1">試試其他搜尋詞或選擇不同的分類</p>
+              <p className="text-gray-400 text-base">{displayWikiText('未找到相關文章')}</p>
+              <p className="text-gray-500 text-xs mt-1">{displayWikiText('試試其他搜尋詞或選擇不同的分類')}</p>
             </motion.div>
           )
         ) : (
@@ -649,7 +651,7 @@ export default function WikiContent({ selectedCategory, onPublishedCountChange }
                           key={tag}
                           className="inline-block bg-gray-700/50 text-gray-200 text-[10px] px-1.5 py-0.5 rounded"
                         >
-                          {tag}
+                          {displayWikiText(tag)}
                         </span>
                       ))}
                     </div>
@@ -718,7 +720,7 @@ export default function WikiContent({ selectedCategory, onPublishedCountChange }
             onClick={() => closeWikiArticle()}
             role="dialog"
             aria-modal="true"
-            aria-label={selectedArticle.title}
+            aria-label={displayWikiText(selectedArticle.title)}
           >
             <motion.div
               ref={modalRef}
@@ -772,7 +774,7 @@ export default function WikiContent({ selectedCategory, onPublishedCountChange }
                   </div>
                 )}
                 <div className="wiki-prose">
-                  {hasWikiLayers(selectedMarkup) && <WikiLayerLegend />}
+                  {hasWikiLayers(selectedMarkup) && <WikiLayerLegend display={displayWikiText} />}
                   <ReactMarkdown
                     remarkPlugins={[remarkGfm]}
                     rehypePlugins={[[rehypeWikiHeadingIds, { canonicalIds }]]}

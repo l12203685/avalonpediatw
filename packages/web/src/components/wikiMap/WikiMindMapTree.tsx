@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { ChevronDown, ChevronsDownUp, ChevronsUpDown, Link2, Network } from 'lucide-react';
 import { WIKI_READING_CATEGORY, relatedArticles } from '../../utils/wikiGraph';
 import type { WikiGraph, WikiRelationKind, WikiTreeLeaf } from '../../utils/wikiGraph';
+import { useZhText } from '../../hooks/useZhText';
 import { RELATION_CHIP_CLASS, RELATION_LABEL, RELATION_TEXT_CLASS } from './relationStyle';
 
 /**
@@ -15,6 +16,7 @@ interface WikiMindMapTreeProps {
 }
 
 export default function WikiMindMapTree({ graph, onOpen }: WikiMindMapTreeProps): JSX.Element {
+  const zh = useZhText();
   // 新手入門 starts open (the article list arrives after the first render, so not "the first branch").
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set([WIKI_READING_CATEGORY]));
   /** The leaf whose relations are listed (a reading-path shortcut and the article's own leaf are different rows). */
@@ -46,7 +48,7 @@ export default function WikiMindMapTree({ graph, onOpen }: WikiMindMapTreeProps)
         <Network size={16} className="text-yellow-400 shrink-0" />
         <span className="font-bold text-white text-sm">{graph.rootLabel}</span>
         <span className="text-[11px] text-zinc-400 tabular-nums">
-          {Object.keys(graph.articles).length} 篇・{graph.edges.length} 條關聯
+          {zh(`${Object.keys(graph.articles).length} 篇・${graph.edges.length} 條關聯`)}
         </span>
         <button
           type="button"
@@ -54,11 +56,11 @@ export default function WikiMindMapTree({ graph, onOpen }: WikiMindMapTreeProps)
           className="ml-auto shrink-0 inline-flex items-center gap-1 text-[11px] text-zinc-300 hover:text-white border border-zinc-700 rounded px-1.5 py-0.5"
         >
           {allOpen ? <ChevronsDownUp size={12} /> : <ChevronsUpDown size={12} />}
-          {allOpen ? '全部收合' : '全部展開'}
+          {zh(allOpen ? '全部收合' : '全部展開')}
         </button>
       </div>
       <p className="px-1 pt-1.5 pb-1 text-[11px] text-zinc-400 leading-snug">
-        點標題開文章；點 <Link2 size={11} className="inline -mt-0.5" /> 看這篇和哪些文章互相引用。
+        {zh('點標題開文章；點')} <Link2 size={11} className="inline -mt-0.5" /> {zh('看這篇和哪些文章互相引用。')}
       </p>
 
       <ul className="space-y-0.5">
@@ -79,7 +81,7 @@ export default function WikiMindMapTree({ graph, onOpen }: WikiMindMapTreeProps)
                 <span className="font-semibold text-sm text-zinc-100">{branch.name}</span>
                 <span className="text-[11px] text-zinc-400 tabular-nums">{branch.articleCount}</span>
                 {relatedHere > 0 && (
-                  <span className="text-[10px] text-amber-300 border border-amber-500/40 rounded px-1 leading-4">{relatedHere} 篇相關</span>
+                  <span className="text-[10px] text-amber-300 border border-amber-500/40 rounded px-1 leading-4">{zh(`${relatedHere} 篇相關`)}</span>
                 )}
                 <ChevronDown size={16} className={`ml-auto shrink-0 text-zinc-400 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
               </button>
@@ -122,6 +124,7 @@ interface TreeLeafProps {
 }
 
 function TreeLeaf({ leaf, graph, selected, isActive, kind, dimmed, homeLabel, onToggle, onOpen }: TreeLeafProps): JSX.Element {
+  const zh = useZhText();
   const out = graph.outgoing[leaf.articleId] ?? [];
   const inc = graph.incoming[leaf.articleId] ?? [];
   const count = new Set([...out, ...inc]).size;
@@ -156,7 +159,7 @@ function TreeLeaf({ leaf, graph, selected, isActive, kind, dimmed, homeLabel, on
           {leaf.title}
           {homeLabel && <span className="ml-1 text-[10px] text-zinc-400 whitespace-nowrap">→ {homeLabel}</span>}
           {leaf.pending && (
-            <span className="ml-1 text-[10px] text-amber-300/80 border border-amber-500/40 rounded px-1 whitespace-nowrap">待完成</span>
+            <span className="ml-1 text-[10px] text-amber-300/80 border border-amber-500/40 rounded px-1 whitespace-nowrap">{zh('待完成')}</span>
           )}
         </button>
         {count > 0 && (
@@ -164,7 +167,7 @@ function TreeLeaf({ leaf, graph, selected, isActive, kind, dimmed, homeLabel, on
             type="button"
             onClick={onToggle}
             aria-expanded={selected}
-            aria-label={`${leaf.title} 的相關文章 ${count} 篇`}
+            aria-label={zh(`${leaf.title} 的相關文章 ${count} 篇`)}
             className={`shrink-0 inline-flex items-center gap-0.5 rounded border px-1.5 py-0.5 text-[11px] tabular-nums transition-colors ${
               selected ? 'border-yellow-400 bg-yellow-500 text-black' : 'border-zinc-700 text-zinc-300 hover:border-zinc-500'
             }`}
@@ -176,8 +179,8 @@ function TreeLeaf({ leaf, graph, selected, isActive, kind, dimmed, homeLabel, on
       </div>
       {selected && (
         <div className="ml-6 mb-1.5 mt-0.5 space-y-1.5" data-testid="wiki-mindmap-related">
-          <RelatedChips title={RELATION_LABEL.out} ids={out} kindOfId={(id) => (inc.includes(id) ? 'both' : 'out')} graph={graph} onOpen={onOpen} />
-          <RelatedChips title={RELATION_LABEL.in} ids={inc} kindOfId={(id) => (out.includes(id) ? 'both' : 'in')} graph={graph} onOpen={onOpen} />
+          <RelatedChips title={zh(RELATION_LABEL.out)} ids={out} kindOfId={(id) => (inc.includes(id) ? 'both' : 'out')} graph={graph} onOpen={onOpen} />
+          <RelatedChips title={zh(RELATION_LABEL.in)} ids={inc} kindOfId={(id) => (out.includes(id) ? 'both' : 'in')} graph={graph} onOpen={onOpen} />
         </div>
       )}
     </li>

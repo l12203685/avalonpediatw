@@ -128,9 +128,13 @@ function normalize(s: string): string {
   return canonicalRoleWords(s.normalize('NFKC').toLowerCase().replace(/\s+/g, ''));
 }
 
-/** 搜尋（三句、文章標題、章節、卡片 id）＋決策＋局＋階段＋角色。 */
-export function filterConcepts(cards: readonly ConceptCard[], f: ConceptFilter): ConceptCard[] {
-  const q = normalize(f.query);
+/** 搜尋（三句、文章標題、章節、卡片 id）＋決策＋局＋階段＋角色。display＝畫面的語言轉換（簡體頁打簡體字也找得到）。 */
+export function filterConcepts(
+  cards: readonly ConceptCard[],
+  f: ConceptFilter,
+  display: (text: string) => string = (text) => text,
+): ConceptCard[] {
+  const q = display(normalize(f.query));
   return cards.filter((c) => {
     if (f.phase && conceptPhase(c) !== f.phase) return false;
     if (f.role && !(c.tags.role ?? []).includes(f.role)) return false;
@@ -142,7 +146,7 @@ export function filterConcepts(cards: readonly ConceptCard[], f: ConceptFilter):
       if (!ok) return false;
     }
     if (!q) return true;
-    return normalize([c.情境, c.觀念, c.應用, c.article.title, c.article.section ?? '', c.id].join('\n')).includes(q);
+    return display(normalize([c.情境, c.觀念, c.應用, c.article.title, c.article.section ?? '', c.id].join('\n'))).includes(q);
   });
 }
 
