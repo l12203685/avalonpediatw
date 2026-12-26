@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import type { OutcomeTally, StrengthReport } from '@avalon/shared/stats';
 import { Advanced, GlanceLegend, GlanceRow, SplitBar, StatTable, Takeaway, type StatColumn } from '../ui';
 import { pctText, strengthTiersGlance } from '../core/glance';
+import { MIN_TIER_GAMES } from './compareFormat';
 import { sampleText, sentenceText } from '../core/glanceView';
 
 /**
@@ -16,8 +17,6 @@ interface Row extends OutcomeTally {
   range: string;
 }
 
-/** 不到這麼多局的分層：表格變淡、句子不拿來比（同原本表格的 lowSample）。 */
-const MIN_TIER_GAMES = 20;
 
 const pct = (num: number, den: number): number | null => (den > 0 ? (100 * num) / den : null);
 
@@ -77,7 +76,8 @@ export default function StrengthTiers({ report }: { report: StrengthReport }): J
             rowKey={(r) => r.id}
             highlightRow={(r) => r.id === 'all'}
             caption="依 S 分層的結果"
-            footnote="S = 桌上 10 人開打前 PR 的平均；PR 是在「生涯已 ≥30 場」的玩家池裡排的百分等級，暫定玩家最高算 50。不到 20 局的格子變淡。"
+            footnote={`S = 桌上 10 人開打前 PR 的平均；不到 ${MIN_TIER_GAMES} 局的格子變淡。`}
+            footnoteHelp="help-strength-tables"
           />
         )}
       </Advanced>

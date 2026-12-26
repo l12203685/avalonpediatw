@@ -148,7 +148,8 @@ export default function StrengthCompare({ report, kind, setKind, pr, setPr, coun
         rows={rows}
         rowKey={(r) => r.id}
         maxHeight="26rem"
-        footnote={`每格是這組的比率或平均，小字是跟「全部」的差（綠 = 高、紅 = 低；比率差 3 個百分點以上才上色）。n 是分母（局、提議、票或湖的次數），不到 ${LOW_SAMPLE} 的格子變淡。${cmp.excluded ? `分不進任何一組的 ${cmp.excluded} 局（沒有陣容強度、需要的角色沒寫名字…）不算。` : ''}滑過指標名稱看定義。`}
+        footnote={`每格是這組的比率或平均，小字是跟「全部」的差。${cmp.excluded ? `${cmp.excluded} 局分不進任何一組，不算。` : ''}`}
+        footnoteHelp="help-strength-tables"
       />
     </div>
   );

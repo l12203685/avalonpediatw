@@ -16,6 +16,7 @@ import { HelpBody, HelpTitle } from '../HelpText';
 import { STAT_TERMS, Term, TermRows } from './ui';
 import BoardInfo, { boardText } from './BoardInfo';
 import { COHORT_MIN_N, SHADE_FULL } from './cohort/cohortFormat';
+import { DELTA_SHADE_PP, LOW_SAMPLE, MIN_TIER_GAMES, PRIOR_GAMES } from './strength/compareFormat';
 import { CROSSTAB_MIN_GAMES, CROSSTAB_SHADE_PP } from './crosstab/crosstabLink';
 import { RATING_DEFAULTS } from './radar/trendSeries';
 import { DECISIVE_MIN_FILTERED } from './decisive/decisiveLayout';
@@ -121,6 +122,7 @@ export default function StatTermsHelp(): JSX.Element {
     eloBase: RATING_DEFAULTS.eloBase, prGames: RATING_DEFAULTS.lineupMinGames, prCap: RATING_DEFAULTS.lineupProvisionalCap,
     riverHalf: RIVER_HALF, riverSpan: 2 * RIVER_HALF + 1, periodRole: pct(PERIOD_SHARE.role), periodLoyal: pct(PERIOD_SHARE.loyal),
     crosstabPp: CROSSTAB_SHADE_PP, crosstabMin: CROSSTAB_MIN_GAMES,
+    tierMin: MIN_TIER_GAMES, compareMin: LOW_SAMPLE, comparePp: DELTA_SHADE_PP, heatPrior: PRIOR_GAMES,
     asOf: arenaSnapshot.asOf,
     botGames: arenaSnapshot.overview.bot.games.toLocaleString(),
     humanGames: arenaSnapshot.overview.human.games.toLocaleString(),
