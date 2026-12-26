@@ -264,7 +264,7 @@ export const STRENGTH_METRICS: readonly StrengthMetricDef[] = [
   { id: 'proposalsPerRound', section: '派隊與任務', label: '每個任務的提議次數', help: '每個打過的任務平均提了幾次隊（含強制局）', kind: 'avg' },
   { id: 'forced', section: '派隊與任務', label: '走到強制局的任務', help: '打過的任務裡，走到第 5 次提議（尾家強制、不投票）的比例', kind: 'rate' },
   { id: 'r3SentRed', section: '派隊與任務', label: '第 3 局起出任務的隊有紅', help: '第 3 局起實際出任務的隊伍裡至少有一個紅方的比例', kind: 'rate' },
-  { id: 'abnormal', section: '投票', label: '每局異常票', help: '外白（不在隊上卻贊成）＋內黑（在隊上卻反對）的張數；只算每次非強制提議的票數都對得上結果的局', kind: 'avg' },
+  { id: 'abnormal', section: '投票', label: '每場異常票', help: '外白（不在隊上卻贊成）＋內黑（在隊上卻反對）的張數；只算每次非強制提議的票數都對得上結果的局', kind: 'avg' },
   { id: 'outerWhiteRed', section: '投票', label: '紅方外白／局', help: '紅方不在隊上卻投贊成的張數（同上，只算票完整的局）', kind: 'avg' },
   { id: 'outerWhiteBlue', section: '投票', label: '藍方外白／局', help: '藍方不在隊上卻投贊成的張數', kind: 'avg' },
   { id: 'innerBlackRed', section: '投票', label: '紅方內黑／局', help: '紅方在隊上卻投反對的張數', kind: 'avg' },

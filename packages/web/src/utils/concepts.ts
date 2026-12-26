@@ -52,10 +52,10 @@ export interface ConceptBankFile {
   retired?: string[];
 }
 
-/** 章節錨點 → 畫面上的字：「1-1-派法」→「1-1 派法」。數字之間的 - 是派法、比分，留著。 */
+/** 章節錨點 → 畫面上的字：「1-1-派法」→「1-1 派法」。數字之間的 - 是派法、比分，留著；最前面的「4-1-5…」是第 4 項的 1-5。 */
 export function sectionLabel(section: string): string {
-  return section.replace(/-/g, (dash: string, at: number) =>
-    (/\d/.test(section[at - 1] ?? '') && /\d/.test(section[at + 1] ?? '') ? dash : ' '));
+  return section.replace(/^(\d)-(?=\d-\d)/, '($1) ').replace(/-/g, (dash: string, at: number, all: string) =>
+    (/\d/.test(all[at - 1] ?? '') && /\d/.test(all[at + 1] ?? '') ? dash : ' '));
 }
 
 const CARD_ID_RE = /^[a-z0-9][a-z0-9-]{1,63}$/;

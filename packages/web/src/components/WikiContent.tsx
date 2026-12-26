@@ -462,7 +462,7 @@ export default function WikiContent({ selectedCategory, onPublishedCountChange }
             }}
             className="inline text-left text-yellow-400 underline underline-offset-[0.2em] hover:text-yellow-300"
           >
-            {/^wiki-\d+$/.test(String(children)) ? displayWikiText(wikiShortTitle(target.title)) : children}
+            {/^wiki-\d+$/.test(String(children)) ? `〈${displayWikiText(wikiShortTitle(target.title))}〉` : children}
           </button>
         ) : (
           <span>{children}</span>

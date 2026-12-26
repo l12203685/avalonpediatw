@@ -50,7 +50,7 @@ type State =
   | { status: 'ok'; report: TwoRedReport };
 
 /** retry：只重讀這一塊（整個分頁重新掛載的話，選好的玩家會跳回預設那位）。 */
-function useTwoRedReport(name: string): { state: State; retry: () => void } {
+function useTwoRedReport(name: string): { state: State; retry: () => void; attempt: number } {
   const filter = useStatsFilter((s) => s.filter);
   const filterKey = useStatsFilter((s) => `${s.key}|${s.nonce}`);
   const [reload, setReload] = useState(0);
@@ -67,7 +67,7 @@ function useTwoRedReport(name: string): { state: State; retry: () => void } {
     return (): void => { cancelled = true; };
   }, [filter, filterKey, name, key]);
   const retry = (): void => setReload((n) => n + 1);
-  return { state: result && result.key === key ? result.state : { status: 'loading' }, retry };
+  return { state: result && result.key === key ? result.state : { status: 'loading' }, retry, attempt: reload };
 }
 
 /** k / n 的百分比，直接四捨五入到整數（只取整一次）；n = 0 → —。 */
@@ -159,9 +159,9 @@ function RoundTable({ round, mine, all, refLabel }: { round: TwoRedRound; mine: 
 
 export default function TwoRedPanel({ name }: { name: string }): JSX.Element {
   const { t } = useTranslation('common');
-  const { state, retry } = useTwoRedReport(name);
+  const { state, retry, attempt } = useTwoRedReport(name);
   const report = state.status === 'ok' ? state.report : null;
-  const cohort = useTwoRedCohort();
+  const cohort = useTwoRedCohort(attempt); // 兩份一起重試，不然「同組比較」會一直是空的
   const cuts = useCohortCuts((s) => s.cuts);
   const cohortData = cohort.status === 'ok' ? cohort.data : null;
   const myPr = cohortData ? cohortData.playerPr[name] ?? null : null;

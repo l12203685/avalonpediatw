@@ -251,7 +251,7 @@ export function isReportsHash(hash: string | null | undefined): boolean {
   } catch {
     // 留原樣
   }
-  return /^(reports?|feedback|fixes|回報|回報與修正)$/i.test(raw);
+  return /^(reports?|feedback|fixes|回報|問題回報|回報與修正)$/i.test(raw);
 }
 
 export const REPORTS_HASH = '#reports';

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { BookOpen, Check, Link2, Search, X } from 'lucide-react';
 import {
   CONCEPT_PHASES,
@@ -141,11 +141,13 @@ export default function ConceptCards({ targetId }: { targetId: string | null }):
   const [failed, setFailed] = useState(false);
   const [filter, setFilter] = useState<ConceptFilter>(EMPTY_CONCEPT_FILTER);
 
-  const load = useCallback((): void => {
-    setFailed(false);
-    import('@concepts-bundle').then((m) => setCards(m.default.concepts), () => setFailed(true));
+  useEffect(() => {
+    let cancelled = false;
+    import('@concepts-bundle')
+      .then((m) => { if (!cancelled) setCards(m.default.concepts); })
+      .catch(() => { if (!cancelled) setFailed(true); });
+    return (): void => { cancelled = true; };
   }, []);
-  useEffect(load, [load]);
 
   // 連到某一張：清掉會把它藏起來的篩選，捲過去。
   useEffect(() => {
@@ -206,7 +208,8 @@ export default function ConceptCards({ targetId }: { targetId: string | null }):
           <button key={r} type="button" className={chip(filter.role === r)} onClick={() => setFilter({ ...filter, role: r })}>{r}</button>
         ))}
       </div>
-      {failed && <LoadError onRetry={load} align="start" className="py-2" />}
+      {/* 程式檔載入失敗，再載一次也是同一個結果：重新整理整頁 */}
+      {failed && <LoadError onRetry={() => window.location.reload()} align="start" className="py-2" />}
       {!cards && !failed && <p className="text-sm text-gray-400">載入觀念卡中…</p>}
       {cards && targetId && !cards.some((c) => c.id === targetId) && (
         <p className="rounded-lg border border-amber-700/70 bg-amber-950/40 px-3 py-2 text-sm text-amber-100" data-testid="concept-gone">

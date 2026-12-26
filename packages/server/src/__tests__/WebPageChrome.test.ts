@@ -27,8 +27,8 @@ describe('換頁與網址', () => {
     expect(code(read('pages/AnalyticsPage.tsx'))).not.toMatch(/useGameStore\(\(s\) => s\.gameState\)/);
   });
 
-  it('沒有人把歷史紀錄的 state 清成 null', () => {
-    expect(web.filter(({ text }) => /history\.replaceState\(\s*null/.test(text)).map(({ f }) => f)).toEqual([]);
+  it('沒有人把歷史紀錄的 state 清掉', () => {
+    expect(web.filter(({ text }) => /history\.replaceState\(\s*(?:null|\{\s*\})/.test(text)).map(({ f }) => f)).toEqual([]);
   });
 
   it('換頁先換頁面再清 #：先清的話，上一頁就回不到剛剛那一局', () => {

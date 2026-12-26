@@ -25,9 +25,9 @@ describe('discovery text', () => {
   it('one plain sentence, the difference and its CI', () => {
     const f = finding({});
     expect(findingSentence(f)).toBe('梅林 PR 前 1/3（≥ 62）時，刺中率 39%；後 1/3（< 24）時 47%');
-    expect(formatDiff(-8.6, 'rate')).toBe('−9pp');
+    expect(formatDiff(-8.6, 'rate')).toBe('−9 個百分點');
     expect(formatDiff(0.25, 'avg')).toBe('+0.25');
-    expect(formatCi(f)).toBe('95% CI −17～−0pp');
+    expect(formatCi(f)).toBe('95% CI −17～−0 個百分點');
     const cat = finding({ dimension: dim('game', 'category'), a: { label: '面瓦', value: 3.03, n: 269, units: 269 }, metric: met('game', 'outerWhiteRed') });
     expect(findingSentence(cat)).toBe('分類是「面瓦」時，紅方外白／局 3.03；其他情況時 25.00'.replace('25.00', '47.20'));
   });

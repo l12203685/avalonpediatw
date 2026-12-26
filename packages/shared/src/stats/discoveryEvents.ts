@@ -78,7 +78,7 @@ const dimsFor = (unit: EventUnit, actor: string): EventDimensionDef[] => [
 
 export const EVENT_DIMENSIONS: readonly EventDimensionDef[] = [
   ...dimsFor('twoRed', '隊長'),
-  { id: 'slot', unit: 'twoRed', label: '第幾次提議', help: '這一局的第幾次提議（第 5 次 = 尾派，強制出發）', structural: true },
+  { id: 'slot', unit: 'twoRed', label: '第幾次提議', help: '這一局的第幾次提議（第 5 次 = 尾家強制局，不投票）', structural: true },
   ...dimsFor('decisive', '投票的人'),
   { id: 'twoRedState', unit: 'decisive', label: '紅方已兩勝', help: '投票當下紅方是不是剛好已經拿下兩個任務（紅方已兩勝 vs 還沒）', pair: TWO_RED_STATE_PAIR, structural: true },
   ...dimsFor('blueVote', '投票的人'),
@@ -174,7 +174,7 @@ export function eventUnits(g: Game, cuts: CohortCuts = DEFAULT_COHORT_CUTS): Rec
     out.twoRed.push({
       dims: {
         playerTier: tierLabel(p.pr, cuts), tableTier: tableLabel(p.s, cuts), role: p.role, seat: seatName(p.seat),
-        round: `第 ${p.round} 局`, slot: p.slot === 5 ? '尾派' : `第 ${p.slot} 次`, sequence: sequenceBefore(g, p.round),
+        round: `第 ${p.round} 局`, slot: p.slot === 5 ? '尾家強制局' : `第 ${p.slot} 次`, sequence: sequenceBefore(g, p.round),
       },
       metrics: facts([
         ['allGood', p.category === 'allGood' ? 1 : 0, 1],

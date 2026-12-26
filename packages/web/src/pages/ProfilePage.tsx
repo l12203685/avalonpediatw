@@ -197,7 +197,7 @@ export default function ProfilePage(): JSX.Element {
       // 清掉 URL query 避免重整時重複跳提示
       ['link_merged', 'link_ok', 'link_error', 'provider'].forEach((k) => params.delete(k));
       const qs = params.toString();
-      window.history.replaceState({}, '', `${window.location.pathname}${qs ? `?${qs}` : ''}`);
+      window.history.replaceState(window.history.state, '', `${window.location.pathname}${qs ? `?${qs}` : ''}`);
     }
   }, [isMe]);
 
@@ -435,10 +435,11 @@ export default function ProfilePage(): JSX.Element {
     setReplayLoading(true);
     fetchGameReplay(roomId)
       .then(events => setReplay({ roomId, events, game }))
-      // 404 = 這局真的沒有紀錄；其他是沒讀到，跳提示就好，不要畫成「沒有紀錄」（再按一次就會重讀）
+      // 404 = 這局真的沒有紀錄。其他是沒讀到：跳提示；手上有這局的摘要（角色、勝負）就照樣打開
       .catch((err: unknown) => {
-        if (errorStatus(err) === 404) setReplay({ roomId, events: [], game });
-        else addToast(loadErrorText(err), 'error');
+        const missing = errorStatus(err) === 404;
+        if (missing || game) setReplay({ roomId, events: [], game });
+        if (!missing) addToast(loadErrorText(err), 'error');
       })
       .finally(() => setReplayLoading(false));
   };

@@ -340,7 +340,7 @@ Edward 2026-11-05：「只要有百科AI參與的牌局就自動記錄在網站&
 
   ```
   【百科回報・錯誤】#RNF2HA0G0 牌譜頁在手機上表格超出畫面
-  （來自網站・小明・頁面 https://avalonpediatw.com/#records）
+  （來自網站・小明・頁面 https://avalon-game-platform.web.app/#records）
   ```
 
   ```

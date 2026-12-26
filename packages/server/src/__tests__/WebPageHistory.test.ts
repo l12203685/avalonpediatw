@@ -132,6 +132,31 @@ describe('換頁與上一頁', () => {
     expect(page()).toBe('wiki');
   });
 
+  it('個人頁、玩家雷達：上一頁回到同一位玩家，不是別人或自己', () => {
+    const store = useGameStore.getState();
+    store.navigateToProfile('player-a');
+    store.setGameState('friends');
+    store.navigateToProfile('player-b');
+    win.go(-2);
+    expect([page(), useGameStore.getState().profileUserId]).toEqual(['profile', 'player-a']);
+    win.go(2);
+    expect(useGameStore.getState().profileUserId).toBe('player-b');
+    store.openPlayerStats('測試員A');
+    store.openPlayerStats('測試員B');
+    goSitePage('wiki');
+    expect(useGameStore.getState().statsFocus).toBeNull();
+    win.go(-1);
+    expect([page(), useGameStore.getState().statsFocus?.name]).toEqual(['analysis', '測試員B']);
+  });
+
+  it('重新整理後，這一筆改成現在看到的頁面，不留舊的玩家', () => {
+    useGameStore.getState().navigateToProfile('player-a');
+    pages.stop();
+    useGameStore.setState({ gameState: 'home', profileUserId: null });
+    pages = startPageHistory((s) => (s === 'home' ? 'start' : s), hashPage);
+    expect(win.history.state).toEqual({ avalonPage: 'start' });
+  });
+
   it('對局中按上一頁不離開對局；打完回到設定頁再換頁照常記', () => {
     goSitePage('practice');
     useGameStore.getState().setGameState('lobby');
@@ -176,6 +201,7 @@ describe('historyMove', () => {
 
   it('清網址時只留頁面，不留「是自己打開的」記號', () => {
     expect(pageOnlyState({ avalonPage: 'records', avalonRecords: '1' })).toEqual({ avalonPage: 'records' });
+    expect(pageOnlyState({ avalonPage: 'profile', avalonArg: 'a', avalonWiki: 'x' })).toEqual({ avalonPage: 'profile', avalonArg: 'a' });
     expect(pageOnlyState({ avalonRecords: '1' })).toBeNull();
     expect(pageOnlyState(null)).toBeNull();
   });

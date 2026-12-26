@@ -1,5 +1,22 @@
 import { useGameStore, type GameState } from '../store/gameStore';
-import { historyMove, historyPageOf, isInGame, pageOfHistoryState } from '../utils/pageHistory';
+import { argOfHistoryState, historyMove, historyPageOf, isInGame, pageOfHistoryState, pageState } from '../utils/pageHistory';
+
+/** 這一頁是誰的（記進歷史紀錄，上一頁才回得到同一位玩家、同一局重播）。 */
+function argOf(page: GameState): string | null {
+  const s = useGameStore.getState();
+  if (page === 'profile') return s.profileUserId;
+  if (page === 'replay') return s.replayRoomId;
+  if (page === 'analysis') return s.statsFocus?.name ?? null;
+  return null;
+}
+
+function openPage(page: GameState, arg: string | null): void {
+  const s = useGameStore.getState();
+  if (page === 'profile' && arg) s.navigateToProfile(arg);
+  else if (page === 'replay' && arg) s.navigateToReplay(arg);
+  else if (page === 'analysis' && arg) s.openPlayerStats(arg);
+  else s.setGameState(page);
+}
 
 export interface PageHistory {
   stop: () => void;
@@ -17,8 +34,9 @@ export function startPageHistory(
 ): PageHistory {
   const pageNow = (): GameState | null => historyPageOf(shownPage(useGameStore.getState().gameState));
   const cleanUrl = (): string => `${window.location.pathname}${window.location.search}`;
-  const stamp = (page: GameState): void => {
-    window.history.replaceState({ ...(window.history.state as object | null), avalonPage: page }, '');
+  const stamp = (page: GameState, arg: string | null = argOf(page)): void => {
+    const { avalonArg: _old, ...rest } = (window.history.state ?? {}) as { avalonArg?: string };
+    window.history.replaceState({ ...rest, ...pageState(page, arg) }, '');
   };
 
   let current = pageNow();
@@ -27,7 +45,14 @@ export function startPageHistory(
   try { if (current) stamp(current); } catch { /* 不能改歷史紀錄（沙箱）：照舊只換畫面 */ }
 
   const unsubscribe = useGameStore.subscribe((s, prev) => {
-    if (s.gameState === prev.gameState) return;
+    if (s.gameState === prev.gameState) {
+      // 同一頁換了一位玩家：這一筆改記新的那位
+      const now = window.history.state as unknown;
+      if (current && argOf(current) && pageOfHistoryState(now) === current && argOfHistoryState(now) !== argOf(current)) {
+        try { stamp(current); } catch { /* 同下 */ }
+      }
+      return;
+    }
     const from = current;
     const to = pageNow();
     current = to;
@@ -38,19 +63,20 @@ export function startPageHistory(
       });
       if (move === 'none' || !to) return;
       if (move === 'stamp') { stamp(to); return; }
-      if (from && !pageOfHistoryState(window.history.state)) stamp(from);
-      window.history.pushState({ avalonPage: to }, '', cleanUrl());
+      if (from && !pageOfHistoryState(window.history.state)) stamp(from, null);
+      window.history.pushState(pageState(to, argOf(to)), '', cleanUrl());
     } catch { /* 同上 */ }
   });
 
   const onPop = (e: PopStateEvent): void => {
     popped = null;
-    const { gameState, setGameState } = useGameStore.getState();
+    const { gameState } = useGameStore.getState();
     const page = pageOfHistoryState(e.state);
     if (!page) return; // 點了 # 連結、或改版前留下的紀錄：交給 hashchange
     popped = window.location.hash;
-    if (isInGame(gameState) || page === current) return;
-    setGameState(page); // 這一筆已經記著 page，上面的訂閱不會再多記
+    const arg = argOfHistoryState(e.state);
+    if (isInGame(gameState) || (page === current && arg === argOf(page))) return;
+    openPage(page, arg); // 這一筆已經記著 page，上面的訂閱不會再多記
   };
   window.addEventListener('popstate', onPop);
 

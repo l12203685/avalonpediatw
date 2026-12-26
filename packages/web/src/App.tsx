@@ -189,7 +189,10 @@ function App(): JSX.Element {
       } catch {
         // keep location.hash
       }
-      if (!pages.handledPop(hash)) open(hash);
+      if (!pages.handledPop(hash)) { open(hash); return; }
+      // 上一頁回到帶篩選的數據頁（中間重新整理過，篩選已經不在記憶體裡）：照那一筆的網址再套用一次
+      const link = parseStatsHash(hash);
+      if (link?.kind === 'stats' && (link.filter || link.preset || link.cuts)) applySharedFilter(link);
     };
     window.addEventListener('hashchange', onHash);
     return (): void => {
@@ -255,7 +258,7 @@ function App(): JSX.Element {
       setGameState('resetPassword');
       // 保留 search（token）讓 ResetPasswordPage 讀，但把 path 清掉
       // ResetPasswordPage mount 後會自己 replaceState 清 query。
-      window.history.replaceState({}, '', '/' + window.location.search + window.location.hash);
+      window.history.replaceState(window.history.state, '', '/' + window.location.search + window.location.hash);
     }
 
     // 2026-04-24 LINE-bind landing fix：authed 用戶走 /auth/link/<provider> 成功後，
@@ -295,7 +298,7 @@ function App(): JSX.Element {
         }
         ['link_ok', 'link_merged', 'link_error', 'provider'].forEach(k => params.delete(k));
         const qs = params.toString();
-        window.history.replaceState({}, '', `/${qs ? `?${qs}` : ''}${window.location.hash}`);
+        window.history.replaceState(window.history.state, '', `/${qs ? `?${qs}` : ''}${window.location.hash}`);
       }
     }
 
@@ -326,7 +329,8 @@ function App(): JSX.Element {
           // 登入成功要看得到（站長 2026-12-02）：右上角帳號鈕會換成名字，這裡再跳一則提示。
           addToast(label ? `已用 ${label} 登入` : '登入成功', 'success');
         })
-        .catch(() => {
+        .catch((error: unknown) => {
+          if (connectFailure(error) === 'superseded') return;
           setIsLoading(false);
           addToast(label ? `${label} 登入完成，但連不上伺服器，請重新整理再試` : '登入完成，但連不上伺服器，請重新整理再試', 'error');
         });

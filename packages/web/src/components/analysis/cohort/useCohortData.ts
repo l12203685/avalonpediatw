@@ -27,9 +27,9 @@ function useFilterScoped<T>(extra: string, load: (filter: ReturnType<typeof useS
   return result && result.key === key ? result.state : { status: 'loading' };
 }
 
-/** 「兩紅之後的派隊」分組的資料（統計 Worker 裡算，stats/statsEngine twoRedCohort）。 */
-export function useTwoRedCohort(): LoadState<TwoRedCohortData> {
-  return useFilterScoped('twoRedCohort', (filter, filterKey) => twoRedCohort(filter, filterKey));
+/** 「兩紅之後的派隊」分組的資料（統計 Worker 裡算，stats/statsEngine twoRedCohort）。attempt 加一就重讀。 */
+export function useTwoRedCohort(attempt = 0): LoadState<TwoRedCohortData> {
+  return useFilterScoped(`twoRedCohort|${attempt}`, (filter, filterKey) => twoRedCohort(filter, filterKey));
 }
 
 /** 「關鍵外白／內黑」分組的資料（一個範圍；stats/statsEngine decisiveCohort）。 */

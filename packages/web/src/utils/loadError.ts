@@ -31,8 +31,9 @@ export function errorStatus(err: unknown): number {
 }
 
 /** 讀取失敗要用哪一句（i18n key）。 */
-export function loadErrorKey(err: unknown): 'load.notReady' | 'load.busy' | 'load.login' | 'load.failed' {
+export function loadErrorKey(err: unknown): 'load.notReady' | 'load.unavailable' | 'load.busy' | 'load.login' | 'load.failed' {
   if (err instanceof Error && /not yet generated/i.test(err.message)) return 'load.notReady';
+  if (err instanceof Error && /not configured/i.test(err.message)) return 'load.unavailable'; // 正式站沒開的功能（好友、對局重播）
   const status = errorStatus(err);
   if (status === 429) return 'load.busy';
   if (status === 401) return 'load.login';

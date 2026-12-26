@@ -51,7 +51,6 @@ let socket: Socket | null = null;
 // fire — covers email/password / Discord / LINE / quickLoginWithGoogle paths
 // that mint site JWTs not Firebase tokens.
 let _storedToken: string | null = readPersistedToken();
-let _hasConnectedOnce = false;
 
 /** Returns the token used to initialise the current socket connection */
 export function getStoredToken(): string | null {
@@ -164,20 +163,25 @@ export async function initializeSocket(token: string): Promise<void> {
 
   socket.on('connect', () => {
     useGameStore.getState().setSocketStatus('connected');
-    if (_hasConnectedOnce) {
-      // This is a reconnect — re-join the current room if we were in one
-      const { room } = useGameStore.getState();
-      if (room?.id) {
-        console.log('↩ Reconnected — rejoining room', room.id);
-        socket!.emit('game:join-room', room.id);
-      }
-    }
-    _hasConnectedOnce = true;
     console.log('✓ Connected to server');
   });
 
+  // 連線被擋（s.active 是 false）時 Socket.IO 不會自己再試：不是登入過期就過幾秒再連一次
+  const s = socket;
+  s.on('connect_error', (err: Error) => {
+    if (isTokenRejection(err.message)) return;
+    useGameStore.getState().setSocketStatus('reconnecting');
+    console.warn(`[socket] connect_error: ${err.message}`);
+    if (!s.active) setTimeout(() => { if (socket === s && !s.active) s.connect(); }, DENIED_RETRY_MS);
+  });
+
+  let firstAuth = true;
   socket.on('auth:success', (session: AuthSession) => {
     console.log('✓ Authenticated:', session.user.displayName);
+    // 原本在房間裡的接回去：重新整理後（只有第一次）看瀏覽器記的房號，斷線重連看畫面上這一間
+    const roomId = useGameStore.getState().room?.id ?? (firstAuth ? localStorage.getItem('avalon_room') : null);
+    firstAuth = false;
+    if (roomId) s.emit('game:join-room', roomId);
     store.setCurrentPlayer({
       id: session.user.uid,
       name: session.user.displayName,
@@ -363,10 +367,8 @@ let supersede: (() => void) | null = null;
 /** 等到伺服器認出身分；伺服器不收這個 token、等太久、或又換了一個身分連線 → ConnectError。 */
 function waitForSession(s: Socket): Promise<void> {
   return new Promise<void>((resolve, reject) => {
-    let retry: ReturnType<typeof setTimeout> | undefined;
     const finish = (error?: ConnectError): void => {
       clearTimeout(timeout);
-      clearTimeout(retry);
       s.off('auth:success', onAuthSuccess);
       s.off('connect_error', onConnectError);
       supersede = null;
@@ -374,37 +376,15 @@ function waitForSession(s: Socket): Promise<void> {
       else resolve();
     };
     const timeout = setTimeout(() => finish(new ConnectError('timeout')), INITIAL_CONNECT_TIMEOUT_MS);
-
-    const onAuthSuccess = (): void => {
-      useGameStore.getState().setSocketStatus('connected');
-      // Auto-rejoin room if player was in one before page refresh
-      const savedRoom = localStorage.getItem('avalon_room');
-      if (savedRoom) {
-        console.log('↩ Auto-rejoining room after refresh:', savedRoom);
-        s.emit('game:join-room', savedRoom);
-      }
-      finish();
-    };
-
+    const onAuthSuccess = (): void => finish();
     const onConnectError = (err: Error): void => {
-      if (isTokenRejection(err.message)) {
-        s.disconnect();
-        if (socket === s) socket = null;
-        finish(new ConnectError('rejected'));
-        return;
-      }
-      // 連不上只是一時的：Socket.IO 會自己重連，畫面顯示「重新連線中…」
-      useGameStore.getState().setSocketStatus('reconnecting');
-      console.warn(`[socket] connect_error: ${err.message}`);
-      // 伺服器回了別的錯（s.active 是 false）時 Socket.IO 不會自己再試
-      if (!s.active) {
-        clearTimeout(retry);
-        retry = setTimeout(() => s.connect(), DENIED_RETRY_MS);
-      }
+      if (!isTokenRejection(err.message)) return;
+      s.disconnect();
+      if (socket === s) socket = null;
+      finish(new ConnectError('rejected'));
     };
-
     supersede = (): void => finish(new ConnectError('superseded'));
-    s.once('auth:success', onAuthSuccess);
+    s.on('auth:success', onAuthSuccess);
     s.on('connect_error', onConnectError);
   });
 }
@@ -415,7 +395,6 @@ export function disconnectSocket(): void {
     socket.disconnect();
     socket = null;
     _storedToken = null;
-    _hasConnectedOnce = false;
     // logout 路徑必須順手清掉 localStorage，不然下次 cold start `getStoredToken()`
     // 會撈到舊 token，把已登出的使用者又拉回去。
     writePersistedToken(null);

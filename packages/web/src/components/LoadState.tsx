@@ -81,7 +81,7 @@ export function LoadError({ message, onRetry, className = 'py-10', align = 'cent
         <AlertCircle size={16} className="mt-0.5 flex-shrink-0 text-amber-300" aria-hidden="true" />
         <span className="min-w-0 break-words">{message || t('load.failed')}</span>
       </p>
-      <RetryButton onRetry={onRetry} />
+      {message !== t('load.unavailable') && <RetryButton onRetry={onRetry} />}
     </div>
   );
 }

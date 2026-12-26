@@ -29,10 +29,25 @@ export function pageOfHistoryState(state: unknown): GameState | null {
   return typeof page === 'string' && page !== '' ? (page as GameState) : null;
 }
 
-/** 換掉網址的 # 時用的 state：只留頁面，不留 avalonRecords 這類「是自己打開的」記號。 */
-export function pageOnlyState(state: unknown): { avalonPage: GameState } | null {
+/** 有些頁面還要知道是誰的：個人頁的玩家、重播的房號、玩家雷達的名字。 */
+export function argOfHistoryState(state: unknown): string | null {
+  const arg = (state as { avalonArg?: unknown } | null)?.avalonArg;
+  return typeof arg === 'string' && arg !== '' ? arg : null;
+}
+
+export interface PageState {
+  avalonPage: GameState;
+  avalonArg?: string;
+}
+
+export function pageState(page: GameState, arg: string | null): PageState {
+  return arg ? { avalonPage: page, avalonArg: arg } : { avalonPage: page };
+}
+
+/** 換掉網址的 # 時用的 state：只留頁面（和它是誰的），不留 avalonRecords 這類「是自己打開的」記號。 */
+export function pageOnlyState(state: unknown): PageState | null {
   const page = pageOfHistoryState(state);
-  return page ? { avalonPage: page } : null;
+  return page ? pageState(page, argOfHistoryState(state)) : null;
 }
 
 /**

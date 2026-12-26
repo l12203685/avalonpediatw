@@ -22,7 +22,6 @@ import { openStudy } from './studyLink';
 import { LoadingHint, LoadError } from '../LoadState';
 import { loadErrorText } from '../../utils/loadError';
 import ErrorBoundary from '../ErrorBoundary';
-import { retryStats } from '../../stats/statsFilter';
 
 /**
  * 特徵研究 (loops 136/139/141/142/143)
@@ -241,12 +240,14 @@ export default function FeatureStudiesPanel(): JSX.Element {
 
 // ─── Single card by loopId (放進各分析分頁) ───────────────────────────────────
 
-export function FeatureStudyCard({ loopId, defaultOpen = true }: {
+export function FeatureStudyCard({ loopId, defaultOpen = true, onRetry }: {
   loopId: string;
   defaultOpen?: boolean;
+  /** 外面那一層自己也在讀同一份（LakeClaimGlance）：重試要連它一起。沒給＝只重讀這張卡，展開著的區塊不會收起來。 */
+  onRetry?: () => void;
 }): JSX.Element {
   const { t } = useTranslation('common');
-  const { data, loading, error, notGenerated } = useFeatureStudies();
+  const { data, loading, error, notGenerated, reload } = useFeatureStudies();
 
   if (loading) {
     return (
@@ -254,7 +255,7 @@ export function FeatureStudyCard({ loopId, defaultOpen = true }: {
     );
   }
   if (error || !data) {
-    return <LoadFailed error={error} notGenerated={notGenerated} onRetry={retryStats} compact />;
+    return <LoadFailed error={error} notGenerated={notGenerated} onRetry={onRetry ?? reload} compact />;
   }
   const feature = data.features.find(f => f.loopId === loopId);
   if (!feature) {

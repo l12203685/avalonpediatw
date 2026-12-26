@@ -9,7 +9,6 @@ import { EMPTY_DISCOVERY_QUERY, PAGE_LABELS, queryFindings, type DiscoveryQuery 
 import { Takeaway } from '../ui';
 import { useMediaQuery, WIDE_BOARD_QUERY } from '../../../hooks/useMediaQuery';
 import { LoadingHint, LoadError } from '../../LoadState';
-import { retryStats } from '../../../stats/statsFilter';
 
 /** 一次列幾張卡：桌機 30；手機 10（2026-11-25 第四批：手機上一次 30 張卡有五千多像素高，先看最前面的）。 */
 const PAGE_SIZE = 30;
@@ -18,7 +17,7 @@ const selectClass = 'rounded-md border border-zinc-700 bg-zinc-900 px-2 py-1 tex
 
 /** 自動發現的完整清單：關鍵字、分頁、單位、要不要列結構性差異、排序。 */
 export default function DiscoveryList(): JSX.Element {
-  const state = useDiscovery();
+  const { state, retry } = useDiscovery();
   const navPage = useDiscoveryNav((s) => s.page);
   const nonce = useDiscoveryNav((s) => s.nonce);
   const [q, setQ] = useState<DiscoveryQuery>({ ...EMPTY_DISCOVERY_QUERY, page: navPage ?? 'all' });
@@ -35,7 +34,7 @@ export default function DiscoveryList(): JSX.Element {
     setShown(pageSize);
   };
   if (state.status === 'loading') return <LoadingHint label="掃描中（約幾秒）…" className="flex items-center gap-2 py-8 text-sm text-zinc-400" iconSize={16} />;
-  if (state.status === 'error') return <LoadError message={state.message} onRetry={retryStats} className="py-8" align="start" />;
+  if (state.status === 'error') return <LoadError message={state.message} onRetry={retry} className="py-8" align="start" />;
   const list = queryFindings(state.result.findings, q);
   return (
     <div className="space-y-2" data-testid="discovery-list">

@@ -38,7 +38,7 @@ export default function ResetPasswordPage(): JSX.Element {
   useEffect(() => {
     if (token) {
       const clean = window.location.pathname + window.location.hash;
-      window.history.replaceState({}, '', clean);
+      window.history.replaceState(window.history.state, '', clean);
     }
   }, [token]);
 

@@ -83,7 +83,7 @@ export default function AnalyticsPage({ state }: { state: GameState }): JSX.Elem
   const setGameState = useGameStore((s) => s.setGameState);
   const statsFocus = useGameStore((s) => s.statsFocus);
   const filterKey = useStatsFilter((s) => `${s.key}|${s.nonce}`);
-  useFilterHashSync();
+  useFilterHashSync(state);
   const view: 'boards' | 'analysis' = state === 'analysis' ? 'analysis' : 'boards';
   useEffect(() => {
     if (view === 'boards' && (statsFocus || studyInLocation())) setGameState('analysis');

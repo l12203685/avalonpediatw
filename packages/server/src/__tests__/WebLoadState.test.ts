@@ -43,6 +43,7 @@ describe('utils/loadError：哪些字可以給訪客看', () => {
     expect(errorStatus(withStatus('x', 429))).toBe(429);
     expect(errorStatus(new Error('API 401: /api/profile/me'))).toBe(401);
     expect(errorStatus(new Error('Failed to fetch'))).toBe(0);
+    expect(loadErrorKey(withStatus('Database not configured', 503))).toBe('load.unavailable');
     expect(loadErrorKey(new Error('Failed to fetch'))).toBe('load.failed');
     expect(loadErrorKey(withStatus('Analysis API 502: /overview', 502))).toBe('load.failed');
     expect(loadErrorKey(withStatus('Analysis API 503: /leaderboard (Leaderboard not yet generated)', 503))).toBe('load.notReady');
@@ -166,6 +167,16 @@ describe('services/auth：登入方式', () => {
     const auth = read('services/auth.ts');
     const body = auth.slice(auth.indexOf('export function onAuthStateChange('), auth.indexOf('export async function getIdToken('));
     expect(body).toMatch(/\}\)\.catch\(\(err: unknown\) => \{[^]*?callback\(null\)/);
+  });
+});
+
+describe('舊分頁載不到新版的程式檔', () => {
+  it('重新整理一次；一分鐘內不再重整，真的斷線時不會一直轉', async () => {
+    const { RELOAD_GAP_MS, shouldReload } = await import('../../../web/src/utils/staleBundle');
+    expect(shouldReload(null, 1_000_000)).toBe(true);
+    expect(shouldReload('1000000', 1_000_000 + RELOAD_GAP_MS - 1)).toBe(false);
+    expect(shouldReload('1000000', 1_000_000 + RELOAD_GAP_MS)).toBe(true);
+    expect(shouldReload('壞掉', 1_000_000)).toBe(true);
   });
 });
 

@@ -19,7 +19,7 @@ export function formatValue(v: number, kind: 'rate' | 'avg'): string {
 /** 差距：比率是百分點（pp），平均是同單位。 */
 export function formatDiff(d: number, kind: 'rate' | 'avg'): string {
   const sign = d > 0 ? '+' : d < 0 ? '−' : '±';
-  return kind === 'rate' ? `${sign}${Math.abs(d).toFixed(0)}pp` : `${sign}${Math.abs(d).toFixed(2)}`;
+  return kind === 'rate' ? `${sign}${Math.abs(d).toFixed(0)} 個百分點` : `${sign}${Math.abs(d).toFixed(2)}`;
 }
 
 /**
@@ -35,7 +35,7 @@ export function formatDiffPlain(d: number, kind: 'rate' | 'avg'): string {
 export function formatCi(f: Pick<DiscoveryFinding, 'lo' | 'hi' | 'metric'>): string {
   const k = f.metric.kind;
   const one = (v: number): string => (k === 'rate' ? `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(0)}` : `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(2)}`);
-  return `95% CI ${one(f.lo)}～${one(f.hi)}${k === 'rate' ? 'pp' : ''}`;
+  return `95% CI ${one(f.lo)}～${one(f.hi)}${k === 'rate' ? ' 個百分點' : ''}`;
 }
 
 /** 「梅林 PR 前 1/3（≥ 62）時，刺中率 38%；後 1/3（< 24）時 47%」。 */

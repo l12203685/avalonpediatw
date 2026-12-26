@@ -324,7 +324,7 @@ export function extractOAuthTokenFromUrl():
   if (!token) return null;
   // 清除 URL 參數，避免 token 留在瀏覽器記錄
   const cleanUrl = window.location.pathname + window.location.hash;
-  window.history.replaceState({}, '', cleanUrl);
+  window.history.replaceState(window.history.state, '', cleanUrl);
   return { token: decodeURIComponent(token), provider, linkMerged };
 }
 
@@ -378,7 +378,7 @@ export function extractOAuthErrorFromUrl(): string | null {
   const provider = params.get('provider');
   if (!error) return null;
   const cleanUrl = window.location.pathname + window.location.hash;
-  window.history.replaceState({}, '', cleanUrl);
+  window.history.replaceState(window.history.state, '', cleanUrl);
   const providerLabel = provider === 'discord' ? 'Discord'
                       : provider === 'line'    ? 'LINE'
                       : provider === 'google'  ? 'Google'

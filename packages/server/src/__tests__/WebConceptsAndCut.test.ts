@@ -34,6 +34,7 @@ describe('concept cards page', () => {
   it('章節名稱：- 換成空白，但 1-1、2-5 這種派法和比分的 - 要留著', () => {
     expect(sectionLabel('1-1-派法')).toBe('1-1 派法');
     expect(sectionLabel('從-1-1-到-2-5')).toBe('從 1-1 到 2-5');
+    expect(sectionLabel('4-1-5、2-5-的合理性')).toBe('(4) 1-5、2-5 的合理性');
     expect(sectionLabel('四、內黑的用途')).toBe('四、內黑的用途');
   });
 

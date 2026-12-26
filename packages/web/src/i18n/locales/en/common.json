@@ -5,6 +5,7 @@
     "wakeHint": "(the server can take 30–60 seconds to wake up)",
     "failed": "Could not load. Check your connection and try again (the server can take 30–60 seconds to wake up).",
     "notReady": "This data is not ready yet. It updates once a day; please check back later.",
+    "unavailable": "This feature is not available right now.",
     "busy": "Too many requests. Please wait a minute and try again.",
     "login": "Your sign-in has expired. Please sign in again.",
     "chunkFailed": "This part did not load. Please try again.",
