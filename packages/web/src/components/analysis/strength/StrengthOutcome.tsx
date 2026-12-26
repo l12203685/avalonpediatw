@@ -8,6 +8,7 @@ import { Advanced, OUTCOME_COLORS, InfoTip, Takeaway } from '../ui';
 import { useMediaQuery } from '../overview/useMediaQuery';
 import { strengthCurveGlance } from '../core/glance';
 import { sentenceText } from '../core/glanceView';
+import { PRIOR_GAMES } from './compareFormat';
 
 /**
  * 強度與結果（Edward 2026-10-31：季 × 強度熱度圖「好像沒有呈現的很好」）：
@@ -29,7 +30,6 @@ const METRICS: { id: Metric; label: string; color: string }[] = [
   { id: 'blueAlive', label: '藍方贏', color: OUTCOME_COLORS.三藍活 },
 ];
 
-export const PRIOR_GAMES = 20;
 const LESS = '#8b5cf6';
 
 /** 收縮後跟整體的差 → 底色（多 = 結果色、少 = 紫色；差 12pp 以上最深，局數少再淡一點）。 */
@@ -67,10 +67,8 @@ export default function StrengthOutcome({ report }: { report: StrengthReport }):
     <div>
       <div className="mb-1 flex items-center gap-1 text-xs font-semibold text-zinc-300">
         每半年、不同實力的桌：{m.label}的比例
-        <InfoTip title="每半年 × 桌上實力">
-          每格先往全部局的比率拉 {PRIOR_GAMES} 局的份量，局數少的格子會接近整體、不會因為幾局就看起來很極端。
-          顏色只表示比整體多（{m.label}的顏色）或少（紫色），越深 = 差越多而且局數越多。格子裡是調整後的比率，小字是局數；
-          滑過看原始比率。
+        <InfoTip title="每半年 × 桌上實力" help="help-strength-tables">
+          顏色＝比整體多（{m.label}的顏色）或少（紫色）；格子裡是調整後的比率，小字是局數。
         </InfoTip>
       </div>
       <div className="overflow-x-auto rounded-lg border border-zinc-800">
@@ -136,9 +134,8 @@ export default function StrengthOutcome({ report }: { report: StrengthReport }):
       <div>
         <div className="mb-1 flex items-center gap-1 text-xs font-semibold text-zinc-300">
           桌上實力（S）由弱到強：{m.label}的比例
-          <InfoTip title="桌上實力與結果">
-            依 S 由低到高把局分成 8 箱、每箱局數差不多，點是那一箱{m.label}的比例，色帶是誤差範圍（95% 信賴區間，Wilson），虛線是全部局。
-            色帶跟虛線重疊很多 = 這個強度範圍跟平均看不出差別。
+          <InfoTip title="桌上實力與結果" help="help-strength-tables">
+            點是那一箱{m.label}的比例，色帶是誤差範圍，虛線是全部局。
           </InfoTip>
         </div>
         <div className="h-[200px] w-full sm:h-[240px]">

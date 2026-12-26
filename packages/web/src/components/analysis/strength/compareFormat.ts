@@ -18,6 +18,12 @@ export const GROUPING_OPTIONS: { kind: GroupingKind; label: string; help: string
 ];
 
 export const LOW_SAMPLE = 30;
+/** 比率跟「全部」差這麼多個百分點以上才上色。 */
+export const DELTA_SHADE_PP = 3;
+/** 分層表：不到這麼多局的分層變淡、句子不拿來比。 */
+export const MIN_TIER_GAMES = 20;
+/** 半年 × S 熱度圖：每格往全部局的比率拉這麼多局的份量。 */
+export const PRIOR_GAMES = 20;
 
 export function buildGrouping(kind: GroupingKind, pr: number, count: number, weak: number, dim = 's'): StrengthGrouping {
   if (kind === 'tertile') return { kind, dim };
@@ -38,7 +44,7 @@ export function formatDelta(v: number | null, all: number | null, kind: 'rate' |
   if (v === null || all === null) return null;
   const digits = kind === 'rate' ? 0 : 1;
   const d = Number((v - all).toFixed(digits));
-  const big = kind === 'rate' ? Math.abs(d) >= 3 : Math.abs(d) >= Math.max(0.5, Math.abs(all) * 0.1);
+  const big = kind === 'rate' ? Math.abs(d) >= DELTA_SHADE_PP : Math.abs(d) >= Math.max(0.5, Math.abs(all) * 0.1);
   const text = `${d > 0 ? '+' : d < 0 ? '−' : '±'}${Math.abs(d).toFixed(digits)}`;
   return { text, tone: !big ? 'flat' : d > 0 ? 'up' : 'down' };
 }

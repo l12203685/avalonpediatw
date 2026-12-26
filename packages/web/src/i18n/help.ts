@@ -119,6 +119,16 @@ const zhTW = {
         '選 PR 時，黃虛線就是 S（10 個座位的平均 PR）。生涯未滿 {{prGames}} 場的玩家，PR 最高只算 {{prCap}}。',
       ],
     },
+    'help-strength-tables': {
+      title: '陣容強度的表和圖怎麼看？',
+      body: [
+        'S＝桌上 10 人開打前 PR 的平均。PR 是在生涯滿 {{prGames}} 場的玩家裡排的百分等級；未滿的玩家最高只算 {{prCap}}。',
+        '分層的表：三種結局各佔這一層的幾成；不到 {{tierMin}} 局的格子變淡。',
+        '由弱到強的圖：依 S 由低到高把局分成 8 箱、每箱局數差不多。點是那一箱的比例，色帶是誤差範圍（95% 信賴區間，Wilson），虛線是全部局。色帶跟虛線重疊很多＝這個強度跟平均看不出差別。',
+        '每半年的格子：每格先往全部局的比率拉 {{heatPrior}} 局的份量，局數少的格子會接近整體，不會因為幾局就很極端。顏色越深＝差越多而且局數越多；滑過看原始比率。',
+        '分組比較的表：小字是跟「全部」的差，綠＝高、紅＝低，比率差 {{comparePp}} 個百分點以上才上色。n 是分母（局、提議、票或湖的次數），不到 {{compareMin}} 的格子變淡。沒有陣容強度、或需要的角色沒寫名字的局分不進任何一組，不算。滑過指標名稱看定義。',
+      ],
+    },
     'help-filter': {
       title: '篩選和合併計算會改變什麼？',
       body: [
@@ -297,6 +307,16 @@ const en: typeof zhTW = {
         'Each point pools {{riverHalf}} games before and after it ({{riverSpan}} in all) and shows a typical table of that time: light band = weakest to strongest player, dark band = the middle half of the seats, white line = median, yellow dashes = average.',
         'The thin strip below shows the share of the three endings over the same games.',
         'In the PR view the yellow dashes are S (the average PR of the 10 seats). Players with under {{prGames}} career games count at most PR {{prCap}}.',
+      ],
+    },
+    'help-strength-tables': {
+      title: 'How do I read the lineup strength tables and charts?',
+      body: [
+        'S = the average pre-game PR of the 10 seats. PR is a percentile rank among players with {{prGames}}+ career games; players below that count at most {{prCap}}.',
+        'Tier table: the share of each of the three endings within the tier; cells with under {{tierMin}} games are faded.',
+        'Weak-to-strong chart: games are sorted by S and split into 8 bins of about equal size. The dot is the share in that bin, the band is the margin of error (95% confidence interval, Wilson) and the dashes are all games. A band that mostly overlaps the dashes means that strength range cannot be clearly told apart from average.',
+        'Half-year grid: each cell is first pulled toward the all-games rate by the weight of {{heatPrior}} games, so cells with few games stay close to the overall rate. Darker = a bigger gap backed by more games; hover for the raw rate.',
+        'Group comparison table: the small number is the gap from "All" (green = higher, red = lower; rates are coloured only from {{comparePp}} percentage points). n is the denominator (games, proposals, votes or Lady of the Lake uses); cells under {{compareMin}} are faded. Games with no lineup strength, or where a needed role has no name, fit no group and are left out. Hover a metric name for its definition.',
       ],
     },
     'help-filter': {
