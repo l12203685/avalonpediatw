@@ -1,6 +1,7 @@
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { normalizeLocale } from '../i18n';
-import { getLoadedTwToCnConverter, type TextConverter } from '../i18n/opencc';
+import { getLoadedTwToCnConverter, isTwToCnLoaded, loadTwToCnConverter, type TextConverter } from '../i18n/opencc';
 
 const same: TextConverter = (text) => text;
 
@@ -18,10 +19,18 @@ function toCn(text: string): string {
 
 /**
  * 給還沒進 i18n 字典的畫面用（百科的文章、觀念卡、心智圖）：`const zh = useZhText()`、`zh('觀念卡')`。
- * 切到簡體時 i18n 會先載好轉換表才換語言（i18n/index.ts changeLocale），所以換過去就轉得到。
+ * 上次選簡體的人重新打開網站時，語言一開始就是簡體、轉換表還在下載：先顯示原字，載好換一個函式，
+ * 讓用它算出來的東西（搜尋、心智圖）跟著重算。
  */
 export function useZhText(): TextConverter {
   const { i18n } = useTranslation();
   const isCn = normalizeLocale(i18n.resolvedLanguage ?? i18n.language) === 'zh-CN';
-  return isCn ? toCn : same;
+  const [, setLoaded] = useState(isTwToCnLoaded);
+  useEffect(() => {
+    if (!isCn || isTwToCnLoaded()) return;
+    let alive = true;
+    loadTwToCnConverter().then(() => { if (alive) setLoaded(true); }, () => undefined); // 下載失敗：照原字顯示
+    return (): void => { alive = false; };
+  }, [isCn]);
+  return isCn && isTwToCnLoaded() ? toCn : same;
 }
