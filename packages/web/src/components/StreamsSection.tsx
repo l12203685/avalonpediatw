@@ -163,7 +163,8 @@ export default function StreamsSection(): JSX.Element {
           {search && (
             <button
               onClick={() => setSearch('')}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white"
+              className="absolute right-0 top-0 flex h-full w-10 items-center justify-center text-gray-400 hover:text-white"
+              aria-label="清除搜尋"
             >
               <X size={16} />
             </button>
@@ -211,7 +212,7 @@ export default function StreamsSection(): JSX.Element {
         <div className="space-y-5">
           {bySeason.map(({ season, items }) => (
             <div key={season} className="relative">
-              <div className="sticky top-0 z-10 bg-gradient-to-r from-yellow-500/20 to-transparent backdrop-blur-sm border-l-4 border-yellow-500 pl-2 py-1 mb-2">
+              <div className="sticky top-nav z-10 bg-gradient-to-r from-yellow-500/20 to-transparent backdrop-blur-sm border-l-4 border-yellow-500 pl-2 py-1 mb-2">
                 <h3 className="text-base font-bold text-yellow-300 leading-tight">
                   {season === 'Other' ? '其他' : `賽季 ${season}`}
                   <span className="text-xs text-gray-400 ml-2 font-normal">· {items.length} 場</span>
@@ -329,8 +330,8 @@ export default function StreamsSection(): JSX.Element {
                 <h3 className="text-sm md:text-base font-bold text-white flex-1 pr-3 leading-snug">{selected.title}</h3>
                 <button
                   onClick={() => setSelected(null)}
-                  className="text-gray-400 hover:text-white shrink-0"
-                  aria-label="Close"
+                  className="-my-2 -mr-2 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-gray-300 hover:bg-white/10 hover:text-white"
+                  aria-label="關閉"
                 >
                   <X size={20} />
                 </button>

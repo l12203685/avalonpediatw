@@ -18,6 +18,7 @@ import {
 import { recordSheetSvg } from '../utils/recordSheetSvg';
 import { blobToDataUrl, recordSvgToPng } from '../utils/svgToPng';
 import { copyTextToClipboard } from '../utils/clipboard';
+import { pageOnlyState } from '../utils/pageHistory';
 
 /**
  * 牌譜轉圖（2026-12-24 觀眾回饋：「希望有個地方可以輸入牌譜轉圖像化（像網站的排版）」）：牌譜紀錄的分頁，網址 #draw，不用登入。
@@ -44,7 +45,7 @@ function readDraft(): string {
 /** 網址只留 #draw：帶進來的牌譜改過以後，網址就不是同一局了；要分享按「複製連結」。 */
 function setDrawHash(hash: string): void {
   try {
-    window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}${hash}`);
+    window.history.replaceState(pageOnlyState(window.history.state), '', `${window.location.pathname}${window.location.search}${hash}`);
   } catch { /* 換不了網址不影響使用 */ }
 }
 

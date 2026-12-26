@@ -33,6 +33,7 @@ import {
   type ReplayQuizStats,
 } from '../services/replayQuiz';
 import { LoadingHint, LoadError } from '../components/LoadState';
+import AuthGateModal from '../components/AuthGateModal';
 import { actionErrorText, loadErrorText } from '../utils/loadError';
 
 const cardCls = 'space-y-3 rounded-xl border border-zinc-800 bg-zinc-900/80 p-3 sm:p-4';
@@ -71,6 +72,7 @@ export default function ReplayQuizPage(): JSX.Element {
 
   const [loading, setLoading] = useState(true);
   const [authRequired, setAuthRequired] = useState(false);
+  const [loginOpen, setLoginOpen] = useState(false);
   const [forbidden, setForbidden] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -283,11 +285,12 @@ export default function ReplayQuizPage(): JSX.Element {
           </p>
           <button
             type="button"
-            onClick={() => setGameState('home')}
+            onClick={() => setLoginOpen(true)}
             className="inline-flex items-center gap-1.5 rounded-lg bg-amber-400 px-4 py-2 text-xs font-bold text-black hover:bg-amber-300"
           >
-            <LogIn size={14} />前往登入
+            <LogIn size={14} />登入
           </button>
+          <AuthGateModal isOpen={loginOpen} onClose={() => setLoginOpen(false)} gateTarget="settings" />
         </section>
       )}
 

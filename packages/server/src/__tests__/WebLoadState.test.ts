@@ -7,6 +7,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { ConnectError, connectFailure, isTokenRejection } from '../../../web/src/utils/connectError';
 import { errorStatus, humanText, loadErrorKey } from '../../../web/src/utils/loadError';
 
 const WEB = resolve(__dirname, '../../../web/src');
@@ -165,5 +166,49 @@ describe('services/auth：登入方式', () => {
     const auth = read('services/auth.ts');
     const body = auth.slice(auth.indexOf('export function onAuthStateChange('), auth.indexOf('export async function getIdToken('));
     expect(body).toMatch(/\}\)\.catch\(\(err: unknown\) => \{[^]*?callback\(null\)/);
+  });
+});
+
+describe('留言板開著沒有', () => {
+  it('伺服器剛喚醒問不到時當成開著、下次再問；伺服器明講關了才是關', async () => {
+    const replies = [
+      { ok: false, status: 502, json: async (): Promise<unknown> => ({}) },
+      { ok: true, status: 200, json: async (): Promise<unknown> => ({ board: false }) },
+    ];
+    const original = globalThis.fetch;
+    let calls = 0;
+    globalThis.fetch = (async () => { calls += 1; return replies[Math.min(calls, replies.length) - 1]; }) as unknown as typeof fetch;
+    try {
+      const { fetchBoardEnabled } = await import('../../../web/src/services/reports');
+      expect(await fetchBoardEnabled()).toBe(true);
+      expect(await fetchBoardEnabled()).toBe(false);
+      await fetchBoardEnabled();
+      expect(calls).toBe(2);
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
+});
+
+describe('連線失敗：什麼時候才改當訪客', () => {
+  it('伺服器說登入過期才算拒收；網路不通、伺服器還沒醒不算', () => {
+    for (const denied of ['Token expired', 'Guest token expired — please re-enter as guest', 'No token provided']) expect(isTokenRejection(denied)).toBe(true);
+    for (const later of ['xhr poll error', 'websocket error', 'timeout', 'Authentication failed']) expect(isTokenRejection(later)).toBe(false);
+    expect(connectFailure(new ConnectError('timeout'))).toBe('timeout');
+    expect(connectFailure(new Error('xhr poll error'))).toBeNull();
+  });
+
+  it('認得的字就是伺服器真的會回的字', () => {
+    const auth = readFileSync(resolve(__dirname, '../middleware/auth.ts'), 'utf8');
+    const socketAuth = auth.slice(auth.indexOf('export async function authenticateSocket'), auth.indexOf('export function requireAuth'));
+    const said = [...socketAuth.matchAll(/next\(new Error\('([^']+)'\)\)/g)].map((m) => m[1]);
+    expect(said.filter((m) => !isTokenRejection(m))).toEqual(['Authentication failed']);
+  });
+
+  it('App 只在登入被拒收時換成訪客；連不上就留著登入再試', () => {
+    const app = read('App.tsx');
+    const resume = app.slice(app.indexOf('const resumeStoredSession'), app.indexOf('const unsubscribe = onAuthStateChange'));
+    expect(resume).toMatch(/if \(why !== 'timeout'\) \{ await ensureGuestSession\(\); return; \}/);
+    expect(read('services/siteSession.ts')).toMatch(/!== 'rejected'\) \{ setFailed\(true\); return false; \}/);
   });
 });

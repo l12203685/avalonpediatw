@@ -52,6 +52,12 @@ export interface ConceptBankFile {
   retired?: string[];
 }
 
+/** 章節錨點 → 畫面上的字：「1-1-派法」→「1-1 派法」。數字之間的 - 是派法、比分，留著。 */
+export function sectionLabel(section: string): string {
+  return section.replace(/-/g, (dash: string, at: number) =>
+    (/\d/.test(section[at - 1] ?? '') && /\d/.test(section[at + 1] ?? '') ? dash : ' '));
+}
+
 const CARD_ID_RE = /^[a-z0-9][a-z0-9-]{1,63}$/;
 
 /** #concepts → { id: null }；#concepts=<id> → { id }（id 不像卡片 id 時當成 #concepts）；其他 hash → null。 */

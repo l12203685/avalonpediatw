@@ -6,13 +6,13 @@ import { useTranslation } from 'react-i18next';
 import { normalizeLocale } from '../i18n';
 import { loadTwToCnConverter, type TextConverter } from '../i18n/opencc';
 import ReactMarkdown, { defaultUrlTransform } from 'react-markdown';
-import { WIKI_COLOR_SCHEME, WIKI_TAGS, hasWikiLayers, normalizeWikiMarkup, wikiArticleRef, wikiBlockLayer, wikiCardExcerpt, wikiImageSrc, wikiLayerOf, wikiUrlTransform } from '../utils/wikiMarkup';
+import { WIKI_COLOR_SCHEME, WIKI_TAGS, hasWikiLayers, normalizeWikiMarkup, wikiArticleRef, wikiBlockLayer, wikiCardExcerpt, wikiImageSrc, wikiLayerOf, wikiShortTitle, wikiUrlTransform } from '../utils/wikiMarkup';
 import type { WikiHastNode } from '../utils/wikiMarkup';
 import remarkGfm from 'remark-gfm';
 import { WikiArticle, WIKI_ARTICLES, WIKI_ARTICLE_ROLE, WIKI_CATEGORIES, isWikiPending, mergeWikiArticles } from '../data/wiki';
 import { fetchWikiArticles } from '../services/api';
 import type { WikiArticleApi } from '../services/api';
-import { VIDEO_BY_ROLE } from '../data/roleVideos';
+import { VIDEO_BY_ROLE, videoUrl } from '../data/roleVideos';
 import { WIKI_SECTION_ALIASES, resolveWikiRedirect } from '../data/wikiRedirects';
 import RoleStatsCard from './RoleStatsCard';
 import RoleVideoCard from './RoleVideoCard';
@@ -462,14 +462,14 @@ export default function WikiContent({ selectedCategory, onPublishedCountChange }
             }}
             className="inline text-left text-yellow-400 underline underline-offset-[0.2em] hover:text-yellow-300"
           >
-            {children}
+            {/^wiki-\d+$/.test(String(children)) ? displayWikiText(wikiShortTitle(target.title)) : children}
           </button>
         ) : (
           <span>{children}</span>
         );
       },
     };
-  }, [allArticles, sectionCards, twToCn]);
+  }, [allArticles, sectionCards, twToCn, displayWikiText]);
 
   // Opening a linked article starts it from the top; a link with a section (#wiki=<id>&sec=…, or an old merged-away id)
   // scrolls to that heading once the article has rendered. The article or the section can change again later (the API's
@@ -739,8 +739,8 @@ export default function WikiContent({ selectedCategory, onPublishedCountChange }
                 <h2 className="text-base md:text-lg font-bold text-white flex-1 pr-3 leading-snug">{displayWikiText(selectedArticle.title)}</h2>
                 <button
                   onClick={() => closeWikiArticle()}
-                  className="text-gray-400 hover:text-white shrink-0"
-                  aria-label="Close article"
+                  className="-my-2 -mr-2 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-gray-300 hover:bg-white/10 hover:text-white"
+                  aria-label={t('action.close')}
                 >
                   <X size={20} />
                 </button>
@@ -803,7 +803,7 @@ export default function WikiContent({ selectedCategory, onPublishedCountChange }
                 )}
                 <WikiConceptCards articleId={selectedArticle.id} content={selectedArticle.content} cards={conceptCards} />
                 {/* Role short video */}
-                {selectedRole && VIDEO_BY_ROLE[selectedRole] && (
+                {selectedRole && VIDEO_BY_ROLE[selectedRole] && videoUrl(VIDEO_BY_ROLE[selectedRole].slug) && (
                   <div className="mt-4">
                     <RoleVideoCard video={VIDEO_BY_ROLE[selectedRole]} />
                   </div>

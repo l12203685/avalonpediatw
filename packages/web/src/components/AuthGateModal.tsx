@@ -171,7 +171,7 @@ export default function AuthGateModal({ isOpen, onClose, gateTarget }: AuthGateM
             <button
               type="button"
               onClick={onClose}
-              className="text-zinc-500 hover:text-white transition-colors"
+              className="-my-2 -mr-2 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-gray-300 hover:bg-white/10 hover:text-white"
               aria-label={t('action.close', { defaultValue: '關閉' })}
             >
               <X size={18} />

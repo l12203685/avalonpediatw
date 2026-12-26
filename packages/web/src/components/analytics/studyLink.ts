@@ -1,5 +1,6 @@
 import { subscribeHashChannel } from '../../utils/hashChannel';
 import { useEffect, useState } from 'react';
+import { pageOnlyState } from '../../utils/pageHistory';
 import { parseStudyHash, studyHash } from '../../utils/statsLinks';
 
 /**
@@ -50,7 +51,7 @@ export function closeStudy(): void {
     return;
   }
   try {
-    window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+    window.history.replaceState(pageOnlyState(window.history.state), '', `${window.location.pathname}${window.location.search}`);
   } catch {
     window.location.hash = '';
   }

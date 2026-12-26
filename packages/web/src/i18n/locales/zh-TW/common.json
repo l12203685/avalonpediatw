@@ -149,6 +149,7 @@
     "primaryProvider": "主帳號",
     "cannotUnlinkPrimary": "主帳號不能解除綁定",
     "loadingBindings": "讀取綁定狀態…",
+    "bindAccount": "帳號",
     "bindSuccess": "{{provider}} 綁定成功",
     "bindMerged": "{{provider}} 綁定成功（戰績已合併）",
     "bindError": "{{provider}} 綁定失敗。{{reason}}",

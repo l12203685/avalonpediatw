@@ -149,6 +149,7 @@
     "primaryProvider": "primary",
     "cannotUnlinkPrimary": "The primary account cannot be unlinked",
     "loadingBindings": "Loading linked accounts…",
+    "bindAccount": "Account",
     "bindSuccess": "{{provider}} linked",
     "bindMerged": "{{provider}} linked (records merged)",
     "bindError": "Could not link {{provider}}. {{reason}}",

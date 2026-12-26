@@ -28,7 +28,7 @@ export const FEEDBACK_TYPES: { id: FeedbackType; label: string; Icon: typeof Bug
   { id: 'suggestion', label: '建議', Icon: Lightbulb, on: 'bg-yellow-900/50 border-yellow-600 text-yellow-200', placeholder: '想看到什麼功能或改法' },
 ];
 
-export default function FeedbackForm({ onSent, extra, board: boardProp = false }: {
+export default function FeedbackForm({ onSent, extra, board: boardProp }: {
   /** 留言板開著（呼叫的人已經知道時直接給；沒給就自己問伺服器）。 */
   board?: boolean;
   /** 送出成功（id＝伺服器給的編號，沒貼到 DC 時 null）。 */
@@ -40,7 +40,7 @@ export default function FeedbackForm({ onSent, extra, board: boardProp = false }
   const gameState = useGameStore((s) => s.gameState);
   const { t } = useTranslation(BOARD_NS);
   const boardAsked = useBoardEnabled();
-  const board = boardProp || boardAsked;
+  const board = boardProp ?? boardAsked;
   const currentPlayer = useGameStore((s) => s.currentPlayer);
   /** 伺服器回 401（以為登入了其實沒有）：也換成登入按鈕。 */
   const [rejected, setRejected] = useState(false);
@@ -73,7 +73,7 @@ export default function FeedbackForm({ onSent, extra, board: boardProp = false }
       const page = feedbackPage(window.location.pathname, window.location.hash, gameState);
       const { id } = await submitFeedback({ type, message: message.trim(), name: name.trim() || undefined, page }, getStoredToken() ?? undefined);
       if (id) rememberMyReport(id);
-      addToast(id ? `已送出（編號 #${id}），謝謝！處理進度會寫在「回報與修正」頁` : '已送出，謝謝！管理者每天處理', 'success');
+      addToast(id ? `已送出（編號 #${id}），謝謝！處理進度會寫在「問題回報」頁` : '已送出，謝謝！管理者每天處理', 'success');
       setMessage('');
       if (board) saveBoardDraft(null);
       onSent?.(id);
@@ -132,11 +132,11 @@ export default function FeedbackForm({ onSent, extra, board: boardProp = false }
       {extra}
       <p className="text-xs leading-relaxed text-zinc-500" data-testid="feedback-public-note">
         {board ? t('formNote') : (
-          <>送出就公開在「回報與修正」頁（不顯示暱稱）和 LINE／DC（顯示暱稱）；請不要寫別人的名字或個人資料。</>
+          <>送出就公開在「問題回報」頁（不顯示暱稱）和 LINE／DC（顯示暱稱）；請不要寫別人的名字或個人資料。</>
         )}
       </p>
       {/* 訪客：可以先用 GitHub 登入（站長 2026-12-02「網站哪邊有用 github 登入?」）；不登入也能回報 */}
-      {!board && <GuestGitHubLogin testId="feedback-github-login" hint="不登入也能回報；登入後可以改用自己的 GitHub 帳號開 Issue。" />}
+      {!board && <GuestGitHubLogin testId="feedback-github-login" hint="不登入也能回報；登入後可以改用自己的 GitHub 帳號回報。" />}
       {/* 留言板開著、還沒登入：送出按鈕的位置換成說明＋登入按鈕 */}
       {needLogin && <BoardLoginPrompt testId="feedback-board-login" />}
       {gh.linked && gh.login && (
@@ -148,7 +148,7 @@ export default function FeedbackForm({ onSent, extra, board: boardProp = false }
           className="flex items-center gap-1.5 text-xs text-zinc-300 underline-offset-2 hover:text-white hover:underline"
         >
           <GitHubMark size={12} />
-          改用我的 GitHub 帳號（@{gh.login}）開 Issue（公開在 GitHub，帶入上面的內容）
+          改用我的 GitHub 帳號（@{gh.login}）回報（公開在 GitHub，帶入上面的內容）
           <ExternalLink size={11} aria-hidden="true" />
         </a>
       )}

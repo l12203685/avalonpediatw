@@ -210,10 +210,10 @@ describe('訊息格式與名字', () => {
     expect(cleanBoardName('  星野\n路\u0007 ')).toBe('星野 路');
     expect([...cleanBoardName('字'.repeat(80))]).toHaveLength(32);
     expect(cleanBoardName(123)).toBe('');
-    expect(parseFromLine('（來自網站・測試甲・頁面 <https://avalonpediatw.com/#reports>）')).toBe('測試甲');
+    expect(parseFromLine('（來自網站・測試甲・頁面 <https://avalon-game-platform.web.app/#reports>）')).toBe('測試甲');
     expect(parseFromLine('（來自DC・Kip Lune）')).toBe('Kip Lune');
     expect(parseFromLine('（來自LINE）')).toBeNull();
-    expect(parseFromLine('（來自網站・頁面 <https://avalonpediatw.com/#reports>）')).toBeNull();
+    expect(parseFromLine('（來自網站・頁面 <https://avalon-game-platform.web.app/#reports>）')).toBeNull();
   });
 
   it('名字對照：跟 /戰績 同一套（玩家名單＋player_aliases）— 對得到用正式寫法，對不到用原來的', async () => {

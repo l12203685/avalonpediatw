@@ -281,7 +281,7 @@ function ReviewBody({ trace, room, currentPlayerId, hideHistoryNote, botSeat, se
 
       {sections.map((section) => (
         <section key={section.key} className="space-y-2">
-          <h3 className="sticky top-0 z-10 bg-black/90 py-1 text-sm font-bold text-amber-200 border-b border-zinc-800">{section.title}</h3>
+          <h3 className="sticky top-nav z-10 bg-black/90 py-1 text-sm font-bold text-amber-200 border-b border-zinc-800">{section.title}</h3>
           {section.blocks.map((block) => {
             const blockKey = `${section.key}-${block.key}`;
             const collapsed = block.isVotes && botSeat === null && !openVotes[blockKey];

@@ -36,6 +36,7 @@ import {
   normalizeName,
 } from '@avalon/shared';
 import type { NameMatch, OutcomeBlocks } from '@avalon/shared';
+import { SITE_URL } from '../../services/siteUrl';
 import { SIM_CONFIG } from '../simulation/config';
 import { SEAT_FILLER_HELP_TEXT, SEAT_FILLER_USAGE } from '../seatFiller/commands';
 import { PAIPU_FIX_HELP_TEXT, PAIPU_FIX_USAGE } from '../paipuFix/commands';
@@ -58,7 +59,7 @@ export type { NameMatch };
  * `#stats` (數據分析) and `#player=<名字>` (that player's 玩家雷達). Players had
  * taken the site's login screen for "the stats need a login".
  */
-export const STATS_SITE_URL = 'https://avalon-game-platform.web.app';
+export const STATS_SITE_URL = SITE_URL;
 
 /** 數據分析 (排行 + 分析), no login. */
 export const STATS_PAGE_URL = `${STATS_SITE_URL}/#stats`;

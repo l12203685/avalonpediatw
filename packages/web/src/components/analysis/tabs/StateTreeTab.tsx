@@ -14,7 +14,7 @@ import {
 import { useStateTreeGames } from '../stateTree/useStateTreeGames';
 import { branchOfNode } from '../stateTree/recordBranch';
 import { RECORDS_FILTER_KEY, parseRecordsFilter } from '../../../utils/records';
-import { useGameStore } from '../../../store/gameStore';
+import { goSitePage } from '../../start/siteGo';
 import { LoadError, LoadingHint } from '../../LoadState';
 
 const MODES: { id: LakeMode; label: string }[] = [
@@ -64,7 +64,6 @@ export default function StateTreeTab(): JSX.Element {
   const desktop = useMediaQuery('(min-width: 1024px)');
   const filter = useStatsFilter((s) => s.filter);
   const setFilter = useStatsFilter((s) => s.setFilter);
-  const setGameState = useGameStore((s) => s.setGameState);
   const [mode, setMode] = useState<LakeMode>('claim');
   const [metric, setMetric] = useState<ColorMetric>('blueWin');
   const [minN, setMinN] = useState(10);
@@ -110,12 +109,10 @@ export default function StateTreeTab(): JSX.Element {
     try {
       const current = parseRecordsFilter(window.localStorage.getItem(RECORDS_FILTER_KEY));
       window.localStorage.setItem(RECORDS_FILTER_KEY, JSON.stringify({ ...current, branch }));
-      window.localStorage.setItem('avalon.site.tab', 'records'); // 同 SiteNav 記住的頁籤
     } catch {
       return; // 無痕／封鎖儲存：帶不過去
     }
-    setGameState('records');
-    window.scrollTo({ top: 0 });
+    goSitePage('records', { problems: false });
   };
   const recordsFor = (node: StateNode): boolean => branchOfNode(node) !== null;
   const shownId = (desktop ? hoverId : null) ?? selectedId;

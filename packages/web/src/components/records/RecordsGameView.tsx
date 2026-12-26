@@ -268,7 +268,7 @@ export default function RecordsGameView({ post, guildId, onBack, cut, onShowFull
             type="button"
             onClick={onBack}
             data-testid="records-back"
-            className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-sm text-zinc-300 hover:bg-zinc-800 hover:text-white"
+            className="-ml-1.5 inline-flex min-h-[40px] items-center gap-1 rounded-md px-1.5 text-sm text-zinc-300 hover:bg-zinc-800 hover:text-white"
           >
             <ArrowLeft size={16} />牌譜列表
           </button>

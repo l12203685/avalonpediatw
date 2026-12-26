@@ -10,8 +10,8 @@
  * Spike doc:       docs/M0.5_r2_spike.md
  *
  * GATED: R2_PUBLIC_BASE must be set as a Cloudflare Pages env var once the
- * bucket is live. Until then, videoUrl() returns null and RoleVideoCard
- * renders a "coming soon" placeholder rather than a broken player.
+ * bucket is live. Until then, videoUrl() returns null and WikiContent leaves
+ * the video box out (no "coming soon" placeholder in the article).
  */
 
 export interface RoleVideo {

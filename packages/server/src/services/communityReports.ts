@@ -21,6 +21,7 @@
  */
 
 import { getChatMirror } from '../bots/ChatMirror';
+import { SITE_URL } from './siteUrl';
 
 // ─── 回報的類型與欄位（原 feedbackForum.ts） ────────────────────────────────────────
 
@@ -86,7 +87,7 @@ export function cleanPage(page: unknown): string {
 }
 
 function pageUrl(page: string): string {
-  return `https://avalonpediatw.com${page.startsWith('#') ? '/' : ''}${page}`;
+  return `${SITE_URL}${page.startsWith('#') ? '/' : ''}${page}`;
 }
 
 // ─── ID 認領的驗證（原 feedbackForum.ts，規則不變） ─────────────────────────────────

@@ -5,11 +5,14 @@
  *  - PUBLIC_STATS_STATES: the gameStates App renders even when there is no
  *    session (guest mint / socket failed) and while the session is starting.
  *  - Deep links (the SPA has no router; the bots link these):
- *      #stats  (#analytics, #leaderboard, #rank) → 數據分析
+ *      #stats  (#analytics, #leaderboard, #rank) → 戰績統計
  *      #player=<名字>                             → 數據分析 → 玩家雷達, that player
  *      #stats?f=1.<base64url>                     → 數據分析，套用分享的篩選 (stats/statsFilter.ts；
  *        hash 留在網址列，跟著篩選更新)；#stats?preset=online 等短碼 = 預設集 (機器人用)；&c=80-20-55-38 = 分組的切點
  *        (stats/cohortCuts.ts)
+ *      #analysis (#數據分析)                          → 數據分析
+ *      #streams (#直播回放)                           → 直播回放
+ *      #help (#說明)                                 → 使用說明
  *      #study=<loopId> (例 #study=l141)            → 數據分析 + 那項特徵研究的完整研究
  *        (2026-10-14 Edward：「查看完整研究」大多點不開。這個 hash 在研究打開時留在網址列，
  *        可以複製分享；關閉時由 FeatureStudyReport 清掉，App 不會像 #stats 那樣先清掉它)
@@ -96,6 +99,9 @@ export type StatsLink =
   | { kind: 'study'; loopId: string }
   | { kind: 'records'; id: string | null }
   | { kind: 'claim' }
+  | { kind: 'analysis' }
+  | { kind: 'streams' }
+  | { kind: 'help' }
   | { kind: 'recordDraw' }
   | { kind: 'practice'; log?: true | { id: string; key: string }; duo?: true | string }
   | { kind: 'reports' }
@@ -142,6 +148,9 @@ export function parseStatsHash(hash: string | null | undefined): StatsLink | nul
   if (records) return { kind: 'records', id: records.id };
   if (/^(id-?)?claim$/i.test(raw)) return { kind: 'claim' };
   if (parseDrawHash(raw)) return { kind: 'recordDraw' };
+  if (/^(?:analysis|%E6%95%B8%E6%93%9A%E5%88%86%E6%9E%90|數據分析)$/i.test(raw)) return { kind: 'analysis' };
+  if (/^(?:streams?|%E7%9B%B4%E6%92%AD%E5%9B%9E%E6%94%BE|直播回放)$/i.test(raw)) return { kind: 'streams' };
+  if (/^(?:help|%E8%AA%AA%E6%98%8E|說明)$/i.test(raw)) return { kind: 'help' };
   if (/^practice$/i.test(raw)) return { kind: 'practice' };
   // 雙人瓦（站長 2026-12-03）：#duo 開練習頁的「雙人瓦」分頁；#duo=邀請碼 直接加入那一組
   const duo = /^(?:duo|%E9%9B%99%E4%BA%BA%E7%93%A6|雙人瓦)(?:[=/]([A-Za-z0-9]{6}))?$/i.exec(raw);

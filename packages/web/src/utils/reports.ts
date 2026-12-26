@@ -223,7 +223,7 @@ const PAGE_LABELS: readonly [RegExp, string][] = [
   [/^practice\b/i, '與機器人練習'],
   [/^(id-?)?claim\b|^idClaim\b/i, 'ID 認領'],
   [/^(draw|recordDraw)\b/i, '牌譜轉圖'],
-  [/^(reports?|feedback)\b/i, '回報與修正'],
+  [/^(reports?|feedback)\b/i, '問題回報'],
 ];
 
 /** 回報時的頁面（'/#records=123'）→「牌譜紀錄」；認不得 → 原樣；沒有或只有 '/' → ''。 */

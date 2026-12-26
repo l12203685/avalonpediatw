@@ -312,7 +312,7 @@ export function Scoresheet({ game, prefs = HIDDEN_PREFS, fit = false, lineup, hi
             {lead2 && <col className="w-[30px]" />}
             <col className="w-[78px] sm:w-[104px] xl:w-[120px]" />
           </colgroup>
-          <thead ref={headRef} className="sticky top-0 z-10 bg-zinc-950">
+          <thead ref={headRef} className={`sticky ${fit ? 'top-0' : 'top-nav'} z-10 bg-zinc-950`}>
             <tr className="border-b border-zinc-700">
               <th
                 scope="col"

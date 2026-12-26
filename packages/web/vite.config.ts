@@ -105,7 +105,7 @@ function llmsInputs(): { articles: LlmsArticle[]; opts: LlmsOptions } {
       repoUrl: REPO_URL,
       categories: WIKI_CATEGORIES,
       notes,
-      sitePages: ['/', '/wiki', '/analysis', '/leaderboard'],
+      sitePages: ['/'],
       redirects: WIKI_REDIRECTS,
     },
   };
