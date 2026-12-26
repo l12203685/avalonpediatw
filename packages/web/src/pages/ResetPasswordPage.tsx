@@ -3,6 +3,7 @@ import { Loader, Lock, Eye, EyeOff, CheckCircle2, XCircle } from 'lucide-react';
 import { resetPassword, estimatePasswordStrength } from '../services/auth';
 import { useGameStore } from '../store/gameStore';
 import BrandHeader from '../components/BrandHeader';
+import { actionErrorText } from '../utils/loadError';
 
 /**
  * 從 email 連結進入的重設密碼頁（Phase B）：
@@ -53,7 +54,7 @@ export default function ResetPasswordPage(): JSX.Element {
       await resetPassword(token, newPassword);
       setDone(true);
     } catch (err) {
-      setError(err instanceof Error ? err.message : '重設失敗，連結可能已過期');
+      setError(actionErrorText(err, '重設失敗，連結可能已過期'));
     } finally {
       setLoading(false);
     }

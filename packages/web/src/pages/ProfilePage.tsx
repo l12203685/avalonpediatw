@@ -16,6 +16,8 @@ import { getStoredToken } from '../services/socket';
 import { changePassword, estimatePasswordStrength } from '../services/auth';
 import { GitHubPlayerMapping } from '../components/GitHubLogin';
 import { forceRefresh } from '../utils/forceRefresh';
+import { LoadingHint, LoadError } from '../components/LoadState';
+import { actionErrorText, errorStatus, loadErrorText } from '../utils/loadError';
 
 const ROLE_COLORS: Record<string, string> = {
   merlin: 'text-blue-300', percival: 'text-blue-200', loyal: 'text-blue-400',
@@ -80,6 +82,8 @@ export default function ProfilePage(): JSX.Element {
   const [profile, setProfile]       = useState<UserProfile | null>(null);
   const [loading, setLoading]       = useState(true);
   const [error, setError]           = useState('');
+  const [canRetry, setCanRetry]     = useState(false);
+  const [reload, setReload]         = useState(0);
   const [replay, setReplay]         = useState<{ roomId: string; events: GameEvent[]; game: RecentGame | null } | null>(null);
   const [replayLoading, setReplayLoading] = useState(false);
   const [isFollowingUser, setIsFollowingUser] = useState(false);
@@ -127,20 +131,28 @@ export default function ProfilePage(): JSX.Element {
         ? fetchUserProfile(profileUserId)
         : Promise.reject(new Error('no user'));
 
+    // 換人看、按重試時，先送出的那一次比較晚回來也不能蓋掉現在這一次
+    let cancelled = false;
+    setLoading(true);
+    setError('');
+    setCanRetry(false);
     fetch
-      .then(setProfile)
+      .then((p) => { if (!cancelled) setProfile(p); })
       .catch((err: unknown) => {
-        const msg = err instanceof Error ? err.message : '';
-        if (msg.includes('404')) {
+        if (cancelled) return;
+        const status = errorStatus(err);
+        if (status === 404) {
           setError(t('profile:error.noRecords'));
-        } else if (msg.includes('401')) {
+        } else if (status === 401) {
           setError(t('profile:error.notLoggedIn'));
         } else {
-          setError(t('profile:error.loadFailed'));
+          setError(loadErrorText(err));
+          setCanRetry(true);
         }
       })
-      .finally(() => setLoading(false));
-  }, [profileUserId]);
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return (): void => { cancelled = true; };
+  }, [profileUserId, reload]);
 
   useEffect(() => {
     if (isMe || !profileUserId) return;
@@ -293,7 +305,7 @@ export default function ProfilePage(): JSX.Element {
       setEditing(false);
       addToast(t('profile:edit.updateSuccess'), 'success');
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : t('profile:edit.updateFail');
+      const msg = actionErrorText(err, t('profile:edit.updateFail'));
       setEditError(msg);
       addToast(t('profile:edit.updateFail'), 'error');
     } finally {
@@ -331,7 +343,7 @@ export default function ProfilePage(): JSX.Element {
       setEditPhotoUrl(avatarUrl);
       addToast(t('profile:edit.updateSuccess'), 'success');
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : t('profile:edit.updateFail');
+      const msg = actionErrorText(err, t('profile:edit.updateFail'));
       setAvatarError(msg);
       addToast(msg, 'error');
     } finally {
@@ -413,7 +425,7 @@ export default function ProfilePage(): JSX.Element {
       addToast(t('common:settings.pwChanged', { defaultValue: '密碼已更新' }), 'success');
       setPwForm({ old: '', new: '', confirm: '' });
     } catch (err) {
-      setPwError(err instanceof Error ? err.message : '改密碼失敗');
+      setPwError(actionErrorText(err, '改密碼失敗'));
     } finally {
       setPwBusy(false);
     }
@@ -423,7 +435,11 @@ export default function ProfilePage(): JSX.Element {
     setReplayLoading(true);
     fetchGameReplay(roomId)
       .then(events => setReplay({ roomId, events, game }))
-      .catch(() => setReplay({ roomId, events: [], game }))
+      // 404 = 這局真的沒有紀錄；其他是沒讀到，跳提示就好，不要畫成「沒有紀錄」（再按一次就會重讀）
+      .catch((err: unknown) => {
+        if (errorStatus(err) === 404) setReplay({ roomId, events: [], game });
+        else addToast(loadErrorText(err), 'error');
+      })
       .finally(() => setReplayLoading(false));
   };
 
@@ -491,16 +507,16 @@ export default function ProfilePage(): JSX.Element {
         {isMe && <GitHubPlayerMapping />}
 
         {loading && (
-          <div className="flex justify-center pt-10">
-            <Loader size={32} className="animate-spin text-blue-400" />
-          </div>
+          <LoadingHint className="flex items-center justify-center gap-2 pt-10 text-sm text-gray-400" iconSize={32} iconClassName="text-blue-400" />
         )}
 
-        {error && (
+        {error && (canRetry ? (
+          <LoadError message={error} onRetry={() => setReload((n) => n + 1)} className="rounded-xl border border-gray-700 bg-avalon-card/40 p-4" />
+        ) : (
           <div className="bg-red-900/50 border border-red-600 rounded-xl p-4 text-red-200 text-sm text-center">
             {error}
           </div>
-        )}
+        ))}
 
         {/* 2026-10-13: account profiles need the accounts database (off in production);
             someone else's stats are always on the 玩家雷達, no login needed. */}

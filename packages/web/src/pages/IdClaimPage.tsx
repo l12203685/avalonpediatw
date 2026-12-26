@@ -16,6 +16,7 @@ import { getStoredToken } from '../services/socket';
 import HelpLink from '../components/HelpLink';
 import { submitKnightClaim, KnightApiError } from '../services/myKnight';
 import { knightClaimFailureText } from '../utils/knightClaimView';
+import { LoadingHint, RetryButton } from '../components/LoadState';
 
 /**
  * ID 認領（Edward 2026-11-03：紀錄裡同一個人有時用好幾個 ID — 慣用暱稱、一次性的玩笑名字；讓玩家在網站上說
@@ -36,6 +37,7 @@ type Load = { state: 'loading' } | { state: 'ready'; data: ClaimData; index: Map
 
 export default function IdClaimPage(): JSX.Element {
   const [load, setLoad] = useState<Load>({ state: 'loading' });
+  const [reload, setReload] = useState(0);
   const [main, setMain] = useState<string | null>(null);
   const [others, setOthers] = useState<string[]>([]);
   const [contact, setContact] = useState('');
@@ -54,7 +56,7 @@ export default function IdClaimPage(): JSX.Element {
       .then((data) => { if (!cancelled) setLoad({ state: 'ready', data, index: buildIdIndex(data) }); })
       .catch(() => { if (!cancelled) setLoad({ state: 'failed' }); });
     return (): void => { cancelled = true; };
-  }, []);
+  }, [reload]);
 
   const ready = load.state === 'ready' ? load : null;
   const chosen = useMemo(() => new Set([main, ...others].filter((n): n is string => n !== null)), [main, others]);
@@ -172,13 +174,16 @@ export default function IdClaimPage(): JSX.Element {
       )}
 
       {load.state === 'loading' && (
-        <p className="mt-3 flex items-center gap-2 text-xs text-zinc-400"><Loader size={13} className="animate-spin" /> 載入對局資料…</p>
+        <LoadingHint label="載入對局資料…" className="mt-3 flex items-center gap-2 text-xs text-zinc-400" iconSize={13} />
       )}
       {load.state === 'failed' && (
-        <p className="mt-3 flex items-start gap-1.5 rounded-lg border border-amber-700/70 bg-amber-950/60 p-3 text-xs leading-relaxed text-amber-100" data-testid="id-claim-data-failed">
-          <AlertTriangle size={14} className="mt-0.5 flex-shrink-0" />
-          <span>對局資料暫時讀不到，仍可直接輸入 ID 送出（名字要跟紀錄一樣）。</span>
-        </p>
+        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-amber-700/70 bg-amber-950/60 p-3 text-xs leading-relaxed text-amber-100" data-testid="id-claim-data-failed">
+          <p className="flex min-w-0 items-start gap-1.5">
+            <AlertTriangle size={14} className="mt-0.5 flex-shrink-0" />
+            <span>對局資料暫時讀不到，仍可直接輸入 ID 送出（名字要跟紀錄一樣）。</span>
+          </p>
+          <RetryButton onRetry={() => { setLoad({ state: 'loading' }); setReload((n) => n + 1); }} />
+        </div>
       )}
 
       <Section title="主 ID（正式名字）" hint="合併後戰績顯示的名字">

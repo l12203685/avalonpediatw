@@ -1,10 +1,12 @@
-import { ArrowRight, Loader, Sparkles } from 'lucide-react';
+import { ArrowRight, Sparkles } from 'lucide-react';
 import type { DiscoveryPage } from '@avalon/shared/stats';
 import DiscoveryCard from './DiscoveryCard';
 import DiscoveryHelp from './DiscoveryHelp';
 import { useDiscovery } from './useDiscovery';
 import { useDiscoveryNav } from './discoveryNav';
 import { PAGE_LABELS, queryFindings, topForPage, EMPTY_DISCOVERY_QUERY } from './discoveryText';
+import { LoadingHint, LoadError } from '../../LoadState';
+import { retryStats } from '../../../stats/statsFilter';
 
 /**
  * 每個分析分頁下方的「自動發現」（Edward 2026-10-31：「所有數據分析頁面…對上不同維度，都應該要有辦法做到自動發現」）：
@@ -25,8 +27,8 @@ export default function DiscoveryBlock({ page, count = 3 }: { page: DiscoveryPag
           </button>
         )}
       </div>
-      {state.status === 'loading' && <p className="flex items-center gap-2 text-xs text-zinc-500"><Loader size={13} className="animate-spin" />掃描中（約幾秒）…</p>}
-      {state.status === 'error' && <p className="text-xs text-zinc-500">自動發現暫時算不出來。</p>}
+      {state.status === 'loading' && <LoadingHint label="掃描中（約幾秒）…" className="flex items-center gap-2 text-xs text-zinc-500" iconSize={13} />}
+      {state.status === 'error' && <LoadError message={state.message} onRetry={retryStats} className="text-xs" align="start" />}
       {state.status === 'ok' && ((): JSX.Element => {
         const top = topForPage(state.result.findings, page, count);
         if (top.length === 0) return <p className="text-xs text-zinc-500">目前的篩選下，這頁沒有明顯的差異。</p>;

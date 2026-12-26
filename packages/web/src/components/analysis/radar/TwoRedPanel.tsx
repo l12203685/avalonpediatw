@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Loader, AlertCircle } from 'lucide-react';
 import {
   TWO_RED_CATEGORIES, TWO_RED_ROLES, TWO_RED_ROUNDS, TWO_RED_TOTAL_INDEX, playerTier, twoRedTierTables,
   type PlayerTierKey, type TwoRedCategory, type TwoRedCounts, type TwoRedReport, type TwoRedRole, type TwoRedRound,
@@ -15,6 +14,8 @@ import DecisivePlayerLine from '../decisive/DecisivePlayerLine';
 import AbnormalPlayerLine from './AbnormalPlayerLine';
 import { useTwoRedCohort } from '../cohort/useCohortData';
 import { useDiscoveryNav } from '../discovery/discoveryNav';
+import { LoadError, LoadingHint } from '../../LoadState';
+import { loadErrorText } from '../../../utils/loadError';
 
 /**
  * 玩家雷達 >「兩紅之後」小分頁（Edward 2026-11-11：「兩紅代表所有玩家都至少給過一次任務組合，並且湖中也至少使用過
@@ -48,10 +49,12 @@ type State =
   | { status: 'error'; message: string }
   | { status: 'ok'; report: TwoRedReport };
 
-function useTwoRedReport(name: string): State {
+/** retry：只重讀這一塊（整個分頁重新掛載的話，選好的玩家會跳回預設那位）。 */
+function useTwoRedReport(name: string): { state: State; retry: () => void } {
   const filter = useStatsFilter((s) => s.filter);
   const filterKey = useStatsFilter((s) => `${s.key}|${s.nonce}`);
-  const key = `${filterKey}|${name}`;
+  const [reload, setReload] = useState(0);
+  const key = `${filterKey}|${name}|${reload}`;
   const [result, setResult] = useState<{ key: string; state: State } | null>(null);
   useEffect(() => {
     if (!name) return;
@@ -59,11 +62,12 @@ function useTwoRedReport(name: string): State {
     twoRedReport(filter, filterKey, name)
       .then((report) => { if (!cancelled) setResult({ key, state: { status: 'ok', report } }); })
       .catch((err: unknown) => {
-        if (!cancelled) setResult({ key, state: { status: 'error', message: err instanceof Error ? err.message : String(err) } });
+        if (!cancelled) setResult({ key, state: { status: 'error', message: loadErrorText(err) } });
       });
     return (): void => { cancelled = true; };
   }, [filter, filterKey, name, key]);
-  return result && result.key === key ? result.state : { status: 'loading' };
+  const retry = (): void => setReload((n) => n + 1);
+  return { state: result && result.key === key ? result.state : { status: 'loading' }, retry };
 }
 
 /** k / n 的百分比，直接四捨五入到整數（只取整一次）；n = 0 → —。 */
@@ -155,7 +159,7 @@ function RoundTable({ round, mine, all, refLabel }: { round: TwoRedRound; mine: 
 
 export default function TwoRedPanel({ name }: { name: string }): JSX.Element {
   const { t } = useTranslation('common');
-  const state = useTwoRedReport(name);
+  const { state, retry } = useTwoRedReport(name);
   const report = state.status === 'ok' ? state.report : null;
   const cohort = useTwoRedCohort();
   const cuts = useCohortCuts((s) => s.cuts);
@@ -198,16 +202,12 @@ export default function TwoRedPanel({ name }: { name: string }): JSX.Element {
 
   if (state.status === 'error') {
     return (
-      <div className="flex items-center justify-center gap-3 py-16 text-red-400">
-        <AlertCircle size={20} /> {t('analytics.r6.radar.twoRed.error', { message: state.message })}
-      </div>
+      <LoadError message={state.message} onRetry={retry} className="py-16" />
     );
   }
   if (!report) {
     return (
-      <div className="flex items-center justify-center gap-3 py-16 text-gray-400">
-        <Loader size={20} className="animate-spin" /> {t('analytics.r6.radar.twoRed.loading')}
-      </div>
+      <LoadingHint label={t('analytics.r6.radar.twoRed.loading')} className="flex items-center justify-center gap-3 py-16 text-gray-400" />
     );
   }
 

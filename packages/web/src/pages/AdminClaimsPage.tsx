@@ -10,6 +10,8 @@ import {
   PendingClaimView,
 } from '../services/api';
 import { getStoredToken } from '../services/socket';
+import { LoadingHint, LoadError } from '../components/LoadState';
+import { actionErrorText, loadErrorText } from '../utils/loadError';
 
 const ROLE_LABELS: Record<string, string> = {
   merlin: '梅林',
@@ -257,6 +259,8 @@ export default function AdminClaimsPage(): JSX.Element {
   const [loading, setLoading] = useState(true);
   const [working, setWorking] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reload, setReload] = useState(0);
 
   const token = getStoredToken();
 
@@ -264,23 +268,27 @@ export default function AdminClaimsPage(): JSX.Element {
     if (!token) {
       setAuthError('請先登入');
       setLoading(false);
-      return;
+      return undefined;
     }
+    let cancelled = false;
+    setLoading(true);
+    setLoadError(null);
     // Verify admin first to give a friendly message rather than a raw 403
     fetchAdminMe(token)
       .then(me => {
+        if (cancelled) return undefined;
         if (!me.isAdmin) {
           setAuthError('此頁面僅限管理員使用');
-          return;
+          return undefined;
         }
         return fetchPendingClaims(token).then(setPending);
       })
       .catch(err => {
-        const msg = err instanceof Error ? err.message : '載入失敗';
-        setAuthError(msg);
+        if (!cancelled) setLoadError(loadErrorText(err));
       })
-      .finally(() => setLoading(false));
-  }, [token]);
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return (): void => { cancelled = true; };
+  }, [token, reload]);
 
   const refresh = async (): Promise<void> => {
     if (!token) return;
@@ -304,7 +312,7 @@ export default function AdminClaimsPage(): JSX.Element {
       addToast(`已批准 ${approvedIds.length} 場戰績`, 'success');
       await refresh();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : '批准失敗';
+      const msg = actionErrorText(err, '批准失敗');
       addToast(msg, 'error');
     } finally {
       setWorking(false);
@@ -323,7 +331,7 @@ export default function AdminClaimsPage(): JSX.Element {
       addToast('已否決申請', 'success');
       await refresh();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : '否決失敗';
+      const msg = actionErrorText(err, '否決失敗');
       addToast(msg, 'error');
     } finally {
       setWorking(false);
@@ -371,9 +379,7 @@ export default function AdminClaimsPage(): JSX.Element {
         </div>
 
         {loading && (
-          <div className="flex justify-center pt-10">
-            <Loader size={32} className="animate-spin text-amber-400" />
-          </div>
+          <LoadingHint className="flex items-center justify-center gap-2 pt-10 text-sm text-gray-400" iconSize={32} iconClassName="text-amber-400" />
         )}
 
         {authError && !loading && (
@@ -382,7 +388,11 @@ export default function AdminClaimsPage(): JSX.Element {
           </div>
         )}
 
-        {!loading && !authError && (
+        {loadError && !loading && (
+          <LoadError message={loadError} onRetry={() => setReload(n => n + 1)} className="rounded-xl border border-gray-700 bg-avalon-card/40 p-4" />
+        )}
+
+        {!loading && !authError && !loadError && (
           <>
             <div className="bg-avalon-card/40 border border-gray-700 rounded-xl p-4 text-center">
               <div className="text-xs text-gray-400 mb-1 flex items-center justify-center gap-1">

@@ -1,6 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Loader } from 'lucide-react';
 import {
   ABNORMAL_MEASURES, ABNORMAL_MODES, ABNORMAL_ROLES, ABNORMAL_SITUATIONS,
   abnormalCohortGrid, abnormalCounts, abnormalRatio, abnormalRecords, sumAbnormal,
@@ -14,6 +13,8 @@ import CohortGrid, { type CohortMeasure } from './CohortGrid';
 import CohortCutsControl from './CohortCutsControl';
 import { COHORT_MIN_N, K, cohortPct } from './cohortFormat';
 import { useAbnormalCohort } from './useCohortData';
+import { LoadingHint, LoadError } from '../../LoadState';
+import { retryStats } from '../../../stats/statsFilter';
 
 /**
  * 數據排行「關鍵外白／內黑」分組的小分頁「異常票（內黑／外白）」（站長 2026-11-12 的定義，算法在 @avalon/shared abnormalVotes.ts）：
@@ -185,11 +186,9 @@ export default function AbnormalCohortView({ viewTabs }: { viewTabs: ReactNode }
           {viewTabs}
         </div>
         {state.status === 'loading' ? (
-          <div className="flex items-center gap-2 py-3 text-xs text-gray-400">
-            <Loader size={14} className="animate-spin" /> {t(`${K}.loading`)}
-          </div>
+          <LoadingHint label={t(`${K}.loading`)} className="flex items-center gap-2 py-3 text-xs text-gray-400" iconSize={14} />
         ) : (
-          <p className="text-xs text-red-300">{t('analytics.decisive.error', { message: state.message })}</p>
+          <LoadError message={state.message} onRetry={retryStats} className="py-1 text-xs" align="start" />
         )}
       </section>
     );

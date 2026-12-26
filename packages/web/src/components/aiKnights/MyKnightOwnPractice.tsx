@@ -33,6 +33,8 @@ import {
   stepWhere,
   whenZh,
 } from '../../utils/myKnightSelf';
+import { LoadingHint, LoadError } from '../LoadState';
+import { actionErrorText, loadErrorText } from '../../utils/loadError';
 
 const SHOW_STEP = 10;
 const winnerZh = (w: 'good' | 'evil' | null): string => (w === 'good' ? '好人贏' : w === 'evil' ? '壞人贏' : '沒打完');
@@ -71,7 +73,7 @@ export default function MyKnightOwnPractice(): JSX.Element {
       })
       .catch((err: unknown) => {
         if (!alive) return;
-        setError(err instanceof Error ? err.message : '讀取失敗');
+        setError(loadErrorText(err));
         next();
       });
     return (): void => { alive = false; window.clearTimeout(timer); };
@@ -86,7 +88,7 @@ export default function MyKnightOwnPractice(): JSX.Element {
       await startOwnCompare(token, gameId);
     } catch (err) {
       // 跟列表讀取的錯誤分開放：重新讀列表成功不會把這個訊息清掉。
-      setStartError(err instanceof Error ? err.message : '沒有開始');
+      setStartError(actionErrorText(err, '沒有開始'));
     } finally {
       setBusyId(null);
       reload();
@@ -114,10 +116,10 @@ export default function MyKnightOwnPractice(): JSX.Element {
         挑一局練習局，比比你和你的 AI 每一步哪裡不一樣。 <HelpLink anchor="help-knight-own-compare" />
       </p>
       {!list && !error && (
-        <p className="flex items-center gap-2 text-xs text-zinc-400"><Loader2 size={14} className="animate-spin" aria-hidden="true" />讀取中…</p>
+        <LoadingHint label="讀取中…" className="flex items-center gap-2 text-xs text-zinc-400" iconSize={14} />
       )}
       {list && !list.eligible && list.reason && <p className="text-xs leading-relaxed text-amber-200">{list.reason}</p>}
-      {error && <p className="text-xs text-rose-300">{error}</p>}
+      {error && <LoadError message={error} onRetry={() => { setError(null); reload(); }} className="text-xs" align="start" />}
       {startError && <p className="text-xs text-rose-300">{startError}</p>}
       {list && games.length === 0 && <p className="text-[11px] text-zinc-500">還沒有打完的練習局。</p>}
       {games.length > 0 && (
@@ -192,7 +194,7 @@ function OwnCompareDetail({ gameId, onBack }: { gameId: string; onBack: () => vo
       })
       .catch((err: unknown) => {
         if (!alive) return;
-        setError(err instanceof Error ? err.message : '讀取失敗');
+        setError(loadErrorText(err));
         next();
       });
     return (): void => { alive = false; window.clearTimeout(timer); };
@@ -222,7 +224,7 @@ function OwnCompareDetail({ gameId, onBack }: { gameId: string; onBack: () => vo
     return (
       <section className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-900/80 p-3 sm:p-4">
         {back}
-        {error ? <p className="text-xs text-rose-300">{error}</p> : <p className="flex items-center gap-2 text-xs text-zinc-400"><Loader2 size={14} className="animate-spin" aria-hidden="true" />讀取中…</p>}
+        {error ? <LoadError message={error} onRetry={() => { setError(null); reload(); }} className="text-xs" align="start" /> : <LoadingHint label="讀取中…" className="flex items-center gap-2 text-xs text-zinc-400" iconSize={14} />}
       </section>
     );
   }
@@ -309,7 +311,7 @@ function OwnCompareRow({ gameId, rev, item, team, mark, onMarked }: {
       setWriting(false);
       setMsg(res.reportSaved === false ? '標記存了，但練習回報目前寫不了。' : null);
     } catch (err) {
-      setMsg(err instanceof Error ? err.message : '沒有存成功');
+      setMsg(actionErrorText(err, '沒有存成功'));
     } finally {
       setSaving(false);
     }

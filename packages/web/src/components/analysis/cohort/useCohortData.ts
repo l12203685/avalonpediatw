@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { AbnormalCohortData, DecisiveCohortData, DecisiveScope, TwoRedCohortData } from '@avalon/shared/stats';
 import { abnormalCohort, decisiveCohort, twoRedCohort } from '../../../stats/statsEngine';
 import { useStatsFilter } from '../../../stats/statsFilter';
+import { loadErrorText } from '../../../utils/loadError';
 
 export type LoadState<T> =
   | { status: 'loading' }
@@ -19,7 +20,7 @@ function useFilterScoped<T>(extra: string, load: (filter: ReturnType<typeof useS
     load(filter, filterKey)
       .then((data) => { if (!cancelled) setResult({ key, state: { status: 'ok', data } }); })
       .catch((err: unknown) => {
-        if (!cancelled) setResult({ key, state: { status: 'error', message: err instanceof Error ? err.message : String(err) } });
+        if (!cancelled) setResult({ key, state: { status: 'error', message: loadErrorText(err) } });
       });
     return (): void => { cancelled = true; };
   }, [filter, filterKey, key]); // eslint-disable-line react-hooks/exhaustive-deps

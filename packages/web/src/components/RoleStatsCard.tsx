@@ -1,5 +1,5 @@
 import { addCounts } from '../utils/analysisDisplay';
-import { BarChart3, Loader, RefreshCw } from 'lucide-react';
+import { BarChart3 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { outcomeBlocks, roleFaction, theorySettings, type OutcomeCounts } from '../services/api';
 import { useAnalysisOverview } from './analysis/useAnalysisOverview';
@@ -8,6 +8,7 @@ import { MetricBlocks, type MetricBlockRow } from './analysis/ui';
 import { useStatsFiltered } from '../stats/statsFilter';
 import { WIKI_ROLE_NAMES } from '../data/wiki';
 import { CampDisc } from './CampDisc';
+import { LoadingHint, LoadError } from './LoadState';
 
 /**
  * 百科角色文章與「X數據解析」的實戰數據卡 (2026-10-30)。
@@ -63,27 +64,16 @@ export default function RoleStatsCard({ role }: RoleStatsCardProps): JSX.Element
 
   if (loading && !overview) {
     return frame(
-      <div className="flex items-center gap-2 py-4 text-xs text-gray-400">
-        <Loader size={14} className="animate-spin" /> {t(`${k}.loading`)}
-      </div>,
+      <LoadingHint label={t(`${k}.loading`)} className="flex items-center gap-2 py-4 text-xs text-gray-400" iconSize={14} />,
     );
   }
 
   const seats = seatFactionCounts(overview);
   if (!seats) {
     return frame(
-      <div className="flex flex-wrap items-center gap-2 py-3 text-xs text-gray-400">
-        <span>{error || !overview ? t(`${k}.failed`) : t('analytics.r6.tabsb.pendingUpdate')}</span>
-        {(error || !overview) && (
-          <button
-            type="button"
-            onClick={reload}
-            className="inline-flex items-center gap-1 rounded border border-gray-600 px-2 py-0.5 text-gray-300 hover:border-yellow-500 hover:text-yellow-300"
-          >
-            <RefreshCw size={12} /> {t(`${k}.retry`)}
-          </button>
-        )}
-      </div>,
+      error || !overview
+        ? <LoadError message={error} onRetry={reload} className="py-3 text-xs" align="start" />
+        : <p className="py-3 text-xs text-gray-400">{t('analytics.r6.tabsb.pendingUpdate')}</p>,
     );
   }
 

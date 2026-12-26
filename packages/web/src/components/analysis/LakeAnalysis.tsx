@@ -1,7 +1,6 @@
 import { useState, useEffect, type ReactNode } from 'react';
-import { Loader, AlertCircle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { fetchAnalysisLake, getErrorMessage, roleFaction } from '../../services/api';
+import { fetchAnalysisLake, roleFaction } from '../../services/api';
 import type { LakeAnalysisData, LakeRoleStat, OutcomeBreakdown } from '../../services/api';
 import { Advanced, GlanceLegend, GlanceRow, RankRow, SectionTabs, SplitBar, Takeaway, Term, VerdictText } from './ui';
 import { outcomeChiSquare } from './outcomeTest';
@@ -10,6 +9,9 @@ import { sampleText, sentenceText, winLegend, winSegments } from './core/glanceV
 import OutcomeBlocksTable, { useMinCellGames, type OutcomeGroup } from './OutcomeBlocksTable';
 import { roleOrderIndex, useRoleLabel } from './roleLabels';
 import { filterScopedLoader } from '../../stats/filterScopedLoader';
+import { LoadError, LoadingHint } from '../LoadState';
+import { loadErrorText } from '../../utils/loadError';
+import { retryStats } from '../../stats/statsFilter';
 
 /**
  * 湖中女神分析 — Edward 2026-04-26 spec
@@ -61,7 +63,7 @@ export function useLakeData(): { data: LakeAnalysisData | null; loading: boolean
     let cancelled = false;
     lakeLoader.load()
       .then(d => { if (!cancelled) setData(d); })
-      .catch(err => { if (!cancelled) setError(getErrorMessage(err)); })
+      .catch(err => { if (!cancelled) setError(loadErrorText(err)); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return (): void => { cancelled = true; };
   }, []);
@@ -109,17 +111,13 @@ export default function LakeAnalysis({ view, lake, onLakeChange }: LakeAnalysisP
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-20 text-gray-400 gap-3">
-        <Loader size={20} className="animate-spin" /> {t('analytics.deep.lake.loading')}
-      </div>
+      <LoadingHint label={t('analytics.deep.lake.loading')} className="flex items-center justify-center py-20 text-gray-400 gap-3" />
     );
   }
 
   if (error || !data) {
     return (
-      <div className="flex items-center justify-center py-20 text-red-400 gap-3">
-        <AlertCircle size={20} /> {error || t('analytics.deep.loadFailed')}
-      </div>
+      <LoadError message={error} onRetry={retryStats} className="py-20" />
     );
   }
 

@@ -15,7 +15,6 @@ const zhTW = {
   historyGuestNote: '未登入：只存在這個瀏覽器。',
   historyEmpty: '還沒有練習局。打完一局就會出現在這裡（不用先回饋）。',
   historyLoading: '讀取練習局中…',
-  historyLoadFailed: '讀取失敗：{{error}}',
   historyRefresh: '重新整理',
   historyUnfinished: '未完成',
   historyUnfinishedNote: '沒打完（{{reason}}），不算輸贏。',
@@ -127,8 +126,6 @@ const zhTW = {
   flagUnavailable: '目前無法儲存回報',
   flagsLeft: '本局還可回報 {{count}} 步',
   loading: '讀取決策紀錄中…',
-  loadFailed: '讀取失敗：{{error}}',
-  retry: '重試',
   empty: '沒有符合篩選的決策',
   decisions: '共 {{count}} 個機器人決策',
   exploitAsk: {
@@ -211,7 +208,6 @@ const en: typeof zhTW = {
   historyGuestNote: 'Not logged in: saved in this browser only.',
   historyEmpty: 'No practice games yet. A finished game shows up here (no feedback needed).',
   historyLoading: 'Loading practice games…',
-  historyLoadFailed: 'Could not load: {{error}}',
   historyRefresh: 'Refresh',
   historyUnfinished: 'Unfinished',
   historyUnfinishedNote: 'Not finished ({{reason}}); no win or loss.',
@@ -323,8 +319,6 @@ const en: typeof zhTW = {
   flagUnavailable: 'Reports cannot be saved right now',
   flagsLeft: '{{count}} reports left for this game',
   loading: 'Loading the decision log…',
-  loadFailed: 'Could not load: {{error}}',
-  retry: 'Retry',
   empty: 'No decisions match the filter',
   decisions: '{{count}} bot decisions',
   exploitAsk: {

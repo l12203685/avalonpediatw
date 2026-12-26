@@ -1,5 +1,16 @@
 {
   "helpLink": "說明",
+  "load": {
+    "loading": "載入中…",
+    "wakeHint": "（伺服器剛喚醒時要等 30–60 秒）",
+    "failed": "載入失敗，請檢查網路後重試（伺服器剛喚醒時要等 30–60 秒）。",
+    "notReady": "這份資料還沒產生，每天更新一次，請晚點再來看。",
+    "busy": "讀取太頻繁了，請等一分鐘再試。",
+    "login": "登入已過期，請重新登入。",
+    "chunkFailed": "這一塊沒有載入成功，請重試。",
+    "actionFailed": "沒有成功，請稍後再試。",
+    "retry": "重試"
+  },
   "app": {
     "name": "阿瓦隆百科",
     "tagline": "抵抗組織",
@@ -29,8 +40,6 @@
       "good": "正義方",
       "evil": "邪惡方",
       "loading": "讀取中…",
-      "failed": "數據暫時讀不到，請稍後再試",
-      "retry": "重試",
       "allRow": "合計",
       "seatCol": "位置",
       "note": "「合計」是坐全部位置的結果，下面是各個座位。同陣營的角色合計會一樣，差別要看座位。",
@@ -198,7 +207,6 @@
       "subtitle": "{{count}} 場社群實戰萃取的角色行為信號",
       "loading": "載入特徵研究…",
       "loadFailed": "研究還沒有資料，下次每日更新後提供",
-      "retry": "重試",
       "chartError": "這項研究的資料格式無法顯示",
       "sampleSize": "樣本 {{games}} 場",
       "viewFullReport": "查看完整研究",
@@ -206,7 +214,6 @@
       "consistency": "一致度",
       "consistInconsist": "一致 / 不一致",
       "highEvCells": "三紅率差最多的組合",
-      "loadError": "特徵研究載入失敗",
       "notFound": "這項研究還沒有資料",
       "lowSample": "樣本不足",
       "tier": "隊長次數",
@@ -224,7 +231,6 @@
     },
     "deep": {
       "subtitleSource": "牌譜來源 Google 試算表",
-      "loading": "載入分析資料…",
       "loadFailed": "載入失敗",
       "outcomes": {
         "threeRed": "三紅",
@@ -332,8 +338,6 @@
       "notGenerated": "排行尚未產生（每日 03:47 重算）",
       "backendOutdated": "後端尚未更新到有排行 API 的版本（404），請稍後重試",
       "upgrading": "排行正在改用「各人最近 {{games}} 場」的角色理論勝率，下次每日更新資料（03:47）後就會顯示",
-      "loadFailed": "排行載入失敗",
-      "retry": "重試",
       "asOf": "統計至 {{date}}",
       "datesNote": "{{parsed}} 局有日期、{{unparsed}} 局無日期",
       "principle": "誰上榜看近期（近 {{days}} 天內有出賽），數字一律看各人自己的最近 N 場，不用短期的日期區間，所以不會因為幾場運氣好就上榜。",
@@ -1120,7 +1124,6 @@
           "badge": "{{count}} 次",
           "summary": "這位玩家在兩紅之後當過藍方隊長的有 {{games}} 局（範圍內兩紅的局共 {{twoRed}} 局，其中 {{skipped}} 局紀錄不全，不算）。",
           "loading": "計算兩紅之後的派隊…",
-          "error": "算不出來：{{message}}",
           "roundCaption": "第 {{round}} 局",
           "colSlot": "提議",
           "colN": "次數",
@@ -1504,7 +1507,6 @@
       "radarTab": "Elo／理論走勢",
       "boardTitle": "Elo 排行",
       "loading": "載入 Elo…",
-      "loadFailed": "Elo 載入失敗。",
       "notGenerated": "Elo 尚未產生，下次每日更新後提供。",
       "notRated": "這位玩家還沒有計入 Elo 的局（只算 10 個座位都有寫名字的局）。",
       "notFiltered": "Elo 依對局先後計算，不隨篩選變動：這裡是全部對局的結果。",
@@ -1542,7 +1544,6 @@
     "theoryTrend": {
       "title": "理論勝率走勢",
       "loading": "載入理論勝率走勢…",
-      "loadFailed": "理論勝率走勢載入失敗。",
       "notGenerated": "理論勝率走勢尚未產生，下次每日更新後提供。",
       "notFound": "這位玩家還沒有計入的局。",
       "noPoints": "還沒有有日期的局，畫不出走勢。",
@@ -1609,7 +1610,6 @@
       "tab": "決定性票／關鍵外白內黑",
       "title": "決定性票／關鍵外白內黑",
       "loading": "計算決定性票…",
-      "error": "算不出來：{{message}}",
       "scopeLabel": "範圍",
       "scope": {
         "twoRed": "兩紅之後",

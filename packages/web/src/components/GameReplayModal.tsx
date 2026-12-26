@@ -1,9 +1,9 @@
 import { useTranslation } from 'react-i18next';
-import { Loader } from 'lucide-react';
 import type { GameEvent, RecentGame } from '../services/api';
 import { CampDisc } from './CampDisc';
 import { RecordSheet } from './records/RecordSheet';
 import { replayRecordGame } from '../utils/recordAdapters';
+import { LoadingHint } from './LoadState';
 
 /**
  * 近期對局的牌譜視窗（個人戰績頁、個人檔案頁共用；原本兩頁各複製一份）。
@@ -129,7 +129,7 @@ export default function GameReplayModal({ replay, loading, onClose, roleNames }:
           <h3 className="font-bold text-white">{t('profile:replay.title')} <span className="font-mono text-yellow-400 text-sm">{replay?.roomId}</span></h3>
           <button onClick={() => onClose()} className="text-gray-400 hover:text-white">✕</button>
         </div>
-        {loading && <div className="flex justify-center py-8"><Loader size={24} className="animate-spin text-blue-400" /></div>}
+        {loading && <LoadingHint className="flex items-center justify-center gap-2 py-8 text-sm text-gray-400" iconSize={24} iconClassName="text-blue-400" />}
         {replay && replay.events.length === 0 && (
           <div className="space-y-3">
             {replay.game ? (

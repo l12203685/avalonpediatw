@@ -1,14 +1,14 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Loader, AlertCircle } from 'lucide-react';
 import { useGameStore } from '../../store/gameStore';
-import { useStatsFiltered } from '../../stats/statsFilter';
+import { retryStats, useStatsFiltered } from '../../stats/statsFilter';
 import { useAnalysisPlayerRows, type PlayerWithSeatStats } from './seatRoleBlocks';
 import { InfoTip, RATE_DIGITS, StatTable, formatInt, type StatColumn } from './ui';
 import { BenchmarkToggle, benchmarkName, benchmarkPlayerRow, useBenchmarkGroups, useBenchmarkPinned } from './BenchmarkRows';
 import { BoardCards, BoardLead, type BoardCardRow } from './BoardCards';
 import { boardGlance, pctText, shownPct } from './core/glance';
 import { useMediaQuery, WIDE_BOARD_QUERY } from '../../hooks/useMediaQuery';
+import { LoadError, LoadingHint } from '../LoadState';
 
 /**
  * 勝率表 (2026-10-26，玩家回饋：「我想要看近期的玩家勝率就好，篩掉最近沒出現的，例如這颱風天我就想要看這四天」)。
@@ -54,16 +54,12 @@ export default function PeriodWinRates(): JSX.Element {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-10 text-gray-400 gap-3">
-        <Loader size={20} className="animate-spin" /> {t(`${k}.loading`)}
-      </div>
+      <LoadingHint label={t(`${k}.loading`)} className="flex items-center justify-center py-10 text-gray-400 gap-3" />
     );
   }
   if (error || !players) {
     return (
-      <div className="flex items-center justify-center py-10 text-red-400 gap-3">
-        <AlertCircle size={20} /> {error ?? t('analytics.deep.loadFailed')}
-      </div>
+      <LoadError message={error} onRetry={retryStats} className="py-10" />
     );
   }
 

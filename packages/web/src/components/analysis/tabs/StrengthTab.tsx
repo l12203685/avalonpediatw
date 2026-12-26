@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { AlertCircle, Loader } from 'lucide-react';
 import type { StrengthGrouping } from '@avalon/shared/stats';
 import StrengthTrend from '../strength/StrengthTrend';
 import StrengthOutcome from '../strength/StrengthOutcome';
@@ -8,6 +7,8 @@ import StrengthCompare, { buildGrouping, type GroupingKind } from '../strength/S
 import { useStrengthReport } from '../strength/useStrengthReport';
 import { useDiscoveryNav } from '../discovery/discoveryNav';
 import { SectionTabs, useSectionTab } from '../ui';
+import { LoadError, LoadingHint } from '../../LoadState';
+import { retryStats } from '../../../stats/statsFilter';
 
 type StrengthView = 'trend' | 'outcome' | 'tiers' | 'compare';
 
@@ -55,13 +56,11 @@ export default function StrengthTab(): JSX.Element {
   const clearCustom = <T,>(f: (v: T) => void) => (v: T): void => { setCustom(null); f(v); };
   const body = (v: StrengthView): JSX.Element => {
     if (state.status === 'loading') {
-      return <div className="flex items-center justify-center gap-3 py-12 text-gray-400"><Loader size={20} className="animate-spin" />載入陣容強度…</div>;
+      return <LoadingHint label="載入陣容強度…" className="flex items-center justify-center gap-3 py-12 text-gray-400" />;
     }
     if (state.status === 'error') {
       return (
-        <div className="flex items-center justify-center gap-3 py-12 text-red-400">
-          <AlertCircle size={20} />陣容強度暫時算不出來（每局資料集還沒載入或版本不符），請稍後重新整理。
-        </div>
+        <LoadError message={state.message} onRetry={retryStats} className="py-12" />
       );
     }
     const { report } = state;

@@ -3,6 +3,7 @@ import type { FilterMeta } from '@avalon/shared/stats';
 import { filteredStats, loadFilterVocab } from '../../../stats/statsEngine';
 import type { FilterVocab } from '../../../stats/statsCompute';
 import { useStatsFilter } from '../../../stats/statsFilter';
+import { loadErrorText } from '../../../utils/loadError';
 
 export type FilterStatus =
   | { state: 'idle' }
@@ -27,7 +28,7 @@ export function useFilterResult(): { status: FilterStatus; retry: () => void } {
     const finish = (status: FilterStatus): void => { if (!cancelled) setDone({ key, attempt, status }); };
     filteredStats(filter, key)
       .then((r) => finish({ state: 'ready', meta: r.meta }))
-      .catch((e: unknown) => finish({ state: 'error', message: e instanceof Error ? e.message : String(e) }));
+      .catch((e: unknown) => finish({ state: 'error', message: loadErrorText(e) }));
     return (): void => { cancelled = true; };
   }, [filter, key, attempt]);
   const retry = useCallback(() => bump(), [bump]);

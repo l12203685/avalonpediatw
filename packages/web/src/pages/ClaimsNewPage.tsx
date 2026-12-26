@@ -11,6 +11,8 @@ import {
 } from '../services/api';
 import { getStoredToken } from '../services/socket';
 import HelpLink from '../components/HelpLink';
+import { LoadingHint, LoadError } from '../components/LoadState';
+import { actionErrorText, loadErrorText } from '../utils/loadError';
 
 const ROLE_LABELS: Record<string, string> = {
   merlin: '梅林',
@@ -88,6 +90,8 @@ export default function ClaimsNewPage(): JSX.Element {
 
   const [autoRecords, setAutoRecords] = useState<ClaimableRecord[]>([]);
   const [autoLoading, setAutoLoading] = useState(true);
+  const [autoError, setAutoError] = useState<string | null>(null);
+  const [autoReload, setAutoReload] = useState(0);
 
   const [manualQuery, setManualQuery] = useState('');
   const [manualRecords, setManualRecords] = useState<ClaimableRecord[]>([]);
@@ -101,6 +105,8 @@ export default function ClaimsNewPage(): JSX.Element {
 
   const [myClaims, setMyClaims] = useState<ClaimRequestApi[]>([]);
   const [myClaimsLoading, setMyClaimsLoading] = useState(true);
+  const [myClaimsError, setMyClaimsError] = useState<string | null>(null);
+  const [myClaimsReload, setMyClaimsReload] = useState(0);
 
   const token = getStoredToken();
 
@@ -114,27 +120,35 @@ export default function ClaimsNewPage(): JSX.Element {
   }, [autoRecords, manualRecords]);
 
   useEffect(() => {
-    if (!token) {
-      setAutoLoading(false);
-      setMyClaimsLoading(false);
-      return;
-    }
+    if (!token) { setAutoLoading(false); return undefined; }
+    let cancelled = false;
+    setAutoLoading(true);
+    setAutoError(null);
     fetchAutoMatchCandidates(token)
-      .then(records => setAutoRecords(records))
-      .catch(() => setAutoRecords([]))
-      .finally(() => setAutoLoading(false));
+      .then(records => { if (!cancelled) setAutoRecords(records); })
+      .catch((err: unknown) => { if (!cancelled) setAutoError(loadErrorText(err)); })
+      .finally(() => { if (!cancelled) setAutoLoading(false); });
+    return (): void => { cancelled = true; };
+  }, [token, autoReload]);
 
+  useEffect(() => {
+    if (!token) { setMyClaimsLoading(false); return undefined; }
+    let cancelled = false;
+    setMyClaimsLoading(true);
+    setMyClaimsError(null);
     fetchMyClaims(token)
-      .then(setMyClaims)
-      .catch(() => setMyClaims([]))
-      .finally(() => setMyClaimsLoading(false));
-  }, [token]);
+      .then(list => { if (!cancelled) setMyClaims(list); })
+      .catch((err: unknown) => { if (!cancelled) setMyClaimsError(loadErrorText(err)); })
+      .finally(() => { if (!cancelled) setMyClaimsLoading(false); });
+    return (): void => { cancelled = true; };
+  }, [token, myClaimsReload]);
 
   const refreshMyClaims = async (): Promise<void> => {
     if (!token) return;
     try {
       const data = await fetchMyClaims(token);
       setMyClaims(data);
+      setMyClaimsError(null);
     } catch {
       // ignore
     }
@@ -157,7 +171,7 @@ export default function ClaimsNewPage(): JSX.Element {
         addToast('找不到匹配的戰績', 'info');
       }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : '搜尋失敗';
+      const msg = actionErrorText(err, '搜尋失敗');
       addToast(msg, 'error');
     } finally {
       setManualLoading(false);
@@ -215,7 +229,7 @@ export default function ClaimsNewPage(): JSX.Element {
       setEvidenceNote('');
       await refreshMyClaims();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : '送出失敗';
+      const msg = actionErrorText(err, '送出失敗');
       addToast(msg, 'error');
     } finally {
       setSubmitting(false);
@@ -249,7 +263,9 @@ export default function ClaimsNewPage(): JSX.Element {
             <Clock size={16} /> 我的申請狀態
           </h2>
           {myClaimsLoading ? (
-            <div className="flex justify-center py-4"><Loader size={20} className="animate-spin text-blue-400" /></div>
+            <LoadingHint className="flex items-center justify-center gap-2 py-4 text-sm text-gray-400" iconClassName="text-blue-400" />
+          ) : myClaimsError ? (
+            <LoadError message={myClaimsError} onRetry={() => setMyClaimsReload(n => n + 1)} className="py-2" />
           ) : myClaims.length === 0 ? (
             <p className="text-sm text-gray-500 text-center py-2">尚無申請記錄</p>
           ) : (
@@ -300,7 +316,9 @@ export default function ClaimsNewPage(): JSX.Element {
             )}
           </div>
           {autoLoading ? (
-            <div className="flex justify-center py-8"><Loader size={24} className="animate-spin text-blue-400" /></div>
+            <LoadingHint className="flex items-center justify-center gap-2 py-8 text-sm text-gray-400" iconSize={24} iconClassName="text-blue-400" />
+          ) : autoError ? (
+            <LoadError message={autoError} onRetry={() => setAutoReload(n => n + 1)} className="py-6" />
           ) : autoRecords.length === 0 ? (
             <p className="text-sm text-gray-500 text-center py-6">
               系統未找到像是你的舊戰績 — 你可以用下方手動搜尋。

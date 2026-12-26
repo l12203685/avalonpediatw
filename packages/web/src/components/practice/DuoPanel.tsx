@@ -14,6 +14,7 @@ import { DEFAULT_KNIGHT_ID, knightOptionLabel, useKnights } from '../../services
 import { getSocket } from '../../services/socket';
 import HelpLink from '../HelpLink';
 import { createDuo, duoInviteLink, joinDuo, leaveDuo, pickDuoKnight, recordLine, startDuo, type DuoStateView } from '../../services/duo';
+import { actionErrorText } from '../../utils/loadError';
 
 interface Props {
   connected: boolean;
@@ -48,7 +49,7 @@ export default function DuoPanel({ connected, status, isGuest }: Props): JSX.Ele
     try {
       await fn();
     } catch (err) {
-      addToast(err instanceof Error ? err.message : String(err), 'error');
+      addToast(actionErrorText(err), 'error');
     } finally {
       setBusy(null);
     }

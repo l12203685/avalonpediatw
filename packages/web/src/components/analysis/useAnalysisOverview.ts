@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   fetchAnalysisOverview,
-  getErrorMessage,
   type AnalysisOverview,
   type AssassinationStageSummary,
   type FinalOutcomeSummary,
@@ -9,6 +8,7 @@ import {
 } from '../../services/api';
 import { filterScopedLoader } from '../../stats/filterScopedLoader';
 import { useStatsFilter } from '../../stats/statsFilter';
+import { loadErrorText } from '../../utils/loadError';
 
 /**
  * 深度分析各分頁共用的 /api/analysis/overview 資料 — module 級快取，整個
@@ -29,7 +29,8 @@ export interface AnalysisOverviewState {
 }
 
 export function useAnalysisOverview(): AnalysisOverviewState {
-  const filterKey = useStatsFilter(s => s.key);
+  // 帶上「重試」次數：別的分頁按了重試，掛在分頁外面的分析副標也跟著重讀 (已有資料時直接用快取)
+  const filterKey = useStatsFilter(s => `${s.key}|${s.nonce}`);
   const [overview, setOverview] = useState<AnalysisOverview | null>(overviewLoader.peek);
   const [loading, setLoading] = useState<boolean>(() => overviewLoader.peek() === null);
   const [error, setError] = useState<string | null>(null);
@@ -39,6 +40,7 @@ export function useAnalysisOverview(): AnalysisOverviewState {
   if (seenKey !== filterKey) {
     setSeenKey(filterKey);
     const cached = overviewLoader.peek();
+    setError(null);
     if (cached) setOverview(cached);
     else setLoading(true);
   }
@@ -52,7 +54,7 @@ export function useAnalysisOverview(): AnalysisOverviewState {
         setError(null);
       })
       .catch(e => {
-        if (!cancelled) setError(getErrorMessage(e));
+        if (!cancelled) setError(loadErrorText(e));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);

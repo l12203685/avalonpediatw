@@ -35,6 +35,7 @@ import {
 import { getStoredToken } from '../services/socket';
 import { useLoginProviders } from '../hooks/useLoginProviders';
 import StatsNoLoginNote from './StatsNoLoginNote';
+import { actionErrorText } from '../utils/loadError';
 
 export type AuthGateTarget = 'stats' | 'settings' | 'chat' | 'createRoom' | 'joinRoom' | 'reports';
 
@@ -76,7 +77,7 @@ export default function AuthGateModal({ isOpen, onClose, gateTarget }: AuthGateM
       }
       addToast(t('settings.upgradeFailed', { defaultValue: '綁定失敗，請稍後再試' }), 'error');
     } catch (err) {
-      const msg = err instanceof Error ? err.message : t('settings.upgradeFailed', { defaultValue: '綁定失敗' });
+      const msg = actionErrorText(err, t('settings.upgradeFailed', { defaultValue: '綁定失敗' }));
       addToast(msg, 'error');
     } finally {
       setBusy(null);
@@ -127,7 +128,7 @@ export default function AuthGateModal({ isOpen, onClose, gateTarget }: AuthGateM
       localStorage.setItem('pendingGateTarget', gateTarget);
       window.location.reload();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : t('settings.upgradeFailed', { defaultValue: '綁定失敗，請稍後再試' });
+      const msg = actionErrorText(err, t('settings.upgradeFailed', { defaultValue: '綁定失敗，請稍後再試' }));
       addToast(msg, 'error');
     } finally {
       setBusy(null);

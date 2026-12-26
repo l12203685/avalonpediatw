@@ -1,13 +1,15 @@
 import { useState, useEffect } from 'react';
-import { Loader, AlertCircle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { fetchAnalysisChemistry, getErrorMessage, outcomeBlocks, theorySettings } from '../../services/api';
+import { fetchAnalysisChemistry, outcomeBlocks, theorySettings } from '../../services/api';
 import type { ChemistryData, ChemistryMatrix as ChemistryMatrixType } from '../../services/api';
 import { isThinPairCell } from '../../utils/analysisDisplay';
 import { useAnalysisOverview } from './useAnalysisOverview';
 import { pairOutcomeCounts } from './seatRoleBlocks';
 import { InfoTip, SectionTabs, Term, RATE_DIGITS, formatRate, useSectionTab, type MetricBlockKey, type SectionTabItem, type StatTermKey } from './ui';
 import NotFilteredNote from './filter/NotFilteredNote';
+import { LoadError, LoadingHint } from '../LoadState';
+import { loadErrorText } from '../../utils/loadError';
+import { retryStats } from '../../stats/statsFilter';
 
 type MatrixKey = 'coWin' | 'coLose' | 'winCorr' | 'coWinMinusLose' | 'outcomePair';
 
@@ -107,7 +109,7 @@ export default function ChemistryMatrixPanel(): JSX.Element {
         const chem = await fetchAnalysisChemistry();
         if (!cancelled) setData(chem);
       } catch (err) {
-        if (!cancelled) setError(getErrorMessage(err));
+        if (!cancelled) setError(loadErrorText(err));
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -117,17 +119,13 @@ export default function ChemistryMatrixPanel(): JSX.Element {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-12 text-gray-400 gap-3">
-        <Loader size={20} className="animate-spin" /> {t('analytics.deep.chemistry.loading')}
-      </div>
+      <LoadingHint label={t('analytics.deep.chemistry.loading')} className="flex items-center justify-center py-12 text-gray-400 gap-3" />
     );
   }
 
   if (error || !data) {
     return (
-      <div className="flex items-center justify-center py-12 text-red-400 gap-3">
-        <AlertCircle size={20} /> {error || t('analytics.deep.loadFailed')}
-      </div>
+      <LoadError message={error} onRetry={retryStats} className="py-12" />
     );
   }
 

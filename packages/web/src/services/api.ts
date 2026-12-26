@@ -300,7 +300,7 @@ export async function addFriendByShortCode(
   const body = await res.json().catch(() => ({} as { targetUserId?: string; error?: string }));
   if (!res.ok || !body || typeof (body as { targetUserId?: unknown }).targetUserId !== 'string') {
     const err = (body as { error?: string }).error || `API ${res.status}: add-by-code`;
-    throw new Error(err);
+    throw Object.assign(new Error(err), { status: res.status });
   }
   return { targetUserId: (body as { targetUserId: string }).targetUserId };
 }
@@ -370,13 +370,6 @@ export async function submitError(data: {
   } catch {
     // Swallow — error reporting must never throw
   }
-}
-
-// ── Error Utility ─────────────────────────────────────────────────────────────
-
-export function getErrorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  return String(error);
 }
 
 // ── Analysis API (Google Sheets data) ────────────────────────────────────────

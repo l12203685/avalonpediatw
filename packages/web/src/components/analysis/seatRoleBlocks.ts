@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
   fetchAnalysisPlayers,
-  getErrorMessage,
   outcomeBlocks,
   roleFaction,
   type AnalysisOverview,
@@ -13,6 +12,7 @@ import {
 } from '../../services/api';
 import type { MetricBlockKey, MetricBlockValues } from './ui';
 import { filterScopedLoader } from '../../stats/filterScopedLoader';
+import { loadErrorText } from '../../utils/loadError';
 
 /**
  * 「位置」「角色與默契」兩個分頁的資料整理 (2026-10-14 Edward：「角色勝率那邊應該分三塊」+「用條件機率」)。
@@ -227,7 +227,7 @@ export function useAnalysisPlayerRows(): PlayersState {
     let cancelled = false;
     playersLoader.load()
       .then(players => { if (!cancelled) setState({ players, loading: false, error: null }); })
-      .catch(err => { if (!cancelled) setState({ players: null, loading: false, error: getErrorMessage(err) }); });
+      .catch(err => { if (!cancelled) setState({ players: null, loading: false, error: loadErrorText(err) }); });
     return (): void => { cancelled = true; };
   }, []);
   return state;

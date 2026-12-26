@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { StrengthGrouping, StrengthReport } from '@avalon/shared/stats';
 import { strengthReport } from '../../../stats/statsEngine';
 import { useStatsFilter } from '../../../stats/statsFilter';
+import { loadErrorText } from '../../../utils/loadError';
 
 export type StrengthState =
   | { status: 'loading' }
@@ -24,7 +25,7 @@ export function useStrengthReport(grouping: StrengthGrouping): StrengthState {
       .then((report) => { if (!cancelled) setResult({ key: `${key}|${groupingKey}`, state: { status: 'ok', report } }); })
       .catch((err: unknown) => {
         if (!cancelled) {
-          setResult({ key: `${key}|${groupingKey}`, state: { status: 'error', message: err instanceof Error ? err.message : String(err) } });
+          setResult({ key: `${key}|${groupingKey}`, state: { status: 'error', message: loadErrorText(err) } });
         }
       });
     return (): void => { cancelled = true; };

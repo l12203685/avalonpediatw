@@ -1,5 +1,5 @@
 import SpotContext from '../components/records/SpotContext';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -32,6 +32,8 @@ import {
   type ReplayQuizRecentItem,
   type ReplayQuizStats,
 } from '../services/replayQuiz';
+import { LoadingHint, LoadError } from '../components/LoadState';
+import { actionErrorText, loadErrorText } from '../utils/loadError';
 
 const cardCls = 'space-y-3 rounded-xl border border-zinc-800 bg-zinc-900/80 p-3 sm:p-4';
 const inputCls =
@@ -100,8 +102,12 @@ export default function ReplayQuizPage(): JSX.Element {
     setFeedback(null);
   }, []);
 
+  // 連換篩選時，先送出的那一次比較晚回來不能蓋掉現在這一次
+  const requestRef = useRef(0);
   const loadQuiz = useCallback(
     async (filter: ReplayQuizAction | 'all') => {
+      requestRef.current += 1;
+      const request = requestRef.current;
       setLoading(true);
       setError(null);
       setForbidden(false);
@@ -120,6 +126,7 @@ export default function ReplayQuizPage(): JSX.Element {
           fetchNextReplayQuiz(token, { action: filter === 'all' ? undefined : filter }),
           fetchReplayQuizStats(token, { limit: 20 }),
         ]);
+        if (request !== requestRef.current) return;
         setPlayerId(nextRes.playerId);
         setPoolSize(nextRes.poolSize);
         setRemainingCount(nextRes.remainingCount);
@@ -127,19 +134,20 @@ export default function ReplayQuizPage(): JSX.Element {
         setStats(nextRes.stats);
         setRecent(statsRes.recent);
       } catch (err) {
+        if (request !== requestRef.current) return;
         if (err instanceof ApiError) {
           if (err.status === 401) {
             setAuthRequired(true);
           } else if (err.status === 403) {
             setForbidden(true);
           } else {
-            setError(err.message);
+            setError(loadErrorText(err));
           }
         } else {
-          setError(err instanceof Error ? err.message : '無法讀取重玩測驗');
+          setError(loadErrorText(err));
         }
       } finally {
-        setLoading(false);
+        if (request === requestRef.current) setLoading(false);
       }
     },
     [resetInputs],
@@ -213,7 +221,7 @@ export default function ReplayQuizPage(): JSX.Element {
       const updatedStats = await fetchReplayQuizStats(token, { limit: 20 });
       setRecent(updatedStats.recent);
     } catch (err) {
-      setSubmitError(err instanceof Error ? err.message : '送出作答失敗');
+      setSubmitError(actionErrorText(err, '送出作答失敗'));
     } finally {
       setSubmitting(false);
     }
@@ -297,10 +305,7 @@ export default function ReplayQuizPage(): JSX.Element {
 
       {/* 一般錯誤 */}
       {error && (
-        <section className="flex items-center gap-2 rounded-xl border border-rose-700/60 bg-rose-950/30 p-3 text-xs text-rose-200">
-          <AlertTriangle size={16} className="flex-shrink-0" />
-          <span>{error}</span>
-        </section>
+        <LoadError message={error} onRetry={() => void loadQuiz(actionFilter)} className="rounded-xl border border-zinc-800 bg-zinc-900/80 p-3 text-xs" align="start" />
       )}
 
       {/* 站長主內容 */}
@@ -370,10 +375,7 @@ export default function ReplayQuizPage(): JSX.Element {
 
           {/* 2. 載入中 */}
           {loading && (
-            <div className={`${cardCls} flex items-center gap-2 text-sm text-zinc-300`}>
-              <Loader2 size={16} className="animate-spin text-amber-300" />
-              正在從 30 天以前歷史對局抽取匿名局面…
-            </div>
+            <LoadingHint label="正在從 30 天以前歷史對局抽取匿名局面…" className={`${cardCls} flex items-center gap-2 text-sm text-zinc-300`} iconSize={16} iconClassName="text-amber-300" />
           )}
 
           {/* 3. 題庫已答完 */}

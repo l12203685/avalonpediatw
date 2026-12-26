@@ -3,6 +3,7 @@ import type { DiscoveryResult } from '@avalon/shared/stats';
 import { discoveryResult } from '../../../stats/statsEngine';
 import { useStatsFilter } from '../../../stats/statsFilter';
 import { useCohortCuts } from '../../../stats/cohortCuts';
+import { loadErrorText } from '../../../utils/loadError';
 
 export type DiscoveryState =
   | { status: 'loading' }
@@ -21,7 +22,7 @@ export function useDiscovery(): DiscoveryState {
     discoveryResult(filter, filterKey, cuts)
       .then((r) => { if (!cancelled) setResult({ key, state: { status: 'ok', result: r } }); })
       .catch((err: unknown) => {
-        if (!cancelled) setResult({ key, state: { status: 'error', message: err instanceof Error ? err.message : String(err) } });
+        if (!cancelled) setResult({ key, state: { status: 'error', message: loadErrorText(err) } });
       });
     return (): void => { cancelled = true; };
   }, [filter, filterKey, cuts, key]);

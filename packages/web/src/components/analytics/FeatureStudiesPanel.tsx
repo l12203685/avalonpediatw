@@ -1,11 +1,10 @@
 import { useIsEn } from '../../hooks/useIsEn';
-import { useState, useEffect, useCallback, Component, type ReactNode } from 'react';
+import { useState, useEffect, useCallback, type ReactNode } from 'react';
 import { motion } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
-import { Loader, AlertCircle, ChevronDown, ChevronUp, BookOpen, RefreshCw } from 'lucide-react';
+import { ChevronDown, ChevronUp, BookOpen } from 'lucide-react';
 import {
   fetchFeatureStudies,
-  getErrorMessage,
   isAnalysisNotGenerated,
   type FeatureStudiesData,
   type FeatureStudyEntry,
@@ -20,6 +19,10 @@ import { useRoleLabel } from '../analysis/roleLabels';
 import { displaySeatKey } from '../../utils/seatDisplay';
 import { studyHash } from '../../utils/statsLinks';
 import { openStudy } from './studyLink';
+import { LoadingHint, LoadError } from '../LoadState';
+import { loadErrorText } from '../../utils/loadError';
+import ErrorBoundary from '../ErrorBoundary';
+import { retryStats } from '../../stats/statsFilter';
 
 /**
  * 特徵研究 (loops 136/139/141/142/143)
@@ -100,7 +103,7 @@ export function useFeatureStudies(): FeatureStudiesState {
       .catch(e => {
         if (cancelled) return;
         if (isAnalysisNotGenerated(e)) setNotGenerated(true);
-        setError(getErrorMessage(e));
+        setError(loadErrorText(e));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -120,35 +123,6 @@ export function useFeatureStudies(): FeatureStudiesState {
   return { data, loading, error, notGenerated, reload };
 }
 
-// ─── Error boundary ──────────────────────────────────────────────────────────
-
-interface StudyErrorBoundaryProps {
-  fallback: ReactNode;
-  children: ReactNode;
-}
-
-interface StudyErrorBoundaryState {
-  hasError: boolean;
-}
-
-export class StudyErrorBoundary extends Component<StudyErrorBoundaryProps, StudyErrorBoundaryState> {
-  constructor(props: StudyErrorBoundaryProps) {
-    super(props);
-    this.state = { hasError: false };
-  }
-  static getDerivedStateFromError(): StudyErrorBoundaryState {
-    return { hasError: true };
-  }
-  componentDidCatch(error: unknown): void {
-    // eslint-disable-next-line no-console
-    console.error('[FeatureStudies] render error', error);
-  }
-  render(): ReactNode {
-    if (this.state.hasError) return this.props.fallback;
-    return this.props.children;
-  }
-}
-
 // ─── Shared bits ─────────────────────────────────────────────────────────────
 
 export function LoadFailed({ error, notGenerated, onRetry, compact }: {
@@ -159,17 +133,11 @@ export function LoadFailed({ error, notGenerated, onRetry, compact }: {
 }): JSX.Element {
   const { t } = useTranslation('common');
   return (
-    <div className={`flex flex-col items-center justify-center gap-2 text-amber-300 ${compact ? 'py-4' : 'py-16 gap-3'}`}>
-      <AlertCircle size={compact ? 18 : 28} />
-      <p className="text-sm">{notGenerated ? t('analytics.featureStudies.loadFailed') : t('analytics.featureStudies.loadError')}</p>
-      {error && !notGenerated && <p className="text-xs text-gray-500 max-w-md text-center">{error}</p>}
-      <button
-        onClick={onRetry}
-        className="mt-1 inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-semibold border border-zinc-700"
-      >
-        <RefreshCw size={12} /> {t('analytics.featureStudies.retry')}
-      </button>
-    </div>
+    <LoadError
+      message={notGenerated ? t('analytics.featureStudies.loadFailed') : error}
+      onRetry={onRetry}
+      className={compact ? 'py-4' : 'py-16'}
+    />
   );
 }
 
@@ -246,10 +214,7 @@ export default function FeatureStudiesPanel(): JSX.Element {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-20 text-gray-400 gap-3">
-        <Loader size={20} className="animate-spin" />
-        {t('analytics.featureStudies.loading')}
-      </div>
+      <LoadingHint label={t('analytics.featureStudies.loading')} className="flex items-center justify-center py-20 text-gray-400 gap-3" />
     );
   }
 
@@ -281,17 +246,15 @@ export function FeatureStudyCard({ loopId, defaultOpen = true }: {
   defaultOpen?: boolean;
 }): JSX.Element {
   const { t } = useTranslation('common');
-  const { data, loading, error, notGenerated, reload } = useFeatureStudies();
+  const { data, loading, error, notGenerated } = useFeatureStudies();
 
   if (loading) {
     return (
-      <div className="flex items-center gap-2 py-3 text-xs text-gray-500">
-        <Loader size={14} className="animate-spin" /> {t('analytics.featureStudies.loading')}
-      </div>
+      <LoadingHint label={t('analytics.featureStudies.loading')} className="flex items-center gap-2 py-3 text-xs text-gray-500" iconSize={14} />
     );
   }
   if (error || !data) {
-    return <LoadFailed error={error} notGenerated={notGenerated} onRetry={reload} compact />;
+    return <LoadFailed error={error} notGenerated={notGenerated} onRetry={retryStats} compact />;
   }
   const feature = data.features.find(f => f.loopId === loopId);
   if (!feature) {
@@ -365,7 +328,7 @@ function FeatureCard({
       {/* Body (visible when open) */}
       {open && (
         <div className="border-t border-gray-700 px-4 py-3 space-y-2.5">
-          <StudyErrorBoundary
+          <ErrorBoundary
             fallback={(
               <div className="text-xs text-amber-300 bg-amber-900/20 border border-amber-800/40 rounded-lg p-3">
                 {t('analytics.featureStudies.chartError')}
@@ -373,7 +336,7 @@ function FeatureCard({
             )}
           >
             <FeatureVisual feature={feature} />
-          </StudyErrorBoundary>
+          </ErrorBoundary>
 
           <p className="text-xs text-zinc-300 leading-relaxed">{takeaway}</p>
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] text-zinc-500">

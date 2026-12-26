@@ -76,6 +76,7 @@ import { useDuoStore } from '../store/duoStore';
 import { abandonDuo, isDuoRoomId, startDuo, takeoverDuo } from '../services/duo';
 import { PRACTICE_NS } from '../i18n/practice';
 import { useMediaQuery, WIDE_BOARD_QUERY } from '../hooks/useMediaQuery';
+import { actionErrorText } from '../utils/loadError';
 
 // Friendly label for the room-level thinking-time multiplier.
 function timerLabel(multiplier: number | null | undefined): string {
@@ -1088,7 +1089,7 @@ export default function RoomPage(): JSX.Element {
             <button
               type="button"
               data-testid="duo-takeover"
-              onClick={() => { takeoverDuo(room.id).catch((err: unknown) => addToast(err instanceof Error ? err.message : String(err), 'error')); }}
+              onClick={() => { takeoverDuo(room.id).catch((err: unknown) => addToast(actionErrorText(err), 'error')); }}
               className="rounded border border-amber-500 bg-amber-600/80 px-2 py-0.5 font-bold text-black hover:bg-amber-500"
             >
               讓 AI騎士_百科 代打他的座位
@@ -1098,7 +1099,7 @@ export default function RoomPage(): JSX.Element {
               data-testid="duo-abandon"
               onClick={() => {
                 if (!window.confirm('結束這一局？（沒有結果，不算進對戰紀錄）')) return;
-                abandonDuo(room.id).catch((err: unknown) => addToast(err instanceof Error ? err.message : String(err), 'error'));
+                abandonDuo(room.id).catch((err: unknown) => addToast(actionErrorText(err), 'error'));
               }}
               className="rounded border border-zinc-500 bg-zinc-800 px-2 py-0.5 font-semibold text-zinc-100 hover:bg-zinc-700"
             >
@@ -1326,7 +1327,7 @@ export default function RoomPage(): JSX.Element {
           duoState?.you === 'host' && duoState.roomId === room.id ? (
             <button
               type="button"
-              onClick={() => { startDuo(duoState.code).catch((err: unknown) => addToast(err instanceof Error ? err.message : String(err), 'error')); }}
+              onClick={() => { startDuo(duoState.code).catch((err: unknown) => addToast(actionErrorText(err), 'error')); }}
               data-testid="duo-again"
               className="inline-flex items-center gap-1 rounded-lg border border-violet-400 bg-violet-600/80 px-2.5 py-1 font-bold text-white hover:bg-violet-500"
             >

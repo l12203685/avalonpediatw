@@ -1,6 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Loader } from 'lucide-react';
 import {
   DECISIVE_ABNORMAL, DECISIVE_GROUPS, DECISIVE_RANK_SCOPES, DECISIVE_ROLES, PLAYER_TIERS,
   decisiveCohortGrid, decisiveGridOf, sumDecisive,
@@ -15,6 +14,7 @@ import OffTeamCohortPanel from './OffTeamCohortPanel';
 import AbnormalCohortView from './AbnormalCohortView';
 import { COHORT_MIN_N, K, cohortPct, playerTierKey } from './cohortFormat';
 import { useDecisiveCohort } from './useCohortData';
+import { LoadingHint } from '../../LoadState';
 
 /**
  * 數據排行「關鍵外白／內黑」的分組（Edward 2026-11-11：個人的關鍵票太少，改看 PR 分組／S × PR 九宮格），放在個人排行上面：
@@ -204,16 +204,14 @@ function Body({ data, scope, onScope, view, viewTabs }: { data: DecisiveCohortDa
   );
 }
 
-/** 八格對率／場外藍票（決定性票與全部投票）：跟著排行的範圍。算不出來時不顯示（不擋排行）。 */
+/** 八格對率／場外藍票（決定性票與全部投票）：跟著排行的範圍。算不出來時不顯示（不擋排行；下面的排行自己會顯示讀取失敗與「重試」）。 */
 function DecisiveCohortSection({ scope, onScope, view, viewTabs }: ScopeProps & ViewProps): JSX.Element | null {
   const { t } = useTranslation('common');
   const state = useDecisiveCohort(scope);
   if (state.status === 'error') return null;
   if (state.status === 'loading') {
     return (
-      <div className="flex items-center gap-2 py-3 text-xs text-gray-400">
-        <Loader size={14} className="animate-spin" /> {t(`${K}.loading`)}
-      </div>
+      <LoadingHint label={t(`${K}.loading`)} className="flex items-center gap-2 py-3 text-xs text-gray-400" iconSize={14} />
     );
   }
   return <Body data={state.data} scope={scope} onScope={onScope} view={view} viewTabs={viewTabs} />;

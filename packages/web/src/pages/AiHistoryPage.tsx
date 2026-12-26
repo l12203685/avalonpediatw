@@ -7,6 +7,8 @@ import {
   ROLE_LABEL, chartGeometry, deltaTrend, filterMilestones, formatDelta, humanReferenceRows, roleSummary,
   type AiDelta, type AiHistoryData, type AiMilestone, type AiSeriesPoint, type HumanRefRow, type RoleFilter,
 } from '../utils/aiHistory';
+import { loadErrorText } from '../utils/loadError';
+import { LoadError, LoadingHint } from '../components/LoadState';
 
 /**
  * 百科AI 優化歷程（#ai-history；站長 2026-11-20：「百科網站上可以彙整公布一下目前優化的進程歷史嗎 主要的改動 精簡 一目了然就好
@@ -19,23 +21,24 @@ import {
 
 const DATA = historyJson as unknown as AiHistoryData;
 
-type HumanState = { status: 'loading' } | { status: 'error'; message: string } | { status: 'ok'; rows: HumanRefRow[] };
+type HumanState = { status: 'loading' } | { status: 'error'; message: string; retry: () => void } | { status: 'ok'; rows: HumanRefRow[] };
 
 /** 數據分析「陣容強度」的報告（全部局、不套篩選；和數據分析頁共用統計 Worker 與快取）→ 真人對照列。 */
 function useHumanRefs(): HumanState {
   const sHi = useCohortCuts((st) => st.cuts.sHi);
   const [points, setPoints] = useState<Parameters<typeof humanReferenceRows>[0] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [reload, setReload] = useState(0);
   useEffect(() => {
     let cancelled = false;
     strengthReport(null, '', { kind: 'tier' })
       .then((report) => { if (!cancelled) setPoints(report.points); })
-      .catch((err: unknown) => { if (!cancelled) setError(err instanceof Error ? err.message : String(err)); });
+      .catch((err: unknown) => { if (!cancelled) setError(loadErrorText(err)); });
     return (): void => { cancelled = true; };
-  }, []);
+  }, [reload]);
   return useMemo<HumanState>(() => {
     if (points) return { status: 'ok', rows: humanReferenceRows(points, sHi) };
-    if (error) return { status: 'error', message: error };
+    if (error) return { status: 'error', message: error, retry: () => { setError(null); setReload((n) => n + 1); } };
     return { status: 'loading' };
   }, [points, error, sHi]);
 }
@@ -126,7 +129,9 @@ function Headline({ human }: { human: HumanState }): JSX.Element {
               </tr>
             ))}
             {human.status !== 'ok' && (
-              <tr><td colSpan={6} className="px-3 py-2 text-zinc-500">{human.status === 'loading' ? '讀取數據分析的真人局…（伺服器剛喚醒時要等 30–60 秒）' : `真人局讀不到：${human.message}`}</td></tr>
+              <tr><td colSpan={6} className="px-3 py-2 text-zinc-500">{human.status === 'loading'
+                ? <LoadingHint label="讀取數據分析的真人局…" className="flex items-center gap-2" iconSize={13} />
+                : <LoadError message={human.message} onRetry={human.retry} className="text-xs" align="start" />}</td></tr>
             )}
           </tbody>
         </table>

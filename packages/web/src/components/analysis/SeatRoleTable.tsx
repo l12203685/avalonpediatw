@@ -1,5 +1,4 @@
 import { addCounts } from '../../utils/analysisDisplay';
-import { Loader } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { outcomeBlocks, roleFaction, theorySettings, type OutcomeCounts } from '../../services/api';
 import { useAnalysisOverview } from './useAnalysisOverview';
@@ -7,6 +6,8 @@ import { ROLE_ORDER, seatDisplay, seatFactionCounts } from './seatRoleBlocks';
 import {
   SectionTabs, StatTable, formatRate, type MetricBlockKey, type SectionTabItem, type StatColumn,
 } from './ui';
+import { LoadingHint, LoadError } from '../LoadState';
+import { retryStats } from '../../stats/statsFilter';
 
 /**
  * 位置 × 角色 (2026-10-14 Edward：「角色勝率分三塊」「用條件機率」「能用表格就不用圖」)。
@@ -32,14 +33,13 @@ export default function SeatRoleTable(): JSX.Element {
 
   if (loading) {
     return (
-      <div className="flex items-center gap-2 py-6 text-xs text-gray-500">
-        <Loader size={14} className="animate-spin" /> {t('analytics.deep.loading')}
-      </div>
+      <LoadingHint className="flex items-center gap-2 py-6 text-xs text-gray-500" iconSize={14} />
     );
   }
   const seats = seatFactionCounts(overview);
   if (!seats) {
-    return <p className="py-6 text-center text-xs text-zinc-500">{error ?? t('analytics.r6.tabsb.pendingUpdate')}</p>;
+    if (error) return <LoadError message={error} onRetry={retryStats} className="py-6 text-xs" />;
+    return <p className="py-6 text-center text-xs text-zinc-500">{t('analytics.r6.tabsb.pendingUpdate')}</p>;
   }
   const minCell = theorySettings(overview?.theoryConfig).theoryMinCellGames;
 

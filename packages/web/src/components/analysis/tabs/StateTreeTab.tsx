@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
-import { AlertCircle, Loader } from 'lucide-react';
-import { useStatsFilter } from '../../../stats/statsFilter';
+import { retryStats, useStatsFilter } from '../../../stats/statsFilter';
 import { useMediaQuery } from '../overview/useMediaQuery';
 import { SectionTabs } from '../ui';
 import NodeDetail, { pct } from '../stateTree/NodeDetail';
@@ -16,6 +15,7 @@ import { useStateTreeGames } from '../stateTree/useStateTreeGames';
 import { branchOfNode } from '../stateTree/recordBranch';
 import { RECORDS_FILTER_KEY, parseRecordsFilter } from '../../../utils/records';
 import { useGameStore } from '../../../store/gameStore';
+import { LoadError, LoadingHint } from '../../LoadState';
 
 const MODES: { id: LakeMode; label: string }[] = [
   { id: 'claim', label: '湖的宣告' },
@@ -82,13 +82,11 @@ export default function StateTreeTab(): JSX.Element {
   }, [root, expandedFor, treeKey, mode]);
 
   if (state.status === 'loading') {
-    return <div className="flex items-center justify-center gap-3 py-12 text-gray-400"><Loader size={20} className="animate-spin" />整理局勢樹…</div>;
+    return <LoadingHint label="整理局勢樹…" className="flex items-center justify-center gap-3 py-12 text-gray-400" />;
   }
   if (state.status === 'error' || !root || !findings) {
     return (
-      <div className="flex items-center justify-center gap-3 py-12 text-red-400">
-        <AlertCircle size={20} />局勢樹暫時算不出來（每局資料集還沒載入或版本不符），請稍後重新整理。
-      </div>
+      <LoadError message={state.status === 'error' ? state.message : null} onRetry={retryStats} className="py-12" />
     );
   }
 

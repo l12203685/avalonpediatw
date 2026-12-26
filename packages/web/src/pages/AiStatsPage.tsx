@@ -1,13 +1,14 @@
 import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { ArrowLeft, Bot, TrendingUp, Clock, Zap, RefreshCw, AlertCircle, Loader } from 'lucide-react';
+import { ArrowLeft, Bot, TrendingUp, Clock, Zap, RefreshCw } from 'lucide-react';
 import { useGameStore } from '../store/gameStore';
 import { MOCK_AI_STATS, ROLE_DISPLAY } from '../data/mockData';
 import {
   fetchAnalyticsOverview,
-  getErrorMessage,
   AiStatsDataApi,
 } from '../services/api';
+import { LoadingHint, LoadError } from '../components/LoadState';
+import { loadErrorText } from '../utils/loadError';
 
 // ─── Simple Bar ───────────────────────────────────────────────────────────────
 
@@ -77,6 +78,7 @@ export default function AiStatsPage(): JSX.Element {
   const [stats, setStats] = useState<AiStatsDataApi>(MOCK_AI_STATS);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [reload, setReload] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -88,7 +90,7 @@ export default function AiStatsPage(): JSX.Element {
         if (!cancelled) setStats(data);
       })
       .catch((err: unknown) => {
-        if (!cancelled) setError(getErrorMessage(err));
+        if (!cancelled) setError(loadErrorText(err));
         // Keep mock data already in state
       })
       .finally(() => {
@@ -98,7 +100,7 @@ export default function AiStatsPage(): JSX.Element {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [reload]);
 
   const nextRunIn = Math.max(0, Math.floor((stats.nextRunAt - Date.now()) / 60000));
 
@@ -132,10 +134,7 @@ export default function AiStatsPage(): JSX.Element {
 
           {/* Loading indicator in hero */}
           {loading ? (
-            <div className="inline-flex items-center gap-2 text-gray-400 text-sm">
-              <Loader size={16} className="animate-spin" />
-              載入統計資料...
-            </div>
+            <LoadingHint label="載入統計資料..." className="inline-flex items-center gap-2 text-gray-400 text-sm" iconSize={16} />
           ) : (
             <div
               className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-sm border ${
@@ -162,10 +161,12 @@ export default function AiStatsPage(): JSX.Element {
       <div className="max-w-4xl mx-auto px-4 py-8 space-y-8">
         {/* Error banner */}
         {!loading && error && (
-          <div className="flex items-center gap-2 text-yellow-400 bg-yellow-900/20 border border-yellow-700/40 rounded-lg px-4 py-2 text-sm">
-            <AlertCircle size={16} />
-            無法從伺服器載入（顯示範例資料）：{error}
-          </div>
+          <LoadError
+            message={`下面先放範例數字，不是真的資料。${error}`}
+            onRetry={() => setReload((n) => n + 1)}
+            className="rounded-lg border border-yellow-700/40 bg-yellow-900/20 px-4 py-2"
+            align="start"
+          />
         )}
 
         {/* Summary Cards */}

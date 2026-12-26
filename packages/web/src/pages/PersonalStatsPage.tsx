@@ -20,6 +20,8 @@ import {
   FriendEntry, PairStats, TimelineEntry, UserProfile, RecentGame, GameEvent,
 } from '../services/api';
 import { claimHistory } from '../services/auth';
+import { LoadingHint, LoadError } from '../components/LoadState';
+import { actionErrorText, loadErrorText, errorStatus } from '../utils/loadError';
 
 /**
  * 2026-04-27 IA 拆分 (Edward 23:47)
@@ -180,7 +182,7 @@ export default function PersonalStatsPage(): JSX.Element {
         setTimelineLoading(false);
       }
     } catch (err) {
-      setClaimError(err instanceof Error ? err.message : t('common:stats.claimFailed', { defaultValue: '認領失敗' }));
+      setClaimError(actionErrorText(err, t('common:stats.claimFailed', { defaultValue: '認領失敗' })));
     } finally {
       setClaimBusy(false);
     }
@@ -220,7 +222,7 @@ export default function PersonalStatsPage(): JSX.Element {
         setTimelineLoading(false);
       }
     } catch (err) {
-      setMergeError(err instanceof Error ? err.message : t('common:stats.mergeUuidFailed', { defaultValue: '合併失敗' }));
+      setMergeError(actionErrorText(err, t('common:stats.mergeUuidFailed', { defaultValue: '合併失敗' })));
     } finally {
       setMergeBusy(false);
     }
@@ -230,35 +232,58 @@ export default function PersonalStatsPage(): JSX.Element {
     setReplayLoading(true);
     fetchGameReplay(roomId)
       .then(events => setReplay({ roomId, events, game }))
-      .catch(() => setReplay({ roomId, events: [], game }))
+      // 404 = 這局真的沒有紀錄；其他是沒讀到，跳提示就好，不要畫成「沒有紀錄」（再按一次就會重讀）
+      .catch((err: unknown) => {
+        if (errorStatus(err) === 404) setReplay({ roomId, events: [], game });
+        else addToast(loadErrorText(err), 'error');
+      })
       .finally(() => setReplayLoading(false));
   };
 
-  // 1. 拉 profile (own) + timeline (近 50 場) + watchlist
+  // 1. 拉 profile (own) + timeline (近 50 場) + watchlist：各自讀、各自重試 (reload* 加一就重讀那一塊)
+  const [profileErr, setProfileErr] = useState<string | null>(null);
+  const [reloadProfile, setReloadProfile] = useState(0);
+  const [reloadTimeline, setReloadTimeline] = useState(0);
+  const [reloadWatchlist, setReloadWatchlist] = useState(0);
+
   useEffect(() => {
     const token = getStoredToken();
-    if (!token) {
-      setGuestBlocked(true);
-      setProfileLoading(false);
-      setTimelineLoading(false);
-      setWatchlistLoading(false);
-      return;
-    }
+    if (!token) { setGuestBlocked(true); setProfileLoading(false); return undefined; }
+    let cancelled = false;
+    setProfileLoading(true);
+    setProfileErr(null);
     fetchMyProfile(token)
-      .then(setProfile)
-      .catch(() => setProfile(null))
-      .finally(() => setProfileLoading(false));
+      .then(p => { if (!cancelled) setProfile(p); })
+      .catch(e => { if (!cancelled) { setProfile(null); setProfileErr(errorStatus(e) === 404 ? null : loadErrorText(e)); } })
+      .finally(() => { if (!cancelled) setProfileLoading(false); });
+    return (): void => { cancelled = true; };
+  }, [reloadProfile]);
 
+  useEffect(() => {
+    const token = getStoredToken();
+    if (!token) { setTimelineLoading(false); return undefined; }
+    let cancelled = false;
+    setTimelineLoading(true);
+    setTimelineErr(null);
     fetchMyTimeline(token, 50)
-      .then(setTimeline)
-      .catch(e => setTimelineErr(String((e as Error).message ?? e)))
-      .finally(() => setTimelineLoading(false));
+      .then(rows => { if (!cancelled) setTimeline(rows); })
+      .catch(e => { if (!cancelled) setTimelineErr(loadErrorText(e)); })
+      .finally(() => { if (!cancelled) setTimelineLoading(false); });
+    return (): void => { cancelled = true; };
+  }, [reloadTimeline]);
 
+  useEffect(() => {
+    const token = getStoredToken();
+    if (!token) { setWatchlistLoading(false); return undefined; }
+    let cancelled = false;
+    setWatchlistLoading(true);
+    setWatchlistErr(null);
     fetchFriends(token)
-      .then(setWatchlist)
-      .catch(e => setWatchlistErr(String((e as Error).message ?? e)))
-      .finally(() => setWatchlistLoading(false));
-  }, []);
+      .then(list => { if (!cancelled) setWatchlist(list); })
+      .catch(e => { if (!cancelled) setWatchlistErr(loadErrorText(e)); })
+      .finally(() => { if (!cancelled) setWatchlistLoading(false); });
+    return (): void => { cancelled = true; };
+  }, [reloadWatchlist]);
 
   // 2. 追蹤列表載入後，批次拉 pair stats
   useEffect(() => {
@@ -535,9 +560,10 @@ export default function PersonalStatsPage(): JSX.Element {
 
             {/* 2026-04-27 Edward 23:47：從 ProfilePage 搬來 — Elo + 段位 + 徽章 */}
             {profileLoading && (
-              <div className="bg-avalon-card/40 border border-gray-700 rounded-xl p-4 flex items-center justify-center text-zinc-400 gap-2">
-                <Loader size={16} className="animate-spin" /> 載入戰績...
-              </div>
+              <LoadingHint label="載入戰績..." className="bg-avalon-card/40 border border-gray-700 rounded-xl p-4 flex items-center justify-center text-zinc-400 gap-2" iconSize={16} />
+            )}
+            {!profileLoading && profileErr && (
+              <LoadError message={profileErr} onRetry={() => setReloadProfile(n => n + 1)} className="rounded-xl border border-gray-700 bg-avalon-card/40 p-4" />
             )}
             {!profileLoading && profile && (
               <>
@@ -732,12 +758,10 @@ export default function PersonalStatsPage(): JSX.Element {
               </div>
 
               {timelineLoading && (
-                <div className="flex items-center justify-center py-8 text-zinc-400 gap-2">
-                  <Loader size={16} className="animate-spin" /> 載入戰績...
-                </div>
+                <LoadingHint label="載入戰績..." className="flex items-center justify-center py-8 text-zinc-400 gap-2" iconSize={16} />
               )}
               {timelineErr && !timelineLoading && (
-                <p className="text-sm text-amber-400 py-4">無法載入時間序列：{timelineErr}</p>
+                <LoadError message={timelineErr} onRetry={() => setReloadTimeline(n => n + 1)} className="py-4" />
               )}
               {!timelineLoading && !timelineErr && timeline.length === 0 && (
                 <p className="text-sm text-zinc-400 py-4 text-center">還沒有戰績紀錄</p>
@@ -763,12 +787,10 @@ export default function PersonalStatsPage(): JSX.Element {
               </div>
 
               {watchlistLoading && (
-                <div className="flex items-center justify-center py-6 text-zinc-400 gap-2">
-                  <Loader size={16} className="animate-spin" /> 載入追蹤列表...
-                </div>
+                <LoadingHint label="載入追蹤列表..." className="flex items-center justify-center py-6 text-zinc-400 gap-2" iconSize={16} />
               )}
               {watchlistErr && !watchlistLoading && (
-                <p className="text-sm text-amber-400 py-4">{watchlistErr}</p>
+                <LoadError message={watchlistErr} onRetry={() => setReloadWatchlist(n => n + 1)} className="py-4" />
               )}
               {!watchlistLoading && !watchlistErr && watchlist.length === 0 && (
                 <div className="py-6 text-center">
