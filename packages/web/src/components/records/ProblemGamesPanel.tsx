@@ -227,7 +227,7 @@ function ProblemCard({ game, sources, inList, issue }: { game: ProblemGame; sour
   );
 }
 
-/** 已處理的一局。不記錄的局不在牌譜清單裡（沒有「看這局」），紀錄文字在這裡展開看。 */
+/** 已處理的一局。還在每晚清單裡的（站長裁定不記錄的局）可以展開看原因與各來源的紀錄，也還能送修正。 */
 function HandledRow({ ruling, game, sources, inList, issue }: {
   ruling: HandledGame; game: ProblemGame | null; sources: ProblemSource[]; inList: boolean; issue: number | null;
 }): JSX.Element {
