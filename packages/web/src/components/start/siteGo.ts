@@ -1,7 +1,7 @@
 import { AtSign, Instagram, MessageCircle, MessageSquare, Youtube } from 'lucide-react';
 import { useGameStore, type GameState } from '../../store/gameStore';
 import { rememberSitePage } from '../../utils/siteNav';
-import { clearRecordsHash } from '../records/recordsLink';
+import { clearRecordsHash, closeRecords } from '../records/recordsLink';
 import { clearAiGamesHash } from '../aiGames/aiGamesLink';
 import { clearWikiHash } from '../wikiLink';
 
@@ -15,14 +15,16 @@ export const RECORDS_PROBLEMS_EVENT = 'avalon:records-problems';
  */
 export function goSitePage(state: GameState, opts: { problems?: boolean } = {}): void {
   rememberSitePage(state);
-  if (state !== 'records') clearRecordsHash();
-  clearAiGamesHash();
-  if (state !== 'wiki') clearWikiHash();
   if (opts.problems !== undefined) {
     try { window.localStorage.setItem(RECORDS_PROBLEMS_KEY, opts.problems ? '1' : '0'); } catch { /* 私密視窗 */ }
     window.dispatchEvent(new CustomEvent<boolean>(RECORDS_PROBLEMS_EVENT, { detail: opts.problems }));
   }
+  // 先換頁：歷史紀錄多一筆乾淨網址，原本那一筆的 #records=… 留著，按上一頁就回得去（utils/pageHistory.ts）
   useGameStore.getState().setGameState(state);
+  if (state === 'records') closeRecords(); // 正在看一局時按「牌譜紀錄」：回到清單
+  else clearRecordsHash();
+  clearAiGamesHash();
+  if (state !== 'wiki') clearWikiHash();
   window.scrollTo({ top: 0 });
 }
 

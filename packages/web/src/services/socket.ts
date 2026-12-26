@@ -15,13 +15,14 @@ import { getIdToken } from './auth';
 import { sendTurnNotification } from './notifications';
 import audioService from './audio';
 import { SERVER_URL } from './serverUrl';
+import { ConnectError, isTokenRejection } from '../utils/connectError';
 
 // 2026-04-27 持久化登入 (Edward: 「登入後常駐 不用每次重開頁面就要重新登入」):
 // 之前 `_storedToken` 只存模組變數，重新整理頁面就清空 → `getStoredToken()` 回 null →
 // App.tsx mount 跑進 ensureGuestSession() → 拿到全新 guest_xxx，原本登入身份直接遺失。
 // 修正：把 site-issued JWT (custom + guest) 寫進 localStorage，cold start 時讀回來；
-// 跟 server 端 JWT TTL（site 7d / guest 30d）對齊，到期 server 會回 401，
-// initializeSocket 會 reject → App.tsx 自動退到 ensureGuestSession 重新發訪客 token。
+// 跟 server 端 JWT TTL（site 7d / guest 30d）對齊，到期時伺服器拒收，
+// initializeSocket 丟 ConnectError('rejected') → App.tsx 才退到 ensureGuestSession 重新發訪客 token。
 // 注意 Firebase Google 登入不走這條 — Firebase SDK 自己用 browserLocalPersistence
 // 把 currentUser 存 IndexedDB，`onAuthStateChange` 重啟頁面會自己餵 ID token 進來。
 const STORED_TOKEN_KEY = 'avalon_session_token';
@@ -50,7 +51,6 @@ let socket: Socket | null = null;
 // fire — covers email/password / Discord / LINE / quickLoginWithGoogle paths
 // that mint site JWTs not Firebase tokens.
 let _storedToken: string | null = readPersistedToken();
-let _hasConnectedOnce = false;
 
 /** Returns the token used to initialise the current socket connection */
 export function getStoredToken(): string | null {
@@ -79,6 +79,7 @@ export async function initializeSocket(token: string): Promise<void> {
   // still showed guest UI → Edward couldn't rename. Now: if the token changed,
   // tear down the existing socket so we re-handshake with the new identity.
   if (socket?.connected && _storedToken === token) return;
+  supersede?.();
   if (socket) {
     socket.disconnect();
     socket = null;
@@ -160,89 +161,27 @@ export async function initializeSocket(token: string): Promise<void> {
     }
   });
 
-  // Wait for auth:success or connect_error before resolving.
-  //
-  // 2026-04-23 guest stabilize (P0, drift_35): transient `xhr poll error`
-  // / `websocket error` spikes — usually from a 1–2s tunnel hiccup or a
-  // wifi flap on iPhone Safari — were being turned into an immediate
-  // "無法連線伺服器" rejection, which the UI then surfaces as a hard failure
-  // even though Socket.IO's own reconnection loop would have recovered in
-  // <5s. We now tolerate up to CONNECT_ERROR_TOLERANCE transient errors
-  // before rejecting; during that window, the UI stays in the
-  // "reconnecting" state (yellow banner "重新連線中…") instead of flipping
-  // to red "連線中斷".
-  const CONNECT_ERROR_TOLERANCE = 3;
-  const INITIAL_CONNECT_TIMEOUT_MS = 10_000;
-  await new Promise<void>((resolve, reject) => {
-    let transientErrors = 0;
-    const timeout = setTimeout(() => {
-      socket?.off('connect_error', onConnectError);
-      reject(new Error('連線逾時，請確認伺服器是否運行'));
-    }, INITIAL_CONNECT_TIMEOUT_MS);
-
-    const onAuthSuccess = (session: AuthSession): void => {
-      clearTimeout(timeout);
-      socket?.off('connect_error', onConnectError);
-      store.setSocketStatus('connected');
-      store.setCurrentPlayer({
-        id: session.user.uid,
-        name: session.user.displayName,
-        avatar: session.user.photoURL,
-        role: null,
-        team: null,
-        status: 'active',
-        createdAt: session.user.createdAt,
-        // #84 hotfix: propagate provider so ProfileSettingsPage can tell guests
-        // apart from registered users without relying on avatar presence (which
-        // misclassified Discord/Line users lacking a photoURL as guests).
-        provider: session.user.provider,
-      });
-      // Auto-rejoin room if player was in one before page refresh
-      const savedRoom = localStorage.getItem('avalon_room');
-      if (savedRoom) {
-        console.log('↩ Auto-rejoining room after refresh:', savedRoom);
-        socket!.emit('game:join-room', savedRoom);
-      }
-      resolve();
-    };
-
-    const onConnectError = (err: Error): void => {
-      transientErrors += 1;
-      // Show reconnecting state so the user sees "重新連線中…" instead of
-      // a scary error — Socket.IO's own reconnection handles the retry.
-      store.setSocketStatus('reconnecting');
-      console.warn(
-        `[socket] connect_error #${transientErrors}/${CONNECT_ERROR_TOLERANCE}: ${err.message}`,
-      );
-      if (transientErrors >= CONNECT_ERROR_TOLERANCE) {
-        clearTimeout(timeout);
-        socket?.off('auth:success', onAuthSuccess);
-        socket = null;
-        reject(new Error(`無法連線伺服器：${err.message}`));
-      }
-      // else: let Socket.IO keep retrying inside the 10s window.
-    };
-
-    socket!.once('auth:success', onAuthSuccess);
-    socket!.on('connect_error', onConnectError);
-  });
-
   socket.on('connect', () => {
     useGameStore.getState().setSocketStatus('connected');
-    if (_hasConnectedOnce) {
-      // This is a reconnect — re-join the current room if we were in one
-      const { room } = useGameStore.getState();
-      if (room?.id) {
-        console.log('↩ Reconnected — rejoining room', room.id);
-        socket!.emit('game:join-room', room.id);
-      }
-    }
-    _hasConnectedOnce = true;
     console.log('✓ Connected to server');
   });
 
+  // 連線被擋（s.active 是 false）時 Socket.IO 不會自己再試：不是登入過期就過幾秒再連一次
+  const s = socket;
+  s.on('connect_error', (err: Error) => {
+    if (isTokenRejection(err.message)) return;
+    useGameStore.getState().setSocketStatus('reconnecting');
+    console.warn(`[socket] connect_error: ${err.message}`);
+    if (!s.active) setTimeout(() => { if (socket === s && !s.active) s.connect(); }, DENIED_RETRY_MS);
+  });
+
+  let firstAuth = true;
   socket.on('auth:success', (session: AuthSession) => {
     console.log('✓ Authenticated:', session.user.displayName);
+    // 原本在房間裡的接回去：重新整理後（只有第一次）看瀏覽器記的房號，斷線重連看畫面上這一間
+    const roomId = useGameStore.getState().room?.id ?? (firstAuth ? localStorage.getItem('avalon_room') : null);
+    firstAuth = false;
+    if (roomId) s.emit('game:join-room', roomId);
     store.setCurrentPlayer({
       id: session.user.uid,
       name: session.user.displayName,
@@ -414,14 +353,48 @@ export async function initializeSocket(token: string): Promise<void> {
   socket.on('reconnect_attempt', () => {
     useGameStore.getState().setSocketStatus('reconnecting');
   });
+
+  // 上面的事件都掛好了才等：等超過時間也不拆連線，伺服器醒了一樣接得上。
+  await waitForSession(socket);
+}
+
+/** 免費主機睡著時要 30～60 秒才醒：以前只等 10 秒，登入過的人常常因此被換成訪客。 */
+const INITIAL_CONNECT_TIMEOUT_MS = 60_000;
+const DENIED_RETRY_MS = 3_000;
+
+let supersede: (() => void) | null = null;
+
+/** 等到伺服器認出身分；伺服器不收這個 token、等太久、或又換了一個身分連線 → ConnectError。 */
+function waitForSession(s: Socket): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    const finish = (error?: ConnectError): void => {
+      clearTimeout(timeout);
+      s.off('auth:success', onAuthSuccess);
+      s.off('connect_error', onConnectError);
+      supersede = null;
+      if (error) reject(error);
+      else resolve();
+    };
+    const timeout = setTimeout(() => finish(new ConnectError('timeout')), INITIAL_CONNECT_TIMEOUT_MS);
+    const onAuthSuccess = (): void => finish();
+    const onConnectError = (err: Error): void => {
+      if (!isTokenRejection(err.message)) return;
+      s.disconnect();
+      if (socket === s) socket = null;
+      finish(new ConnectError('rejected'));
+    };
+    supersede = (): void => finish(new ConnectError('superseded'));
+    s.on('auth:success', onAuthSuccess);
+    s.on('connect_error', onConnectError);
+  });
 }
 
 export function disconnectSocket(): void {
+  supersede?.();
   if (socket) {
     socket.disconnect();
     socket = null;
     _storedToken = null;
-    _hasConnectedOnce = false;
     // logout 路徑必須順手清掉 localStorage，不然下次 cold start `getStoredToken()`
     // 會撈到舊 token，把已登出的使用者又拉回去。
     writePersistedToken(null);

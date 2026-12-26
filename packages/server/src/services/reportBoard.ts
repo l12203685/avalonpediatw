@@ -110,13 +110,14 @@ export function anonymizeReportText(raw: string): string {
 }
 
 /**
- * 「（來自網站・…・頁面 <https://avalonpediatw.com/#records=123>）」→ '/#records'；沒有 → null。
+ * 「（來自網站・…・頁面 <https://avalon-game-platform.web.app/#records=123>）」→ '/#records'；沒有 → null。
+ * 2026-12-26 以前貼的寫的是 avalonpediatw.com，照樣認得。
  * 只給 # 後面的頁面名稱：#player=名字、#stats?f=…（篩選裡有玩家名字）後面的部分常常就是回報者自己，不公開
  * （網站也只拿頁面名稱顯示「牌譜紀錄」這種字）。
  */
 export function pageOfReport(content: string): string | null {
   const from = (content ?? '').split('\n').map((l) => l.trim()).find((l) => l.startsWith('（來自')) ?? '';
-  const m = /頁面 <?https:\/\/avalonpediatw\.com(\/[^\s<>）)]*)>?/u.exec(from);
+  const m = /頁面 <?https:\/\/(?:avalon-game-platform\.web\.app|avalonpediatw\.com)(\/[^\s<>）)]*)>?/u.exec(from);
   if (!m) return null;
   const route = /#([A-Za-z][\w-]{0,40})/.exec(m[1]);
   return route ? `/#${route[1]}` : null;

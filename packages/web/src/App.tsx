@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
+import { X } from 'lucide-react';
 import { useGameStore, type GameState } from './store/gameStore';
 import { usePracticeStore } from './store/practiceStore';
 import { useDuoStore } from './store/duoStore';
@@ -14,6 +15,9 @@ import {
 } from './services/auth';
 import { initializeSocket, disconnectSocket, getStoredToken } from './services/socket';
 import { startGuestSession } from './services/siteSession';
+import { startPageHistory } from './services/pageHistorySync';
+import { connectFailure } from './utils/connectError';
+import { pageOnlyState } from './utils/pageHistory';
 import { startVersionCheck } from './services/versionCheck';
 import { forceRefresh } from './utils/forceRefresh';
 import SiteNav from './components/SiteNav';
@@ -71,35 +75,27 @@ function stateOfLink(link: StatsLink | null): GameState | null {
       return 'analysis';
     case 'claim':
       return 'idClaim';
+    case 'analysis':
+    case 'streams':
+    case 'help':
     case 'recordDraw':
-      return 'recordDraw';
     case 'practice':
-      return 'practice';
     case 'aiGames':
-      return 'aiGames';
     case 'reports':
-      return 'reports';
     case 'aiHistory':
-      return 'aiHistory';
     case 'collab':
-      return 'collab';
     case 'arena':
-      return 'arena';
     case 'myKnight':
-      return 'myKnight';
     case 'replayQuiz':
-      return 'replayQuiz';
     case 'siteConsole':
-      return 'siteConsole';
     case 'start':
     case 'play':
     case 'contribute':
+    case 'records':
       return link.kind;
     case 'wiki':
     case 'concepts':
       return 'wiki';
-    case 'records':
-      return 'records';
     default:
       return 'analytics';
   }
@@ -133,6 +129,12 @@ function App(): JSX.Element {
   const [initialHash] = useState<string>(() => window.location.hash);
 
   useEffect(() => {
+    // 換頁記進瀏覽器歷史；要在打開連結之前掛上，連結那一頁才記得到（utils/pageHistory.ts）
+    let linked = stateOfLink(parseStatsHash(initialHash));
+    const pages = startPageHistory(
+      (state) => (state === 'home' ? linked ?? lastSitePage() : state),
+      (hash) => stateOfLink(parseStatsHash(hash)),
+    );
     const open = (hash: string): void => {
       const link: StatsLink | null = parseStatsHash(hash);
       if (!link) return;
@@ -140,7 +142,6 @@ function App(): JSX.Element {
       const store = useGameStore.getState();
       if (link.kind === 'player') store.openPlayerStats(link.name);
       else if (link.kind === 'claim') store.setGameState('idClaim');
-      else if (link.kind === 'recordDraw') store.setGameState('recordDraw');
       else if (link.kind === 'practice') {
         store.setGameState('practice');
         // #my-practice（=<局號>.<碼>）：打開「我的練習局」（那一局）。連結用完就從網址列拿掉（讀取碼不留在網址上）。
@@ -148,27 +149,17 @@ function App(): JSX.Element {
         // #duo（=邀請碼）：練習頁的「雙人瓦」分頁（加入那一組）。
         if (link.duo) { usePracticeStore.getState().closeHistory(); useDuoStore.getState().openDuo(link.duo === true ? null : link.duo); }
       }
-      else if (link.kind === 'aiGames') store.setGameState('aiGames');
-      else if (link.kind === 'reports') store.setGameState('reports');
-      else if (link.kind === 'aiHistory') store.setGameState('aiHistory');
-      else if (link.kind === 'collab') store.setGameState('collab');
-      else if (link.kind === 'arena') store.setGameState('arena');
-      else if (link.kind === 'myKnight') store.setGameState('myKnight');
-      else if (link.kind === 'replayQuiz') store.setGameState('replayQuiz');
-      else if (link.kind === 'siteConsole') store.setGameState('siteConsole');
       else if (link.kind === 'crosstab') openCrosstabAnalysis();
-      else if (link.kind === 'start' || link.kind === 'play' || link.kind === 'contribute') store.setGameState(link.kind);
-      else if (link.kind === 'wiki' || link.kind === 'concepts') store.setGameState('wiki');
       else if (link.kind === 'records') {
         store.setGameState('records');
         // 舊連結 #paipu… 換成 #records…（不留一筆舊網址的歷史紀錄）
         if (isLegacyRecordsHash(window.location.hash)) {
           try {
-            window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}${recordsHash(link.id ?? undefined)}`);
+            window.history.replaceState(pageOnlyState(window.history.state), '', `${window.location.pathname}${window.location.search}${recordsHash(link.id ?? undefined)}`);
           } catch { /* ignore */ }
         }
       }
-      else store.setGameState(link.kind === 'study' ? 'analysis' : 'analytics');
+      else store.setGameState(stateOfLink(link) ?? 'analytics');
       setStatsFirst(true);
       // #study=… stays while that study is open (FeatureStudyReport reads it and clears it on close);
       // #records=<id> likewise while that game is open (RecordsPage)
@@ -185,10 +176,11 @@ function App(): JSX.Element {
       // already replaced it with the current filter/cuts (#stats?…), which should stay in the address bar
       if (link.kind === 'stats' && window.location.hash !== hash) return;
       try {
-        window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+        window.history.replaceState(pageOnlyState(window.history.state), '', `${window.location.pathname}${window.location.search}`);
       } catch { /* ignore */ }
     };
     open(initialHash);
+    linked = null; // 連結開過了：之後的 'home' 是上次自己選的頁面
     // newURL = the hash that was navigated to (the hash sync may already have rewritten location.hash)
     const onHash = (e: HashChangeEvent): void => {
       let hash = window.location.hash;
@@ -197,10 +189,16 @@ function App(): JSX.Element {
       } catch {
         // keep location.hash
       }
-      open(hash);
+      if (!pages.handledPop(hash)) { open(hash); return; }
+      // 上一頁回到帶篩選的數據頁（中間重新整理過，篩選已經不在記憶體裡）：照那一筆的網址再套用一次
+      const link = parseStatsHash(hash);
+      if (link?.kind === 'stats' && (link.filter || link.preset || link.cuts)) applySharedFilter(link);
     };
     window.addEventListener('hashchange', onHash);
-    return (): void => window.removeEventListener('hashchange', onHash);
+    return (): void => {
+      window.removeEventListener('hashchange', onHash);
+      pages.stop();
+    };
   }, [initialHash]);
 
   // Version check poller — detects a fresh server deploy and prompts the
@@ -226,7 +224,8 @@ function App(): JSX.Element {
   // the lobby.
   const bannerHiddenInGame =
     gameState === 'playing' || gameState === 'voting';
-  const showNewVersionBanner = newVersionAvailable && !bannerHiddenInGame;
+  const [versionBannerClosed, setVersionBannerClosed] = useState(false);
+  const showNewVersionBanner = newVersionAvailable && !bannerHiddenInGame && !versionBannerClosed;
 
   // Global error capture — auto-report JS errors to server
   useEffect(() => {
@@ -259,7 +258,7 @@ function App(): JSX.Element {
       setGameState('resetPassword');
       // 保留 search（token）讓 ResetPasswordPage 讀，但把 path 清掉
       // ResetPasswordPage mount 後會自己 replaceState 清 query。
-      window.history.replaceState({}, '', '/' + window.location.search + window.location.hash);
+      window.history.replaceState(window.history.state, '', '/' + window.location.search + window.location.hash);
     }
 
     // 2026-04-24 LINE-bind landing fix：authed 用戶走 /auth/link/<provider> 成功後，
@@ -299,7 +298,7 @@ function App(): JSX.Element {
         }
         ['link_ok', 'link_merged', 'link_error', 'provider'].forEach(k => params.delete(k));
         const qs = params.toString();
-        window.history.replaceState({}, '', `/${qs ? `?${qs}` : ''}${window.location.hash}`);
+        window.history.replaceState(window.history.state, '', `/${qs ? `?${qs}` : ''}${window.location.hash}`);
       }
     }
 
@@ -330,7 +329,8 @@ function App(): JSX.Element {
           // 登入成功要看得到（站長 2026-12-02）：右上角帳號鈕會換成名字，這裡再跳一則提示。
           addToast(label ? `已用 ${label} 登入` : '登入成功', 'success');
         })
-        .catch(() => {
+        .catch((error: unknown) => {
+          if (connectFailure(error) === 'superseded') return;
           setIsLoading(false);
           addToast(label ? `${label} 登入完成，但連不上伺服器，請重新整理再試` : '登入完成，但連不上伺服器，請重新整理再試', 'error');
         });
@@ -374,6 +374,23 @@ function App(): JSX.Element {
       disconnectSocket();
     };
 
+    // 只有伺服器不收這個登入（過期）才改當訪客；伺服器還沒醒就留著登入一直試，內容頁照樣看得到。
+    const resumeStoredSession = async (stored: string): Promise<void> => {
+      for (;;) {
+        try {
+          await initializeSocket(stored);
+          setIsAuthenticated(true);
+          return;
+        } catch (error) {
+          const why = connectFailure(error);
+          if (why === 'superseded') return;
+          if (why !== 'timeout') { await ensureGuestSession(); return; }
+          setIsAuthenticated(true);
+          setIsLoading(false);
+        }
+      }
+    };
+
     const unsubscribe = onAuthStateChange(async (userWithToken) => {
       if (userWithToken) {
         // Firebase user present (Google / email login persisted) → OAuth path
@@ -387,13 +404,7 @@ function App(): JSX.Element {
         const stored = getStoredToken();
         if (stored) {
           // Page reload with stored JWT (most common warm-start path).
-          try {
-            await initializeSocket(stored);
-            setIsAuthenticated(true);
-          } catch {
-            // Stored token rejected (expired) → fresh guest mint
-            await ensureGuestSession();
-          }
+          await resumeStoredSession(stored);
         } else {
           // Cold start, cleared cache → auto-issue guest session so the user
           // lands directly on the lobby (HomePage in 訪客 mode) instead of the
@@ -431,39 +442,16 @@ function App(): JSX.Element {
     if (!currentPlayer && parsed.kind !== 'auth_error') return;
     try { localStorage.removeItem('pendingLinkNotice'); } catch { /* noop */ }
     const { addToast, setGameState } = useGameStore.getState();
-    const providerLabel =
-      parsed.provider === 'line'    ? 'LINE'    :
-      parsed.provider === 'discord' ? 'Discord' :
-      parsed.provider === 'google'  ? 'Google'  :
-      parsed.provider === 'github'  ? 'GitHub'  :
-      '';
-    if (parsed.kind === 'ok') {
-      addToast(
-        providerLabel
-          ? t('settings.bindSuccess', { defaultValue: '{{provider}} 綁定成功', provider: providerLabel })
-          : t('settings.bindSuccess', { defaultValue: '綁定成功' }),
-        'success',
-      );
-      setGameState('settings');
-    } else if (parsed.kind === 'merged') {
-      addToast(
-        providerLabel
-          ? t('settings.bindMerged', { defaultValue: '{{provider}} 綁定成功（戰績已合併）', provider: providerLabel })
-          : t('settings.bindMerged', { defaultValue: '綁定成功（戰績已合併）' }),
-        'success',
-      );
-      setGameState('settings');
-    } else if (parsed.kind === 'auth_error') {
+    if (parsed.kind === 'auth_error') {
       addToast(parsed.reason || '登入失敗，請再試一次', 'error');
-    } else if (parsed.kind === 'error') {
-      addToast(
-        providerLabel
-          ? t('settings.bindError', { defaultValue: '{{provider}} 綁定失敗（{{reason}}）', provider: providerLabel, reason: describeGitHubLinkError(parsed.reason ?? '') })
-          : t('settings.bindError', { defaultValue: '綁定失敗' }),
-        'error',
-      );
-      setGameState('settings');
+      return;
     }
+    const provider = oauthProviderLabel(parsed.provider ?? '') || t('settings.bindAccount');
+    if (parsed.kind === 'ok') addToast(t('settings.bindSuccess', { provider }), 'success');
+    else if (parsed.kind === 'merged') addToast(t('settings.bindMerged', { provider }), 'success');
+    else if (parsed.kind === 'error') addToast(t('settings.bindError', { provider, reason: describeGitHubLinkError(parsed.reason ?? '') }), 'error');
+    else return;
+    setGameState('settings');
   }, [currentPlayer, isLoading, t]);
 
   const publicStatsPage = PUBLIC_STATS_STATES.has(gameState);
@@ -489,7 +477,7 @@ function App(): JSX.Element {
             }}
             className="mt-4 text-xs text-emerald-200 underline underline-offset-2 hover:text-white"
           >
-            {t('app.skipToStats', { defaultValue: '不用等，先看戰績排行（不用登入）' })}
+            {t('app.skipToStats', { defaultValue: '不用等，先看戰績統計（不用登入）' })}
           </button>
         </div>
       </div>
@@ -508,6 +496,9 @@ function App(): JSX.Element {
     || gameState === 'playing'
     || gameState === 'voting'
     || gameState === 'ended';
+  // 有導覽列的頁面，提示放最下面：放上面會蓋住導覽列，按不到別頁
+  const bannerPlace = withSiteNav ? 'bottom-0 border-t pb-safe' : 'top-0 border-b pt-safe';
+  const bannerHidden = { y: withSiteNav ? 48 : -48, opacity: 0 };
   const rootClass = fullViewportRoute
     ? 'h-[100dvh] overflow-hidden bg-gradient-to-br from-avalon-dark to-avalon-card'
     : 'min-h-screen bg-gradient-to-br from-avalon-dark to-avalon-card';
@@ -527,17 +518,17 @@ function App(): JSX.Element {
         {showConnectionBanner && (
           <motion.div
             key="conn-banner"
-            initial={{ y: -48, opacity: 0 }}
+            initial={bannerHidden}
             animate={{ y: 0, opacity: 1 }}
-            exit={{ y: -48, opacity: 0 }}
+            exit={bannerHidden}
             transition={{ type: 'spring', stiffness: 300, damping: 30 }}
             // Edward 2026-04-27 PWA status-bar fix: pt-safe so the connection
             // banner sits below the iOS/Android status bar instead of being
             // overlapped by the notch + 電信/時間/電量 row in standalone PWA.
-            className={`fixed top-0 left-0 right-0 z-[100] flex items-center justify-center gap-2 px-4 py-2 text-sm font-semibold pt-safe ${
+            className={`fixed left-0 right-0 z-[100] flex items-center justify-center gap-2 px-4 py-2 text-sm font-semibold ${bannerPlace} ${
               socketStatus === 'reconnecting'
-                ? 'bg-yellow-900/90 border-b border-yellow-700 text-yellow-200'
-                : 'bg-red-900/90 border-b border-red-700 text-red-200'
+                ? 'bg-yellow-900/90 border-yellow-700 text-yellow-200'
+                : 'bg-red-900/90 border-red-700 text-red-200'
             }`}
           >
             <span className={`inline-block w-2 h-2 rounded-full ${socketStatus === 'reconnecting' ? 'bg-yellow-400 animate-pulse' : 'bg-red-400'}`} />
@@ -566,13 +557,13 @@ function App(): JSX.Element {
         {showNewVersionBanner && (
           <motion.div
             key="new-version-banner"
-            initial={{ y: -48, opacity: 0 }}
+            initial={bannerHidden}
             animate={{ y: 0, opacity: 1 }}
-            exit={{ y: -48, opacity: 0 }}
+            exit={bannerHidden}
             transition={{ type: 'spring', stiffness: 300, damping: 30 }}
             // Edward 2026-04-27 PWA status-bar fix: pt-safe so the new-version
             // banner clears the iOS/Android status bar (PWA standalone mode).
-            className="fixed top-0 left-0 right-0 z-[100] flex items-center justify-center gap-3 px-4 py-2 text-sm font-semibold bg-amber-900/90 border-b border-amber-700 text-amber-100 pt-safe"
+            className={`fixed left-0 right-0 z-[100] flex items-center justify-center gap-3 px-4 py-2 text-sm font-semibold bg-amber-900/90 border-amber-700 text-amber-100 ${bannerPlace}`}
           >
             <span className="inline-block w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
             {t('connection.newVersionBanner', { defaultValue: '有新版本可用' })}
@@ -582,6 +573,14 @@ function App(): JSX.Element {
               className="ml-2 px-3 py-0.5 rounded bg-amber-600 hover:bg-amber-500 text-amber-50 text-xs font-semibold transition-colors"
             >
               {t('connection.updateNow', { defaultValue: '立即更新' })}
+            </button>
+            <button
+              type="button"
+              onClick={() => setVersionBannerClosed(true)}
+              aria-label={t('action.close')}
+              className="inline-flex h-9 w-9 items-center justify-center rounded text-amber-200 hover:text-white"
+            >
+              <X size={16} />
             </button>
           </motion.div>
         )}
@@ -612,7 +611,7 @@ function App(): JSX.Element {
           {gameState === 'aiStats' && <AiStatsPage />}
           {/* legacy 'analysis' route (WikiPage / PersonalStatsPage links) lands on the merged analytics page;
               legacy 'leaderboard' (舊排行頁，2026-10-30 起併入戰績排行：原本的「傳統 ELO 分層」已移除) = 戰績排行 */}
-          {(shownState === 'analysis' || shownState === 'analytics' || shownState === 'leaderboard') && <AnalyticsPage />}
+          {(shownState === 'analysis' || shownState === 'analytics' || shownState === 'leaderboard') && <AnalyticsPage state={shownState} />}
           {shownState === 'streams' && <StreamsPage />}
           {shownState === 'records' && <RecordsPage />}
           {shownState === 'idClaim' && <IdClaimPage />}

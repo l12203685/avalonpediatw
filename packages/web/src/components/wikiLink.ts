@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { resolveWikiRedirect, resolveWikiSectionAlias } from '../data/wikiRedirects';
 import { parseWikiHash, wikiHash } from '../utils/wikiHash';
 import { parseConceptsHash } from '../utils/concepts';
+import { pageOnlyState } from '../utils/pageHistory';
 
 /**
  * 百科「打開哪一篇」= 網址的 hash（#wiki=<文章 id>，可帶 &sec=<章節>），做法同牌譜紀錄的 #records=（records/recordsLink.ts）：
@@ -38,7 +39,7 @@ function notify(): void {
   window.dispatchEvent(new Event(EVENT));
 }
 
-function replaceHash(hash: string, state: unknown = null): void {
+function replaceHash(hash: string, state: unknown = pageOnlyState(window.history.state)): void {
   try {
     window.history.replaceState(state, '', `${window.location.pathname}${window.location.search}${hash}`);
   } catch {

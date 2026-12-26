@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import type { LakeClaimData } from '../../services/api';
 import { FeatureStudyCard, useFeatureStudies } from '../analytics/FeatureStudiesPanel';
 import { Advanced, GlanceLegend, KeyNumber, MeterBar, RankRow, Takeaway, formatInt } from './ui';
+import { retryStats } from '../../stats/statsFilter';
 import { lakeClaimGlance, pctText, type ClaimPair, type Share } from './core/glance';
 import { sampleText, sentenceText } from './core/glanceView';
 
@@ -22,13 +23,13 @@ export default function LakeClaimGlance(): JSX.Element {
   const { data, loading, error } = useFeatureStudies();
   const feature = data?.features.find(f => f.loopId === 'L141');
   if (loading || error || !feature || feature.visualType !== 'lakeClaim') {
-    return <FeatureStudyCard loopId="L141" defaultOpen />;
+    return <FeatureStudyCard loopId="L141" defaultOpen onRetry={retryStats} />;
   }
   const claim = feature.data as unknown as LakeClaimData;
   const min = typeof claim.minSample === 'number' ? claim.minSample : 30;
   const glance = lakeClaimGlance(claim.rows, claim.holderRows);
   if (glance.byLake.length === 0 && glance.byHolder.length === 0) {
-    return <FeatureStudyCard loopId="L141" defaultOpen />;
+    return <FeatureStudyCard loopId="L141" defaultOpen onRetry={retryStats} />;
   }
   const g = 'analytics.glance.claim';
   const bar = (key: string, side: 'red' | 'blue', share: Share | null): JSX.Element | null => {

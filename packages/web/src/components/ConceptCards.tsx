@@ -12,6 +12,7 @@ import {
   groupConceptsByPhase,
   groupConceptsByRole,
   roundLabel,
+  sectionLabel,
   type ConceptCard,
   type ConceptFilter,
   type ConceptPhase,
@@ -19,6 +20,7 @@ import {
 import { openWikiArticle } from './wikiLink';
 import ConceptFeedbackLink from './ConceptFeedbackLink';
 import HelpLink from './HelpLink';
+import { LoadError } from './LoadState';
 
 /**
  * 百科觀念卡（2026-11-18，站長：「百科觀念卡 我希望能公開出去」）：百科攻略的第三個檢視（心智圖／列表／觀念卡）。
@@ -69,7 +71,7 @@ function Card({ card, highlighted }: { card: ConceptCard; highlighted: boolean }
       <div className="mb-2 flex items-start justify-between gap-2">
         <div className="min-w-0 text-[11px] leading-snug text-gray-400">
           <span className="text-gray-300">{card.article.title}</span>
-          {card.article.section && <span> · {card.article.section.replace(/-/g, ' ')}</span>}
+          {card.article.section && <span> · {sectionLabel(card.article.section)}</span>}
         </div>
         <span
           title={`證據：${ev.hint}`}
@@ -185,7 +187,7 @@ export default function ConceptCards({ targetId }: { targetId: string | null }):
           className="w-full rounded-lg border border-gray-600 bg-avalon-card/50 py-2 pl-9 pr-9 text-sm text-white placeholder-gray-400 transition-all focus:border-yellow-400 focus:outline-none"
         />
         {filter.query && (
-          <button type="button" onClick={() => setFilter({ ...filter, query: '' })} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white" aria-label="清除搜尋">
+          <button type="button" onClick={() => setFilter({ ...filter, query: '' })} className="absolute right-0 top-0 flex h-full w-10 items-center justify-center text-gray-400 hover:text-white" aria-label="清除搜尋">
             <X size={16} />
           </button>
         )}
@@ -206,8 +208,14 @@ export default function ConceptCards({ targetId }: { targetId: string | null }):
           <button key={r} type="button" className={chip(filter.role === r)} onClick={() => setFilter({ ...filter, role: r })}>{r}</button>
         ))}
       </div>
-      {failed && <p className="text-sm text-gray-400">觀念卡載入失敗，請重新整理。</p>}
+      {/* 程式檔載入失敗，再載一次也是同一個結果：重新整理整頁 */}
+      {failed && <LoadError onRetry={() => window.location.reload()} align="start" className="py-2" />}
       {!cards && !failed && <p className="text-sm text-gray-400">載入觀念卡中…</p>}
+      {cards && targetId && !cards.some((c) => c.id === targetId) && (
+        <p className="rounded-lg border border-amber-700/70 bg-amber-950/40 px-3 py-2 text-sm text-amber-100" data-testid="concept-gone">
+          連結的那張卡已經拿掉或併進別張了，下面是現在的卡。
+        </p>
+      )}
       {cards && (
         <p className="text-sm text-gray-400">
           共 <span className="font-bold text-yellow-400">{shown.length}</span> 張{shown.length !== cards.length ? `（全部 ${cards.length} 張）` : ''}

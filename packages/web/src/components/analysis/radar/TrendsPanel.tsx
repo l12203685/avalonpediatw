@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next';
 import {
   AnalysisApiError,
   fetchPlayerTheoryTrend,
-  getErrorMessage,
   isAnalysisNotGenerated,
   isAnalysisRouteMissing,
   type PlayerTheoryTrendData,
@@ -12,6 +11,7 @@ import EloPanel from './EloPanel';
 import TheoryTrendPanel, { type TheoryTrendState } from './TheoryTrendPanel';
 import TrendControls, { useTrendView } from './TrendControls';
 import { trendWindow } from './trendSeries';
+import { loadErrorText } from '../../../utils/loadError';
 
 /**
  * 玩家雷達 >「Elo／理論走勢」小分頁：上方一列共用的顯示設定（X 軸 日期／場次、移動平均與視窗，TrendControls），
@@ -22,6 +22,7 @@ import { trendWindow } from './trendSeries';
 export default function TrendsPanel({ name }: { name: string }): JSX.Element {
   const { t } = useTranslation('common');
   const [view, setView] = useTrendView();
+  const [reload, setReload] = useState(0);
   const [trend, setTrend] = useState<TheoryTrendState>({ status: 'loading', data: null });
 
   useEffect(() => {
@@ -34,10 +35,10 @@ export default function TrendsPanel({ name }: { name: string }): JSX.Element {
         if (stale) return;
         if (err instanceof AnalysisApiError && err.status === 404 && /not found/i.test(err.serverError ?? '')) setTrend({ status: 'notFound', data: null });
         else if (isAnalysisNotGenerated(err) || isAnalysisRouteMissing(err)) setTrend({ status: 'notGenerated', data: null });
-        else setTrend({ status: 'error', data: null, error: getErrorMessage(err) });
+        else setTrend({ status: 'error', data: null, error: loadErrorText(err) });
       });
     return (): void => { stale = true; };
-  }, [name]);
+  }, [name, reload]);
 
   const games = trend.data?.games ?? null;
   const gamesAvailable = Boolean(games && games.days.length);
@@ -48,7 +49,7 @@ export default function TrendsPanel({ name }: { name: string }): JSX.Element {
       <TrendControls view={view} onChange={setView} gamesAvailable={gamesAvailable} />
       <div className="grid gap-4 lg:grid-cols-2">
         <EloPanel name={name} view={effective} perGame={games} />
-        <TheoryTrendPanel trend={trend} view={effective} />
+        <TheoryTrendPanel trend={trend} view={effective} onRetry={() => setReload((n) => n + 1)} />
       </div>
       {(effective.smooth || effective.axis === 'games') && (
         <p className="text-[11px] text-zinc-500">

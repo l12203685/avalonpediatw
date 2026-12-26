@@ -7,6 +7,8 @@ import {
   ROLE_LABEL, chartGeometry, deltaTrend, filterMilestones, formatDelta, humanReferenceRows, roleSummary,
   type AiDelta, type AiHistoryData, type AiMilestone, type AiSeriesPoint, type HumanRefRow, type RoleFilter,
 } from '../utils/aiHistory';
+import { loadErrorText } from '../utils/loadError';
+import { LoadError, LoadingHint } from '../components/LoadState';
 
 /**
  * 百科AI 優化歷程（#ai-history；站長 2026-11-20：「百科網站上可以彙整公布一下目前優化的進程歷史嗎 主要的改動 精簡 一目了然就好
@@ -19,23 +21,24 @@ import {
 
 const DATA = historyJson as unknown as AiHistoryData;
 
-type HumanState = { status: 'loading' } | { status: 'error'; message: string } | { status: 'ok'; rows: HumanRefRow[] };
+type HumanState = { status: 'loading' } | { status: 'error'; message: string; retry: () => void } | { status: 'ok'; rows: HumanRefRow[] };
 
 /** 數據分析「陣容強度」的報告（全部局、不套篩選；和數據分析頁共用統計 Worker 與快取）→ 真人對照列。 */
 function useHumanRefs(): HumanState {
   const sHi = useCohortCuts((st) => st.cuts.sHi);
   const [points, setPoints] = useState<Parameters<typeof humanReferenceRows>[0] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [reload, setReload] = useState(0);
   useEffect(() => {
     let cancelled = false;
     strengthReport(null, '', { kind: 'tier' })
       .then((report) => { if (!cancelled) setPoints(report.points); })
-      .catch((err: unknown) => { if (!cancelled) setError(err instanceof Error ? err.message : String(err)); });
+      .catch((err: unknown) => { if (!cancelled) setError(loadErrorText(err)); });
     return (): void => { cancelled = true; };
-  }, []);
+  }, [reload]);
   return useMemo<HumanState>(() => {
     if (points) return { status: 'ok', rows: humanReferenceRows(points, sHi) };
-    if (error) return { status: 'error', message: error };
+    if (error) return { status: 'error', message: error, retry: () => { setError(null); setReload((n) => n + 1); } };
     return { status: 'loading' };
   }, [points, error, sHi]);
 }
@@ -69,7 +72,7 @@ export default function AiHistoryPage(): JSX.Element {
         </p>
         <p>
           數字都是全機器人局（10 人局，藍紅雙方都是當時的預設），不是對真人的戰績；差值是「這個改法 − 當時的預設」，
-          有 95% 區間的寫在方括號裡，只有各組種子點估計的寫成「+1.2／+0.8（2 組）」。資料：{DATA.source}；更新 {DATA.generatedAt}。
+          有 95% 區間的寫在方括號裡，只有各組種子點估計的寫成「+1.2／+0.8（2 組）」。更新 {DATA.generatedAt}。
         </p>
       </footer>
     </div>
@@ -126,7 +129,9 @@ function Headline({ human }: { human: HumanState }): JSX.Element {
               </tr>
             ))}
             {human.status !== 'ok' && (
-              <tr><td colSpan={6} className="px-3 py-2 text-zinc-500">{human.status === 'loading' ? '讀取數據分析的真人局…（伺服器剛喚醒時要等 30–60 秒）' : `真人局讀不到：${human.message}`}</td></tr>
+              <tr><td colSpan={6} className="px-3 py-2 text-zinc-500">{human.status === 'loading'
+                ? <LoadingHint label="讀取數據分析的真人局…" className="flex items-center gap-2" iconSize={13} />
+                : <LoadError message={human.message} onRetry={human.retry} className="text-xs" align="start" />}</td></tr>
             )}
           </tbody>
         </table>
@@ -244,7 +249,7 @@ function TrendChart({ series, human }: { series: AiSeriesPoint[]; human: HumanRe
       <p className="text-[11px] leading-relaxed text-zinc-400">
         改紅方的回合藍方勝率會下降，是紅方變強，不是藍方變弱。第 32、33 回合是刻意的取捨：讀人改照真人強者、投票照嚴格的貝氏準則，
         機器人互打的勝率先掉，換到判斷更準；之後從玩法上拿回來。第 26–30 回合的任務三藍偏高，是當時紅方還沒學會照強者比例藏牌。
-        各回合的局數與種子不同，點和點之間差 1pp 以內多半是雜訊。
+        各回合的局數與種子不同，點和點之間差 1 個百分點以內多半是雜訊。
       </p>
       <details className="text-xs text-zinc-300">
         <summary className="cursor-pointer text-zinc-400 hover:text-white">看數字</summary>
@@ -295,8 +300,8 @@ function RoleSummary(): JSX.Element {
             </div>
             {r.count > 0 && (
               <div className="mt-0.5 text-xs text-zinc-300">
-                {r.side === 'blue' ? '藍方' : '紅方'}勝率加總 <span className="font-mono tabular-nums text-white">{r.winCount > 0 ? `${signedSum(r.winSum)}pp` : '—'}</span>
-                {r.taskCount > 0 && <> · 任務三藍 <span className="font-mono tabular-nums text-white">{signedSum(r.taskSum)}pp</span>（{r.taskCount} 項有數字）</>}
+                {r.side === 'blue' ? '藍方' : '紅方'}勝率加總 <span className="font-mono tabular-nums text-white">{r.winCount > 0 ? signedSum(r.winSum) : '—'}</span>{r.winCount > 0 && ' 個百分點'}
+                {r.taskCount > 0 && <> · 任務三藍 <span className="font-mono tabular-nums text-white">{signedSum(r.taskSum)}</span> 個百分點（{r.taskCount} 項有數字）</>}
               </div>
             )}
             {r.items.length > 0 && (
@@ -372,7 +377,7 @@ function DeltaChip({ label, d }: { label: string; d: AiDelta | null }): JSX.Elem
   return (
     <span className="inline-flex items-baseline gap-1">
       <span className="text-zinc-500">{label}</span>
-      <span className={`font-mono tabular-nums ${d ? tone : 'text-zinc-500'}`}>{d ? `${formatDelta(d)}pp` : '沒有單獨量'}</span>
+      <span className={`font-mono tabular-nums ${d ? tone : 'text-zinc-500'}`}>{d ? `${formatDelta(d)} 個百分點` : '沒有單獨量'}</span>
     </span>
   );
 }

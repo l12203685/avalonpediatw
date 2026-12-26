@@ -1,10 +1,11 @@
 import { useMemo } from 'react';
-import { AlertCircle, Loader } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Advanced, GlanceLegend, GlanceRow, SplitBar, StatTable, Takeaway, Term, type StatColumn, type StatTermKey, type Tone } from './ui';
 import { votersGlance, votesGlance, type VotesGlance } from './core/glance';
 import { sampleText, sentenceText, voteLegend, voteSegments } from './core/glanceView';
 import { useAnalysisPlayerRows, type PlayerWithSeatStats } from './seatRoleBlocks';
+import { LoadError, LoadingHint } from '../LoadState';
+import { retryStats } from '../../stats/statsFilter';
 
 /**
  * 投票 › 投票概況 (Edward 2026-10-28：「投票…應該可以呈現更直觀的結果 一樣需要名詞解釋跟定義還有計算方法」)。
@@ -83,16 +84,12 @@ export default function VotingOverview(): JSX.Element {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center gap-2 py-10 text-xs text-zinc-500">
-        <Loader size={14} className="animate-spin" /> {t('analytics.deep.loading')}
-      </div>
+      <LoadingHint className="flex items-center justify-center gap-2 py-10 text-xs text-zinc-500" iconSize={14} />
     );
   }
   if (error) {
     return (
-      <div className="flex items-center justify-center gap-2 py-10 text-xs text-red-400">
-        <AlertCircle size={14} /> {error}
-      </div>
+      <LoadError message={error} onRetry={retryStats} className="py-10 text-xs" />
     );
   }
   if (!pooled) {

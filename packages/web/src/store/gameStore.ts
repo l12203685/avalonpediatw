@@ -50,10 +50,10 @@ export const useGameStore = create<GameStore>((set) => ({
   socketStatus: 'disconnected',
   isSpectator: false,
 
-  // Leaving the stats page forgets the player it was opened on (statsFocus), so the next
-  // visit from the lobby starts on 排行 again instead of that player's radar.
+  // Only 數據分析 shows the player it was opened on (statsFocus): any other page, 戰績統計 included, forgets them —
+  // 戰績統計 kept it before, so it jumped straight back to that player's radar.
   setGameState: (state: GameState): void =>
-    set(state === 'analytics' || state === 'analysis' ? { gameState: state } : { gameState: state, statsFocus: null }),
+    set(state === 'analysis' ? { gameState: state } : { gameState: state, statsFocus: null }),
   navigateToProfile: (userId): void => set({ gameState: 'profile', profileUserId: userId }),
   openPlayerStats: (name): void => set((s) => ({
     gameState: 'analysis',

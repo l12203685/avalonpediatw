@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
 import { BarChart3, Swords, Droplets, Vote, SlidersHorizontal } from 'lucide-react';
-import { useGameStore } from '../store/gameStore';
+import { useGameStore, type GameState } from '../store/gameStore';
 import { useAnalysisOverview } from '../components/analysis/useAnalysisOverview';
 import BoardsTab from '../components/analysis/tabs/BoardsTab';
 import StartHere, { type StartHereTarget } from '../components/analysis/StartHere';
@@ -75,16 +75,16 @@ const ANALYSIS_TABS: AnalysisTabDef[] = [
   { id: 'advanced',   labelKey: 'analytics.analysis.core.tabs.advanced',   icon: SlidersHorizontal },
 ];
 
-export default function AnalyticsPage(): JSX.Element {
+export default function AnalyticsPage({ state }: { state: GameState }): JSX.Element {
   // 2026-10-30 Edward：頁籤直接分成 戰績排行／數據分析（導覽列），這頁不再有自己的「排行／分析」切換。
-  // gameState 'analysis' = 數據分析；其餘（'analytics'、舊 'leaderboard'）= 戰績排行。
+  // state 'analysis' = 數據分析；其餘（'analytics'、舊 'leaderboard'）= 戰績排行。由 App 給實際顯示的那一頁：
+  // 回訪開站時 store 還是 'home'，自己讀 store 會在「數據分析」底下顯示排行。
   // openPlayerStats（排行的名字、#player= 連結）與 #study= 連結都直接進 'analysis'。
-  const gameState = useGameStore((s) => s.gameState);
   const setGameState = useGameStore((s) => s.setGameState);
   const statsFocus = useGameStore((s) => s.statsFocus);
   const filterKey = useStatsFilter((s) => `${s.key}|${s.nonce}`);
-  useFilterHashSync();
-  const view: 'boards' | 'analysis' = gameState === 'analysis' ? 'analysis' : 'boards';
+  useFilterHashSync(state);
+  const view: 'boards' | 'analysis' = state === 'analysis' ? 'analysis' : 'boards';
   useEffect(() => {
     if (view === 'boards' && (statsFocus || studyInLocation())) setGameState('analysis');
   }, [view, statsFocus, setGameState]);

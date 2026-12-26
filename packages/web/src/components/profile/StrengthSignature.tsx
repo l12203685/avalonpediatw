@@ -11,13 +11,14 @@
  * z-score normalized over per-role population of players with sample >= 3.
  */
 import { useEffect, useState, useMemo } from 'react';
-import { Loader, AlertCircle } from 'lucide-react';
+import { AlertCircle } from 'lucide-react';
 import {
   fetchPlayerStrength,
-  getErrorMessage,
   type StrengthPlayerResponse,
   type StrengthRoleEntry,
 } from '../../services/api';
+import { LoadError, LoadingHint } from '../LoadState';
+import { loadErrorText } from '../../utils/loadError';
 
 interface StrengthSignatureProps {
   playerName: string;
@@ -56,6 +57,7 @@ export default function StrengthSignature({ playerName }: StrengthSignatureProps
   const [resp, setResp]       = useState<StrengthPlayerResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError]     = useState<string | null>(null);
+  const [reload, setReload]   = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -63,26 +65,22 @@ export default function StrengthSignature({ playerName }: StrengthSignatureProps
     setError(null);
     fetchPlayerStrength(playerName)
       .then(d => { if (!cancelled) setResp(d); })
-      .catch(e => { if (!cancelled) setError(getErrorMessage(e)); })
+      .catch(e => { if (!cancelled) setError(loadErrorText(e)); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [playerName]);
+  }, [playerName, reload]);
 
   const roles = useMemo(() => resp?.data.roles ?? [], [resp]);
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-8 text-gray-400 gap-3">
-        <Loader size={20} className="animate-spin" /> 載入角色強度...
-      </div>
+      <LoadingHint label="載入角色強度..." className="flex items-center justify-center py-8 text-gray-400 gap-3" />
     );
   }
 
   if (error) {
     return (
-      <div className="flex items-center justify-center py-8 text-red-400 gap-3">
-        <AlertCircle size={20} /> {error}
-      </div>
+      <LoadError message={error} onRetry={() => setReload(n => n + 1)} className="py-8" />
     );
   }
 

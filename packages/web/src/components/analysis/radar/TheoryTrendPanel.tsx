@@ -1,12 +1,13 @@
 import { dayValue, timeTicks, fmtTick } from './timeAxis';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AlertCircle, Loader } from 'lucide-react';
+import { AlertCircle } from 'lucide-react';
 import { CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { fmtTheoryPct, type PlayerTheoryTrendData } from '../../../services/api';
 import { useMediaQuery } from '../overview/useMediaQuery';
 import HelpLink from '../../HelpLink';
 import { dayNumber, gamePoints, niceTicks, rollingMean, trendWindow, type TrendView } from './trendSeries';
+import { LoadingHint, LoadError } from '../../LoadState';
 
 /**
  * 玩家雷達 > Elo／理論走勢的第二張圖（Edward 2026-11-10「除了歷史ELO 走勢 可以也建立每個玩家的 角色 位置 整體
@@ -132,24 +133,23 @@ function TrendTip({ active, payload }: { active?: boolean; payload?: Array<{ pay
   );
 }
 
-export default function TheoryTrendPanel({ trend, view }: { trend: TheoryTrendState; view: TrendView }): JSX.Element {
+export default function TheoryTrendPanel({ trend, view, onRetry }: { trend: TheoryTrendState; view: TrendView; onRetry: () => void }): JSX.Element {
   const { t } = useTranslation('common');
   const data = trend.data;
   if (trend.status === 'loading' && !data) {
     return (
-      <div className="flex items-center justify-center py-16 text-gray-400 gap-3">
-        <Loader size={20} className="animate-spin" /> {t('analytics.theoryTrend.loading')}
-      </div>
+      <LoadingHint label={t('analytics.theoryTrend.loading')} className="flex items-center justify-center py-16 text-gray-400 gap-3" />
     );
+  }
+  if (trend.status === 'error') {
+    return <LoadError message={trend.error} onRetry={onRetry} className="rounded-xl border border-gray-700 bg-avalon-card/30 px-4 py-4" align="start" />;
   }
   if (!data) {
     return (
       <div className="flex items-center gap-3 px-4 py-4 rounded-xl border border-gray-700 bg-avalon-card/30 text-sm text-zinc-400">
         <AlertCircle size={18} className="flex-shrink-0" />
         <span>
-          {trend.status === 'error'
-            ? `${t('analytics.theoryTrend.loadFailed')} ${trend.error}`
-            : t(`analytics.theoryTrend.${trend.status === 'notFound' ? 'notFound' : 'notGenerated'}`)}
+          {t(`analytics.theoryTrend.${trend.status === 'notFound' ? 'notFound' : 'notGenerated'}`)}
         </span>
       </div>
     );

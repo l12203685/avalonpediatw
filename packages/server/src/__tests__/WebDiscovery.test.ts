@@ -25,9 +25,9 @@ describe('discovery text', () => {
   it('one plain sentence, the difference and its CI', () => {
     const f = finding({});
     expect(findingSentence(f)).toBe('梅林 PR 前 1/3（≥ 62）時，刺中率 39%；後 1/3（< 24）時 47%');
-    expect(formatDiff(-8.6, 'rate')).toBe('−9pp');
+    expect(formatDiff(-8.6, 'rate')).toBe('−9 個百分點');
     expect(formatDiff(0.25, 'avg')).toBe('+0.25');
-    expect(formatCi(f)).toBe('95% CI −17～−0pp');
+    expect(formatCi(f)).toBe('95% CI −17～−0 個百分點');
     const cat = finding({ dimension: dim('game', 'category'), a: { label: '面瓦', value: 3.03, n: 269, units: 269 }, metric: met('game', 'outerWhiteRed') });
     expect(findingSentence(cat)).toBe('分類是「面瓦」時，紅方外白／局 3.03；其他情況時 25.00'.replace('25.00', '47.20'));
   });
@@ -85,12 +85,12 @@ describe('discovery text for the new data (two reds, decisive votes, all votes)'
   });
 
   it('links to where the numbers live: two-red groups, the decisive board (decisive or all votes, scope)', () => {
-    expect(findingLink(twoRed)).toEqual({ kind: 'twoRedCohort', label: '看數字：發現與策略 › 兩紅派隊分組' });
+    expect(findingLink(twoRed)).toEqual({ kind: 'twoRedCohort', label: '看數字：派隊與投票 › 兩紅之後的派隊' });
     const dv = finding({ unit: 'decisive', dimension: dim('decisive', 'twoRedState'), metric: met('decisive', 'offYes'), a: { label: '紅方已兩勝', value: 53, n: 432, units: 400 } });
     // 那一頁沒有依「紅方已兩勝」拆：只能看整體的數字
-    expect(findingLink(dv)).toEqual({ kind: 'decisiveBoard', scope: 'twoRed', contextOnly: true, label: '看整體數字：數據排行 › 決定性票／關鍵外白內黑（決定性票、兩紅之後）' });
+    expect(findingLink(dv)).toEqual({ kind: 'decisiveBoard', scope: 'twoRed', contextOnly: true, label: '看整體數字：派隊與投票 › 決定性票／關鍵外白內黑（決定性票、兩紅之後）' });
     const av = finding({ unit: 'blueVote', dimension: dim('blueVote', 'tableTier'), metric: met('blueVote', 'acc'), a: { label: '高端', value: 65, n: 7000, units: 3000 } });
-    expect(findingLink(av)).toEqual({ kind: 'decisiveBoardAll', scope: 'r35', label: '看數字：數據排行 › 決定性票／關鍵外白內黑（全部投票、第 3～5 局）' });
+    expect(findingLink(av)).toEqual({ kind: 'decisiveBoardAll', scope: 'r35', label: '看數字：派隊與投票 › 決定性票／關鍵外白內黑（全部投票、第 3～5 局）' });
     const round = finding({ unit: 'blueVote', dimension: dim('blueVote', 'round'), metric: met('blueVote', 'offYes'), a: { label: '第 5 局', value: 75, n: 85, units: 85 } });
     expect(findingLink(round)?.label).toMatch(/^看整體數字/);
     // 兩紅派隊分組有依角色、第幾局拆；沒有依座位拆

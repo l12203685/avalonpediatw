@@ -5,7 +5,7 @@
  * Task:        hineko_20260424_1040_ux_phase2_modal_badge
  *
  * Edward 10:09 rule: there is no "continue as guest" escape here — only
- * "回大廳" (close modal, stay in lobby). The caller decides what target
+ * "關閉" (close modal, stay where you are). The caller decides what target
  * page to land on after a successful bind by setting `gateTarget` —
  * `HomePage` useEffect reads `localStorage.pendingGateTarget` on reload
  * and jumps the user there.
@@ -35,6 +35,7 @@ import {
 import { getStoredToken } from '../services/socket';
 import { useLoginProviders } from '../hooks/useLoginProviders';
 import StatsNoLoginNote from './StatsNoLoginNote';
+import { actionErrorText } from '../utils/loadError';
 
 export type AuthGateTarget = 'stats' | 'settings' | 'chat' | 'createRoom' | 'joinRoom' | 'reports';
 
@@ -76,7 +77,7 @@ export default function AuthGateModal({ isOpen, onClose, gateTarget }: AuthGateM
       }
       addToast(t('settings.upgradeFailed', { defaultValue: '綁定失敗，請稍後再試' }), 'error');
     } catch (err) {
-      const msg = err instanceof Error ? err.message : t('settings.upgradeFailed', { defaultValue: '綁定失敗' });
+      const msg = actionErrorText(err, t('settings.upgradeFailed', { defaultValue: '綁定失敗' }));
       addToast(msg, 'error');
     } finally {
       setBusy(null);
@@ -127,7 +128,7 @@ export default function AuthGateModal({ isOpen, onClose, gateTarget }: AuthGateM
       localStorage.setItem('pendingGateTarget', gateTarget);
       window.location.reload();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : t('settings.upgradeFailed', { defaultValue: '綁定失敗，請稍後再試' });
+      const msg = actionErrorText(err, t('settings.upgradeFailed', { defaultValue: '綁定失敗，請稍後再試' }));
       addToast(msg, 'error');
     } finally {
       setBusy(null);
@@ -164,14 +165,14 @@ export default function AuthGateModal({ isOpen, onClose, gateTarget }: AuthGateM
                 {t('gate.modalTitle', { defaultValue: '登入以繼續' })}
               </h2>
               <p className="text-xs text-zinc-400 mt-1">
-                {t('gate.modalHint', { defaultValue: '這個功能需要登入帳號，綁定後戰績自動保存' })}
+                {t('gate.modalHint', { defaultValue: '這個功能需要登入帳號，綁定後戰績自動儲存' })}
               </p>
             </div>
             <button
               type="button"
               onClick={onClose}
-              className="text-zinc-500 hover:text-white transition-colors"
-              aria-label="回大廳"
+              className="-my-2 -mr-2 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-gray-300 hover:bg-white/10 hover:text-white"
+              aria-label={t('action.close', { defaultValue: '關閉' })}
             >
               <X size={18} />
             </button>
@@ -317,7 +318,7 @@ export default function AuthGateModal({ isOpen, onClose, gateTarget }: AuthGateM
             data-testid="gate-btn-back-to-lobby"
             className="w-full inline-flex items-center justify-center gap-2 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-sm py-2 px-3 rounded-lg border border-zinc-700 transition-colors"
           >
-            {t('gate.backToLobby', { defaultValue: '回大廳' })}
+            {t('action.close', { defaultValue: '關閉' })}
           </button>
         </motion.div>
       </motion.div>

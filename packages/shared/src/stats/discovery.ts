@@ -103,26 +103,26 @@ export const DISCOVERY_DIMENSIONS: readonly DiscoveryDimension[] = [
   { id: 'year', unit: 'game', label: '年份', help: '對局日期的年份', kind: CAT },
   { id: 'merlinSeat', unit: 'game', label: '梅林座位', help: '梅林坐幾家', kind: CAT },
   { id: 'assassinAfterMerlin', unit: 'game', label: '刺客在梅林後第幾位', help: '從梅林順時針數到刺客是第幾個座位', kind: CAT },
-  { id: 'firstTeamRed', unit: 'game', label: '首隊紅方人數', help: '第 1 輪第 1 次提議的隊伍裡有幾個紅方', kind: CAT },
-  { id: 'round', unit: 'proposal', label: '第幾輪', help: '提議在第幾個任務輪', kind: CAT, structural: true },
-  { id: 'attempt', unit: 'proposal', label: '第幾次提議', help: '這一輪的第幾次提議（第 5 次是強制局，不投票，不列）', kind: CAT, structural: true },
+  { id: 'firstTeamRed', unit: 'game', label: '首隊紅方人數', help: '第 1 局第 1 次提議的隊伍裡有幾個紅方', kind: CAT },
+  { id: 'round', unit: 'proposal', label: '第幾局', help: '提議是在第幾個任務', kind: CAT, structural: true },
+  { id: 'attempt', unit: 'proposal', label: '第幾次提議', help: '這一局的第幾次提議（第 5 次是強制局，不投票，不列）', kind: CAT, structural: true },
   { id: 'leaderCamp', unit: 'proposal', label: '隊長陣營', help: '提議的隊長（依輪替推算）是紅方還是藍方', kind: CAT },
   { id: 'leaderRole', unit: 'proposal', label: '隊長角色', help: '提議的隊長（依輪替推算）的角色', kind: CAT },
   { id: 'leaderSeat', unit: 'proposal', label: '隊長座位', help: '提議的隊長坐幾家', kind: CAT, structural: true },
-  { id: 'sequence', unit: 'proposal', label: '局勢（任務順序）', help: '這一輪開始前各任務的結果，照順序（例：藍紅紅）。同樣 2：2，紅藍藍紅跟藍紅紅藍是不同的局勢', kind: CAT, structural: true },
+  { id: 'sequence', unit: 'proposal', label: '局勢（任務順序）', help: '這一局開始前各任務的結果，照順序（例：藍紅紅）。同樣 2：2，紅藍藍紅跟藍紅紅藍是不同的局勢', kind: CAT, structural: true },
   { id: 'seqLake', unit: 'proposal', label: '局勢＋湖中宣告', help: '任務順序再加上目前為止湖中女神的宣告（例：藍紅｜湖宣告紅）', kind: CAT, structural: true },
-  { id: 'score', unit: 'proposal', label: '比分', help: '這一輪開始前的任務比分（藍：紅；不看順序）', kind: CAT, structural: true },
+  { id: 'score', unit: 'proposal', label: '比分', help: '這一局開始前的任務比分（藍：紅；不看順序）', kind: CAT, structural: true },
   { id: 'teamThumb', unit: 'proposal', label: '隊上有拇指', help: '隊伍裡有梅林或莫甘娜（派西看到的兩個拇指）', kind: CAT },
   { id: 'leaderPr', unit: 'proposal', label: '隊長 PR', help: '這次提議的隊長的開打前 PR', kind: NUM, lineup: true },
   { id: 'sTable', unit: 'proposal', label: '桌上 S', help: '這局的桌上 S', kind: NUM, lineup: true },
-  { id: 'round', unit: 'mission', label: '第幾輪', help: '第幾個任務', kind: CAT, structural: true },
-  { id: 'sequence', unit: 'mission', label: '局勢（任務順序）', help: '這一輪開始前各任務的結果，照順序（例：藍紅紅）。同樣 2：2，紅藍藍紅跟藍紅紅藍是不同的局勢', kind: CAT, structural: true },
+  { id: 'round', unit: 'mission', label: '第幾局', help: '第幾個任務', kind: CAT, structural: true },
+  { id: 'sequence', unit: 'mission', label: '局勢（任務順序）', help: '這一局開始前各任務的結果，照順序（例：藍紅紅）。同樣 2：2，紅藍藍紅跟藍紅紅藍是不同的局勢', kind: CAT, structural: true },
   { id: 'seqLake', unit: 'mission', label: '局勢＋湖中宣告', help: '任務順序再加上目前為止湖中女神的宣告（例：藍紅｜湖宣告紅）', kind: CAT, structural: true },
-  { id: 'score', unit: 'mission', label: '比分', help: '這一輪開始前的任務比分（藍：紅；不看順序）', kind: CAT, structural: true },
-  { id: 'attempt', unit: 'mission', label: '第幾次提議出發', help: '出任務的隊伍是這一輪的第幾次提議', kind: CAT, structural: true },
+  { id: 'score', unit: 'mission', label: '比分', help: '這一局開始前的任務比分（藍：紅；不看順序）', kind: CAT, structural: true },
+  { id: 'attempt', unit: 'mission', label: '第幾次提議出發', help: '出任務的隊伍是這一局的第幾次提議', kind: CAT, structural: true },
   { id: 'leaderCamp', unit: 'mission', label: '隊長陣營', help: '出任務那一隊的隊長陣營（依輪替推算）', kind: CAT },
   { id: 'sTable', unit: 'mission', label: '桌上 S', help: '這局的桌上 S', kind: NUM, lineup: true },
-  { id: 'after', unit: 'lake', label: '第幾輪後', help: '湖中女神在第幾個任務之後', kind: CAT, structural: true },
+  { id: 'after', unit: 'lake', label: '第幾局後', help: '湖中女神在第幾個任務之後', kind: CAT, structural: true },
   { id: 'holderCamp', unit: 'lake', label: '持湖陣營', help: '拿湖的人是紅方還是藍方', kind: CAT },
   { id: 'holderRole', unit: 'lake', label: '持湖角色', help: '拿湖的人的角色', kind: CAT },
   { id: 'sequence', unit: 'lake', label: '局勢（任務順序）', help: '用湖時各任務的結果，照順序', kind: CAT, structural: true },
@@ -133,7 +133,7 @@ export const DISCOVERY_DIMENSIONS: readonly DiscoveryDimension[] = [
   { id: 'seat', unit: 'seat', label: '座位', help: '坐幾家', kind: CAT },
   { id: 'role', unit: 'seat', label: '角色', help: '這個座位的角色', kind: CAT },
   { id: 'firstLeader', unit: 'seat', label: '首家', help: '這個座位是不是第一次提議的隊長（依輪替推算）', kind: CAT },
-  { id: 'r1Tail', unit: 'seat', label: '第 1 輪尾家', help: '這個座位是不是第 1 輪第 5 次提議（強制局）的隊長', kind: CAT },
+  { id: 'r1Tail', unit: 'seat', label: '第 1 局尾家', help: '這個座位是不是第 1 局第 5 次提議（強制局）的隊長', kind: CAT },
   { id: 'seatPr', unit: 'seat', label: '這位的 PR', help: '坐這個座位的玩家的開打前 PR', kind: NUM, lineup: true },
   ...EVENT_DIMENSIONS.map((d): DiscoveryDimension => ({ ...d, kind: CAT })),
 ];
@@ -151,9 +151,9 @@ export const DISCOVERY_METRICS: readonly DiscoveryMetric[] = [
   { id: 'onRejectRed', unit: 'proposal', label: '紅方隊上反對率', help: '紅方在隊上卻投反對（內黑）的比例', kind: 'rate', pages: ['votes'] },
   { id: 'onRejectBlue', unit: 'proposal', label: '藍方隊上反對率', help: '藍方在隊上卻投反對（內黑）的比例', kind: 'rate', pages: ['votes'] },
   { id: 'abnormal', unit: 'proposal', label: '每次提議異常票', help: '外白＋內黑的張數（票數對得上結果的提議）', kind: 'avg', pages: ['votes'] },
-  { id: 'failed', unit: 'mission', label: '任務失敗', help: '任務被紅方拿下（第 4 輪要兩張失敗）的比例', kind: 'rate', pages: ['missions'] },
-  { id: 'overfail', unit: 'mission', label: '兩紅以上多爆', help: '隊上有 2 個以上紅方時出了 2 張以上失敗的比例（第 4 輪不算）', kind: 'rate', pages: ['missions'] },
-  { id: 'loneFail', unit: 'mission', label: '單紅出失敗', help: '隊上只有 1 個紅方時他出失敗的比例（第 4 輪不算）', kind: 'rate', pages: ['missions'] },
+  { id: 'failed', unit: 'mission', label: '任務失敗', help: '任務被紅方拿下（第 4 局要兩張失敗）的比例', kind: 'rate', pages: ['missions'] },
+  { id: 'overfail', unit: 'mission', label: '兩紅以上多爆', help: '隊上有 2 個以上紅方時出了 2 張以上失敗的比例（第 4 局不算）', kind: 'rate', pages: ['missions'] },
+  { id: 'loneFail', unit: 'mission', label: '單紅出失敗', help: '隊上只有 1 個紅方時他出失敗的比例（第 4 局不算）', kind: 'rate', pages: ['missions'] },
   { id: 'targetRed', unit: 'lake', label: '驗到紅', help: '湖中驗的人是紅方的比例', kind: 'rate', pages: ['lake'] },
   { id: 'claimTrue', unit: 'lake', label: '宣告與事實相符', help: '有寫宣告時，宣告的陣營跟被驗者真實陣營相同的比例', kind: 'rate', pages: ['lake'] },
   { id: 'claimRed', unit: 'lake', label: '宣告紅', help: '有寫宣告時宣告「紅」的比例', kind: 'rate', pages: ['lake'] },
@@ -282,7 +282,7 @@ export function gameUnits(g: Game): Record<GameUnit, Row[]> {
           const abnormal = count((s) => (team.includes(s) ? !yes.has(s) : yes.has(s)));
           out.proposal.push({
             dims: {
-              round: `第 ${round} 輪`, attempt: `第 ${attempt} 次`,
+              round: `第 ${round} 局`, attempt: `第 ${attempt} 次`,
               leaderCamp: leader ? (isRed(leader) ? '紅方' : '藍方') : null,
               leaderRole: leader ? roleOf(leader) : null,
               leaderSeat: leader ? seatName(leader) : null,
@@ -309,7 +309,7 @@ export function gameUnits(g: Game): Record<GameUnit, Row[]> {
           const fails = [...cell].filter((c) => c === 'x').length;
           out.mission.push({
             dims: {
-              round: `第 ${round} 輪`, score: scoreBefore[round - 1] ?? null, attempt: `第 ${attempt} 次`,
+              round: `第 ${round} 局`, score: scoreBefore[round - 1] ?? null, attempt: `第 ${attempt} 次`,
               sequence: seqBefore[round - 1] ?? null, seqLake: seqLakeBefore[round - 1] ?? null,
               leaderCamp: leader ? (isRed(leader) ? '紅方' : '藍方') : null, sTable,
             },
@@ -331,7 +331,7 @@ export function gameUnits(g: Game): Record<GameUnit, Row[]> {
       const said = claim === '紅' || claim === '藍';
       out.lake.push({
         dims: {
-          after: `第 ${i + 2} 輪後`, holderCamp: isRed(lake.holder) ? '紅方' : '藍方', holderRole: roleOf(lake.holder),
+          after: `第 ${i + 2} 局後`, holderCamp: isRed(lake.holder) ? '紅方' : '藍方', holderRole: roleOf(lake.holder),
           score: scoreBefore[i + 2] ?? null, sequence: seqBefore[i + 2] ?? null,
           // 這次之前的湖：任務順序後面接前幾個湖的宣告
           seqLake: `${seqBefore[i + 2]}${[...Array(i).keys()].map((j) => lakeClaimAfter(j + 2)).join('') ? `｜湖宣告${[...Array(i).keys()].map((j) => lakeClaimAfter(j + 2)).join('')}` : ''}`,

@@ -180,5 +180,5 @@ export function myKnightFocus(
   if (knightId !== undefined) spots = spotsOnLine(s, spots, line, knightId);
   // 用到備案（壞人自己的任務牌照 spot 出）的局：清單上註明。
   const fallback = 'fallbackCards' in pick && (pick.fallbackCards?.length ?? 0) > 0;
-  return { scenario: s.id, role: pick.role, label: fallback ? `${s.label}・壞人任務牌照 spot 出` : s.label, spots };
+  return { scenario: s.id, role: pick.role, label: fallback ? `${s.label}・壞人任務牌照局面出` : s.label, spots };
 }

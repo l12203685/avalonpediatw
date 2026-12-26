@@ -6,6 +6,7 @@
  */
 import { getGuestToken, resumeGuestFromCookie } from './auth';
 import { initializeSocket, getStoredToken } from './socket';
+import { connectFailure } from '../utils/connectError';
 
 let inFlight: Promise<boolean> | null = null;
 
@@ -31,8 +32,10 @@ async function runGuestSession(): Promise<boolean> {
       await initializeSocket(resumed.token);
       return true;
     }
-  } catch {
-    // network error — keep falling through to a fresh mint
+  } catch (error) {
+    // 已經改用別的身分（剛登入）：不要再拿新訪客蓋掉它。連不上伺服器：新訪客一樣連不上。
+    if (connectFailure(error) === 'superseded') return true;
+    if (connectFailure(error) === 'timeout') return false;
   }
   try {
     let savedName: string | undefined;
@@ -43,8 +46,8 @@ async function runGuestSession(): Promise<boolean> {
     const token = await getGuestToken(displayName);
     await initializeSocket(token);
     return true;
-  } catch {
-    return false;
+  } catch (error) {
+    return connectFailure(error) === 'superseded';
   }
 }
 
@@ -71,8 +74,9 @@ export async function retrySiteSession(): Promise<boolean> {
     try {
       await initializeSocket(stored);
       return true;
-    } catch {
-      // expired / rejected → guest
+    } catch (error) {
+      if (connectFailure(error) === 'superseded') return true;
+      if (connectFailure(error) !== 'rejected') { setFailed(true); return false; } // 連不上：留著原本的登入
     }
   }
   return startGuestSession();

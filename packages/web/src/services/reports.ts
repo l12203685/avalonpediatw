@@ -45,12 +45,18 @@ export async function submitReply(code: string, message: string, token?: string)
 
 let boardFlag: Promise<boolean> | null = null;
 
-/** 伺服器開了留言板沒（GET /api/reports/board；一次頁面載入只問一次，問不到＝沒開）。 */
+/**
+ * 伺服器開了留言板沒（GET /api/reports/board；一次頁面載入只問一次）。留言板預設開著，伺服器明講關了才算關；
+ * 問不到當成開著，下次再問 — 伺服器剛喚醒時當成關的，畫面會先說「不用登入」，填完卻送不出去。
+ */
 export function fetchBoardEnabled(): Promise<boolean> {
   boardFlag ??= fetch(`${SERVER_URL}/api/reports/board`)
-    .then((res) => (res.ok ? res.json() : {}))
-    .then((body: { board?: unknown }) => body.board === true)
-    .catch(() => false);
+    .then((res) => {
+      if (!res.ok) throw new ReportsError(res.status, `HTTP ${res.status}`);
+      return res.json();
+    })
+    .then((body: { board?: unknown }) => body.board !== false)
+    .catch(() => { boardFlag = null; return true; });
   return boardFlag;
 }
 

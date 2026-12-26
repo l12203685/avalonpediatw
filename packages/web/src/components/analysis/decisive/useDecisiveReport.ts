@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { DecisiveReport, DecisiveScope } from '@avalon/shared/stats';
 import { decisiveReport } from '../../../stats/statsEngine';
 import { useStatsFilter } from '../../../stats/statsFilter';
+import { loadErrorText } from '../../../utils/loadError';
 
 export type DecisiveState =
   | { status: 'loading' }
@@ -19,7 +20,7 @@ export function useDecisiveReport(scope: DecisiveScope): DecisiveState {
     decisiveReport(filter, filterKey, scope)
       .then((report) => { if (!cancelled) setResult({ key, state: { status: 'ok', report } }); })
       .catch((err: unknown) => {
-        if (!cancelled) setResult({ key, state: { status: 'error', message: err instanceof Error ? err.message : String(err) } });
+        if (!cancelled) setResult({ key, state: { status: 'error', message: loadErrorText(err) } });
       });
     return (): void => { cancelled = true; };
   }, [filter, filterKey, scope, key]);

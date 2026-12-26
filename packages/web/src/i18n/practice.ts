@@ -2,7 +2,7 @@
  * 網站「與機器人練習」strings (namespace `practice`). Registered on import so
  * the shared i18n setup and locale JSON files stay untouched.
  */
-import i18n from './index';
+import { registerNamespaceBundles } from './index';
 
 export const PRACTICE_NS = 'practice';
 
@@ -15,7 +15,6 @@ const zhTW = {
   historyGuestNote: '未登入：只存在這個瀏覽器。',
   historyEmpty: '還沒有練習局。打完一局就會出現在這裡（不用先回饋）。',
   historyLoading: '讀取練習局中…',
-  historyLoadFailed: '讀取失敗：{{error}}',
   historyRefresh: '重新整理',
   historyUnfinished: '未完成',
   historyUnfinishedNote: '沒打完（{{reason}}），不算輸贏。',
@@ -98,7 +97,7 @@ const zhTW = {
   filterAll: '全部',
   filterBots: '只看某個機器人',
   filterKinds: '決策類型',
-  round: '第 {{round}} 回合',
+  round: '第 {{round}} 局',
   attempt: '第 {{attempt}} 次派隊',
   questCards: '任務牌',
   lake: '湖中女神',
@@ -127,8 +126,6 @@ const zhTW = {
   flagUnavailable: '目前無法儲存回報',
   flagsLeft: '本局還可回報 {{count}} 步',
   loading: '讀取決策紀錄中…',
-  loadFailed: '讀取失敗：{{error}}',
-  retry: '重試',
   empty: '沒有符合篩選的決策',
   decisions: '共 {{count}} 個機器人決策',
   exploitAsk: {
@@ -172,7 +169,7 @@ const zhTW = {
     copyButton: '一鍵複製文字牌譜',
     copied: '已複製文字牌譜',
     copyFailed: '複製失敗，請展開手動複製',
-    saveButton: '保存本局紀錄（.txt）',
+    saveButton: '儲存本局紀錄（.txt）',
     saved: '已下載 .txt 紀錄',
     showPreview: '展開牌譜預覽',
     hidePreview: '收合牌譜預覽',
@@ -211,7 +208,6 @@ const en: typeof zhTW = {
   historyGuestNote: 'Not logged in: saved in this browser only.',
   historyEmpty: 'No practice games yet. A finished game shows up here (no feedback needed).',
   historyLoading: 'Loading practice games…',
-  historyLoadFailed: 'Could not load: {{error}}',
   historyRefresh: 'Refresh',
   historyUnfinished: 'Unfinished',
   historyUnfinishedNote: 'Not finished ({{reason}}); no win or loss.',
@@ -249,10 +245,10 @@ const en: typeof zhTW = {
   presetMix: 'Random mix',
   presetClear: 'Clear',
   botSlot: 'Bot {{n}}',
-  slotEmptyBaike: '(empty: filled by 百科)',
+  slotEmptyBaike: '(empty: filled by the Encyclopedia AI)',
   slotEmptyRandom: '(empty: filled at random)',
   fillLabel: 'Empty seats get',
-  fillBaike: '百科',
+  fillBaike: 'Encyclopedia AI',
   fillRandom: 'Random',
   knightSummary: 'Bots: {{name}}',
   knightSummaryMix: 'Bots: several AI Knights (marked on each seat)',
@@ -323,8 +319,6 @@ const en: typeof zhTW = {
   flagUnavailable: 'Reports cannot be saved right now',
   flagsLeft: '{{count}} reports left for this game',
   loading: 'Loading the decision log…',
-  loadFailed: 'Could not load: {{error}}',
-  retry: 'Retry',
   empty: 'No decisions match the filter',
   decisions: '{{count}} bot decisions',
   exploitAsk: {
@@ -398,5 +392,4 @@ const en: typeof zhTW = {
   },
 };
 
-if (!i18n.hasResourceBundle('zh-TW', PRACTICE_NS)) i18n.addResourceBundle('zh-TW', PRACTICE_NS, zhTW, true, true);
-if (!i18n.hasResourceBundle('en', PRACTICE_NS)) i18n.addResourceBundle('en', PRACTICE_NS, en, true, true);
+registerNamespaceBundles(PRACTICE_NS, zhTW, en);

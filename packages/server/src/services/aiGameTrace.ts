@@ -16,6 +16,7 @@
  * 內容含真人暱稱（房間裡本來就看得到），只貼在 DC；公開的 GitHub Actions log 不能出現任何一局的內容。
  */
 import { AI_DECISION_KINDS, AI_DECISION_KIND_LABEL, decisionWhere, type AiDecisionKind } from '@avalon/shared';
+import { SITE_URL } from './siteUrl';
 
 export const AI_GAME_FORMAT = 'avalon-ai-game';
 export const AI_GAME_VERSION = 1;
@@ -35,7 +36,7 @@ export const DISCORD_MESSAGE_MAX = 1900;
 /** 後續訊息最多幾則（9 個百科AI 一桌時決定很多，其餘看附檔／網站）。 */
 export const AI_GAME_MAX_FOLLOWUPS = 20;
 /** 網站「百科AI 對局」頁。 */
-export const AI_GAMES_SITE_URL = 'https://avalonpediatw.com/#ai-games';
+export const AI_GAMES_SITE_URL = `${SITE_URL}/#ai-games`;
 
 export type Camp = 'good' | 'evil';
 

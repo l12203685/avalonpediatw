@@ -1,4 +1,3 @@
-import { Loader } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { outcomeBlocks, theorySettings } from '../../services/api';
 import { useAnalysisOverview } from './useAnalysisOverview';
@@ -6,6 +5,8 @@ import { blockValues, seatDisplay, seatFactionCounts, useIsWide } from './seatRo
 import { MetricBlocks, Takeaway, type MetricBlockRow } from './ui';
 import { winExtremesSentence } from './core/glance';
 import { sentenceText } from './core/glanceView';
+import { LoadingHint, LoadError } from '../LoadState';
+import { retryStats } from '../../stats/statsFilter';
 
 /**
  * 各位置的三塊結果 (全體) — 「位置」分頁的第一個小分頁。
@@ -27,19 +28,14 @@ export default function SeatPositionChart(): JSX.Element {
 
   if (loading) {
     return (
-      <div className="flex items-center gap-2 py-6 text-xs text-gray-500">
-        <Loader size={14} className="animate-spin" /> {t('analytics.deep.loading')}
-      </div>
+      <LoadingHint className="flex items-center gap-2 py-6 text-xs text-gray-500" iconSize={14} />
     );
   }
 
   const seats = seatFactionCounts(overview);
   if (!seats) {
-    return (
-      <p className="py-6 text-center text-xs text-zinc-500">
-        {error ?? t('analytics.r6.tabsb.pendingUpdate')}
-      </p>
-    );
+    if (error) return <LoadError message={error} onRetry={retryStats} className="py-6 text-xs" />;
+    return <p className="py-6 text-center text-xs text-zinc-500">{t('analytics.r6.tabsb.pendingUpdate')}</p>;
   }
   // 少場淡色的門檻讀快取 (overview.theoryConfig)，不寫死。
   const minCell = theorySettings(overview?.theoryConfig).theoryMinCellGames;

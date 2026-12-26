@@ -19,7 +19,7 @@ export function formatValue(v: number, kind: 'rate' | 'avg'): string {
 /** 差距：比率是百分點（pp），平均是同單位。 */
 export function formatDiff(d: number, kind: 'rate' | 'avg'): string {
   const sign = d > 0 ? '+' : d < 0 ? '−' : '±';
-  return kind === 'rate' ? `${sign}${Math.abs(d).toFixed(0)}pp` : `${sign}${Math.abs(d).toFixed(2)}`;
+  return kind === 'rate' ? `${sign}${Math.abs(d).toFixed(0)} 個百分點` : `${sign}${Math.abs(d).toFixed(2)}`;
 }
 
 /**
@@ -35,7 +35,7 @@ export function formatDiffPlain(d: number, kind: 'rate' | 'avg'): string {
 export function formatCi(f: Pick<DiscoveryFinding, 'lo' | 'hi' | 'metric'>): string {
   const k = f.metric.kind;
   const one = (v: number): string => (k === 'rate' ? `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(0)}` : `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(2)}`);
-  return `95% CI ${one(f.lo)}～${one(f.hi)}${k === 'rate' ? 'pp' : ''}`;
+  return `95% CI ${one(f.lo)}～${one(f.hi)}${k === 'rate' ? ' 個百分點' : ''}`;
 }
 
 /** 「梅林 PR 前 1/3（≥ 62）時，刺中率 38%；後 1/3（< 24）時 47%」。 */
@@ -68,7 +68,7 @@ export function findingStrategy(f: DiscoveryFinding): string | null {
   return f.strategy ? strategyLine(f.strategy) : null;
 }
 
-/** 數字所在的分頁：哪一頁、按鈕的字、數據排行要切的範圍（兩紅之後／第 3～5 局）。 */
+/** 數字所在的分頁：哪一頁、按鈕的字、那一頁要切的範圍（兩紅之後／第 3～5 局）。 */
 export interface FindingLink {
   kind: DiscoveryLink;
   label: string;
@@ -93,10 +93,10 @@ export function findingLink(f: DiscoveryFinding): FindingLink | null {
   const contextOnly = !LINK_DIMS[kind].has(f.dimension.id);
   const verb = contextOnly ? '看整體數字' : '看數字';
   const extra = contextOnly ? { contextOnly } : {};
-  if (kind === 'twoRedCohort') return { kind, label: `${verb}：發現與策略 › 兩紅派隊分組`, ...extra };
+  if (kind === 'twoRedCohort') return { kind, label: `${verb}：派隊與投票 › 兩紅之後的派隊`, ...extra };
   const scope: DecisiveRankScope = f.dimension.id === 'twoRedState' && f.a.label === '紅方已兩勝' ? 'twoRed' : 'r35';
   const which = kind === 'decisiveBoard' ? '決定性票' : '全部投票';
-  return { kind, scope, label: `${verb}：數據排行 › 決定性票／關鍵外白內黑（${which}、${scope === 'twoRed' ? '兩紅之後' : '第 3～5 局'}）`, ...extra };
+  return { kind, scope, label: `${verb}：派隊與投票 › 決定性票／關鍵外白內黑（${which}、${scope === 'twoRed' ? '兩紅之後' : '第 3～5 局'}）`, ...extra };
 }
 
 /** 可以直接套用的篩選子句（分類、年份、梅林座位）；沒有 = null。 */

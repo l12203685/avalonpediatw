@@ -16,6 +16,7 @@ import { AVATAR_ACCEPT_TYPES, AVATAR_SIZE } from '../../utils/knightAvatar';
 import { avatarImageUrl } from '../../utils/knightAvatar';
 import KnightAvatar from './KnightAvatar';
 import { SERVER_URL } from '../../services/serverUrl';
+import { actionErrorText } from '../../utils/loadError';
 
 const DEFAULT_RULES: KnightLineRules = {
   slots: [
@@ -85,7 +86,7 @@ export default function KnightPersonaCard({ knight, rules: rulesIn, onChanged }:
       setMsg({ kind: 'ok', text: '頭貼已更新。' });
       onChanged?.();
     } catch (err) {
-      setMsg({ kind: 'err', text: err instanceof Error ? err.message : '頭貼沒有上傳成功' });
+      setMsg({ kind: 'err', text: actionErrorText(err, '頭貼沒有上傳成功') });
     } finally {
       setBusy(null);
       if (fileRef.current) fileRef.current.value = '';
@@ -104,7 +105,7 @@ export default function KnightPersonaCard({ knight, rules: rulesIn, onChanged }:
       setMsg({ kind: 'ok', text: '頭貼已移除。' });
       onChanged?.();
     } catch (err) {
-      setMsg({ kind: 'err', text: err instanceof Error ? err.message : '沒有移除成功' });
+      setMsg({ kind: 'err', text: actionErrorText(err, '沒有移除成功') });
     } finally {
       setBusy(null);
     }
@@ -121,7 +122,7 @@ export default function KnightPersonaCard({ knight, rules: rulesIn, onChanged }:
       setMsg({ kind: 'ok', text: Object.keys(res.lines).length > 0 ? '發言已儲存。' : '發言已清空。' });
       onChanged?.();
     } catch (err) {
-      setMsg({ kind: 'err', text: err instanceof Error ? err.message : '沒有儲存成功' });
+      setMsg({ kind: 'err', text: actionErrorText(err, '沒有儲存成功') });
     } finally {
       setBusy(null);
     }

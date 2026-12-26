@@ -144,7 +144,7 @@ export interface ReplyTextCommand {
   message: string;
 }
 
-/** "/reply R1KZ8Q4M7 先看第一輪的票" → { code: 'R1KZ8Q4M7', message: '…' }；不是指令、或留言板關著 → null。 */
+/** "/reply R1KZ8Q4M7 先看第 1 局的票" → { code: 'R1KZ8Q4M7', message: '…' }；不是指令、或留言板關著 → null。 */
 export function parseReplyText(text: string): ReplyTextCommand | null {
   if (!messageBoardEnabled()) return null;
   const m = REPLY_RE.exec((text ?? '').trim());
@@ -159,7 +159,7 @@ export function isCommunityCommandText(text: string): boolean {
 }
 
 export function replyUsageText(platform: ReportPlatform): string {
-  const example = platform === 'line' ? '/reply R1KZ8Q4M7 我會先看第一輪的票' : '/reply 代號:R1KZ8Q4M7 內容:我會先看第一輪的票';
+  const example = platform === 'line' ? '/reply R1KZ8Q4M7 我會先看第 1 局的票' : '/reply 代號:R1KZ8Q4M7 內容:我會先看第 1 局的票';
   return `用法：${REPLY_USAGE[platform]}，例如 ${example}。代號是留言開頭 # 後面那 9 個字（R 開頭）。內容最多 ${REPLY_MESSAGE_MAX} 字，會公開貼到 DC 同步閒聊、LINE 群組和網站留言板，顯示你在這裡的名字。`;
 }
 

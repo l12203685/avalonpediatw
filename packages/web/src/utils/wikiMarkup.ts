@@ -53,10 +53,29 @@ export function wikiLayerOf(href: string | undefined): WikiLayer | null {
 
 /** `【邏輯】` → `[](wiki-tag:logic)`，`【時效】` → 拿掉（不在程式碼區塊裡時）。標記前後的空白原樣保留，清單縮排不受影響。 */
 function layerTags(line: string): string {
-  return line.replace(LAYER_MARK_RE, (_m, label: string) => {
+  return line.replace(LAYER_MARK_RE, (mark: string, label: string, at: number) => {
     const layer = LAYER_OF_LABEL[label];
-    return layer ? `[](${WIKI_TAG_SCHEME}${layer})` : '';
+    if (!layer) return '';
+    // 句子裡把標記當名詞講（「見標記說明的【經驗】」「表格：【經驗】」「屬於【經驗】。」）：字要留著，不然畫面只剩「（表格：）」
+    const noun = /[（(：:的於為]$/.test(line.slice(0, at)) && /^[）)。]/.test(line.slice(at + mark.length));
+    return `${noun ? WIKI_TAGS[layer].label : ''}[](${WIKI_TAG_SCHEME}${layer})`;
   });
+}
+
+/** 內文直接寫的文章代號（「（wiki-26）」）：讀者看不懂也點不了 → 連到那一篇，WikiContent 顯示文章名稱。 */
+const ARTICLE_CODE_RE = /(`[^`]*`|\[[^\]]*\]\([^)]*\)|https?:\/\/[^\s）)]+)|(^|[^\w#:/=-])(wiki-\d{1,3})(?![\w-])/g;
+
+export function linkArticleCodes(line: string): string {
+  if (/^\s*#/.test(line)) return line; // 標題不動：章節連結的錨點由標題的字算出來
+  return line.replace(ARTICLE_CODE_RE, (all: string, keep: string | undefined, before: string, id: string) =>
+    (keep !== undefined ? all : `${before}[${id}](${WIKI_ARTICLE_SCHEME}${id})`));
+}
+
+/** 內文提到一篇文章時顯示的名字：「湖中女神 - 規則、湖誰…」→「湖中女神」；「角色玩法 - 梅林」這種前半都一樣的用後半。 */
+export function wikiShortTitle(title: string): string {
+  const [head, ...rest] = title.split(' - ');
+  const tail = rest.join(' - ').trim();
+  return (tail && /^(?:角色玩法|覆盤)$/.test(head.trim()) ? tail : head).trim();
 }
 
 /** For plain-text copies (llms.txt): old labels → `【邏輯】`／`【經驗】`, `【時效】` dropped; the marker stays as text. */
@@ -175,7 +194,7 @@ export function normalizeWikiMarkup(content: string): string {
       i = j - 1;
       continue;
     }
-    out.push(inFence ? lines[i] : layerTags(inlineColors(lines[i])));
+    out.push(inFence ? lines[i] : linkArticleCodes(layerTags(inlineColors(lines[i]))));
     if (/^\s*(```|~~~)/.test(lines[i])) inFence = !inFence;
   }
   return out.join('\n');

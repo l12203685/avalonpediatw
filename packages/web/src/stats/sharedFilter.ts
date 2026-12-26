@@ -46,8 +46,8 @@ function writeHash(hash: string): void {
   }
 }
 
-/** 數據分析頁：網址列的 hash = 目前篩選；離開頁面時拿掉。 */
-export function useFilterHashSync(): void {
+/** 數據分析頁：網址列的 hash = 目前篩選；離開頁面時拿掉。page：戰績統計和數據分析互換時網址是新的一筆，要再寫一次。 */
+export function useFilterHashSync(page: string): void {
   const filter = useStatsFilter((s) => s.filter);
   const key = useStatsFilter((s) => s.key);
   const cuts = cohortCutsParam(useCohortCuts((s) => s.cuts));
@@ -61,7 +61,7 @@ export function useFilterHashSync(): void {
       window.removeEventListener('hashchange', sync);
       window.removeEventListener(STUDY_EVENT, sync);
     };
-  }, [filter, key, cuts]);
+  }, [filter, key, cuts, page]);
   useEffect(() => (): void => writeHash('#stats'), []);
 }
 

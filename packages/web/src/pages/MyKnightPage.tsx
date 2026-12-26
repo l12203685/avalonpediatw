@@ -38,6 +38,8 @@ import {
   type MyKnightResponse,
 } from '../services/myKnight';
 import { ownPendingClaim, pendingClaimText } from '../utils/knightClaimView';
+import { LoadingHint, LoadError } from '../components/LoadState';
+import { actionErrorText, loadErrorText } from '../utils/loadError';
 
 function fmtTime(iso: string | undefined): string {
   if (!iso) return '—';
@@ -144,7 +146,7 @@ export default function MyKnightPage(): JSX.Element {
         setAuthRequired(true);
         setData(null);
       } else {
-        setError(err instanceof Error ? err.message : '載入失敗，請稍後再試');
+        setError(loadErrorText(err));
       }
     } finally {
       setLoading(false);
@@ -171,7 +173,7 @@ export default function MyKnightPage(): JSX.Element {
         : { kind: 'ok', text: '已送出認領申請，站長確認後生效。' });
       await load();
     } catch (err) {
-      setClaimMsg({ kind: 'err', text: err instanceof Error ? err.message : '送出失敗' });
+      setClaimMsg({ kind: 'err', text: actionErrorText(err, '送出失敗') });
     } finally {
       setClaimBusy(false);
     }
@@ -188,7 +190,7 @@ export default function MyKnightPage(): JSX.Element {
       setAdminMsg('已撤銷該筆認領。');
       await load();
     } catch (err) {
-      setAdminMsg(err instanceof Error ? err.message : '撤銷失敗');
+      setAdminMsg(actionErrorText(err, '撤銷失敗'));
     } finally {
       setReviewBusyId(null);
     }
@@ -204,7 +206,7 @@ export default function MyKnightPage(): JSX.Element {
       setAdminMsg(decision === 'approved' ? '已核准該筆認領申請。' : '已退回該筆認領申請。');
       await load();
     } catch (err) {
-      setAdminMsg(err instanceof Error ? err.message : '審核失敗');
+      setAdminMsg(actionErrorText(err, '審核失敗'));
     } finally {
       setReviewBusyId(null);
     }
@@ -255,15 +257,11 @@ export default function MyKnightPage(): JSX.Element {
       </section>
 
       {loading && (
-        <div className={`${cardCls} flex items-center gap-2 text-sm text-zinc-300`}>
-          <Loader2 size={16} aria-hidden="true" className="animate-spin text-amber-300" />載入我的騎士資料中…
-        </div>
+        <LoadingHint label="載入我的騎士資料中…" className={`${cardCls} flex items-center gap-2 text-sm text-zinc-300`} iconSize={16} iconClassName="text-amber-300" />
       )}
 
       {error && (
-        <div className="rounded-xl border border-rose-500/40 bg-rose-950/40 p-3 text-sm text-rose-200">
-          {error}
-        </div>
+        <LoadError message={error} onRetry={() => void load()} className="rounded-xl border border-zinc-800 bg-zinc-900/80 p-3" align="start" />
       )}
 
       {/* 未登入或訪客 */}
@@ -450,9 +448,7 @@ export default function MyKnightPage(): JSX.Element {
               </div>
               {adminMsg && <p className="text-xs text-emerald-300">{adminMsg}</p>}
               {adminLoading ? (
-                <p className="flex items-center gap-2 text-xs text-zinc-400">
-                  <Loader2 size={14} aria-hidden="true" className="animate-spin" />讀取認領申請中…
-                </p>
+                <LoadingHint label="讀取認領申請中…" className="flex items-center gap-2 text-xs text-zinc-400" iconSize={14} />
               ) : visibleAdminClaims.length === 0 ? (
                 <p className="text-xs text-zinc-400">目前沒有{adminShowAll ? '' : '待審核的'}認領申請。</p>
               ) : (

@@ -18,6 +18,7 @@ import {
 import { recordSheetSvg } from '../utils/recordSheetSvg';
 import { blobToDataUrl, recordSvgToPng } from '../utils/svgToPng';
 import { copyTextToClipboard } from '../utils/clipboard';
+import { pageOnlyState } from '../utils/pageHistory';
 
 /**
  * 牌譜轉圖（2026-12-24 觀眾回饋：「希望有個地方可以輸入牌譜轉圖像化（像網站的排版）」）：牌譜紀錄的分頁，網址 #draw，不用登入。
@@ -44,7 +45,7 @@ function readDraft(): string {
 /** 網址只留 #draw：帶進來的牌譜改過以後，網址就不是同一局了；要分享按「複製連結」。 */
 function setDrawHash(hash: string): void {
   try {
-    window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}${hash}`);
+    window.history.replaceState(pageOnlyState(window.history.state), '', `${window.location.pathname}${window.location.search}${hash}`);
   } catch { /* 換不了網址不影響使用 */ }
 }
 
@@ -88,12 +89,12 @@ function Issues({ issues, onPick }: { issues: readonly RecordInputIssue[]; onPic
 
 function FormatHelp(): JSX.Element {
   const rows: [string, string][] = [
-    ['257 7- 1+', '派隊：座位連著寫（第 10 家寫 0）。隊上反對的加 -，隊外贊成的加 +，其他人不用寫'],
+    ['257 7- 1+', '派隊：座位連著寫（第十個座位寫 0）。隊上反對的加 -，隊外贊成的加 +，其他人不用寫'],
     ['oox', '任務結果：o 成功、x 失敗，出幾個人就寫幾個'],
     ['0>3 x', '湖：0 家驗 3 家，宣告紅寫 x、宣告藍寫 o'],
     ['379528', '六碼（可不寫）：刺客、莫甘娜、莫德雷德、奧伯倫、派西維爾、梅林的座位，沒有的角色寫 ?'],
     ['刺客刺殺:2', '刺殺（可不寫）'],
-    ['1.名字', '名字（可不寫），一行一個，第 10 家寫 0.'],
+    ['1.名字', '名字（可不寫），一行一個，第十個座位寫 0.'],
   ];
   return (
     <details className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2" data-testid="record-draw-help">

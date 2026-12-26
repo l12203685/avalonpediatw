@@ -374,7 +374,7 @@ export function createGameStatusMessage(status: {
             contents: [
               {
                 type: 'text',
-                text: '回合',
+                text: '任務',
                 color: '#aaaaaa',
                 size: 'sm',
                 flex: 1,

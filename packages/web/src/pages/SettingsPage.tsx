@@ -37,6 +37,8 @@ import {
 } from '../services/api';
 import { forceRefresh } from '../utils/forceRefresh';
 import { GitHubBindRow } from '../components/GitHubLogin';
+import { LoadingHint, LoadError } from '../components/LoadState';
+import { actionErrorText, loadErrorText } from '../utils/loadError';
 
 type SectionId = 'basic' | 'password' | 'email' | 'binding';
 
@@ -113,20 +115,24 @@ export default function SettingsPage(): JSX.Element {
   const [linked, setLinked] = useState<LinkedAccount[]>([]);
   const [linkedLoading, setLinkedLoading] = useState(false);
   const [linkedErr, setLinkedErr] = useState<string | null>(null);
+  const [linkedReload, setLinkedReload] = useState(0);
   const [unlinking, setUnlinking] = useState<LinkProvider | null>(null);
   const [copiedUuid, setCopiedUuid] = useState(false);
 
   // 載入綁定狀態（只對非訪客）
   useEffect(() => {
-    if (isGuest) return;
+    if (isGuest) return undefined;
     const token = getStoredToken();
-    if (!token) return;
+    if (!token) return undefined;
+    let cancelled = false;
     setLinkedLoading(true);
+    setLinkedErr(null);
     fetchLinkedAccounts(token)
-      .then(setLinked)
-      .catch(e => setLinkedErr(String((e as Error).message ?? e)))
-      .finally(() => setLinkedLoading(false));
-  }, [isGuest]);
+      .then(list => { if (!cancelled) setLinked(list); })
+      .catch(e => { if (!cancelled) setLinkedErr(loadErrorText(e)); })
+      .finally(() => { if (!cancelled) setLinkedLoading(false); });
+    return (): void => { cancelled = true; };
+  }, [isGuest, linkedReload]);
 
   const handleChangePassword = async (): Promise<void> => {
     const token = getStoredToken();
@@ -144,7 +150,7 @@ export default function SettingsPage(): JSX.Element {
       addToast(t('settings.pwChanged', { defaultValue: '密碼已更新' }), 'success');
       setPwForm({ old: '', new: '', confirm: '' });
     } catch (err) {
-      setPwError(err instanceof Error ? err.message : '改密碼失敗');
+      setPwError(actionErrorText(err, '改密碼失敗'));
     } finally {
       setPwBusy(false);
     }
@@ -162,7 +168,7 @@ export default function SettingsPage(): JSX.Element {
       setLinked(after);
       addToast(t('settings.unlinkSuccess'), 'success');
     } catch (err) {
-      addToast(err instanceof Error ? err.message : t('settings.unlinkFailed'), 'error');
+      addToast(actionErrorText(err, t('settings.unlinkFailed')), 'error');
     } finally {
       setUnlinking(null);
     }
@@ -202,14 +208,14 @@ export default function SettingsPage(): JSX.Element {
     try {
       const result = await renameGuest(trimmed);
       if (!result.ok) {
-        // Map server error codes to i18n keys; fall back to raw error text.
-        let message = result.error ?? t('guest.renameFailed');
+        // Map server error codes to i18n keys; otherwise the server's own Chinese text or the generic one (never raw English).
+        let message = actionErrorText(result.error, t('guest.renameFailed'));
         if (result.code === 'RESERVED_PREFIX') message = t('guest.renameReservedPrefix');
         // 404 means the /auth/guest/rename endpoint isn't available on the
         // deployed server yet (commit #84 shipped the client before the server
         // build/redeploy caught up). Surface a friendlier message instead of
         // the raw "rename failed: 404" so users don't think their input is bad.
-        else if (/rename failed: 404/i.test(message)) {
+        else if (/rename failed: 404/i.test(result.error ?? '')) {
           message = t('guest.renameUnavailable', {
             defaultValue: '伺服器尚未支援改名，請稍候再試',
           });
@@ -225,7 +231,7 @@ export default function SettingsPage(): JSX.Element {
       addToast(t('guest.renameSuccess'), 'success');
       setRenaming(false);
     } catch (err) {
-      setRenameError(err instanceof Error ? err.message : t('guest.renameFailed'));
+      setRenameError(actionErrorText(err, t('guest.renameFailed')));
     } finally {
       setSubmittingRename(false);
     }
@@ -284,7 +290,7 @@ export default function SettingsPage(): JSX.Element {
         signInWithLine('bind', jwt);
       }
     } catch (err) {
-      addToast(err instanceof Error ? err.message : t('settings.upgradeFailed'), 'error');
+      addToast(actionErrorText(err, t('settings.upgradeFailed')), 'error');
     } finally {
       setUpgrading(false);
     }
@@ -621,13 +627,10 @@ export default function SettingsPage(): JSX.Element {
                     {!isGuest && (
                       <div className="space-y-2">
                         {linkedLoading && (
-                          <p className="text-xs text-zinc-400 flex items-center gap-1.5">
-                            <Loader size={12} className="animate-spin" />
-                            {t('settings.loadingBindings', { defaultValue: '載入綁定狀態...' })}
-                          </p>
+                          <LoadingHint label={t('settings.loadingBindings', { defaultValue: '載入綁定狀態...' })} className="text-xs text-zinc-400 flex items-center gap-1.5" iconSize={12} />
                         )}
                         {linkedErr && !linkedLoading && (
-                          <p className="text-xs text-amber-400">{linkedErr}</p>
+                          <LoadError message={linkedErr} onRetry={() => setLinkedReload(n => n + 1)} className="py-1 text-xs" align="start" />
                         )}
                         {!linkedLoading && !linkedErr && linked.map(acc => (
                           <LinkedProviderRow

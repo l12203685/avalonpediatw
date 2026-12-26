@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
-import { AlertTriangle, ArrowLeft, Bot, ChevronRight, Loader2, RefreshCw } from 'lucide-react';
+import { ArrowLeft, Bot, ChevronRight } from 'lucide-react';
 import AiGameReviewPanel from '../components/aiGames/AiGameReviewPanel';
 import SeatFillerCard from '../components/aiGames/SeatFillerCard';
 import { closeAiGame, openAiGame, useOpenAiGame } from '../components/aiGames/aiGamesLink';
 import { aiGamesErrorText, fetchAiGame, fetchAiGames } from '../services/aiGames';
 import { parseAiGameName, type AiGameListItem, type AiGameTrace } from '../utils/aiGames';
 import HelpLink from '../components/HelpLink';
+import { LoadingHint, LoadError } from '../components/LoadState';
 
 /**
  * 百科AI 對局（Edward 2026-11-05：「剛剛玩的那場模擬局有紀錄嗎? 我想對百科AI的一些行動跟投票作回饋 像這樣回饋的功能可不可以寫在網站上
@@ -25,24 +26,31 @@ type GameState = { state: 'loading' } | { state: 'ready'; trace: AiGameTrace; ur
 
 export default function AiGamesPage(): JSX.Element {
   const openId = useOpenAiGame();
+  // 直接從連結打開一局時先不讀清單，回到清單才讀
+  const [listSeen, setListSeen] = useState(!openId);
+  if (!openId && !listSeen) setListSeen(true);
   return (
     <div className="relative z-10 mx-auto max-w-4xl px-3 py-4 sm:px-4 text-white">
+      {/* 看一局的時候清單只是藏起來：關掉就回到原本那份，不會整個清空重讀 */}
+      {listSeen && <div hidden={openId !== null}><ListView visible={openId === null} /></div>}
       {/* key：換一局時狀態重來 */}
-      {openId ? <GameView key={openId} id={openId} /> : <ListView />}
+      {openId && <GameView key={openId} id={openId} />}
     </div>
   );
 }
 
-function ListView(): JSX.Element {
+function ListView({ visible }: { visible: boolean }): JSX.Element {
   const [list, setList] = useState<ListState>({ state: 'loading' });
   const [reload, setReload] = useState(0);
+  // 從一局回來時在背景更新：讀到新的才換，讀不到就留著手上那份
   useEffect(() => {
+    if (!visible) return undefined;
     let cancelled = false;
     fetchAiGames()
       .then((r) => { if (!cancelled) setList({ state: 'ready', games: r.games, stale: r.stale }); })
-      .catch((err: unknown) => { if (!cancelled) setList({ state: 'failed', error: aiGamesErrorText(err) }); });
+      .catch((err: unknown) => { if (!cancelled) setList((cur) => (cur.state === 'ready' ? cur : { state: 'failed', error: aiGamesErrorText(err) })); });
     return (): void => { cancelled = true; };
-  }, [reload]);
+  }, [reload, visible]);
 
   return (
     <div className="space-y-3">
@@ -57,15 +65,10 @@ function ListView(): JSX.Element {
       {/* 叫百科AI 補位（站長 2026-11-19：不在 LINE／DC 群組的人也能叫） */}
       <SeatFillerCard />
       {list.state === 'loading' && (
-        <p className="inline-flex items-center gap-2 py-8 text-sm text-zinc-300"><Loader2 size={16} className="animate-spin" />讀取中…</p>
+        <LoadingHint label="讀取中…" className="inline-flex items-center gap-2 py-8 text-sm text-zinc-300" iconSize={16} />
       )}
       {list.state === 'failed' && (
-        <div className="space-y-2 py-6 text-sm">
-          <p className="inline-flex items-center gap-1.5 text-rose-300"><AlertTriangle size={15} />{list.error}</p>
-          <button type="button" onClick={() => { setList({ state: 'loading' }); setReload((n) => n + 1); }} className="inline-flex items-center gap-1 rounded-lg border border-zinc-600 px-3 py-1.5 text-xs hover:bg-zinc-800">
-            <RefreshCw size={13} />重新讀取
-          </button>
-        </div>
+        <LoadError message={list.error} onRetry={() => { setList({ state: 'loading' }); setReload((n) => n + 1); }} className="py-6" align="start" />
       )}
       {list.state === 'ready' && (
         <>
@@ -115,15 +118,10 @@ function GameView({ id }: { id: string }): JSX.Element {
         <ArrowLeft size={14} />AI騎士 對局清單
       </button>
       {game.state === 'loading' && (
-        <p className="inline-flex items-center gap-2 py-8 text-sm text-zinc-300"><Loader2 size={16} className="animate-spin" />讀取中…</p>
+        <LoadingHint label="讀取中…" className="inline-flex items-center gap-2 py-8 text-sm text-zinc-300" iconSize={16} />
       )}
       {game.state === 'failed' && (
-        <div className="space-y-2 py-6 text-sm">
-          <p className="inline-flex items-center gap-1.5 text-rose-300"><AlertTriangle size={15} />{game.error}</p>
-          <button type="button" onClick={() => { setGame({ state: 'loading' }); setReload((n) => n + 1); }} className="inline-flex items-center gap-1 rounded-lg border border-zinc-600 px-3 py-1.5 text-xs hover:bg-zinc-800">
-            <RefreshCw size={13} />重新讀取
-          </button>
-        </div>
+        <LoadError message={game.error} onRetry={() => { setGame({ state: 'loading' }); setReload((n) => n + 1); }} className="py-6" align="start" />
       )}
       {game.state === 'ready' && <AiGameReviewPanel threadId={id} trace={game.trace} discordUrl={game.url} />}
     </div>

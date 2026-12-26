@@ -18,6 +18,7 @@ import {
   importGamesFromSheets,
   GameImportResult,
 } from '../services/api';
+import { actionErrorText } from '../utils/loadError';
 
 type Source = 'sheets' | 'json';
 type Phase = 'idle' | 'loading' | 'preview' | 'committing' | 'done' | 'error';
@@ -109,7 +110,7 @@ export default function AdminImportPage(): JSX.Element {
         addToast(`匯入完成：寫入 ${result.writtenCount} 筆`, 'success');
       }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : '未知錯誤';
+      const msg = actionErrorText(err, '匯入失敗，請檢查檔案格式或稍後再試');
       setErrMessage(msg);
       setPhase('error');
     }

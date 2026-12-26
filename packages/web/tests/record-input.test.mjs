@@ -64,7 +64,7 @@ test('寫錯時說第幾行、哪裡不對，其他讀得懂的照畫', () => {
     [['257', 'ooz'], 2, /看不懂任務結果/],
     [['257 1*', 'oox'], 1, /看不懂/],
     [['2577', 'oox'], 1, /重複的座位/],
-    [['2579', 'oox'], 1, /第 1 輪要派 3 個人，這行寫了 4 個/],
+    [['2579', 'oox'], 1, /第 1 局要派 3 個人，這行寫了 4 個/],
     [['257', 'ooox'], 2, /剛好 3 個/],
     [['257 1+1-', 'oox'], 1, /1 家同時寫了贊成和反對/],
     [['oox'], 1, /前面沒有派隊/],
@@ -132,7 +132,7 @@ test('刺殺、結果：寫在同一行、下一行、只寫結果都可以；�
   assert.equal(out().game.outcome, '');
   assert.equal(inputResultText(out('刺客刺殺:5').game, SHOW), '藍方拿下三次任務；刺殺 5 家');
   assert.match(only(out('379528', '刺客刺殺:8', '遊戲結果: 三藍活')).message, /算起來是三藍死/);
-  assert.equal(inputResultText(parse(['257 1346+', 'oox']).game, SHOW), '打完 1 輪任務，還沒分出勝負');
+  assert.equal(inputResultText(parse(['257 1346+', 'oox']).game, SHOW), '打完 1 局任務，還沒分出勝負');
 });
 
 test('空的、完全不是牌譜 → 沒有圖', () => {
@@ -151,7 +151,7 @@ test('存成圖片的 SVG：票、盾牌、任務、湖跟牌譜圖一致；關�
   assert.equal(count(/fill="#ffffff" stroke="#3f3f46"/g), cells('approve'));
   assert.equal(count(/fill="#000000" stroke="#3f3f46"/g), cells('reject'));
   assert.equal(count(/<path /g), game.rounds.flatMap((r) => r.proposals).reduce((n, p) => n + p.team.length, 0));
-  assert.equal(count(/輪任務 /g), 4);
+  assert.equal(count(/局任務 /g), 4);
   assert.equal(count(/宣告紅/g), 2);
   assert.ok(height > 600);
   const bare = recordSheetSvg(game, { roles: false, names: false, result: inputResultText(game, { roles: false, names: false }) }).svg;

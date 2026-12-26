@@ -39,10 +39,10 @@ export function isAiKnightsState(state: GameState): boolean {
 
 /** 換到 AI騎士團 的某個分頁（清掉別頁留在網址上的 #ai-games=… 之類）。 */
 export function openAiKnightsTab(state: GameState): void {
+  useGameStore.getState().setGameState(state);
   clearAiGamesHash();
   clearRecordsHash();
   clearWikiHash();
-  useGameStore.getState().setGameState(state);
   window.scrollTo({ top: 0 });
 }
 

@@ -61,7 +61,7 @@ describe('seat 0 (站長 2026-11-12：座位寫 0 家，不寫 10 號／10 家)'
     const text = read('packages/web/src/i18n/locales/zh-TW/common.json');
     expect(offenders('zh-TW/common.json', text, false)).toEqual([]);
     expect(text).not.toMatch(/\{\{(n|seat|seats|hiSeat|loSeat)\}\}\s*號/);
-    expect(text).toContain('"back": "6～0 家合計"');
+    expect(text).toContain('"back": "後半區（6～0 家）"');
   });
 
   it('the en UI strings say seat 0, not seat 10', () => {

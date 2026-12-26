@@ -26,6 +26,8 @@ import { seatChar } from '../../utils/recordAdapters';
 import HelpLink from '../HelpLink';
 import { HistoryNote, PracticeReviewBody } from './PracticeReviewPanel';
 import { scoresheetRoom } from '../../utils/practiceScoresheet';
+import { loadErrorText } from '../../utils/loadError';
+import { LoadError } from '../LoadState';
 
 /** 台北時間「11/30 14:05」。 */
 function when(ms: number): string {
@@ -64,12 +66,13 @@ function HistoryList({ isGuest }: { isGuest: boolean }): JSX.Element {
     let alive = true;
     fetchPracticeHistory()
       .then((d) => { if (alive) { setData(d); setError(null); } })
-      .catch((err: unknown) => { if (alive) setError(err instanceof Error ? err.message : String(err)); })
+      .catch((err: unknown) => { if (alive) setError(loadErrorText(err)); })
       .finally(() => { if (alive) setLoading(false); });
     return (): void => { alive = false; };
   }, [reloads]);
   const load = (): void => {
     setLoading(true);
+    setError(null);
     setReloads((n) => n + 1);
   };
 
@@ -92,9 +95,7 @@ function HistoryList({ isGuest }: { isGuest: boolean }): JSX.Element {
       </div>
 
       {error && (
-        <div className="rounded-lg border border-rose-800 bg-rose-950/50 p-3 text-xs text-rose-200" role="alert">
-          {t('historyLoadFailed', { error })}
-        </div>
+        <LoadError message={error} onRetry={load} className="rounded-lg border border-zinc-700 bg-zinc-900/80 p-3" align="start" />
       )}
       {!data && !error && (
         <p className="flex items-center justify-center gap-2 py-8 text-sm text-zinc-300"><Loader2 size={16} className="animate-spin" />{t('historyLoading')}</p>
@@ -168,7 +169,7 @@ function HistoryGame({ id, linkKey }: { id: string; linkKey?: string }): JSX.Ele
     let alive = true;
     fetchPracticeHistoryGame(id, linkKey)
       .then((payload) => { if (alive) { seedHistory(payload); setTrace(payload); setError(null); } })
-      .catch((err: unknown) => { if (alive) setError(err instanceof Error ? err.message : String(err)); });
+      .catch((err: unknown) => { if (alive) setError(loadErrorText(err)); });
     return (): void => { alive = false; };
   }, [id, linkKey, seedHistory, reloads]);
   const load = (): void => {
@@ -194,12 +195,7 @@ function HistoryGame({ id, linkKey }: { id: string; linkKey?: string }): JSX.Ele
       <div className="space-y-3">
         {back}
         {error ? (
-          <div className="space-y-2 rounded-lg border border-rose-800 bg-rose-950/50 p-3 text-xs text-rose-200" role="alert">
-            <p>{t('historyLoadFailed', { error })}</p>
-            <button type="button" onClick={load} className="inline-flex items-center gap-1 rounded border border-rose-700 px-2 py-1 hover:bg-rose-900/50">
-              <RefreshCw size={12} />{t('retry')}
-            </button>
-          </div>
+          <LoadError message={error} onRetry={load} className="rounded-lg border border-zinc-700 bg-zinc-900/80 p-3" align="start" />
         ) : (
           <p className="flex items-center justify-center gap-2 py-8 text-sm text-zinc-300"><Loader2 size={16} className="animate-spin" />{t('loading')}</p>
         )}

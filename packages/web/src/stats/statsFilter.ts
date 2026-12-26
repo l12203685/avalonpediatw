@@ -40,6 +40,11 @@ export const useStatsFilter = create<StatsFilterState>((set) => ({
   retry: (): void => set((s) => ({ nonce: s.nonce + 1 })),
 }));
 
+/** 分析各分頁讀取失敗時「重試」：分頁重新掛載、重新拿資料 (失敗的請求都不快取)。 */
+export function retryStats(): void {
+  useStatsFilter.getState().retry();
+}
+
 /**
  * 篩選會不會改數字：只改基準列切分點 (options.benchmark) 的篩選不算 (2026-11-03：切分點跟著分享連結走，所以放在篩選
  * 裡；但畫面上「有篩選」的提示、勝率表的預設最低場數等不該因此改變)。

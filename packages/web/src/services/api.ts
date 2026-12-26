@@ -10,6 +10,7 @@ import { FilterUnavailableError, filteredStats } from '../stats/statsEngine';
 import { currentStatsFilter } from '../stats/statsFilter';
 import type { RecordList } from '../utils/records';
 import { knightDisplayName } from '../utils/knightNames';
+import { ApiError } from './apiRequest';
 import { SERVER_URL } from './serverUrl';
 
 // 2026-04-26: removed `NGROK_SKIP_HEADER` — backend tunnel migrated off ngrok
@@ -62,7 +63,10 @@ async function apiFetch<T>(path: string, token?: string): Promise<T> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (token) headers['Authorization'] = `Bearer ${token}`;
   const res = await fetch(`${SERVER_URL}${path}`, { headers });
-  if (!res.ok) throw new Error(`API ${res.status}: ${path}`);
+  if (!res.ok) {
+    const { error } = (await res.json().catch(() => ({}))) as { error?: unknown };
+    throw new ApiError(typeof error === 'string' && error ? error : `API ${res.status}: ${path}`, res.status);
+  }
   return res.json() as Promise<T>;
 }
 
@@ -300,7 +304,7 @@ export async function addFriendByShortCode(
   const body = await res.json().catch(() => ({} as { targetUserId?: string; error?: string }));
   if (!res.ok || !body || typeof (body as { targetUserId?: unknown }).targetUserId !== 'string') {
     const err = (body as { error?: string }).error || `API ${res.status}: add-by-code`;
-    throw new Error(err);
+    throw Object.assign(new Error(err), { status: res.status });
   }
   return { targetUserId: (body as { targetUserId: string }).targetUserId };
 }
@@ -370,13 +374,6 @@ export async function submitError(data: {
   } catch {
     // Swallow — error reporting must never throw
   }
-}
-
-// ── Error Utility ─────────────────────────────────────────────────────────────
-
-export function getErrorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  return String(error);
 }
 
 // ── Analysis API (Google Sheets data) ────────────────────────────────────────
