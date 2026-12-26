@@ -429,7 +429,7 @@ export default function WikiMindMapCanvas({ graph, articlesById, onOpen }: WikiM
         ))}
       </g>
     );
-  }, [layout, activeId, pinnedId, kindOf, highlightedKeys, graph, toggleBranch, onOpen, hoverLeaf, pinLeaf]);
+  }, [layout, activeId, pinnedId, kindOf, highlightedKeys, graph, toggleBranch, onOpen, hoverLeaf, pinLeaf, zh]);
 
   const hovered = hoverId ? graph.articles[hoverId] : undefined;
   const panelOpen = pinnedId !== null || showGuide;
