@@ -1,5 +1,5 @@
 /**
- * featureStudies 的 L139「R3+ 強制 P5 局勢偏移」（generate_cache.compute_forced_p5_feature、_annotate_l139 逐行移植；
+ * featureStudies 的 L139「強制局（第 5 次提議）的結局差異」（generate_cache.compute_forced_p5_feature、_annotate_l139 逐行移植；
  * 站長 2026-11-20「所有跟數字統計有關的 都應該跟資料庫連動 而不是寫死」：產生器每次從牌譜重算 L139，引擎在篩選後的
  * 局上用同一個定義重算，不篩選時與快取逐欄相同，中英文字串也一字不差）。
  *
@@ -77,13 +77,13 @@ export function annotateForcedP5(f: ForcedP5Feature): void {
   const delta = r3?.deltaThreeRed || 0;
   const red = pyFormatFixed(r3?.threeRedPct || 0, 1);
   const n = r3 ? String(r3.n) : 'None';
-  f.oneLineHook = `R3 出現 forced P5 的局三紅率 ${red}%（n=${n}），`
-    + `比基準 ${pyFormatFixed(baseline, 1)}% ${delta >= 0 ? '高' : '低'} ${pyFormatFixed(Math.abs(delta), 1)}pp；但這是選擇偏誤，不是因果`;
-  f.oneLineHookEn = `Games with a forced P5 in R3 end 3-red ${red}% of the time (n=${n}), `
-    + `${pyFormatFixed(Math.abs(delta), 1)}pp ${delta >= 0 ? 'over' : 'under'} the ${pyFormatFixed(baseline, 1)}% baseline; selection bias, not causation`;
-  f.takeaway = 'forced P5（連續五次否決，第五隊強制出發）本身就是局勢已經偏向紅方的結果：藍方掌握不了局面才會一路否決到底，'
-    + '這些局本來就比較容易三紅。它只是局勢不利的徵兆，不是「紅方在掩護」的證據，也不能拿來當判斷依據。';
-  f.takeawayEn = 'A forced P5 (five straight rejections, fifth team goes) is itself the result of a game already tilting evil: '
+  f.oneLineHook = `第 3 局打到強制局（第 5 次提議）的場次，三紅率 ${red}%（樣本 ${n}），`
+    + `比全部場次的 ${pyFormatFixed(baseline, 1)}% ${delta >= 0 ? '高' : '低'} ${pyFormatFixed(Math.abs(delta), 1)} 個百分點；只是一起出現，不代表是強制局造成的`;
+  f.oneLineHookEn = `Games with a forced 5th proposal in mission 3 end 3-red ${red}% of the time (n=${n}), `
+    + `${pyFormatFixed(Math.abs(delta), 1)} points ${delta >= 0 ? 'over' : 'under'} the ${pyFormatFixed(baseline, 1)}% baseline; that does not mean the forced proposal causes it`;
+  f.takeaway = '打到強制局（前四次提議都被否決，第 5 隊不投票直接出發）本身就是局勢已經偏向紅方的結果：藍方掌握不了局面才會一路否決到底，'
+    + '這些場次本來就比較容易三紅。它只是局勢不利的徵兆，不是「紅方在掩護」的證據，也不能拿來當判斷依據。';
+  f.takeawayEn = 'A forced 5th proposal (four teams rejected, the fifth goes without a vote) is itself the result of a game already tilting evil: '
     + 'good keeps rejecting because it cannot control the table, so these games were headed for 3-red anyway. '
     + 'It is a symptom of a bad position, not evidence of evil cover, and not a read to act on.';
 }
@@ -112,8 +112,8 @@ export function computeForcedP5Feature(games: readonly Game[], asOf: string): Fo
   };
   const feature: ForcedP5Feature = {
     loopId: 'L139',
-    title: 'R3+ 強制 P5 局勢偏移',
-    titleEn: 'Forced P5 Round Outcome Shift',
+    title: '強制局（第 5 次提議）的結局差異',
+    titleEn: 'How games end after a forced 5th proposal',
     oneLineHook: '',
     oneLineHookEn: '',
     sampleSize: { games: games.length },
@@ -126,8 +126,8 @@ export function computeForcedP5Feature(games: readonly Game[], asOf: string): Fo
         withR3Forced: side(games.filter((_, i) => forced[i].has(3))),
         withoutR3Forced: side(games.filter((_, i) => !forced[i].has(3))),
       },
-      note: 'R1 不列：本社群幾乎每局都打到 1-5（尾派），沒有對照組。',
-      noteEn: 'R1 is left out: nearly every game here reaches the forced 1-5, so there is no comparison group.',
+      note: '第 1 局不列：本社群幾乎每場都打到 1-5（尾家），沒有對照組。',
+      noteEn: 'Mission 1 is left out: nearly every game here reaches the forced 1-5, so there is no comparison group.',
     },
     takeaway: '',
     takeawayEn: '',

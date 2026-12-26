@@ -96,7 +96,7 @@ function clip(text: string, max: number): string {
 
 /**
  * The post, e.g.
- *   🧪 練習回報「這步怪怪的」｜PRACTICE-AB12CD34EF｜第 2 回合・第 3 次派隊
+ *   🧪 練習回報「這步怪怪的」｜PRACTICE-AB12CD34EF｜第 2 局・第 3 次派隊
  *   機器人 4家 梅林｜投票：贊成
  *   理由：……
  *   玩家備註：……
@@ -109,7 +109,7 @@ export function formatPracticeReportForward(row: PracticeFlagRow): string {
   const note = clip(row.note ?? '', PRACTICE_REPORT_DISCORD_NOTE_MAX);
   const reason = clip(row.reason ?? '', PRACTICE_REPORT_DISCORD_REASON_MAX);
   return [
-    `🧪 練習回報「這步怪怪的」${room ? `｜${clip(room, 40)}` : ''}｜第 ${row.round} 回合・第 ${row.attempt} 次派隊`,
+    `🧪 練習回報「這步怪怪的」${room ? `｜${clip(room, 40)}` : ''}｜第 ${row.round} 局・第 ${row.attempt} 次派隊`,
     `機器人 ${seatLabelZh(row.botSeat)} ${role}｜${kind}：${clip(row.decision ?? '', ACTION_MAX) || '—'}`,
     `理由：${reason || '—'}`,
     `玩家備註：${note || '（沒寫）'}`,

@@ -647,7 +647,7 @@ export function validateAndCompareAnswer(
       }
       const required = question.requiredTeamSize ?? 0;
       if (unique.length !== required) {
-        return { ok: false, error: `本回合需要派出剛好 ${required} 位隊員（目前選了 ${unique.length} 位）` };
+        return { ok: false, error: `這次需要派出剛好 ${required} 位隊員（目前選了 ${unique.length} 位）` };
       }
       const actual = [...(actualAnswer as number[])].sort((a, b) => a - b);
       const matched = unique.length === actual.length && unique.every((s, i) => s === actual[i]);

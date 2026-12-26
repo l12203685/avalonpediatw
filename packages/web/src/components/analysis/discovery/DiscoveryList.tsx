@@ -69,8 +69,8 @@ export default function DiscoveryList(): JSX.Element {
           <option value="diff">差距最大的在前</option>
           <option value="q">最不像運氣的在前</option>
         </select>
-        <label className="inline-flex items-center gap-1 text-zinc-400" title="局勢、第幾輪、第幾次提議、隊長座位：規則本來就會造成的差距">
-          <input type="checkbox" checked={q.structural} onChange={(e) => update({ ...q, structural: e.target.checked })} data-testid="discovery-structural" />包含局勢（任務順序）與輪次差異
+        <label className="inline-flex items-center gap-1 text-zinc-400" title="局勢、第幾局、第幾次提議、隊長座位：規則本來就會造成的差距">
+          <input type="checkbox" checked={q.structural} onChange={(e) => update({ ...q, structural: e.target.checked })} data-testid="discovery-structural" />包含局勢（任務順序）與第幾局的差異
         </label>
         <DiscoveryHelp />
       </div>

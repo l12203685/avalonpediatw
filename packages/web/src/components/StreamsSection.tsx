@@ -170,11 +170,11 @@ export default function StreamsSection(): JSX.Element {
           )}
         </div>
         <div className="flex items-center gap-2 flex-wrap">
-          <span className="text-xs text-gray-400">排序:</span>
+          <span className="text-xs text-gray-400">排序：</span>
           <SortButton label="日期" myKey="date" activeKey={sortKey} sortDesc={sortDesc} onToggle={toggleSort} />
           <SortButton label="長度" myKey="duration" activeKey={sortKey} sortDesc={sortDesc} onToggle={toggleSort} />
           <SortButton label="觀看" myKey="views" activeKey={sortKey} sortDesc={sortDesc} onToggle={toggleSort} />
-          <span className="text-xs text-gray-400 ml-2">檢視:</span>
+          <span className="text-xs text-gray-400 ml-2">檢視：</span>
           <button
             type="button"
             onClick={() => setViewMode('grid')}

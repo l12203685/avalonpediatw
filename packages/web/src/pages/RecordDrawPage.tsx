@@ -88,12 +88,12 @@ function Issues({ issues, onPick }: { issues: readonly RecordInputIssue[]; onPic
 
 function FormatHelp(): JSX.Element {
   const rows: [string, string][] = [
-    ['257 7- 1+', '派隊：座位連著寫（第 10 家寫 0）。隊上反對的加 -，隊外贊成的加 +，其他人不用寫'],
+    ['257 7- 1+', '派隊：座位連著寫（第十個座位寫 0）。隊上反對的加 -，隊外贊成的加 +，其他人不用寫'],
     ['oox', '任務結果：o 成功、x 失敗，出幾個人就寫幾個'],
     ['0>3 x', '湖：0 家驗 3 家，宣告紅寫 x、宣告藍寫 o'],
     ['379528', '六碼（可不寫）：刺客、莫甘娜、莫德雷德、奧伯倫、派西維爾、梅林的座位，沒有的角色寫 ?'],
     ['刺客刺殺:2', '刺殺（可不寫）'],
-    ['1.名字', '名字（可不寫），一行一個，第 10 家寫 0.'],
+    ['1.名字', '名字（可不寫），一行一個，第十個座位寫 0.'],
   ];
   return (
     <details className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2" data-testid="record-draw-help">

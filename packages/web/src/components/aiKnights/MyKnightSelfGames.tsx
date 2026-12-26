@@ -465,7 +465,7 @@ function SelfGameDetail({ gameId, refresh, onChanged }: { gameId: string; refres
   const canBranchHere = current.depth < info.limits.maxDepth && info.branches.length + info.branchJobs.length < info.limits.maxBranches;
   const branchBlocked = current.depth >= info.limits.maxDepth
     ? `已經是第 ${info.limits.maxDepth} 層，不能再分支（改動照樣記）。`
-    : `已經有 ${info.limits.maxBranches} 條世界線，不能再分支（改動照樣記）。`;
+    : `已經有 ${info.limits.maxBranches} 條分支，不能再分支（改動照樣記）。`;
 
   const actions = (entry: PracticeTraceEntry): JSX.Element => {
     if (!isRoot && entry.id < current.fromEntryId) return <p className="text-[11px] text-zinc-500">分歧前</p>;
@@ -794,12 +794,12 @@ function StepChange({ gameId, line, entry, mark, canBranch, branchBlocked, limit
               <div className="space-y-1.5 rounded border border-sky-800/60 bg-sky-950/20 p-2">
                 <label className="flex items-center gap-1.5 text-[11px] text-sky-200">
                   <input type="checkbox" checked={fork} onChange={(e) => setFork(e.target.checked)} />
-                  從這步照我的改法重打（if 世界線）
+                  從這步照我的改法重打（開一條分支）
                 </label>
                 {fork && action && (
                   <ActionPicker entry={entry} action={action} onChange={setAction} />
                 )}
-                {fork && ready.same && <p className="text-[11px] text-zinc-500">跟原本一樣的話不會開新的世界線。</p>}
+                {fork && ready.same && <p className="text-[11px] text-zinc-500">跟原本一樣的話不會開新的分支。</p>}
               </div>
             ) : (
               <p className="text-[11px] text-zinc-500">{branchBlocked}</p>

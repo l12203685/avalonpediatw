@@ -5,7 +5,7 @@
  * Task:        hineko_20260424_1040_ux_phase2_modal_badge
  *
  * Edward 10:09 rule: there is no "continue as guest" escape here — only
- * "回大廳" (close modal, stay in lobby). The caller decides what target
+ * "關閉" (close modal, stay where you are). The caller decides what target
  * page to land on after a successful bind by setting `gateTarget` —
  * `HomePage` useEffect reads `localStorage.pendingGateTarget` on reload
  * and jumps the user there.
@@ -165,14 +165,14 @@ export default function AuthGateModal({ isOpen, onClose, gateTarget }: AuthGateM
                 {t('gate.modalTitle', { defaultValue: '登入以繼續' })}
               </h2>
               <p className="text-xs text-zinc-400 mt-1">
-                {t('gate.modalHint', { defaultValue: '這個功能需要登入帳號，綁定後戰績自動保存' })}
+                {t('gate.modalHint', { defaultValue: '這個功能需要登入帳號，綁定後戰績自動儲存' })}
               </p>
             </div>
             <button
               type="button"
               onClick={onClose}
               className="text-zinc-500 hover:text-white transition-colors"
-              aria-label="回大廳"
+              aria-label={t('action.close', { defaultValue: '關閉' })}
             >
               <X size={18} />
             </button>
@@ -318,7 +318,7 @@ export default function AuthGateModal({ isOpen, onClose, gateTarget }: AuthGateM
             data-testid="gate-btn-back-to-lobby"
             className="w-full inline-flex items-center justify-center gap-2 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-sm py-2 px-3 rounded-lg border border-zinc-700 transition-colors"
           >
-            {t('gate.backToLobby', { defaultValue: '回大廳' })}
+            {t('action.close', { defaultValue: '關閉' })}
           </button>
         </motion.div>
       </motion.div>

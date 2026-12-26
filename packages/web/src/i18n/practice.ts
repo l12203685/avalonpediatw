@@ -2,7 +2,7 @@
  * 網站「與機器人練習」strings (namespace `practice`). Registered on import so
  * the shared i18n setup and locale JSON files stay untouched.
  */
-import i18n from './index';
+import { registerNamespaceBundles } from './index';
 
 export const PRACTICE_NS = 'practice';
 
@@ -97,7 +97,7 @@ const zhTW = {
   filterAll: '全部',
   filterBots: '只看某個機器人',
   filterKinds: '決策類型',
-  round: '第 {{round}} 回合',
+  round: '第 {{round}} 局',
   attempt: '第 {{attempt}} 次派隊',
   questCards: '任務牌',
   lake: '湖中女神',
@@ -169,7 +169,7 @@ const zhTW = {
     copyButton: '一鍵複製文字牌譜',
     copied: '已複製文字牌譜',
     copyFailed: '複製失敗，請展開手動複製',
-    saveButton: '保存本局紀錄（.txt）',
+    saveButton: '儲存本局紀錄（.txt）',
     saved: '已下載 .txt 紀錄',
     showPreview: '展開牌譜預覽',
     hidePreview: '收合牌譜預覽',
@@ -245,10 +245,10 @@ const en: typeof zhTW = {
   presetMix: 'Random mix',
   presetClear: 'Clear',
   botSlot: 'Bot {{n}}',
-  slotEmptyBaike: '(empty: filled by 百科)',
+  slotEmptyBaike: '(empty: filled by the Encyclopedia AI)',
   slotEmptyRandom: '(empty: filled at random)',
   fillLabel: 'Empty seats get',
-  fillBaike: '百科',
+  fillBaike: 'Encyclopedia AI',
   fillRandom: 'Random',
   knightSummary: 'Bots: {{name}}',
   knightSummaryMix: 'Bots: several AI Knights (marked on each seat)',
@@ -392,5 +392,4 @@ const en: typeof zhTW = {
   },
 };
 
-if (!i18n.hasResourceBundle('zh-TW', PRACTICE_NS)) i18n.addResourceBundle('zh-TW', PRACTICE_NS, zhTW, true, true);
-if (!i18n.hasResourceBundle('en', PRACTICE_NS)) i18n.addResourceBundle('en', PRACTICE_NS, en, true, true);
+registerNamespaceBundles(PRACTICE_NS, zhTW, en);

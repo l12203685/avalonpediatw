@@ -112,10 +112,10 @@ export function selfGamesHint(status: MyKnightSelfStatus): string | null {
       : '排隊中，馬上開始。';
   }
   if (status.branchesRunning && status.branchesRunning > 0) {
-    return `你改的 if 世界線還在打（${status.branchesRunning} 條），打完、按過「看完了」才能再打 10 局。`;
+    return `你改出來的分支還在打（${status.branchesRunning} 條），打完、按過「看完了」才能再打 10 局。`;
   }
   if (status.gate.pending > 0) {
-    const list = status.gate.games.map((g) => (g.unviewed > 1 ? `第 ${g.index} 局（${g.unviewed} 條世界線）` : `第 ${g.index} 局`)).join('、');
+    const list = status.gate.games.map((g) => (g.unviewed > 1 ? `第 ${g.index} 局（含分支 ${g.unviewed} 條）` : `第 ${g.index} 局`)).join('、');
     return `上一批還有 ${status.gate.games.length} 局沒按「這局看完了」，都看完才能再打 10 局。還沒看完的：${list}。`;
   }
   return null;
@@ -126,7 +126,7 @@ export function lastNoteText(note: MyKnightSelfStatus['lastNote']): string | nul
   if (note === 'memory') return '上一批因為伺服器記憶體一直偏高，打到一半先停了；已經打完的局照樣要看完。';
   if (note === 'error') return '上一批打到一半出錯停了；已經打完的局照樣要看完。';
   if (note === 'unavailable') return '上一批打到一半，伺服器暫時存不了紀錄，先停了。';
-  if (note === 'skipped') return '上一批有局打不出指定的 spot，跳過了（清單上少的那幾局）；其他局照樣要看完。';
+  if (note === 'skipped') return '上一批有局打不出指定的局面，跳過了（清單上少的那幾局）；其他局照樣要看完。';
   return null;
 }
 
@@ -140,7 +140,7 @@ export function partialBatchText(status: MyKnightSelfStatus): string | null {
   const stopped = `上一批只打完 ${played}／${batchSize} 局就停了（例如伺服器中途重新啟動）`;
   // if 世界線還在打：按鈕說明已經寫了，這裡只說這一批停在哪。
   if ((status.branchesRunning ?? 0) > 0) return `${stopped}。`;
-  return status.gate.pending > 0 ? `${stopped}；這 ${played} 局（含改出來的 if 世界線）都按過「這局看完了」就能再打 10 局。` : `${stopped}，可以再打 10 局。`;
+  return status.gate.pending > 0 ? `${stopped}；這 ${played} 局（含改出來的分支）都按過「這局看完了」就能再打 10 局。` : `${stopped}，可以再打 10 局。`;
 }
 
 /** 列表上一局的狀態文字（看完了沒、改了幾步）。 */
@@ -149,7 +149,7 @@ export function gameReviewText(g: MyKnightSelfGameSummary): string {
   if (!m) return '';
   const changed = m.changed > 0 ? `改了 ${m.changed} 步` : '';
   if (m.unviewed === 0) return changed ? `已看完（${changed}）` : '已看完';
-  const lines = m.lines > 1 ? `還有 ${m.unviewed} 條世界線沒按「看完了」` : '還沒按「這局看完了」';
+  const lines = m.lines > 1 ? `還有 ${m.unviewed} 條（含分支）沒按「看完了」` : '還沒按「這局看完了」';
   return changed ? `${lines}（${changed}）` : lines;
 }
 
@@ -211,10 +211,10 @@ export function actionReady(a: MyKnightPlayerAction, entry: PracticeTraceEntry):
 /** 分支排進去了沒（「我不會這樣」都已經記了）。 */
 export function branchOutcomeText(outcome: MyKnightBranchOutcome | undefined, limits: { maxBranches: number; maxDepth: number }): string | null {
   switch (outcome) {
-    case 'queued': return '已排進去：AI 會從這一步照你改的接著打完，打好會出現在上面的世界線清單。';
-    case 'same': return '跟原本的動作一樣，沒有開新的世界線（改動照樣記了）。';
-    case 'limit': return `這局已經有 ${limits.maxBranches} 條 if 世界線，這次只記下來、不再分支。`;
-    case 'depth': return `已經是第 ${limits.maxDepth} 層的世界線，這次只記下來、不再分支。`;
+    case 'queued': return '已排進去：AI 會從這一步照你改的接著打完，打好會出現在上面的分支清單。';
+    case 'same': return '跟原本的動作一樣，沒有開新的分支（改動照樣記了）。';
+    case 'limit': return `這局已經有 ${limits.maxBranches} 條分支，這次只記下來、不再分支。`;
+    case 'depth': return `已經是第 ${limits.maxDepth} 層的分支，這次只記下來、不再分支。`;
     case 'duplicate': return '這一步已經照這個動作分過了，這次只記下來。';
     case 'queue_full': return '現在排隊的太多，這次只記下來、沒有分支；過幾分鐘再改一次就會排進去。';
     default: return null;
@@ -223,10 +223,10 @@ export function branchOutcomeText(outcome: MyKnightBranchOutcome | undefined, li
 
 /** 上一個分支沒打成的原因。 */
 export function branchNoteText(note: MyKnightSelfGameView['myKnight']['branchNote']): string | null {
-  if (note === 'invalid') return '上一條 if 世界線沒打成：你改的動作在那個局面不合法（例如湖過的人不能再湖），或重播對不上原本的紀錄。改動照樣記了。';
-  if (note === 'memory') return '上一條 if 世界線沒打成：伺服器記憶體一直偏高。改動照樣記了，過一陣子再改一次。';
-  if (note === 'limit') return '上一條 if 世界線沒打成：這局的世界線已經滿了。';
-  if (note === 'error') return '上一條 if 世界線打到一半出錯了。改動照樣記了。';
+  if (note === 'invalid') return '上一條分支沒打成：你改的動作在那個局面不合法（例如湖過的人不能再湖），或重播對不上原本的紀錄。改動照樣記了。';
+  if (note === 'memory') return '上一條分支沒打成：伺服器記憶體一直偏高。改動照樣記了，過一陣子再改一次。';
+  if (note === 'limit') return '上一條分支沒打成：這局的分支已經滿了。';
+  if (note === 'error') return '上一條分支打到一半出錯了。改動照樣記了。';
   return null;
 }
 
@@ -243,11 +243,11 @@ export function lineTree(branches: readonly MyKnightBranchView[]): Array<{ id: n
   return out;
 }
 
-/** 一步在哪裡：第 R 回合第 A 次派隊／第 R 回合任務／湖中／刺殺。 */
+/** 一步在哪裡：第 R 局第 A 次派隊／第 R 局任務／湖中／刺殺。 */
 export function stepWhere(e: Pick<PracticeTraceEntry, 'kind' | 'round' | 'attempt'>): string {
-  if (e.kind === 'team_propose' || e.kind === 'team_vote') return `第 ${e.round} 回合第 ${e.attempt} 次派隊`;
-  if (e.kind === 'quest_card') return `第 ${e.round} 回合任務`;
-  if (e.kind === 'lake_target' || e.kind === 'lake_declare') return `第 ${e.round} 回合湖中`;
+  if (e.kind === 'team_propose' || e.kind === 'team_vote') return `第 ${e.round} 局第 ${e.attempt} 次派隊`;
+  if (e.kind === 'quest_card') return `第 ${e.round} 局任務`;
+  if (e.kind === 'lake_target' || e.kind === 'lake_declare') return `第 ${e.round} 局湖中`;
   return '刺殺';
 }
 
@@ -256,7 +256,7 @@ export type PracticeT = (key: string, opts?: Record<string, unknown>) => string;
 
 /**
  * 決策卡標頭「這一步在哪」：用練習頁現成的 round／attempt 翻譯（英文介面不出中文）。
- * 任務牌、湖中只寫回合（種類那一格已經寫了動作類型）；刺殺沒有回合，種類那一格就是「刺殺」，位置不重複寫（空字串）。
+ * 任務牌、湖中只寫第幾局（種類那一格已經寫了動作類型）；刺殺沒有第幾局，種類那一格就是「刺殺」，位置不重複寫（空字串）。
  */
 export function stepWhereT(e: Pick<PracticeTraceEntry, 'kind' | 'round' | 'attempt'>, tp: PracticeT): string {
   const round = tp('round', { round: e.round });
@@ -284,7 +284,7 @@ export function selfStepsHint(steps: number, hasRecord: boolean): 'noSteps' | 's
   return hasRecord ? 'sameHint' : null;
 }
 
-/** 分支在清單上的名字：「分支 2：第 1 回合第 4 次派隊 派隊 1、4、9家 → 派隊 4、7、8家」。 */
+/** 分支在清單上的名字：「分支 2：第 1 局第 4 次派隊 派隊 1、4、9家 → 派隊 4、7、8家」。 */
 export function branchLabel(b: MyKnightBranchView, parentEntries: readonly PracticeTraceEntry[]): string {
   const e = parentEntries.find((x) => x.id === b.fromEntryId);
   const where = e ? stepWhere(e) : '';

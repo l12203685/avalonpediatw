@@ -120,7 +120,7 @@ const zhTW = {
     join: '想用 AI 一起幫忙：',
     links: {
       decisions: { title: '待站長決定', body: '標籤「站長決定」的 Issue' },
-      index: { title: '待站長決定清單（索引 #307）', body: '所有待決定的事整理在這一張' },
+      index: { title: '待站長決定清單', body: '所有待決定的事整理在這一張' },
       concepts: { title: '觀念卡修改意見', body: '標籤「觀念卡」的 Issue' },
       conceptForm: { title: '提觀念卡修改意見', body: '觀念卡修改意見表單' },
       feedback: { title: '網站意見', body: '標籤「網站意見」的 Issue' },
@@ -244,7 +244,7 @@ const en: Bundle = {
     join: 'Want to help with your AI?',
     links: {
       decisions: { title: 'Owner decisions', body: 'Issues labelled 「站長決定」' },
-      index: { title: 'Decision index (#307)', body: 'Every open decision in one issue' },
+      index: { title: 'Decision index', body: 'Every open decision in one issue' },
       concepts: { title: 'Concept-card suggestions', body: 'Issues labelled 「觀念卡」' },
       conceptForm: { title: 'Suggest a concept-card change', body: 'The concept-card suggestion form' },
       feedback: { title: 'Site feedback', body: 'Issues labelled 「網站意見」' },

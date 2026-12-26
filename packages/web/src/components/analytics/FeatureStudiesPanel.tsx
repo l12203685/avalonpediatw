@@ -193,7 +193,7 @@ function pctText(v: unknown, digits = 1): string {
 function signedPp(v: unknown, digits = 2): string {
   const n = num(v);
   if (n === null) return '—';
-  return `${n > 0 ? '+' : n < 0 ? '−' : '±'}${Math.abs(n).toFixed(digits)}pp`;
+  return `${n > 0 ? '+' : n < 0 ? '−' : '±'}${Math.abs(n).toFixed(digits)}`;
 }
 
 function campTone(camp: unknown): Tone | undefined {
@@ -813,7 +813,7 @@ function ForcedP5Visual({ feature, full }: { feature: FeatureStudyEntry; full: b
   const min = LOW_SAMPLE_N;
 
   const columns: StatColumn<ForcedRow>[] = [
-    { key: 'round', label: t(`${k}.forcedRound`), title: t(`${k}.forcedRoundTitle`) },
+    { key: 'round', label: t(`${k}.forcedRound`), title: t(`${k}.forcedRoundTitle`), format: v => t('analytics.r6.radar.twoRed.roundCaption', { round: String(v).replace(/^R/, '') }) },
     { key: 'threeRedPct', label: t(`${k}.threeRedRate`), format: v => pctText(v, 2), align: 'right', n: 'n', lowSample: min, tone: 'red', emphasis: true },
   ];
   if (full) {

@@ -77,7 +77,7 @@ describe('我的 AI 打 10 局：網站文字', () => {
     });
     expect(blocked).toContain('還有 2 局沒按「這局看完了」');
     expect(blocked).toContain('第 2 局、');
-    expect(blocked).toContain('第 9 局（2 條世界線）');
+    expect(blocked).toContain('第 9 局（含分支 2 條）');
     expect(lastNoteText('memory')).toContain('記憶體');
     // 伺服器中途重開：上一批只存下 4 局。
     const partial = { ...base, canStart: false, gate: { batchId: 'b', pending: 2, games: [{ gameId: 'a', index: 1, unviewed: 1 }, { gameId: 'c', index: 3, unviewed: 1 }], played: 4, batchSize: 10 } };
@@ -97,7 +97,7 @@ describe('我的 AI 打 10 局：網站文字', () => {
     expect(sorted.map((g) => `${g.myKnight!.batchStartedAt}-${g.myKnight!.index}`)).toEqual(['200-1', '200-3', '100-1', '100-2']);
     expect(gameReviewText(game(1, 1, 1))).toBe('還沒按「這局看完了」');
     expect(gameReviewText(game(1, 1, 1, 2))).toBe('還沒按「這局看完了」（改了 2 步）');
-    expect(gameReviewText(game(1, 1, 2, 0, 3))).toBe('還有 2 條世界線沒按「看完了」');
+    expect(gameReviewText(game(1, 1, 2, 0, 3))).toBe('還有 2 條（含分支）沒按「看完了」');
     expect(gameReviewText(game(1, 1, 0))).toBe('已看完');
     expect(gameReviewText(game(1, 1, 0, 2))).toBe('已看完（改了 2 步）');
   });
@@ -113,7 +113,7 @@ describe('我的 AI 打 10 局：網站文字', () => {
   });
 
   it('還有 if 世界線在打：按鈕說明先講這個', () => {
-    expect(selfGamesHint({ ...base, canStart: false, branchesRunning: 2 })).toContain('if 世界線還在打（2 條）');
+    expect(selfGamesHint({ ...base, canStart: false, branchesRunning: 2 })).toContain('你改出來的分支還在打（2 條）');
   });
 });
 
@@ -160,7 +160,7 @@ describe('我的 AI 打 10 局：樹狀 if 世界線（網站）', () => {
   it('世界線清單照樹的順序；分支名字寫哪一步改成什麼', () => {
     const bs = [branch(1, 0, 1, [4, 7, 8]), branch(2, 0, 1, [2, 3, 4]), branch(3, 1, 2, [1, 2, 3])];
     expect(lineTree(bs)).toEqual([{ id: 0, depth: 0 }, { id: 1, depth: 1 }, { id: 3, depth: 2 }, { id: 2, depth: 1 }]);
-    expect(branchLabel(bs[0], [entry({})])).toBe('分支 1：第 1 回合第 4 次派隊 派隊 1、4、9家 → 派隊 4、7、8家');
+    expect(branchLabel(bs[0], [entry({})])).toBe('分支 1：第 1 局第 4 次派隊 派隊 1、4、9家 → 派隊 4、7、8家');
   });
 
   it('回饋只列自己的 AI 的動作', () => {
@@ -315,12 +315,12 @@ describe('回饋清單「這一步在哪」走練習頁翻譯', () => {
   });
 
   it('中文照常', () => {
-    expect(stepWhereT({ kind: 'team_propose', round: 1, attempt: 2 }, zh)).toBe('第 1 回合 第 2 次派隊');
-    expect(stepWhereT({ kind: 'lake_target', round: 3, attempt: 1 }, zh)).toBe('第 3 回合');
+    expect(stepWhereT({ kind: 'team_propose', round: 1, attempt: 2 }, zh)).toBe('第 1 局 第 2 次派隊');
+    expect(stepWhereT({ kind: 'lake_target', round: 3, attempt: 1 }, zh)).toBe('第 3 局');
   });
 
   // #560：卡片標頭是「種類｜…｜位置」，刺殺那一步的位置以前也寫「刺殺」→「刺殺 · 刺殺」。
-  it('位置不重複種類：刺殺沒有回合，位置留空（中英文都一樣）', () => {
+  it('位置不重複種類：刺殺沒有第幾局，位置留空（中英文都一樣）', () => {
     for (const t of [zh, en]) {
       for (const kind of KINDS) {
         expect(t(`kind.${kind}`), kind).not.toBe(`kind.${kind}`); // 翻譯表真的讀到了種類的名字

@@ -26,9 +26,9 @@
     "searchOld": "用舊暱稱搜尋並綁定舊戰績"
   },
   "identity": {
-    "userId": "用戶編號",
+    "userId": "玩家編號",
     "email": "信箱",
-    "copyId": "複製用戶編號"
+    "copyId": "複製玩家編號"
   },
   "linked": {
     "title": "已綁定帳號",
@@ -104,10 +104,10 @@
     "questFailChar": "紅"
   },
   "replayEvent": {
-    "gameStarted": "遊戲開始 — {{playerCount}}人局，領袖：{{leaderId}}",
-    "votingPhaseStarted": "第{{round}}輪 — 第{{proposal}}次提案，領袖：{{leader}}",
-    "questTeamSelected": "領袖提案：{{team}}",
-    "teamAutoSelected": "⏱ 領袖超時，自動選隊：{{team}}",
+    "gameStarted": "遊戲開始 — {{playerCount}}人局，隊長：{{leaderId}}",
+    "votingPhaseStarted": "第{{round}}局 — 第{{proposal}}次提案，隊長：{{leader}}",
+    "questTeamSelected": "隊長提案：{{team}}",
+    "teamAutoSelected": "⏱ 隊長超時，自動選隊：{{team}}",
     "voteApproved": "✅ 通過",
     "voteRejected": "❌ 否決",
     "votingResolved": "投票結果：{{result}}（{{approvals}}贊成，{{rejections}}反對）",
