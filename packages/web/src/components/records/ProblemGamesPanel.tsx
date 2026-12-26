@@ -10,6 +10,7 @@ import {
   issueForGame,
   issueUrl,
   seatText,
+  splitProblemGames,
   type GameFix,
   type GameFixAction,
   type GhIssue,
@@ -52,7 +53,7 @@ const GROUP_STYLE: Record<ProblemGroup, string> = {
 };
 const HANDLED_LABEL: Record<HandledGame['kind'], string> = {
   set: '已更正紀錄',
-  exclude: '已排除（不記錄）',
+  exclude: '站長已裁定：這局不記錄',
   dup: '已併為同一局',
   other: '已處理',
 };
@@ -182,6 +183,26 @@ function FixPanel({ game, sources, issue }: { game: ProblemGame; sources: Proble
   );
 }
 
+/** 「看紀錄、送修正」展開後的內容：待處理的卡片和已處理的清單共用。 */
+function ProblemDetails({ game, sources, issue }: { game: ProblemGame; sources: ProblemSource[]; issue: number | null }): JSX.Element {
+  return (
+    <div className="space-y-2 pt-1">
+      {sources.length > 0 ? (
+        <div className="grid gap-2 sm:grid-cols-2">{sources.map((s) => <SourceText key={`${s.id}:${s.label}`} s={s} />)}</div>
+      ) : <p className="text-xs text-zinc-500">這一局沒有可以顯示的紀錄文字。</p>}
+      <FixPanel game={game} sources={sources} issue={issue} />
+    </div>
+  );
+}
+
+function DetailsToggle({ open, onToggle }: { open: boolean; onToggle: () => void }): JSX.Element {
+  return (
+    <button type="button" aria-expanded={open} onClick={onToggle} className="inline-flex items-center gap-0.5 text-amber-300">
+      {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}看紀錄、送修正
+    </button>
+  );
+}
+
 function ProblemCard({ game, sources, inList, issue }: { game: ProblemGame; sources: ProblemSource[]; inList: boolean; issue: number | null }): JSX.Element {
   const [open, setOpen] = useState(false);
   return (
@@ -199,19 +220,37 @@ function ProblemCard({ game, sources, inList, issue }: { game: ProblemGame; sour
         {inList && (
           <button type="button" onClick={() => openRecords(game.id)} className="text-amber-300 underline">看這局</button>
         )}
-        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="inline-flex items-center gap-0.5 text-amber-300">
-          {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}看紀錄、送修正
-        </button>
+        <DetailsToggle open={open} onToggle={() => setOpen(!open)} />
       </div>
-      {open && (
-        <div className="space-y-2 pt-1">
-          {sources.length > 0 ? (
-            <div className="grid gap-2 sm:grid-cols-2">{sources.map((s) => <SourceText key={`${s.id}:${s.label}`} s={s} />)}</div>
-          ) : <p className="text-xs text-zinc-500">這一局沒有可以顯示的紀錄文字。</p>}
-          <FixPanel game={game} sources={sources} issue={issue} />
+      {open && <ProblemDetails game={game} sources={sources} issue={issue} />}
+    </article>
+  );
+}
+
+/** 已處理的一局。還在每晚清單裡的（站長裁定不記錄的局）可以展開看原因與各來源的紀錄，也還能送修正。 */
+function HandledRow({ ruling, game, sources, inList, issue }: {
+  ruling: HandledGame; game: ProblemGame | null; sources: ProblemSource[]; inList: boolean; issue: number | null;
+}): JSX.Element {
+  const [open, setOpen] = useState(false);
+  return (
+    <li className="px-3 py-2 text-xs">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-mono font-semibold text-white">{ruling.id}</span>
+        <span className="text-emerald-300">{HANDLED_LABEL[ruling.kind]}</span>
+        {ruling.duplicateOf && <span className="text-zinc-400">→ {ruling.duplicateOf}</span>}
+        {ruling.date && <span className="text-zinc-400">{ruling.date} 裁定</span>}
+        {inList && (
+          <button type="button" onClick={() => openRecords(ruling.duplicateOf ?? ruling.id)} className="text-amber-300 underline">看這局</button>
+        )}
+        {game && <DetailsToggle open={open} onToggle={() => setOpen(!open)} />}
+      </div>
+      {game && open && (
+        <div className="space-y-1 pt-1.5">
+          <p className="whitespace-pre-wrap break-words text-zinc-300">原因：{game.problem}{game.detail ? `（${game.detail}）` : ''}</p>
+          <ProblemDetails game={game} sources={sources} issue={issue} />
         </div>
       )}
-    </article>
+    </li>
   );
 }
 
@@ -230,15 +269,18 @@ export default function ProblemGamesPanel({ postIds }: { postIds: Set<string> })
   const load = (force: boolean): void => { setError(null); fetchData(force); };
   useEffect(() => { fetchData(false); }, []);
 
+  const { open: openGames, settled } = useMemo(() => splitProblemGames(data?.games ?? [], data?.handled ?? []), [data]);
   const counts = useMemo(() => {
-    const c: Record<string, number> = { all: data?.games.length ?? 0 };
-    for (const g of data?.games ?? []) c[g.group] = (c[g.group] ?? 0) + 1;
+    const c: Record<string, number> = { all: openGames.length };
+    for (const g of openGames) c[g.group] = (c[g.group] ?? 0) + 1;
     return c;
-  }, [data]);
-  const rows = useMemo(() => (data?.games ?? []).filter((g) => group === 'all' || g.group === group)
-    .sort((a, b) => GROUP_ORDER.indexOf(a.group) - GROUP_ORDER.indexOf(b.group) || (b.date ?? '').localeCompare(a.date ?? '')), [data, group]);
+  }, [openGames]);
+  const rows = useMemo(() => openGames.filter((g) => group === 'all' || g.group === group)
+    .sort((a, b) => GROUP_ORDER.indexOf(a.group) - GROUP_ORDER.indexOf(b.group) || (b.date ?? '').localeCompare(a.date ?? '')), [openGames, group]);
 
   const chip = (on: boolean): string => `rounded-md px-2.5 py-1 text-xs font-semibold ${on ? 'bg-amber-400 text-black' : 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700'}`;
+
+  const sourcesOf = (id: string): ProblemSource[] => [...(data?.records[id]?.sources ?? []), ...(data?.records[id]?.pairSources ?? [])];
 
   if (error) {
     return <LoadError message={error} onRetry={() => load(true)} className="rounded-lg border border-zinc-800 bg-zinc-900/80 p-4" align="start" />;
@@ -252,8 +294,8 @@ export default function ProblemGamesPanel({ postIds }: { postIds: Set<string> })
         這裡只顯示局號與座位號碼，名字請點「看這局」。
       </p>
       <div className="flex flex-wrap gap-1" role="group" aria-label="處理狀態">
-        <button type="button" aria-pressed={status === 'open'} onClick={() => setStatus('open')} className={chip(status === 'open')}>待處理 {data.games.length}</button>
-        <button type="button" aria-pressed={status === 'handled'} onClick={() => setStatus('handled')} className={chip(status === 'handled')}>已處理 {data.handled.length}</button>
+        <button type="button" aria-pressed={status === 'open'} onClick={() => setStatus('open')} className={chip(status === 'open')}>待處理 {openGames.length}</button>
+        <button type="button" aria-pressed={status === 'handled'} onClick={() => setStatus('handled')} className={chip(status === 'handled')}>已處理 {settled.length}</button>
       </div>
       {status === 'open' && (
         <div className="flex flex-wrap gap-1" role="group" aria-label="問題種類">
@@ -268,25 +310,22 @@ export default function ProblemGamesPanel({ postIds }: { postIds: Set<string> })
       {status === 'open' ? (
         rows.length ? (
           <div className="space-y-2">
-            {rows.map((g) => {
-              const rec = data.records[g.id] ?? {};
-              const sources = [...(rec.sources ?? []), ...(rec.pairSources ?? [])];
-              return <ProblemCard key={g.id} game={g} sources={sources} inList={postIds.has(g.id)} issue={issueForGame(g.id, issues)} />;
-            })}
+            {rows.map((g) => (
+              <ProblemCard key={g.id} game={g} sources={sourcesOf(g.id)} inList={postIds.has(g.id)} issue={issueForGame(g.id, issues)} />
+            ))}
           </div>
         ) : <p className="py-6 text-center text-sm text-zinc-400">這一類目前沒有問題局。</p>
       ) : (
         <ul className="divide-y divide-zinc-800 rounded-lg border border-zinc-800 bg-zinc-900/80" data-testid="problem-handled">
-          {data.handled.map((h) => (
-            <li key={h.id} className="flex flex-wrap items-center gap-2 px-3 py-2 text-xs">
-              <span className="font-mono font-semibold text-white">{h.id}</span>
-              <span className="text-emerald-300">{HANDLED_LABEL[h.kind]}</span>
-              {h.duplicateOf && <span className="text-zinc-400">→ {h.duplicateOf}</span>}
-              {h.date && <span className="text-zinc-500">{h.date}</span>}
-              {postIds.has(h.duplicateOf ?? h.id) && (
-                <button type="button" onClick={() => openRecords(h.duplicateOf ?? h.id)} className="text-amber-300 underline">看這局</button>
-              )}
-            </li>
+          {settled.map(({ ruling, game }) => (
+            <HandledRow
+              key={ruling.id}
+              ruling={ruling}
+              game={game}
+              sources={sourcesOf(game?.id ?? ruling.id)}
+              inList={postIds.has(ruling.duplicateOf ?? ruling.id)}
+              issue={issueForGame(ruling.id, issues)}
+            />
           ))}
         </ul>
       )}

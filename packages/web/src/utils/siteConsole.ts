@@ -363,3 +363,37 @@ export function extractJoinPrompt(md: string): string | null {
 }
 
 export { seatText };
+
+// ── 有問題的局：待處理／已處理 ──────────────────────────────────────
+
+/** 一局的公開局號加上它每個來源的局號（sourceLabel 是「試算表 S1、Discord 123…」或「S1、123…」）。 */
+function problemGameIds(g: { id: string; sourceLabel?: string }): string[] {
+  return [g.id, ...(g.sourceLabel ?? '').split('、').map((x) => x.trim().split(/\s+/).pop() ?? '').filter(Boolean)];
+}
+
+/**
+ * 每一局只在一邊：站長已經裁定不記錄的局（handled 的 exclude）算已處理，不留在待處理。每晚重建的清單照規則列出所有錯誤局，
+ * 不記錄的局不進總庫、下一次重建還是會被列出來，所以要在這裡對裁定紀錄。已更正（set）或已併（dup）卻還檢查出問題的局留在待處理。
+ * 裁定記的是當時的局號；後來補上 Discord 貼文時公開局號會換掉，所以每個來源的局號都要對。
+ */
+export function splitProblemGames<G extends { id: string; group: string; sourceLabel?: string }, H extends { id: string; kind: string }>(
+  games: readonly G[], handled: readonly H[],
+): { open: G[]; settled: { ruling: H; game: G | null }[] } {
+  const excluded = new Set(handled.filter((h) => h.kind === 'exclude').map((h) => h.id));
+  const open: G[] = [];
+  const openIds = new Set<string>();
+  const ruled = new Map<string, G>();
+  for (const g of games) {
+    const ids = problemGameIds(g);
+    if (g.group === 'excluded' && ids.some((id) => excluded.has(id))) {
+      for (const id of ids) ruled.set(id, g);
+    } else {
+      open.push(g);
+      for (const id of ids) openIds.add(id);
+    }
+  }
+  return {
+    open,
+    settled: handled.filter((h) => !openIds.has(h.id)).map((h) => ({ ruling: h, game: ruled.get(h.id) ?? null })),
+  };
+}
