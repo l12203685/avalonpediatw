@@ -4,9 +4,9 @@
  *   每個決定點真正的紅方都還在世界裡、每則回覆 ≤ 1800 字（/派 ≤ 900 字）、只有預期的字元；
  *   ④ 的延伸／部分／打對邊照全好讀法（隊長＋隊員）算、對照真的打對邊、派西的拇指機率跟 ③ 一致
  *   （Edward 2026-10-14 審查修正）；分段載入跟一次載入一模一樣。
+ *   最久的兩個自己一個檔：SimBankReplies（每一題每一家都作答）、SimBankHiddenRoles（公布前不透露看不到的角色）。
  */
 import * as fs from 'fs';
-import * as path from 'path';
 import { describe, expect, it } from 'vitest';
 import { parseReplayGame, type ReplayGame } from '../ai/benchmark/sheetsReplay';
 import { buildSimBank, buildSimBankAsync, readSimBankFile, SimBankLoader } from '../bots/simulation/bank';
@@ -29,19 +29,13 @@ import { SimEngine } from '../bots/simulation/session';
 import {
   decisionsOf,
   eventIndexOfProposal,
-  exerciseIdOf,
-  firstDecision,
   publicEvents,
-  sightFor,
-  sightSeats,
   viewAt,
 } from '../bots/simulation/scenario';
-import { NOTATION_ARTICLE_URL } from '../bots/simulation/replies';
 import { maskOf, seatBit, teamDigits } from '../bots/simulation/seats';
 import { popcount } from '../ai/worlds';
+import { SIM_REPLY_ALLOWED as ALLOWED, SIM_BANK_PATH as BANK_PATH } from './fixtures/simBank';
 import { builderRows, FAKE_DATE, FAKE_NAMES, FAKE_NOTE, GAME_MID_TEXT, GAME_WIKI_CFG, midRow, parsedGame, shortRow, simRow, wikiRow } from './fixtures/simGames';
-
-const BANK_PATH = path.resolve(__dirname, '..', '..', 'sim_bank.json');
 
 function game(row: ReturnType<typeof wikiRow>): ReplayGame {
   const r = parseReplayGame(row);
@@ -174,7 +168,6 @@ describe('loader', () => {
 
 // ─── The committed bank ────────────────────────────────────────────────────
 
-const ALLOWED = /^[\p{Script=Han}0-9A-Za-z :\u3000\n①②③④—・｜、，。：；（）()「」【】＋＞＝→✓✗…*%/／\-+.<>=`?]+$/u;
 
 describe('committed sim_bank.json (property test over the real bank)', () => {
   const file = JSON.parse(fs.readFileSync(BANK_PATH, 'utf8')) as SimBankFile;
@@ -357,59 +350,6 @@ describe('committed sim_bank.json (property test over the real bank)', () => {
     expect(await say('/分析')).toMatch(/0家 13689 不可能全好：連你在內會有 7 個好人，超過 6 個/u);
   });
 
-  it('every reply of every exercise (each seat of each game, its decision) fits 1800 characters and uses only expected characters', async () => {
-    let now = 1_000_000;
-    const engine = new SimEngine({ bank: async () => bank, now: () => now, rateLimit: { windowMs: 1, max: 1_000_000 } });
-    let replies = 0;
-    let longest = 0;
-    let starts = 0;
-    for (let gi = 0; gi < bank.games.length; gi++) {
-      const g = bank.games[gi];
-      for (let seat = 1; seat <= 10; seat++) {
-        // 每一局每一家都跑 LINE；Discord（多了 code block）每 4 局跑一次。
-        for (const platform of gi % 4 === 0 ? (['line', 'discord'] as const) : (['line'] as const)) {
-          // A group (shared): the longest form, with the 「別人也能幫忙答」 line at the end of the start and /派 replies.
-          // privateReply（2026-11-21）：/派 /分析 照舊回完整結果（Discord 公開頻道只給本人看），/公布 多列大家的答案。
-          const req = { platform, chatId: 'C', userId: `U${seat}`, shared: true, privateReply: true };
-          const run = async (cmd: string): Promise<string | null> => {
-            // 回傳回覆的種類（不是文字）。
-            now += 1000;
-            const r = await engine.handleText(cmd, req);
-            if (!r) return null;
-            r.commit();
-            replies++;
-            longest = Math.max(longest, r.text.length);
-            expect(r.text.length).toBeLessThanOrEqual(SIM_REPLY_MAX_CHARS);
-            // /派 is the two-line result since 2026-11-16 (the full reading is /分析); 2-5＋湖 (2026-12-09) appends the lake-branch prompt.
-            if (r.kind === 'propose') expect(r.text).toMatch(/^(（代答：[^\n]*\n)?【[^】]+】你派 \d+：\d 好 \d 壞\n(（只有你看得到；\/公布 時會列出大家的答案）\n)?\/分析 看完整解讀｜\/區間 AI騎士 怎麼讀｜\/公布(\n湖還沒答：[^\n]*)?$/u);
-            // 2026-12-08（#407）：Discord 的開題訊息最後一行是記號文章的連結（網址裡有 #、&），整行拿掉再檢查其他字元。
-            const body = r.text.replace(`\n記號怎麼讀：<${NOTATION_ARTICLE_URL}>`, '');
-            if (platform === 'line') expect(body).toBe(r.text);
-            if (!ALLOWED.test(body)) {
-              const bad = [...body].filter((ch) => !ALLOWED.test(ch)).map((ch) => `U+${ch.codePointAt(0)?.toString(16)}`);
-              throw new Error(`unexpected character ${bad.join(',')} in a reply for ${g.id}-${seat}`);
-            }
-            return r.kind;
-          };
-          if ((await run(`/模擬 題 ${exerciseIdOf(g.id, seat)}`)) !== 'start') continue;
-          starts++;
-          // 一題一個決定點（/下一步 2026-11-17 拿掉）；百科AI 怎麼讀（/區間）比較慢，每 25 局跑一次。
-          const d = firstDecision(g, seat);
-          if (d !== null && d !== undefined) {
-            await run(`/派 ${teamDigits(g.proposals[d].teamSeats)}`);
-            await run('/分析');
-            await run('/區間 789=2 460=1');
-            if (gi % 25 === 0 && platform === 'line') await run('/區間');
-          }
-          await run('/公布');
-        }
-      }
-    }
-    expect(starts).toBeGreaterThan(15_000);
-    expect(replies).toBeGreaterThan(70_000);
-    expect(longest).toBeLessThanOrEqual(SIM_REPLY_MAX_CHARS);
-  }, 900_000);
-
   it('every 局面 / 刺殺 exercise of the real bank (1-5…4-5, 5局, -A) fits 1800 characters with expected characters only', async () => {
     let now = 5_000_000;
     const engine = new SimEngine({ bank: async () => bank, now: () => now, rateLimit: { windowMs: 1, max: 1_000_000 } });
@@ -452,64 +392,4 @@ describe('committed sim_bank.json (property test over the real bank)', () => {
     expect(starts).toBeGreaterThan(800);
     expect(kills).toBeGreaterThan(900);
   }, 300_000);
-
-  it('no reply before /公布 depends on a role the viewer cannot see: shuffling those roles changes nothing, byte for byte (non-interference, every 5th game)', async () => {
-    // 2026-10-22 review fix (the ② count used to drop every proposal of this game in the viewer's bucket,
-    // other seats' included, so it told how many of this round's leaders share your role).
-    // The variant keeps the record, the viewer's own role and what the viewer sees: within each class
-    // (red or good) × (in the viewer's sight or not), the other seats' roles are rotated by one.
-    const games2 = [...bank.games];
-    const bank2 = { ...bank, games: games2 };
-    let now = 1_000_000;
-    const real = new SimEngine({ bank: async () => bank, now: () => now, rateLimit: { windowMs: 1, max: 1_000_000 } });
-    const shuffled = new SimEngine({ bank: async () => bank2, now: () => now, rateLimit: { windowMs: 1, max: 1_000_000 } });
-    const isRedRole = (r: string): boolean => ['assassin', 'morgana', 'mordred', 'oberon'].includes(r);
-    let compared = 0;
-    let variants = 0;
-    for (let gi = 0; gi < bank.games.length; gi += 5) {
-      const g = bank.games[gi];
-      for (let seat = 1; seat <= 10; seat++) {
-        const seen = new Set(sightSeats(sightFor(g, seat)));
-        const classes = new Map<string, number[]>();
-        for (let s = 1; s <= 10; s++) {
-          if (s === seat) continue;
-          const k = `${isRedRole(g.seatRoles[s - 1])}|${seen.has(s)}`;
-          classes.set(k, [...(classes.get(k) ?? []), s]);
-        }
-        const roles = [...g.seatRoles];
-        for (const seats of classes.values()) seats.forEach((s, i) => { roles[s - 1] = g.seatRoles[seats[(i + 1) % seats.length] - 1]; });
-        if (roles.every((r, i) => r === g.seatRoles[i])) continue;
-        const variant = { ...g, seatRoles: roles };
-        expect(sightFor(variant, seat)).toEqual(sightFor(g, seat));
-        variants++;
-        games2[gi] = variant;
-        const req = { platform: 'line' as const, chatId: 'NI', userId: 'U', shared: true };
-        const both = async (cmd: string): Promise<string | undefined> => {
-          now += 1000;
-          const a = await real.handleText(cmd, req);
-          const b = await shuffled.handleText(cmd, req);
-          a?.commit();
-          b?.commit();
-          if (a?.text !== b?.text) throw new Error(`${g.id}-${seat} ${cmd}: a reply depends on a hidden role`);
-          compared++;
-          return a?.kind;
-        };
-        if ((await both(`/模擬 題 ${exerciseIdOf(g.id, seat)}`)) === 'start') {
-          const d = firstDecision(g, seat);
-          if (d !== null && d !== undefined) {
-            // /派 itself tells 幾好幾壞 (Edward 2026-11-16) — that is red/good, which this shuffle keeps; /分析 must
-            // still not depend on which hidden role sits where. 百科AI 怎麼讀（/區間）也不能（每 10 局查一次，比較慢）。
-            await both(`/派 ${teamDigits(g.proposals[d].teamSeats)}`);
-            await both('/分析');
-            await both('/區間 789=2 460=1');
-            if (gi % 10 === 0) await both('/區間');
-          }
-          await both('/結束');
-        }
-        games2[gi] = g;
-      }
-    }
-    expect(variants).toBeGreaterThan(2_000);
-    expect(compared).toBeGreaterThan(15_000);
-  }, 900_000);
 });

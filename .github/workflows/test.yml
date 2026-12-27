@@ -90,8 +90,9 @@ jobs:
             | xargs -P 3 -I{} python packages/server/scripts/{}.py --source snapshot --out "${RUNNER_TEMP}/stats-parity"
           echo "AVALON_STATS_PARITY_DIR=${RUNNER_TEMP}/stats-parity" >> "$GITHUB_ENV"
 
-      - name: Run tests
-        run: pnpm --filter @avalon/server test
+      # 伺服器的測試分給兩台機器跑，這是第 1 份，第 2 份在 test-part-2；怎麼分在 packages/server/src/__tests__/fixtures/slowTestFiles.ts。
+      - name: Run tests (part 1 of 2)
+        run: pnpm --filter @avalon/server exec vitest run --shard=1/2
 
       - name: Web data contract tests
         run: node --import tsx --test packages/web/tests/*.test.mjs
@@ -116,6 +117,38 @@ jobs:
           VITE_FIREBASE_STORAGE_BUCKET: test-bucket
           VITE_FIREBASE_MESSAGING_SENDER_ID: '123456'
           VITE_FIREBASE_APP_ID: test-app-id
+
+  # 伺服器測試的另一半，跟 test 同時跑。兩份都要過才算過。
+  test-part-2:
+    name: test part 2 (${{ matrix.node-version }})
+    runs-on: ubuntu-latest
+
+    strategy:
+      matrix:
+        node-version: [20.x, 22.x]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v3
+        with:
+          version: 8
+
+      - name: Setup Node.js ${{ matrix.node-version }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build shared package first
+        run: pnpm --filter @avalon/shared build
+
+      - name: Run tests (part 2 of 2)
+        run: pnpm --filter @avalon/server exec vitest run --shard=2/2
 
   security-scan:
     runs-on: ubuntu-latest
