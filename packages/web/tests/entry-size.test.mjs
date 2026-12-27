@@ -4,7 +4,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { takeReloadPage, watchStaleBundle } from '../src/utils/staleBundle.ts';
+import { rememberReloadPage, takeReloadPage, watchStaleBundle } from '../src/utils/staleBundle.ts';
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const SRC = join(ROOT, 'packages/web/src');
@@ -90,6 +90,8 @@ test('載不到新版的程式檔：自動重整一次，記住剛剛要打開�
     assert.equal(reloads, 1);
     assert.equal(takeReloadPage(), 'reports');
     assert.equal(takeReloadPage(), null);
+    rememberReloadPage('arena');
+    assert.equal(takeReloadPage(), 'arena');
   } finally {
     globalThis.window = before;
     if (nav) Object.defineProperty(globalThis, 'navigator', nav); else delete globalThis.navigator;

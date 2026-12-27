@@ -2,6 +2,8 @@ import { Suspense, createElement, lazy, type ComponentType } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Loader2 } from 'lucide-react';
 import { LoadError } from './LoadState';
+import { useGameStore } from '../store/gameStore';
+import { rememberReloadPage } from '../utils/staleBundle';
 
 /** 等這一頁的程式檔。跟伺服器喚醒無關，不用 LoadingHint。 */
 function PageLoading(): JSX.Element {
@@ -15,7 +17,8 @@ function PageLoading(): JSX.Element {
 
 function PageLoadFailed(): JSX.Element {
   const { t } = useTranslation('common');
-  return <div className="relative z-10 px-4"><LoadError message={t('load.chunkFailed')} onRetry={() => window.location.reload()} /></div>;
+  const retry = (): void => { rememberReloadPage(useGameStore.getState().gameState); window.location.reload(); };
+  return <div className="relative z-10 px-4"><LoadError message={t('load.chunkFailed')} onRetry={retry} /></div>;
 }
 
 /**

@@ -26,6 +26,11 @@ export function watchStaleBundle(inGame: () => boolean, page: () => string): voi
   });
 }
 
+/** 按「重試」重新整理前先記住這一頁，重整後回到同一頁。 */
+export function rememberReloadPage(page: string): void {
+  try { window.sessionStorage.setItem(PAGE_KEY, page); } catch { /* 記不住就回平常的那一頁 */ }
+}
+
 /** 上面那次自動重整前開著的頁面；讀過就清掉，自己按重新整理不受影響。 */
 export function takeReloadPage(): string | null {
   try {

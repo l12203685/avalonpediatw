@@ -34,7 +34,8 @@ export default function LanguageSwitcher({
   }, [i18n]);
 
   const handleSelect = (locale: Locale): void => {
-    void changeLocale(locale);
+    // 文字下載失敗：按鈕退回現在真的在用的語言
+    changeLocale(locale).catch(() => setCurrent(getCurrentLocale()));
     setCurrent(locale);
     setOpen(false);
   };

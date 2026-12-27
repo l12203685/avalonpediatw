@@ -110,7 +110,11 @@ export function normalizeLocale(lang: string | undefined): Locale {
   return 'zh-TW';
 }
 
+/** 最後一次選的語言：文字還在下載時又改選，先選的那個載好了也不能蓋過去。 */
+let latestChoice = 0;
+
 export async function changeLocale(locale: Locale): Promise<void> {
+  const choice = ++latestChoice;
   try {
     localStorage.setItem(LOCALE_STORAGE_KEY, locale);
   } catch {
@@ -121,6 +125,7 @@ export async function changeLocale(locale: Locale): Promise<void> {
   } else if (locale === 'en') {
     await loadEnBundles();
   }
+  if (choice !== latestChoice) return;
   await i18n.changeLanguage(locale);
 }
 
@@ -133,7 +138,12 @@ if (typeof window !== 'undefined' && readStoredLocale() === 'zh-CN') {
   void ensureZhCNBundles().then(() => i18n.changeLanguage('zh-CN'));
 }
 
-/** 第一個畫面要用的文字好了沒（main.tsx 等它才畫，看英文的人不會先閃一下中文）。載不到就先用中文。 */
-export const firstTextReady: Promise<void> = getCurrentLocale() === 'en' ? loadEnBundles().catch(() => undefined) : Promise.resolve();
+/**
+ * 第一個畫面要用的文字好了沒（main.tsx 等它才畫，看英文的人不會先閃一下中文）。載不到就先用中文。
+ * 載好要再選一次英文：i18next 啟動時只有中文文字，resolvedLanguage 會停在 zh-TW。
+ */
+export const firstTextReady: Promise<void> = getCurrentLocale() === 'en'
+  ? loadEnBundles().then(() => i18n.changeLanguage('en')).then(() => undefined, () => undefined)
+  : Promise.resolve();
 
 export default i18n;
