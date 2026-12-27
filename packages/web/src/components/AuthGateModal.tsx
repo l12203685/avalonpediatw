@@ -36,6 +36,7 @@ import { getStoredToken } from '../services/socket';
 import { useLoginProviders } from '../hooks/useLoginProviders';
 import StatsNoLoginNote from './StatsNoLoginNote';
 import { actionErrorText } from '../utils/loadError';
+import { tx } from '../i18n/tx';
 
 export type AuthGateTarget = 'stats' | 'settings' | 'chat' | 'createRoom' | 'joinRoom' | 'reports';
 
@@ -63,7 +64,7 @@ export default function AuthGateModal({ isOpen, onClose, gateTarget }: AuthGateM
 
   async function handleGoogle(): Promise<void> {
     if (!hasFirebaseAuthConfigured()) {
-      addToast(t('settings.upgradeGoogleUnavailable', { defaultValue: '此環境未設定 Google 登入' }), 'error');
+      addToast(t('settings.upgradeGoogleUnavailable'), 'error');
       return;
     }
     setBusy('google');
@@ -75,9 +76,9 @@ export default function AuthGateModal({ isOpen, onClose, gateTarget }: AuthGateM
         window.location.reload();
         return;
       }
-      addToast(t('settings.upgradeFailed', { defaultValue: '綁定失敗，請稍後再試' }), 'error');
+      addToast(t('settings.upgradeFailed'), 'error');
     } catch (err) {
-      const msg = actionErrorText(err, t('settings.upgradeFailed', { defaultValue: '綁定失敗' }));
+      const msg = actionErrorText(err, t('settings.upgradeFailed'));
       addToast(msg, 'error');
     } finally {
       setBusy(null);
@@ -87,7 +88,7 @@ export default function AuthGateModal({ isOpen, onClose, gateTarget }: AuthGateM
   function handleDiscord(): void {
     const jwt = getStoredToken();
     if (!jwt) {
-      addToast(t('settings.upgradeFailed', { defaultValue: '尚未登入' }), 'error');
+      addToast(t('settings.upgradeFailed'), 'error');
       return;
     }
     setBusy('discord');
@@ -100,7 +101,7 @@ export default function AuthGateModal({ isOpen, onClose, gateTarget }: AuthGateM
   function handleLine(): void {
     const jwt = getStoredToken();
     if (!jwt) {
-      addToast(t('settings.upgradeFailed', { defaultValue: '尚未登入' }), 'error');
+      addToast(t('settings.upgradeFailed'), 'error');
       return;
     }
     setBusy('line');
@@ -118,7 +119,7 @@ export default function AuthGateModal({ isOpen, onClose, gateTarget }: AuthGateM
   async function handleEmailSubmit(): Promise<void> {
     const trimmed = email.trim();
     if (!trimmed || !password) {
-      addToast(t('gate.emailMissingFields', { defaultValue: '信箱與密碼必填' }), 'error');
+      addToast(t('gate.emailMissingFields'), 'error');
       return;
     }
     setBusy('email');
@@ -128,7 +129,7 @@ export default function AuthGateModal({ isOpen, onClose, gateTarget }: AuthGateM
       localStorage.setItem('pendingGateTarget', gateTarget);
       window.location.reload();
     } catch (err) {
-      const msg = actionErrorText(err, t('settings.upgradeFailed', { defaultValue: '綁定失敗，請稍後再試' }));
+      const msg = actionErrorText(err, t('settings.upgradeFailed'));
       addToast(msg, 'error');
     } finally {
       setBusy(null);
@@ -162,17 +163,17 @@ export default function AuthGateModal({ isOpen, onClose, gateTarget }: AuthGateM
           <div className="flex items-start justify-between gap-3">
             <div>
               <h2 id="auth-gate-title" className="text-xl font-black text-white">
-                {t('gate.modalTitle', { defaultValue: '登入以繼續' })}
+                {t('gate.modalTitle')}
               </h2>
               <p className="text-xs text-zinc-400 mt-1">
-                {t('gate.modalHint', { defaultValue: '這個功能需要登入帳號，綁定後戰績自動儲存' })}
+                {t('gate.modalHint')}
               </p>
             </div>
             <button
               type="button"
               onClick={onClose}
               className="-my-2 -mr-2 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-gray-300 hover:bg-white/10 hover:text-white"
-              aria-label={t('action.close', { defaultValue: '關閉' })}
+              aria-label={t('action.close')}
             >
               <X size={18} />
             </button>
@@ -194,7 +195,7 @@ export default function AuthGateModal({ isOpen, onClose, gateTarget }: AuthGateM
                 ) : (
                   <Chrome size={16} className="text-blue-400" />
                 )}
-                {t('settings.upgradeWithGoogle', { defaultValue: 'Google 登入' })}
+                {t('settings.upgradeWithGoogle')}
               </button>
             )}
 
@@ -207,7 +208,7 @@ export default function AuthGateModal({ isOpen, onClose, gateTarget }: AuthGateM
                 className="w-full inline-flex items-center justify-center gap-2 bg-[#5865F2] hover:bg-[#4752C4] disabled:opacity-50 text-white font-semibold py-2 px-3 rounded-lg transition-colors"
               >
                 {busy === 'discord' ? <Loader size={16} className="animate-spin" /> : null}
-                {t('settings.upgradeWithDiscord', { defaultValue: 'Discord 登入' })}
+                {t('settings.upgradeWithDiscord')}
               </button>
             )}
 
@@ -220,13 +221,13 @@ export default function AuthGateModal({ isOpen, onClose, gateTarget }: AuthGateM
                 className="w-full inline-flex items-center justify-center gap-2 bg-[#00B900] hover:bg-[#009900] disabled:opacity-50 text-white font-semibold py-2 px-3 rounded-lg transition-colors"
               >
                 {busy === 'line' ? <Loader size={16} className="animate-spin" /> : null}
-                {t('settings.upgradeWithLine', { defaultValue: 'LINE 登入' })}
+                {t('settings.upgradeWithLine')}
               </button>
             )}
 
             {providers !== null && !showDiscord && !showLine && (
               <p data-testid="gate-oauth-closed" className="text-[11px] text-zinc-500 leading-relaxed">
-                {t('gate.oauthClosed', { defaultValue: 'LINE / Discord 登入目前未開放，可用 Email 登入。' })}
+                {t('gate.oauthClosed')}
               </p>
             )}
 
@@ -240,7 +241,7 @@ export default function AuthGateModal({ isOpen, onClose, gateTarget }: AuthGateM
             >
               <span className="inline-flex items-center gap-2">
                 <Mail size={16} />
-                {t('gate.emailOption', { defaultValue: 'Email 登入 / 註冊' })}
+                {t('gate.emailOption')}
               </span>
               {emailPanelOpen
                 ? <ChevronUp size={14} className="text-zinc-500 flex-shrink-0" />
@@ -250,9 +251,7 @@ export default function AuthGateModal({ isOpen, onClose, gateTarget }: AuthGateM
             {emailPanelOpen && (
               <div className="space-y-2 px-1 pt-1" data-testid="gate-email-panel">
                 <p className="text-[11px] text-zinc-500 leading-relaxed">
-                  {t('gate.emailPanelHint', {
-                    defaultValue: '不存在的信箱會自動建立帳號；已註冊的信箱輸入密碼即登入。',
-                  })}
+                  {t('gate.emailPanelHint')}
                 </p>
                 <div className="relative">
                   <Mail size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500" />
@@ -273,7 +272,7 @@ export default function AuthGateModal({ isOpen, onClose, gateTarget }: AuthGateM
                   <input
                     type={showPw ? 'text' : 'password'}
                     autoComplete="current-password"
-                    placeholder={t('gate.emailPasswordPlaceholder', { defaultValue: '密碼（8 字以上，含英文字母與數字）' })}
+                    placeholder={t('gate.emailPasswordPlaceholder')}
                     value={password}
                     onChange={e => setPassword(e.target.value)}
                     onKeyDown={e => { if (e.key === 'Enter') void handleEmailSubmit(); }}
@@ -284,7 +283,7 @@ export default function AuthGateModal({ isOpen, onClose, gateTarget }: AuthGateM
                   <button
                     type="button"
                     onClick={() => setShowPw(v => !v)}
-                    aria-label={showPw ? '隱藏密碼' : '顯示密碼'}
+                    aria-label={showPw ? tx('隱藏密碼') : tx('顯示密碼')}
                     className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-300"
                   >
                     {showPw ? <EyeOff size={14} /> : <Eye size={14} />}
@@ -298,7 +297,7 @@ export default function AuthGateModal({ isOpen, onClose, gateTarget }: AuthGateM
                   className="w-full inline-flex items-center justify-center gap-2 bg-zinc-200 hover:bg-white disabled:opacity-50 text-black font-bold py-2 px-3 rounded-lg text-sm transition-colors"
                 >
                   {busy === 'email' && <Loader size={14} className="animate-spin" />}
-                  {t('gate.emailSubmit', { defaultValue: 'Email 登入 / 註冊' })}
+                  {t('gate.emailSubmit')}
                 </button>
               </div>
             )}
@@ -307,7 +306,7 @@ export default function AuthGateModal({ isOpen, onClose, gateTarget }: AuthGateM
           <div className="flex items-center gap-2">
             <div className="flex-1 h-px bg-zinc-800" />
             <span className="text-[10px] text-zinc-600 uppercase tracking-wider">
-              {t('gate.or', { defaultValue: '或' })}
+              {t('gate.or')}
             </span>
             <div className="flex-1 h-px bg-zinc-800" />
           </div>
@@ -318,7 +317,7 @@ export default function AuthGateModal({ isOpen, onClose, gateTarget }: AuthGateM
             data-testid="gate-btn-back-to-lobby"
             className="w-full inline-flex items-center justify-center gap-2 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-sm py-2 px-3 rounded-lg border border-zinc-700 transition-colors"
           >
-            {t('action.close', { defaultValue: '關閉' })}
+            {t('action.close')}
           </button>
         </motion.div>
       </motion.div>

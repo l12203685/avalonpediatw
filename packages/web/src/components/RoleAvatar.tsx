@@ -20,6 +20,7 @@
  */
 import type { Role } from '@avalon/shared';
 import { ROLE_AVATAR_IMAGES } from '../utils/avalonAssets';
+import { tx } from '../i18n/tx';
 
 interface RoleConfig {
   /** Single-character short code rendered inside the circle. */
@@ -36,14 +37,14 @@ interface RoleConfig {
  *   奧伯倫 → 奧, 爪牙 → 爪.
  */
 const ROLE_CONFIG: Record<Role, RoleConfig> = {
-  merlin:   { short: '梅', team: 'good' },
-  percival: { short: '派', team: 'good' },
-  loyal:    { short: '忠', team: 'good' },
-  assassin: { short: '刺', team: 'evil' },
-  morgana:  { short: '娜', team: 'evil' },
-  mordred:  { short: '德', team: 'evil' },
-  oberon:   { short: '奧', team: 'evil' },
-  minion:   { short: '爪', team: 'evil' },
+  merlin:   { get short() { return tx('梅'); }, team: 'good' },
+  percival: { get short() { return tx('派'); }, team: 'good' },
+  loyal:    { get short() { return tx('忠'); }, team: 'good' },
+  assassin: { get short() { return tx('刺'); }, team: 'evil' },
+  morgana:  { get short() { return tx('娜'); }, team: 'evil' },
+  mordred:  { get short() { return tx('德'); }, team: 'evil' },
+  oberon:   { get short() { return tx('奧'); }, team: 'evil' },
+  minion:   { get short() { return tx('爪'); }, team: 'evil' },
 };
 
 export type RoleAvatarSize = 'sm' | 'md' | 'lg';
@@ -110,7 +111,7 @@ export default function RoleAvatar({
   const circle = imageUrl ? (
     <div
       className={`${sizeClass} ${borderColor} rounded-full overflow-hidden shadow-sm ${className ?? ''}`}
-      aria-label={`角色 ${config.short}`}
+      aria-label={tx`角色 ${config.short}`}
     >
       <img
         src={imageUrl}
@@ -123,7 +124,7 @@ export default function RoleAvatar({
   ) : (
     <div
       className={`${sizeClass} ${bgColor} ${borderColor} rounded-full flex items-center justify-center font-bold text-white shadow-sm ${className ?? ''}`}
-      aria-label={`角色 ${config.short}`}
+      aria-label={tx`角色 ${config.short}`}
     >
       {config.short}
     </div>

@@ -22,9 +22,9 @@ import {
 } from '@avalon/shared/stats';
 
 import type { LakeKey, LakeMode, LakeObs } from './lakeKeys';
-import { lakeKey, lakeKeyLabel } from './lakeKeys';
+import { lakeKey } from './lakeKeys';
 
-export { lakeKey, lakeKeyLabel } from './lakeKeys';
+export { lakeKey } from './lakeKeys';
 export type { LakeKey, LakeMode, LakeObs } from './lakeKeys';
 
 export type Mark = '藍' | '紅';
@@ -92,7 +92,6 @@ export interface PathStep {
 export interface StateNode {
   id: string;
   kind: 'root' | 'mission' | 'lake' | 'other';
-  label: string;
   /** 到這裡為止的任務順序。 */
   seq: string;
   /** 已經打完幾個任務。 */
@@ -201,20 +200,20 @@ export function nextRoundFacts(games: StateGame[], round: number): NextRoundFact
 
 function decidedOf(seq: string): '三紅' | '三藍' | null {
   const reds = [...seq].filter((c) => c === '紅').length;
-  if (reds >= 3) return '三紅';
-  if (seq.length - reds >= 3) return '三藍';
+  if (reds >= 3) return /* 不翻：分出勝負的值 */ '三紅';
+  if (seq.length - reds >= 3) return /* 不翻：分出勝負的值 */ '三藍';
   return null;
 }
 
 function makeNode(
-  games: StateGame[], kind: StateNode['kind'], label: string, seq: string, depth: number, path: PathStep[], mode: LakeMode,
+  games: StateGame[], kind: StateNode['kind'], seq: string, depth: number, path: PathStep[], mode: LakeMode,
 ): StateNode {
   const outcomes = emptyOutcomes();
   for (const g of games) outcomes[g.outcome] += 1;
   const decided = decidedOf(seq);
   return {
     id: path.length ? path.map((p) => (p.kind === 'lake' ? `~${p.key}` : p.key)).join('') : 'root',
-    kind, label, seq, round: seq.length, depth, path, mode, n: games.length, outcomes, decided,
+    kind, seq, round: seq.length, depth, path, mode, n: games.length, outcomes, decided,
     next: decided ? null : nextRoundFacts(games, seq.length),
     children: [],
   };
@@ -237,17 +236,17 @@ function grow(node: StateNode, games: StateGame[]): void {
     for (const k of keys) {
       const list = groups.get(k) as StateGame[];
       const step: PathStep = { kind: 'lake', key: k, index: lakeIndex as 1 | 2 | 3 };
-      const child = makeNode(list, 'lake', `湖${lakeIndex} ${lakeKeyLabel(k)}`, node.seq, node.depth + 1, [...node.path, step], node.mode);
+      const child = makeNode(list, 'lake', node.seq, node.depth + 1, [...node.path, step], node.mode);
       node.children.push(child);
       grow(child, list);
     }
     return;
   }
-  for (const mark of ['藍', '紅'] as const) {
+  for (const mark of /* 不翻：任務順序的值 */ ['藍', '紅'] as const) {
     const list = games.filter((g) => g.seq[round] === mark);
     if (!list.length) continue;
     const seq = node.seq + mark;
-    const child = makeNode(list, 'mission', seq, seq, node.depth + 1, [...node.path, { kind: 'mission', key: mark }], node.mode);
+    const child = makeNode(list, 'mission', seq, node.depth + 1, [...node.path, { kind: 'mission', key: mark }], node.mode);
     node.children.push(child);
     grow(child, list);
   }
@@ -265,7 +264,7 @@ export function toStateGames(games: Game[]): StateGamesResult {
 
 /** 整棵樹（根 = 全部局）。 */
 export function buildStateTree(games: StateGame[], mode: LakeMode): StateNode {
-  const root = makeNode(games, 'root', '全部', '', 0, [], mode);
+  const root = makeNode(games, 'root', '', 0, [], mode);
   grow(root, games);
   return root;
 }
@@ -288,7 +287,7 @@ export function foldSmall(node: StateNode, minN: number): StateNode {
   if (small.length) {
     const outcomes = mergeOutcomes(small);
     children.push({
-      id: `${node.id}|other`, kind: 'other', label: '其他', seq: node.seq, round: node.round, depth: node.depth + 1,
+      id: `${node.id}|other`, kind: 'other', seq: node.seq, round: node.round, depth: node.depth + 1,
       path: node.path, mode: node.mode, n: small.reduce((s, c) => s + c.n, 0), outcomes, decided: null, next: null,
       children: [], folded: small.length,
     });
@@ -382,13 +381,13 @@ export interface StateTreeFindings {
 function stat(seq: string, games: StateGame[]): SeqStat {
   const o = emptyOutcomes();
   for (const g of games) o[g.outcome] += 1;
-  return { seq, n: games.length, blueWin: outcomeRate(o, '三藍活'), threeRed: outcomeRate(o, '三紅') };
+  return { seq, n: games.length, blueWin: outcomeRate(o, /* 不翻：結果的 key */ '三藍活'), threeRed: outcomeRate(o, /* 不翻：結果的 key */ '三紅') };
 }
 
 /** 長度 len 的所有還沒分出勝負的順序。 */
 function openSequences(len: number): string[] {
   let level = [''];
-  for (let i = 0; i < len; i += 1) level = level.flatMap((p) => (decidedOf(p) ? [] : [`${p}藍`, `${p}紅`]));
+  for (let i = 0; i < len; i += 1) level = level.flatMap((p) => (decidedOf(p) ? [] : /* 不翻：任務順序的值 */ [`${p}藍`, `${p}紅`]));
   return level.filter((s) => !decidedOf(s));
 }
 
@@ -489,5 +488,5 @@ export function divergingColor(rate: number | null, mid: number | null, metric: 
 
 /** 節點的著色比率（0–1）。 */
 export function metricRate(o: OutcomeMix, metric: ColorMetric): number | null {
-  return outcomeRate(o, metric === 'blueWin' ? '三藍活' : '三紅');
+  return outcomeRate(o, /* 不翻：結果的 key */ metric === 'blueWin' ? '三藍活' : '三紅');
 }

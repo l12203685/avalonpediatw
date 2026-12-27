@@ -150,6 +150,7 @@ interface SeatKillRow {
 }
 
 type SeatRole = 'merlin' | 'assassin';
+// 不翻：資料裡的角色名，拿來找那一列
 const SEAT_ROLE_NAME: Record<SeatRole, string> = { merlin: '梅林', assassin: '刺客' };
 
 function killCell(o: { threeBlueDead?: number; threeBlueAlive?: number } | null | undefined): KillCell | null {

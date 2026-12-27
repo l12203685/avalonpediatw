@@ -9,6 +9,14 @@ import {
 } from '../services/api';
 import { LoadingHint, LoadError } from '../components/LoadState';
 import { loadErrorText } from '../utils/loadError';
+import { txNode } from '../hooks/txNode';
+import { tx } from '../i18n/tx';
+
+/** data/mockData 的 ROLE_DISPLAY 裡是中文的角色名（其他本來就是英文）。 */
+const ROLE_NAME: Readonly<Record<string, string>> = {
+  get loyal() { return tx('忠誠騎士'); },
+  get assassin() { return tx('刺客'); },
+};
 
 // ─── Simple Bar ───────────────────────────────────────────────────────────────
 
@@ -39,7 +47,7 @@ function DailyChart({ data }: { data: AiStatsDataApi['recentDaily'] }): JSX.Elem
             <div className="flex justify-between text-xs text-gray-400">
               <span>{date}</span>
               <span>
-                {day.gamesPlayed} 局 · 好陣營 {goodPct.toFixed(0)}%
+                {tx`${day.gamesPlayed} 局 · 好陣營 ${goodPct.toFixed(0)}%`}
               </span>
             </div>
             <div className="h-3 bg-gray-700 rounded-full overflow-hidden flex">
@@ -61,10 +69,10 @@ function DailyChart({ data }: { data: AiStatsDataApi['recentDaily'] }): JSX.Elem
       })}
       <div className="flex gap-4 text-xs text-gray-500 pt-1">
         <span className="flex items-center gap-1">
-          <span className="w-3 h-3 rounded-sm bg-blue-500 inline-block" /> 好陣營勝
+          <span className="w-3 h-3 rounded-sm bg-blue-500 inline-block" /> {tx('好陣營勝')}
         </span>
         <span className="flex items-center gap-1">
-          <span className="w-3 h-3 rounded-sm bg-red-500 inline-block" /> 邪惡陣營勝
+          <span className="w-3 h-3 rounded-sm bg-red-500 inline-block" /> {tx('邪惡陣營勝')}
         </span>
       </div>
     </div>
@@ -115,7 +123,7 @@ export default function AiStatsPage(): JSX.Element {
           className="flex items-center gap-2 bg-avalon-card/50 hover:bg-avalon-card/80 text-white px-4 py-2 rounded-lg border border-gray-600"
         >
           <ArrowLeft size={18} />
-          返回
+          {tx('返回')}
         </motion.button>
       </div>
 
@@ -128,13 +136,13 @@ export default function AiStatsPage(): JSX.Element {
         <div className="max-w-4xl mx-auto text-center space-y-3">
           <div className="flex items-center justify-center gap-3">
             <Bot size={32} className="text-blue-400" />
-            <h1 className="text-4xl font-bold text-white">AI 自對弈統計</h1>
+            <h1 className="text-4xl font-bold text-white">{tx('AI 自對弈統計')}</h1>
           </div>
-          <p className="text-gray-400">HeuristicAgent vs RandomAgent 自動對局數據</p>
+          <p className="text-gray-400">{tx('HeuristicAgent vs RandomAgent 自動對局數據')}</p>
 
           {/* Loading indicator in hero */}
           {loading ? (
-            <LoadingHint label="載入統計資料..." className="inline-flex items-center gap-2 text-gray-400 text-sm" iconSize={16} />
+            <LoadingHint label={tx('載入統計資料...')} className="inline-flex items-center gap-2 text-gray-400 text-sm" iconSize={16} />
           ) : (
             <div
               className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-sm border ${
@@ -151,8 +159,8 @@ export default function AiStatsPage(): JSX.Element {
                 }`}
               />
               {stats.schedulerEnabled
-                ? `排程器運行中 · ${nextRunIn} 分鐘後下次執行`
-                : '排程器已停用'}
+                ? tx`排程器運行中 · ${nextRunIn} 分鐘後下次執行`
+                : tx('排程器已停用')}
             </div>
           )}
         </div>
@@ -162,7 +170,7 @@ export default function AiStatsPage(): JSX.Element {
         {/* Error banner */}
         {!loading && error && (
           <LoadError
-            message={`下面先放範例數字，不是真的資料。${error}`}
+            message={tx`下面先放範例數字，不是真的資料。${error}`}
             onRetry={() => setReload((n) => n + 1)}
             className="rounded-lg border border-yellow-700/40 bg-yellow-900/20 px-4 py-2"
             align="start"
@@ -177,25 +185,25 @@ export default function AiStatsPage(): JSX.Element {
         >
           {[
             {
-              label: '總對局數',
+              label: tx('總對局數'),
               value: stats.totalGames.toLocaleString(),
               icon: <Zap size={20} className="text-blue-400" />,
               color: 'border-blue-600/40 bg-blue-900/20',
             },
             {
-              label: '好陣營勝率',
+              label: tx('好陣營勝率'),
               value: `${stats.goodWinRate}%`,
               icon: <TrendingUp size={20} className="text-blue-400" />,
               color: 'border-blue-600/40 bg-blue-900/20',
             },
             {
-              label: '邪惡陣營勝率',
+              label: tx('邪惡陣營勝率'),
               value: `${stats.evilWinRate}%`,
               icon: <TrendingUp size={20} className="text-red-400" />,
               color: 'border-red-600/40 bg-red-900/20',
             },
             {
-              label: '平均局時',
+              label: tx('平均局時'),
               value: `${stats.avgDurationSeconds}s`,
               icon: <Clock size={20} className="text-yellow-400" />,
               color: 'border-yellow-600/40 bg-yellow-900/20',
@@ -223,15 +231,14 @@ export default function AiStatsPage(): JSX.Element {
           >
             <h2 className="text-lg font-bold text-white flex items-center gap-2">
               <Bot size={18} className="text-blue-400" />
-              Agent 表現
+              {tx('Agent 表現')}
             </h2>
             {stats.agentBreakdown.map((agent) => (
               <div key={agent.agent} className="space-y-2">
                 <div className="flex justify-between text-sm">
                   <span className="text-gray-300 font-medium">{agent.agent}</span>
                   <span className="text-gray-400">
-                    {agent.games} 局 ·{' '}
-                    <span className="text-blue-300">{agent.winRate.toFixed(1)}%</span>
+                    {txNode`${agent.games} 局 · ${<span className="text-blue-300">{agent.winRate.toFixed(1)}%</span>}`}
                   </span>
                 </div>
                 <Bar
@@ -243,8 +250,8 @@ export default function AiStatsPage(): JSX.Element {
             ))}
 
             <div className="pt-2 border-t border-gray-700 text-xs text-gray-500 space-y-1">
-              <p>HeuristicAgent：具備隊伍評分、歷史追蹤、角色推理策略</p>
-              <p>RandomAgent：完全隨機決策，作為基準對照</p>
+              <p>{tx('HeuristicAgent：具備隊伍評分、歷史追蹤、角色推理策略')}</p>
+              <p>{tx('RandomAgent：完全隨機決策，作為基準對照')}</p>
             </div>
           </motion.div>
 
@@ -257,7 +264,7 @@ export default function AiStatsPage(): JSX.Element {
           >
             <h2 className="text-lg font-bold text-white flex items-center gap-2">
               <TrendingUp size={18} className="text-blue-400" />
-              各角色勝率
+              {tx('各角色勝率')}
             </h2>
             {stats.roleWinRates.map((r) => {
               const display = ROLE_DISPLAY[r.role];
@@ -265,11 +272,10 @@ export default function AiStatsPage(): JSX.Element {
                 <div key={r.role} className="space-y-1">
                   <div className="flex justify-between text-sm">
                     <span className={`${display?.color ?? 'text-gray-300'} font-medium`}>
-                      {display?.icon ?? ''} {display?.label ?? r.role}
+                      {display?.icon ?? ''} {ROLE_NAME[r.role] ?? display?.label ?? r.role}
                     </span>
                     <span className="text-gray-400">
-                      {r.gamesAsRole} 局 ·{' '}
-                      <span className="text-blue-300">{r.winRate.toFixed(1)}%</span>
+                      {txNode`${r.gamesAsRole} 局 · ${<span className="text-blue-300">{r.winRate.toFixed(1)}%</span>}`}
                     </span>
                   </div>
                   <Bar
@@ -298,7 +304,7 @@ export default function AiStatsPage(): JSX.Element {
         >
           <h2 className="text-lg font-bold text-white flex items-center gap-2">
             <RefreshCw size={18} className="text-amber-400" />
-            近 7 日每日對局（每 30 分鐘 5 局）
+            {tx('近 7 日每日對局（每 30 分鐘 5 局）')}
           </h2>
           <DailyChart data={stats.recentDaily} />
         </motion.div>

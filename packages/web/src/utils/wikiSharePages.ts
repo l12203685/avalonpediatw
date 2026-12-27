@@ -17,6 +17,7 @@ import { orderLlmsArticles, type LlmsArticle, type LlmsCategory } from './llmsTx
 import { stripLayerMarks, wikiCardExcerpt } from './wikiMarkup';
 import { wikiHash, wikiSharePath, wikiShareUrl } from './wikiHash';
 
+// 不翻：分享頁是打包時產生的繁體網頁（lang=zh-Hant），給連結預覽讀
 export const WIKI_SITE_NAME = '阿瓦隆百科';
 
 export interface ShareImage {
@@ -39,6 +40,7 @@ export interface WikiShareOptions {
 }
 
 /** 640×640 的站標（public/logo.png）：正方形，用 Twitter 的 summary 卡。 */
+// 不翻：分享頁是打包時產生的繁體網頁
 export const DEFAULT_SHARE_IMAGE: ShareImage = { path: '/logo.png', width: 640, height: 640, alt: '阿瓦隆百科' };
 
 /** 預覽摘要的字數上限（中文字）。 */
@@ -89,6 +91,7 @@ export function buildWikiSharePage(article: LlmsArticle, opts: WikiShareOptions,
   const e = escapeHtml;
   // JSON in a <script>: also escape "<" so a "</script>" can never close the tag early
   const targetJs = JSON.stringify(target).replace(/</g, '\\u003c');
+  // 不翻：分享頁是打包時產生的繁體網頁（lang=zh-Hant）
   return [
     '<!doctype html>',
     '<html lang="zh-Hant">',

@@ -1,3 +1,4 @@
+import { tx, txLocale } from '../i18n/tx';
 import type { DailyQuizBoard, MyDailyAnswers, WebAnswer } from '../services/dailyQuiz';
 
 /**
@@ -57,7 +58,7 @@ export const seatDigit = (seat: number): string => (seat === 10 ? '0' : String(s
 
 /** `3家 4家 0家`。 */
 export function seatsText(seats: readonly number[]): string {
-  return seats.map((s) => `${seatDigit(s)}家`).join(' ');
+  return seats.map((s) => tx`${seatDigit(s)}家`).join(txLocale() === 'en' ? ', ' : ' ');
 }
 
 /**
@@ -124,4 +125,5 @@ export function dailyAnswerView(
  * 「複製到群組」複製的字（站長 2026-12-24）。用 Discord 斜線指令的選項寫法，LINE 的 /模擬 也收（bots/simulation/commands.ts），
  * 兩邊貼的是同一段；Discord 貼上沒有變成指令時，看得懂要選 /模擬、填哪個題號。
  */
+// 不翻：貼到 LINE／DC 的指令
 export const groupQuizCommand = (exerciseId: string): string => `/模擬 題號:${exerciseId}`;

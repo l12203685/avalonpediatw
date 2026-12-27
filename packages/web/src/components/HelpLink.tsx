@@ -8,7 +8,7 @@ import { openHelp } from '../utils/statsHelp';
  */
 export default function HelpLink({ anchor, text, className = '' }: { anchor: string; text?: string; className?: string }): JSX.Element {
   const { t } = useTranslation('common');
-  const label = text ?? t('helpLink', { defaultValue: '說明' });
+  const label = text ?? t('helpLink');
   return (
     <button
       type="button"

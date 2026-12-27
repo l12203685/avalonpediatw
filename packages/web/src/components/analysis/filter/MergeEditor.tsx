@@ -36,10 +36,10 @@ export default function MergeEditor({ draft, setDraft, inputClass }: {
     <div className="space-y-2" data-testid="filter-merge">
       <label className="flex flex-wrap items-center gap-1.5 text-xs text-zinc-300">
         <input type="checkbox" checked={Boolean(small)} onChange={(e) => setSmall(e.target.checked)} data-testid="filter-merge-small" />
-        {t(`${k}.smallPrefix`, { defaultValue: '生涯未滿' })}
-        <GamesInput value={games} inputClass={inputClass} label={t(`${k}.smallGames`, { defaultValue: '場數門檻' })}
+        {t(`${k}.smallPrefix`)}
+        <GamesInput value={games} inputClass={inputClass} label={t(`${k}.smallGames`)}
           onChange={(n) => setSmall(true, n)} />
-        {t(`${k}.smallSuffix`, { defaultValue: '場的人併成一位「{{name}}」', name: pooledPlayerName(games) })}
+        {t(`${k}.smallSuffix`, { name: pooledPlayerName(games) })}
       </label>
       {groups.map((g, i) => (
         <GroupRow key={i} group={g} inputClass={inputClass} onChange={(n) => updateGroup(i, n)} onRemove={() => updateGroup(i, null)} />
@@ -52,7 +52,7 @@ export default function MergeEditor({ draft, setDraft, inputClass }: {
           data-testid="filter-merge-add"
         >
           <Plus size={12} />
-          {t(`${k}.addGroup`, { defaultValue: '新增合併組' })}
+          {t(`${k}.addGroup`)}
         </button>
       )}
       <p className="text-[11px] leading-relaxed text-zinc-500">
@@ -109,12 +109,12 @@ function GroupRow({ group, inputClass, onChange, onRemove }: {
     <div className="space-y-1.5 rounded-md border border-zinc-800 bg-zinc-900/40 p-2" data-testid="filter-merge-group">
       <div className="flex flex-wrap items-center gap-1.5">
         <label className="inline-flex min-w-0 items-center gap-1 text-xs text-zinc-400">
-          {t(`${k}.as`, { defaultValue: '合併成' })}
+          {t(`${k}.as`)}
           <input
             className={`${inputClass} w-32`}
             value={group.as}
             maxLength={MERGE_LIMITS.asLength}
-            placeholder={t(`${k}.asPlaceholder`, { defaultValue: '顯示名字' })}
+            placeholder={t(`${k}.asPlaceholder`)}
             onChange={(e) => onChange({ ...group, as: e.target.value })}
             data-testid="filter-merge-as"
           />
@@ -129,7 +129,7 @@ function GroupRow({ group, inputClass, onChange, onRemove }: {
         {group.names.map((n) => (
           <span key={n} className="inline-flex max-w-full items-center gap-0.5 rounded-full border border-zinc-700 bg-zinc-900 pl-2 pr-0.5 py-0.5 text-xs text-zinc-200">
             <span className="truncate">{n}</span>
-            <button type="button" aria-label={t(`${k}.removeName`, { defaultValue: '移除 {{name}}', name: n })}
+            <button type="button" aria-label={t(`${k}.removeName`, { name: n })}
               onClick={() => onChange({ ...group, names: group.names.filter((x) => x !== n) })}
               className="rounded-full p-0.5 hover:bg-zinc-800">
               <X size={11} />
@@ -140,8 +140,8 @@ function GroupRow({ group, inputClass, onChange, onRemove }: {
           className={`${inputClass} w-36 min-w-0`}
           list="stats-filter-players"
           value={text}
-          placeholder={t(`${k}.namePlaceholder`, { defaultValue: '加入玩家名字' })}
-          aria-label={t(`${k}.namePlaceholder`, { defaultValue: '加入玩家名字' })}
+          placeholder={t(`${k}.namePlaceholder`)}
+          aria-label={t(`${k}.namePlaceholder`)}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
@@ -154,7 +154,7 @@ function GroupRow({ group, inputClass, onChange, onRemove }: {
         <button type="button" onClick={add} disabled={!text.trim()}
           className="inline-flex items-center gap-0.5 rounded-md border border-zinc-700 px-2 py-1 text-xs text-zinc-300 hover:border-white hover:text-white disabled:opacity-40">
           <Plus size={12} />
-          {t(`${k}.addName`, { defaultValue: '加入' })}
+          {t(`${k}.addName`)}
         </button>
       </div>
     </div>

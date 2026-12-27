@@ -5,6 +5,7 @@
  */
 import type { PublicReport } from '../utils/reports';
 import { SERVER_URL } from './serverUrl';
+import { tx } from '../i18n/tx';
 
 export class ReportsError extends Error {
   readonly status: number;
@@ -62,8 +63,8 @@ export function fetchBoardEnabled(): Promise<boolean> {
 
 export function reportsErrorText(err: unknown): string {
   if (err instanceof ReportsError) {
-    if (err.status === 429) return '讀太快了，請等一分鐘再試';
-    if (err.status === 503) return '暫時讀不到回報清單（伺服器可能還在喚醒），請稍後再試';
+    if (err.status === 429) return tx('讀太快了，請等一分鐘再試');
+    if (err.status === 503) return tx('暫時讀不到回報清單（伺服器可能還在喚醒），請稍後再試');
   }
-  return '連不到伺服器，請稍後再試';
+  return tx('連不到伺服器，請稍後再試');
 }

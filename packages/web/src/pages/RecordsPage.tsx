@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import '../i18n/start';
 import { START_NS } from '../i18n/start';
 import { ChevronRight, ExternalLink, ScrollText, Search, X } from 'lucide-react';
+import { tx } from '../i18n/tx';
 import { fetchRecordsList, isAnalysisNotGenerated, isAnalysisRouteMissing } from '../services/api';
 import RecordsGameView, { OUTCOME_STYLE } from '../components/records/RecordsGameView';
 import { closeRecords, openRecords, replaceRecordsId, showFullRecord, useOpenRecords, useRecordsCut } from '../components/records/recordsLink';
@@ -18,8 +19,10 @@ import {
   RECORDS_FILTER_KEY,
   RECORD_MISTAKE_TAGS,
   RESULT_TAGS,
+  RESULT_TEXT,
   findRecordPost,
   isDiscordPost,
+  joinItems,
   matchesRecords,
   matchingSeats,
   outcomeOf,
@@ -27,6 +30,7 @@ import {
   recordsFilterActive,
   seatLabel,
   sourceLabel,
+  tagText,
   type RecordDisplayPrefs,
   type RecordFilter,
   type RecordKindFilter,
@@ -48,17 +52,17 @@ import { loadErrorText } from '../utils/loadError';
  */
 
 const PAGE_SIZE = 30;
-const RESULT_CHIPS: { id: RecordResultFilter; label: string }[] = [
-  { id: 'all', label: '全部' },
-  { id: '三紅', label: '三紅' },
-  { id: '三藍死', label: '三藍被刀' },
-  { id: '三藍活', label: '三藍躲刺' },
-  { id: 'unreadable', label: '格式待修正' },
+const RESULT_CHIPS: { id: RecordResultFilter; readonly label: string }[] = [
+  { id: 'all', get label() { return tx('全部'); } },
+  { id: /* 不翻：篩選值 */ '三紅', get label() { return RESULT_TEXT.三紅; } },
+  { id: /* 不翻：篩選值 */ '三藍死', get label() { return RESULT_TEXT.三藍死; } },
+  { id: /* 不翻：篩選值 */ '三藍活', get label() { return RESULT_TEXT.三藍活; } },
+  { id: 'unreadable', get label() { return tx('格式待修正'); } },
 ];
 
 type ListState =
   | { status: 'loading' }
-  | { status: 'error'; message: string }
+  | { status: 'error'; error: unknown }
   | { status: 'ok'; data: RecordList };
 
 let listPromise: Promise<RecordList> | null = null;
@@ -75,8 +79,8 @@ function loadList(force = false): Promise<RecordList> {
 }
 
 function errorMessage(err: unknown): string {
-  if (isAnalysisNotGenerated(err)) return '牌譜紀錄清單還沒產生（每天凌晨從 DC 同步一次），請晚點再來看。';
-  if (isAnalysisRouteMissing(err)) return '伺服器還沒更新到有牌譜紀錄的版本，請稍後重新整理。';
+  if (isAnalysisNotGenerated(err)) return tx('牌譜紀錄清單還沒產生（每天凌晨從 DC 同步一次），請晚點再來看。');
+  if (isAnalysisRouteMissing(err)) return tx('伺服器還沒更新到有牌譜紀錄的版本，請稍後重新整理。');
   return loadErrorText(err);
 }
 
@@ -107,14 +111,14 @@ function saveProblems(on: boolean): void {
 
 function shortDate(date: string): string {
   const [y, m, d] = date.split('-');
-  return y && m && d ? `${y}/${m}/${d}` : date || '沒寫日期';
+  return y && m && d ? `${y}/${m}/${d}` : date || tx('沒寫日期');
 }
 
 /** 實戰／模擬分頁（Edward 2026-11-16：所有來源的牌譜合成一個資料庫，實戰與模擬都列）。 */
-const KIND_CHIPS: { id: RecordKindFilter; label: string }[] = [
-  { id: 'real', label: '實戰' },
-  { id: 'sim', label: '模擬' },
-  { id: 'all', label: '全部' },
+const KIND_CHIPS: { id: RecordKindFilter; readonly label: string }[] = [
+  { id: 'real', get label() { return tx('實戰'); } },
+  { id: 'sim', get label() { return tx('模擬'); } },
+  { id: 'all', get label() { return tx('全部'); } },
 ];
 
 function PostRow({ post, query, prefs, onOpen }: {
@@ -134,19 +138,19 @@ function PostRow({ post, query, prefs, onOpen }: {
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
             <span className="text-[11px] font-mono text-zinc-400">{shortDate(post.date)}</span>
-            <span className="min-w-0 break-words text-sm font-bold text-white">{post.title || '（沒有標題）'}</span>
+            <span className="min-w-0 break-words text-sm font-bold text-white">{post.title || tx('（沒有標題）')}</span>
           </div>
           <div className="mt-1 flex flex-wrap items-center gap-1">
             {outcome && (
               <span className={`rounded border px-1.5 py-px text-[11px] font-semibold ${OUTCOME_STYLE[outcome]}`}>
-                {RESULT_TAGS[outcome]}
+                {RESULT_TEXT[outcome]}
               </span>
             )}
             {!post.game && (
-              <span className="rounded border border-zinc-600 bg-zinc-800 px-1.5 py-px text-[11px] text-zinc-300">格式待修正</span>
+              <span className="rounded border border-zinc-600 bg-zinc-800 px-1.5 py-px text-[11px] text-zinc-300">{tx('格式待修正')}</span>
             )}
             {post.sim && (
-              <span className="rounded border border-violet-500/60 bg-violet-500/15 px-1.5 py-px text-[11px] text-violet-200">模擬</span>
+              <span className="rounded border border-violet-500/60 bg-violet-500/15 px-1.5 py-px text-[11px] text-violet-200">{tx('模擬')}</span>
             )}
             {(post.src || !isDiscordPost(post)) && (
               <span className="rounded border border-emerald-600/60 px-1.5 py-px text-[11px] text-emerald-200" data-testid="records-source-chip">
@@ -156,12 +160,12 @@ function PostRow({ post, query, prefs, onOpen }: {
             {post.game && <LineupBadge post={post} />}
             <MistakeChips post={post} />
             {extraTags.map((t) => (
-              <span key={t} className="rounded border border-zinc-700 px-1.5 py-px text-[11px] text-zinc-400">{t}</span>
+              <span key={t} className="rounded border border-zinc-700 px-1.5 py-px text-[11px] text-zinc-400">{tagText(t)}</span>
             ))}
           </div>
           {seats.length > 0 && post.game && (
             <div className="mt-1 truncate text-[11px] text-amber-200">
-              {seats.map((s) => (post.game ? seatLabel(post.game, s, prefs) : '')).join('、')}
+              {joinItems(seats.map((s) => (post.game ? seatLabel(post.game, s, prefs) : '')))}
             </div>
           )}
         </div>
@@ -185,7 +189,7 @@ export default function RecordsPage(): JSX.Element {
   const fetchList = (force: boolean): void => {
     loadList(force)
       .then((data) => setState({ status: 'ok', data }))
-      .catch((err: unknown) => setState({ status: 'error', message: errorMessage(err) }));
+      .catch((err: unknown) => setState({ status: 'error', error: err }));
   };
   const retry = (): void => {
     setState({ status: 'loading' });
@@ -233,8 +237,8 @@ export default function RecordsPage(): JSX.Element {
           <RecordsGameView post={post} guildId={state.data.guildId} onBack={closeRecords} cut={cut} onShowFull={() => showFullRecord(post.id)} />
         ) : (
           <div className="space-y-2 rounded-lg border border-zinc-800 bg-zinc-900/80 p-4 text-sm text-zinc-300">
-            <p>找不到這篇牌譜（可能已刪除，或是今天剛發、剛加進試算表還沒同步）。</p>
-            <button type="button" onClick={closeRecords} className="text-amber-300 underline">回到牌譜列表</button>
+            <p>{tx('找不到這篇牌譜（可能已刪除，或是今天剛發、剛加進試算表還沒同步）。')}</p>
+            <button type="button" onClick={closeRecords} className="text-amber-300 underline">{tx('回到牌譜列表')}</button>
           </div>
         )}
       </div>
@@ -247,8 +251,8 @@ export default function RecordsPage(): JSX.Element {
       <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <div className="flex items-center gap-1.5">
           <ScrollText size={20} className="text-amber-300" />
-          <h2 className="text-lg font-bold text-white">牌譜紀錄</h2>
-          {state.status === 'ok' && <span className="text-xs text-zinc-400">· {state.data.counts.posts} 局</span>}
+          <h2 className="text-lg font-bold text-white">{tx('牌譜紀錄')}</h2>
+          {state.status === 'ok' && <span className="text-xs text-zinc-400">{tx`· ${state.data.counts.posts} 局`}</span>}
         </div>
         <a
           href={forumUrl}
@@ -256,17 +260,16 @@ export default function RecordsPage(): JSX.Element {
           rel="noopener noreferrer"
           className="inline-flex items-center gap-1 text-xs text-indigo-300 hover:text-indigo-200"
         >
-          DC #牌譜紀錄與覆盤<ExternalLink size={12} />
+          {tx('DC #牌譜紀錄與覆盤')}<ExternalLink size={12} />
         </a>
       </div>
       <p className="mb-3 text-xs leading-relaxed text-zinc-400">
-        所有來源的牌譜合在一起：Discord 論壇 #牌譜紀錄與覆盤＋Google 試算表的「牌譜」與「模擬瓦」分頁，同一局只列一次（每天凌晨更新）。
-        點一局看座位、角色、每次提議的投票與湖；發牌譜、留言請到 DC。
+        {tx('所有來源的牌譜合在一起：Discord 論壇 #牌譜紀錄與覆盤＋Google 試算表的「牌譜」與「模擬瓦」分頁，同一局只列一次（每天凌晨更新）。 點一局看座位、角色、每次提議的投票與湖；發牌譜、留言請到 DC。')}
       </p>
 
       {!problems && (
       <div className="mb-3 space-y-2 rounded-lg border border-zinc-800 bg-zinc-950/80 p-2">
-        <div className="flex flex-wrap gap-1" role="group" aria-label="實戰或模擬" data-testid="records-kind">
+        <div className="flex flex-wrap gap-1" role="group" aria-label={tx('實戰或模擬')} data-testid="records-kind">
           {KIND_CHIPS.map((chip) => (
             <button
               key={chip.id}
@@ -299,7 +302,7 @@ export default function RecordsPage(): JSX.Element {
           {filter.query && (
             <button
               type="button"
-              aria-label="清除搜尋"
+              aria-label={tx('清除搜尋')}
               onClick={() => updateFilter((f) => ({ ...f, query: '' }))}
               className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-white"
             >
@@ -307,7 +310,7 @@ export default function RecordsPage(): JSX.Element {
             </button>
           )}
         </div>
-        <div className="flex flex-wrap gap-1" role="group" aria-label="結果">
+        <div className="flex flex-wrap gap-1" role="group" aria-label={tx('結果')}>
           {RESULT_CHIPS.map((chip) => (
             <button
               key={chip.id}
@@ -325,27 +328,27 @@ export default function RecordsPage(): JSX.Element {
           ))}
         </div>
         <div className="flex flex-wrap items-center gap-1.5 text-xs text-zinc-400">
-          <span>日期</span>
+          <span>{tx('日期')}</span>
           <input
             type="date"
             value={filter.from}
             max={filter.to || undefined}
             onChange={(e) => updateFilter((f) => ({ ...f, from: e.target.value }))}
-            aria-label="從"
+            aria-label={tx('從')}
             className="min-w-0 flex-1 rounded-md border border-zinc-700 bg-zinc-900 px-1.5 py-1 text-xs text-white [color-scheme:dark] sm:w-[8.5rem] sm:flex-none"
           />
-          <span>到</span>
+          <span>{tx('到')}</span>
           <input
             type="date"
             value={filter.to}
             min={filter.from || undefined}
             onChange={(e) => updateFilter((f) => ({ ...f, to: e.target.value }))}
-            aria-label="到"
+            aria-label={tx('到')}
             className="min-w-0 flex-1 rounded-md border border-zinc-700 bg-zinc-900 px-1.5 py-1 text-xs text-white [color-scheme:dark] sm:w-[8.5rem] sm:flex-none"
           />
         </div>
         <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-zinc-400" data-testid="records-lineup-row">
-          <span className="mr-0.5" title="開打前每個座位在「生涯已 ≥30 場」的玩家池裡的 PR；S = 10 人平均">陣容強度</span>
+          <span className="mr-0.5" title={tx('開打前每個座位在「生涯已 ≥30 場」的玩家池裡的 PR；S = 10 人平均')}>{tx('陣容強度')}</span>
           <LineupFilterEditor
             value={filter.lineup}
             onChange={(lineup) => updateFilter((f) => ({ ...f, lineup }))}
@@ -354,18 +357,18 @@ export default function RecordsPage(): JSX.Element {
         </div>
         {filter.branch && (
           <div className="flex flex-wrap items-center gap-1.5 text-xs text-zinc-400">
-            <span>局勢樹分支</span>
+            <span>{tx('局勢樹分支')}</span>
             <span className="inline-flex items-center gap-1 rounded-md border border-blue-500/60 bg-blue-500/10 px-1.5 py-0.5 text-[11px] text-blue-100">
               {branchLabel(filter.branch)}
-              <button type="button" aria-label="移除局勢樹分支" onClick={() => updateFilter(({ branch: _drop, ...f }) => f)} className="text-blue-200 hover:text-white">
+              <button type="button" aria-label={tx('移除局勢樹分支')} onClick={() => updateFilter(({ branch: _drop, ...f }) => f)} className="text-blue-200 hover:text-white">
                 <X size={12} />
               </button>
             </span>
           </div>
         )}
-        <div className="flex flex-wrap items-center gap-1 text-xs text-zinc-400" role="group" aria-label="失誤標籤" data-testid="records-mistake-row">
-          <span className="mr-0.5">失誤</span>
-          {RECORD_MISTAKE_TAGS.map(({ tag, serious, help }) => {
+        <div className="flex flex-wrap items-center gap-1 text-xs text-zinc-400" role="group" aria-label={tx('失誤標籤')} data-testid="records-mistake-row">
+          <span className="mr-0.5">{tx('失誤')}</span>
+          {RECORD_MISTAKE_TAGS.map(({ tag, serious, label, help }) => {
             const on = filter.mistakes.includes(tag);
             return (
               <button
@@ -380,7 +383,7 @@ export default function RecordsPage(): JSX.Element {
                     : serious ? 'border-red-500/50 text-red-200 hover:border-red-400' : 'border-zinc-700 text-zinc-300 hover:border-zinc-500'
                 }`}
               >
-                {tag}
+                {label}
               </button>
             );
           })}
@@ -390,7 +393,7 @@ export default function RecordsPage(): JSX.Element {
               onClick={() => updateFilter((f) => ({ ...EMPTY_RECORDS_FILTER, kind: f.kind }))}
               className="ml-auto rounded-md px-1.5 py-1 text-xs text-amber-300 hover:bg-zinc-800"
             >
-              清除篩選
+              {tx('清除篩選')}
             </button>
           )}
         </div>
@@ -399,19 +402,19 @@ export default function RecordsPage(): JSX.Element {
 
       {problems && <ProblemGamesPanel postIds={postIds} />}
 
-      {!problems && state.status === 'loading' && <LoadingHint label="載入牌譜紀錄中…" className="flex items-center justify-center gap-2 py-8 text-sm text-zinc-400" iconSize={16} />}
+      {!problems && state.status === 'loading' && <LoadingHint label={tx('載入牌譜紀錄中…')} className="flex items-center justify-center gap-2 py-8 text-sm text-zinc-400" iconSize={16} />}
       {!problems && state.status === 'error' && (
-        <LoadError message={state.message} onRetry={retry} className="py-8" />
+        <LoadError message={errorMessage(state.error)} onRetry={retry} className="py-8" />
       )}
       {!problems && state.status === 'ok' && (
         <>
           <p className="mb-1.5 text-xs text-zinc-500">
             {filterActive
-              ? `符合 ${filtered.length} 局（共 ${posts.length} 局）`
-              : `${KIND_CHIPS.find((c) => c.id === filter.kind)?.label ?? ''} ${filtered.length} 局（全部 ${posts.length} 局），新的在上面`}
+              ? tx`符合 ${filtered.length} 局（共 ${posts.length} 局）`
+              : tx`${KIND_CHIPS.find((c) => c.id === filter.kind)?.label ?? ''} ${filtered.length} 局（全部 ${posts.length} 局），新的在上面`}
           </p>
           {filtered.length === 0 ? (
-            <p className="py-8 text-center text-sm text-zinc-400">沒有符合的牌譜</p>
+            <p className="py-8 text-center text-sm text-zinc-400">{tx('沒有符合的牌譜')}</p>
           ) : (
             <ol className="space-y-1.5" data-testid="records-list">
               {filtered.slice(0, shown).map((post) => (
@@ -425,7 +428,7 @@ export default function RecordsPage(): JSX.Element {
               onClick={() => setShown((n) => n + PAGE_SIZE)}
               className="mt-2 w-full rounded-lg border border-zinc-700 py-2 text-sm text-zinc-300 hover:bg-zinc-800 hover:text-white"
             >
-              顯示更多（還有 {filtered.length - shown} 局）
+              {tx`顯示更多（還有 ${filtered.length - shown} 局）`}
             </button>
           )}
         </>

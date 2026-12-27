@@ -4,6 +4,7 @@
 
 import { CHAT_MOOD_RANGES, DEFAULT_CHAT_MOOD, type ChatMoodConfig } from '@avalon/shared';
 import type { PracticeGameSummary, PracticeTraceEntry, PracticeTracePayload } from './practice';
+import { tx } from '../i18n/tx';
 import { authHeaders } from './apiRequest';
 import { SERVER_URL } from './serverUrl';
 
@@ -321,7 +322,7 @@ export function reviewAdminKnightClaim(
 /** 從外部 AI 回覆中抽出 JSON 區塊（支援 ```json ... ``` 或純 JSON）。 */
 export function extractJsonFromAiReply(raw: string): { ok: true; value: unknown } | { ok: false; error: string } {
   const trimmed = raw.trim();
-  if (!trimmed) return { ok: false, error: '請先貼上 AI 產生的 JSON' };
+  if (!trimmed) return { ok: false, error: tx('請先貼上 AI 產生的 JSON') };
   const fence = /```(?:json)?\s*([\s\S]*?)```/i.exec(trimmed);
   const candidate = fence ? fence[1].trim() : trimmed;
   try {
@@ -329,21 +330,22 @@ export function extractJsonFromAiReply(raw: string): { ok: true; value: unknown 
   } catch (err) {
     return {
       ok: false,
-      error: `JSON 格式無法解析：${err instanceof Error ? err.message : '語法錯誤'}`,
+      error: tx`JSON 格式無法解析：${err instanceof Error ? err.message : tx('語法錯誤')}`,
     };
   }
 }
 
 export const RESIDUAL_ACTION_LABELS: Record<ResidualActionKey, string> = {
-  team: '派隊',
-  vote: '投票',
-  quest: '任務牌',
-  lakeTarget: '查驗對象',
-  lakeClaim: '報湖宣告',
-  assassinate: '刺殺',
+  get team() { return tx('派隊'); },
+  get vote() { return tx('投票'); },
+  get quest() { return tx('任務牌'); },
+  get lakeTarget() { return tx('查驗對象'); },
+  get lakeClaim() { return tx('報湖宣告'); },
+  get assassinate() { return tx('刺殺'); },
 };
 
 /** 產生「用你自己的 AI 調整」可複製提示詞。 */
+/* 不翻：整份是貼給 AI 看的提示詞，開關說明也是伺服器給的中文 */
 export function buildExternalAiPrompt(params: {
   knight: MyKnightData;
   fidelity: FidelitySummary | null;

@@ -226,6 +226,7 @@ export interface LakeGlance {
   sentence: Sentence;
 }
 
+// 不翻：資料裡的陣營，拿來比對
 const RED_FACTION = '紅方';
 
 /** who = 這次湖的叫法（例：「首位接湖者」），原樣放進句子。 */
@@ -383,7 +384,9 @@ export function pathsGlance(states: readonly PathInput[] | null | undefined, tot
   const rows = (states ?? []).filter(s => finite(s.games) && s.games > 0 && s.games <= total);
   const row = (s: PathInput, blue: Share | null): PathRow => ({ path: s.state, games: s.games, ofAll: (s.games / total) * 100, blue });
   const byGames = (a: PathRow, b: PathRow): number => b.games - a.games;
+  // 不翻：任務路徑裡的紅／藍，拿來數
   const redPaths = rows.filter(s => countChar(s.state, '紅') >= 3).map(s => row(s, null)).sort(byGames);
+  // 不翻：同上
   const bluePaths = rows.filter(s => countChar(s.state, '藍') >= 3 && countChar(s.state, '紅') < 3).map(s => row(s, blueWinShare(s.outcomes))).sort(byGames);
   const all = [...redPaths, ...bluePaths].sort(byGames);
   const top = all[0] ?? null;

@@ -1,7 +1,10 @@
 import { useState } from 'react';
 import { METRIC_SECTIONS, STRENGTH_DIMENSIONS, type StrengthMetricValue, type StrengthReport } from '@avalon/shared/stats';
+import { txNode } from '../../../hooks/txNode';
+import { tx, txLocale } from '../../../i18n/tx';
 import { StatTable, Takeaway, type StatColumn } from '../ui';
 import { GROUPING_OPTIONS, LOW_SAMPLE, formatDelta, formatMetric, type GroupingKind } from './compareFormat';
+import { statText } from './statText';
 
 export { buildGrouping, type GroupingKind } from './compareFormat';
 
@@ -27,9 +30,9 @@ interface Row {
  * 那邊的 label 是三紅率／三藍被刀率／三藍躲刺率；只換顯示的字，數字不動，滑過仍看原本的定義）。
  */
 const PLAIN_LABEL: Readonly<Record<string, string>> = {
-  threeRed: '三個任務失敗',
-  blueDead: '梅林被刺中',
-  blueAlive: '藍方贏',
+  get threeRed() { return tx('三個任務失敗'); },
+  get blueDead() { return tx('梅林被刺中'); },
+  get blueAlive() { return tx('藍方贏'); },
 };
 
 export default function StrengthCompare({ report, kind, setKind, pr, setPr, count, setCount, weak, setWeak, dim, setDim }: {
@@ -40,7 +43,7 @@ export default function StrengthCompare({ report, kind, setKind, pr, setPr, coun
   weak: number; setWeak: (v: number) => void;
   dim: string; setDim: (d: string) => void;
 }): JSX.Element {
-  const [section, setSection] = useState<string>('結果');
+  const [section, setSection] = useState<string>(/* 不翻：指標分類的值 */ '結果');
   const cmp = report.comparison;
   const rows: Row[] = cmp.metrics.filter((m) => m.section === section);
   const clamp = (v: number, lo: number, hi: number): number => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : lo);
@@ -60,19 +63,19 @@ export default function StrengthCompare({ report, kind, setKind, pr, setPr, coun
   };
   const columns: StatColumn<Row>[] = [
     {
-      key: 'label', label: '指標', className: 'whitespace-normal min-w-[8.5rem]',
-      format: (_, r) => <span title={r.help} className="cursor-help underline decoration-dotted decoration-zinc-600 underline-offset-2">{PLAIN_LABEL[r.id] ?? r.label}</span>,
+      key: 'label', label: tx('指標'), className: 'whitespace-normal min-w-[8.5rem]',
+      format: (_, r) => <span title={statText(r.help)} className="cursor-help underline decoration-dotted decoration-zinc-600 underline-offset-2">{PLAIN_LABEL[r.id] ?? statText(r.label)}</span>,
     },
     ...cmp.groups.map((g, i): StatColumn<Row> => ({
       key: `g${i}`,
-      label: <span title={g.help}>{g.label}<span className="block text-[10px] font-normal text-zinc-500">{g.games} 局</span></span>,
+      label: <span title={statText(g.help)}>{statText(g.label)}<span className="block text-[10px] font-normal text-zinc-500">{tx`${g.games} 局`}</span></span>,
       align: 'right',
       format: cell(i),
       n: (r) => r.values[i].n,
       lowSample: LOW_SAMPLE,
     })),
     {
-      key: 'all', label: <span title="分得進上面任一組的全部局">全部<span className="block text-[10px] font-normal text-zinc-500">{cmp.groups.reduce((a, g) => a + g.games, 0)} 局</span></span>,
+      key: 'all', label: <span title={tx('分得進上面任一組的全部局')}>{tx('全部')}<span className="block text-[10px] font-normal text-zinc-500">{tx`${cmp.groups.reduce((a, g) => a + g.games, 0)} 局`}</span></span>,
       align: 'right', format: cell('all'), n: (r) => r.all.n, lowSample: LOW_SAMPLE, emphasis: true,
     },
   ];
@@ -82,7 +85,7 @@ export default function StrengthCompare({ report, kind, setKind, pr, setPr, coun
     <div className="space-y-2" data-testid="strength-compare">
       <div className="flex flex-wrap items-center gap-1.5 text-xs text-zinc-300">
         <label className="inline-flex items-center gap-1">
-          <span className="text-zinc-500">分組</span>
+          <span className="text-zinc-500">{tx('分組')}</span>
           <select
             value={kind}
             onChange={(e) => setKind(e.target.value as GroupingKind)}
@@ -94,24 +97,27 @@ export default function StrengthCompare({ report, kind, setKind, pr, setPr, coun
         </label>
         {kind === 'count' && (
           <span className="inline-flex items-center gap-1">
-            PR <input type="number" className={numberClass} value={pr} min={0} max={100} aria-label="PR 門檻" onChange={(e) => setPr(clamp(Number(e.target.value), 0, 100))} />
-            以上至少 <input type="number" className={numberClass} value={count} min={1} max={10} aria-label="人數" onChange={(e) => setCount(clamp(Number(e.target.value), 1, 10))} /> 人
+            {txNode`PR ${(
+              <input type="number" className={numberClass} value={pr} min={0} max={100} aria-label={tx('PR 門檻')} onChange={(e) => setPr(clamp(Number(e.target.value), 0, 100))} />
+            )}以上至少 ${(
+              <input type="number" className={numberClass} value={count} min={1} max={10} aria-label={tx('人數')} onChange={(e) => setCount(clamp(Number(e.target.value), 1, 10))} />
+            )} 人`}
           </span>
         )}
         {kind === 'tertile' && (
           <select
             value={dim}
             onChange={(e) => setDim(e.target.value)}
-            aria-label="維度"
+            aria-label={tx('維度')}
             data-testid="strength-dimension"
             className="rounded-md border border-zinc-700 bg-zinc-900 px-2 py-1 text-xs text-zinc-100 focus:border-blue-500 focus:outline-none"
           >
-            {STRENGTH_DIMENSIONS.map((d) => <option key={d.id} value={d.id} title={d.help}>{d.group}：{d.label}</option>)}
+            {STRENGTH_DIMENSIONS.map((d) => <option key={d.id} value={d.id} title={statText(d.help)}>{statText(d.group)}{txLocale() === 'en' ? ': ' : '：'}{statText(d.label)}</option>)}
           </select>
         )}
         {(kind === 'weakRed' || kind === 'weakLoyal') && (
           <span className="inline-flex items-center gap-1">
-            X = <input type="number" className={numberClass} value={weak} min={0} max={100} aria-label="PR 門檻" onChange={(e) => setWeak(clamp(Number(e.target.value), 0, 100))} />
+            X = <input type="number" className={numberClass} value={weak} min={0} max={100} aria-label={tx('PR 門檻')} onChange={(e) => setWeak(clamp(Number(e.target.value), 0, 100))} />
           </span>
         )}
         <span className="text-[11px] text-zinc-500">{GROUPING_OPTIONS.find((o) => o.kind === kind)?.help}</span>
@@ -120,13 +126,13 @@ export default function StrengthCompare({ report, kind, setKind, pr, setPr, coun
         <Takeaway>
           {cmp.groups.map((g, i) => (
             <span key={g.id} className="mr-3 inline-block">
-              <b>{g.label}</b>：三個任務失敗 {formatMetric(red.values[i].value, 'rate')}、做完三個任務後梅林被刺中 {formatMetric(hit.values[i].value, 'rate')}
-              <span className="text-zinc-500">（{g.games} 局）</span>
+              {txNode`${<b>{statText(g.label)}</b>}：三個任務失敗 ${formatMetric(red.values[i].value, 'rate')}、做完三個任務後梅林被刺中 ${formatMetric(hit.values[i].value, 'rate')}`}
+              {txLocale() === 'en' && ' '}<span className="text-zinc-500">{tx`（${g.games} 局）`}</span>
             </span>
           ))}
         </Takeaway>
       )}
-      <div className="flex gap-1 overflow-x-auto pb-1" role="tablist" aria-label="指標分類">
+      <div className="flex gap-1 overflow-x-auto pb-1" role="tablist" aria-label={tx('指標分類')}>
         {METRIC_SECTIONS.map((s) => (
           <button
             key={s}
@@ -139,7 +145,7 @@ export default function StrengthCompare({ report, kind, setKind, pr, setPr, coun
               section === s ? 'border-blue-500 bg-blue-600 text-white' : 'border-zinc-700 text-zinc-300 hover:border-zinc-500'
             }`}
           >
-            {s}
+            {statText(s)}
           </button>
         ))}
       </div>
@@ -148,7 +154,9 @@ export default function StrengthCompare({ report, kind, setKind, pr, setPr, coun
         rows={rows}
         rowKey={(r) => r.id}
         maxHeight="26rem"
-        footnote={`每格是這組的比率或平均，小字是跟「全部」的差${cmp.excluded ? `；${cmp.excluded} 局分不進任何一組，不算` : ''}。`}
+        footnote={cmp.excluded
+          ? tx`每格是這組的比率或平均，小字是跟「全部」的差；${cmp.excluded} 局分不進任何一組，不算。`
+          : tx('每格是這組的比率或平均，小字是跟「全部」的差。')}
         footnoteHelp="help-strength-tables"
       />
     </div>

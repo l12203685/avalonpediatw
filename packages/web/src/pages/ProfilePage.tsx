@@ -18,6 +18,7 @@ import { GitHubPlayerMapping } from '../components/GitHubLogin';
 import { forceRefresh } from '../utils/forceRefresh';
 import { LoadingHint, LoadError } from '../components/LoadState';
 import { actionErrorText, errorStatus, loadErrorText } from '../utils/loadError';
+import { useTx } from '../hooks/useTx';
 
 const ROLE_COLORS: Record<string, string> = {
   merlin: 'text-blue-300', percival: 'text-blue-200', loyal: 'text-blue-400',
@@ -66,6 +67,7 @@ function GameRow({ game, onReplay, roleNames, t, locale }: GameRowProps): JSX.El
 
 export default function ProfilePage(): JSX.Element {
   const { t, i18n } = useTranslation(['profile', 'common', 'game']);
+  const tx = useTx();
   const locale = i18n.language.startsWith('en') ? 'en-US' : 'zh-TW';
   const roleNames: Record<string, string> = {
     merlin:   t('game:roleLabel.merlin'),
@@ -117,7 +119,7 @@ export default function ProfilePage(): JSX.Element {
   const [pwShow, setPwShow] = useState(false);
   const [pwBusy, setPwBusy] = useState(false);
   const [pwError, setPwError] = useState('');
-  const pwStrength = useMemo(() => estimatePasswordStrength(pwForm.new), [pwForm.new]);
+  const pwStrength = useMemo(() => estimatePasswordStrength(pwForm.new), [pwForm.new, tx]);
   const pwConfirmMismatch = pwForm.confirm.length > 0 && pwForm.new !== pwForm.confirm;
 
   const isMe = !profileUserId || profileUserId === 'me';
@@ -367,8 +369,8 @@ export default function ProfilePage(): JSX.Element {
     const code = profile.short_code;
     if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
       navigator.clipboard.writeText(code).then(
-        () => addToast('已複製玩家短碼', 'success'),
-        () => addToast('複製失敗', 'error'),
+        () => addToast(tx('已複製玩家短碼'), 'success'),
+        () => addToast(tx('複製失敗'), 'error'),
       );
     }
   };
@@ -411,21 +413,21 @@ export default function ProfilePage(): JSX.Element {
   // 搬過來；驗證邏輯與後端 contract 一致 (≥8 字 + 英文字母 + 數字)。
   const handleChangePassword = async (): Promise<void> => {
     const token = getStoredToken();
-    if (!token) { setPwError(t('common:settings.pwOldPlaceholder', { defaultValue: '未登入' })); return; }
-    if (!pwForm.old) { setPwError('請輸入原密碼'); return; }
-    if (pwForm.new.length < 8) { setPwError('新密碼至少 8 字元'); return; }
-    if (!/[A-Za-z]/.test(pwForm.new)) { setPwError('新密碼需要至少一個英文字母'); return; }
-    if (!/\d/.test(pwForm.new)) { setPwError('新密碼需要至少一個數字'); return; }
-    if (pwForm.new !== pwForm.confirm) { setPwError('兩次輸入不一致'); return; }
-    if (pwForm.old === pwForm.new) { setPwError('新密碼不能跟原密碼相同'); return; }
+    if (!token) { setPwError(t('common:settings.pwOldPlaceholder')); return; }
+    if (!pwForm.old) { setPwError(tx('請輸入原密碼')); return; }
+    if (pwForm.new.length < 8) { setPwError(tx('新密碼至少 8 字元')); return; }
+    if (!/[A-Za-z]/.test(pwForm.new)) { setPwError(tx('新密碼需要至少一個英文字母')); return; }
+    if (!/\d/.test(pwForm.new)) { setPwError(tx('新密碼需要至少一個數字')); return; }
+    if (pwForm.new !== pwForm.confirm) { setPwError(tx('兩次輸入不一致')); return; }
+    if (pwForm.old === pwForm.new) { setPwError(tx('新密碼不能跟原密碼相同')); return; }
     setPwBusy(true);
     setPwError('');
     try {
       await changePassword(token, pwForm.old, pwForm.new);
-      addToast(t('common:settings.pwChanged', { defaultValue: '密碼已更新' }), 'success');
+      addToast(t('common:settings.pwChanged'), 'success');
       setPwForm({ old: '', new: '', confirm: '' });
     } catch (err) {
-      setPwError(actionErrorText(err, '改密碼失敗'));
+      setPwError(actionErrorText(err, tx('改密碼失敗')));
     } finally {
       setPwBusy(false);
     }
@@ -777,14 +779,14 @@ export default function ProfilePage(): JSX.Element {
                 <div className="mt-4 pt-4 border-t border-gray-700/60 space-y-2">
                   {profile.short_code && (
                     <div className="flex items-center gap-2 text-xs">
-                      <span className="text-gray-500 min-w-[72px]">玩家短碼</span>
+                      <span className="text-gray-500 min-w-[72px]">{tx('玩家短碼')}</span>
                       <code className="flex-1 text-amber-300 font-mono text-sm font-bold tracking-widest">
                         {profile.short_code}
                       </code>
                       <button
                         onClick={handleCopyShortCode}
                         className="flex items-center gap-1 px-2 py-1 rounded border border-amber-600/50 bg-amber-900/20 hover:bg-amber-900/40 text-amber-300 hover:text-amber-200 transition-all"
-                        title="複製短碼 — 分享給朋友加好友"
+                        title={tx('複製短碼 — 分享給朋友加好友')}
                       >
                         <Copy size={10} />
                       </button>
@@ -1033,19 +1035,17 @@ export default function ProfilePage(): JSX.Element {
                   <div className="flex items-center gap-2 mb-3">
                     <Lock size={16} className="text-white" />
                     <h3 className="text-sm font-bold text-gray-300">
-                      {t('common:settings.password', { defaultValue: '密碼' })}
+                      {t('common:settings.password')}
                     </h3>
                   </div>
                   {!isPasswordAccount ? (
                     <p className="text-xs text-gray-500" data-testid="profile-password-unavailable">
-                      {t('common:settings.pwOnlyForPasswordAccount', {
-                        defaultValue: '僅密碼帳號可修改密碼。社群登入帳號請到對應平台更改。',
-                      })}
+                      {t('common:settings.pwOnlyForPasswordAccount')}
                     </p>
                   ) : (
                     <div className="space-y-3">
                       <p className="text-xs text-gray-500">
-                        {t('common:settings.pwHint', { defaultValue: '至少 8 字，含英文字母 + 數字' })}
+                        {t('common:settings.pwHint')}
                       </p>
                       {pwError && (
                         <div className="bg-red-900/50 border border-red-600 rounded-lg p-2 text-red-200 text-xs" data-testid="profile-password-error">
@@ -1057,7 +1057,7 @@ export default function ProfilePage(): JSX.Element {
                           <input
                             type={pwShow ? 'text' : 'password'}
                             autoComplete="current-password"
-                            placeholder={t('common:settings.pwOldPlaceholder', { defaultValue: '原密碼' })}
+                            placeholder={t('common:settings.pwOldPlaceholder')}
                             value={pwForm.old}
                             onChange={e => setPwForm(f => ({ ...f, old: e.target.value }))}
                             data-testid="profile-input-pw-old"
@@ -1066,7 +1066,7 @@ export default function ProfilePage(): JSX.Element {
                           <button
                             type="button"
                             onClick={() => setPwShow(v => !v)}
-                            aria-label={pwShow ? '隱藏密碼' : '顯示密碼'}
+                            aria-label={pwShow ? tx('隱藏密碼') : tx('顯示密碼')}
                             className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-300"
                           >
                             {pwShow ? <EyeOff size={14} /> : <Eye size={14} />}
@@ -1075,7 +1075,7 @@ export default function ProfilePage(): JSX.Element {
                         <input
                           type={pwShow ? 'text' : 'password'}
                           autoComplete="new-password"
-                          placeholder={t('common:settings.pwNewPlaceholder', { defaultValue: '新密碼' })}
+                          placeholder={t('common:settings.pwNewPlaceholder')}
                           value={pwForm.new}
                           onChange={e => setPwForm(f => ({ ...f, new: e.target.value }))}
                           data-testid="profile-input-pw-new"
@@ -1098,7 +1098,7 @@ export default function ProfilePage(): JSX.Element {
                         <input
                           type={pwShow ? 'text' : 'password'}
                           autoComplete="new-password"
-                          placeholder={t('common:settings.pwConfirmPlaceholder', { defaultValue: '再次輸入新密碼' })}
+                          placeholder={t('common:settings.pwConfirmPlaceholder')}
                           value={pwForm.confirm}
                           onChange={e => setPwForm(f => ({ ...f, confirm: e.target.value }))}
                           data-testid="profile-input-pw-confirm"
@@ -1107,7 +1107,7 @@ export default function ProfilePage(): JSX.Element {
                           }`}
                         />
                         {pwConfirmMismatch && (
-                          <p className="text-[11px] text-red-400">兩次輸入不一致</p>
+                          <p className="text-[11px] text-red-400">{tx('兩次輸入不一致')}</p>
                         )}
                       </div>
                       <button
@@ -1117,7 +1117,7 @@ export default function ProfilePage(): JSX.Element {
                         className="inline-flex items-center gap-2 bg-white hover:bg-zinc-200 disabled:opacity-50 text-black font-semibold py-1.5 px-4 rounded-lg text-sm transition-colors"
                       >
                         {pwBusy && <Loader size={14} className="animate-spin" />}
-                        {t('common:settings.pwSubmit', { defaultValue: '更新密碼' })}
+                        {t('common:settings.pwSubmit')}
                       </button>
                     </div>
                   )}
@@ -1128,11 +1128,11 @@ export default function ProfilePage(): JSX.Element {
                   <div className="flex items-center gap-2 mb-3">
                     <Mail size={16} className="text-white" />
                     <h3 className="text-sm font-bold text-gray-300">
-                      {t('common:settings.email', { defaultValue: '信箱管理' })}
+                      {t('common:settings.email')}
                     </h3>
                   </div>
                   <p className="text-xs text-gray-500 mb-3">
-                    {t('common:settings.emailHint', { defaultValue: '主要信箱用於忘密重設與帳號通知' })}
+                    {t('common:settings.emailHint')}
                   </p>
                   {(() => {
                     const primary = (currentPlayer as { primaryEmail?: string; email?: string } | null)?.primaryEmail
@@ -1147,19 +1147,17 @@ export default function ProfilePage(): JSX.Element {
                           data-testid="profile-email-primary"
                         >{primary}</code>
                         <span className="text-[10px] text-amber-400">
-                          {t('common:settings.primaryEmailLabel', { defaultValue: '主要' })}
+                          {t('common:settings.primaryEmailLabel')}
                         </span>
                       </div>
                     ) : (
                       <p className="text-xs text-gray-500" data-testid="profile-email-empty">
-                        {t('common:settings.noPrimaryEmail', { defaultValue: '尚未設定主要信箱' })}
+                        {t('common:settings.noPrimaryEmail')}
                       </p>
                     );
                   })()}
                   <p className="mt-2 text-[11px] text-gray-600">
-                    {t('common:settings.emailManageHint', {
-                      defaultValue: '主要信箱來自登入時使用的 Google / Discord / Email 帳號；如需更換請重新綁定對應帳號。',
-                    })}
+                    {t('common:settings.emailManageHint')}
                   </p>
                 </div>
 
@@ -1168,13 +1166,11 @@ export default function ProfilePage(): JSX.Element {
                   <div className="flex items-center gap-2 mb-3">
                     <RefreshCcw size={16} className="text-white" />
                     <h3 className="text-sm font-bold text-gray-300">
-                      {t('common:settings.advanced.title', { defaultValue: '進階' })}
+                      {t('common:settings.advanced.title')}
                     </h3>
                   </div>
                   <p className="text-xs text-gray-500 mb-3">
-                    {t('common:settings.advanced.clearWarning', {
-                      defaultValue: '會清掉這個瀏覽器存的登入狀態和暫存資料，之後要重新登入。',
-                    })}
+                    {t('common:settings.advanced.clearWarning')}
                   </p>
                   <button
                     type="button"
@@ -1183,9 +1179,7 @@ export default function ProfilePage(): JSX.Element {
                     className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-amber-700 hover:bg-amber-600 text-amber-50 text-sm font-semibold transition-colors"
                   >
                     <RefreshCcw size={14} />
-                    {t('common:settings.advanced.clearLocalAndReload', {
-                      defaultValue: '清除本機資料並重新載入',
-                    })}
+                    {t('common:settings.advanced.clearLocalAndReload')}
                   </button>
                 </div>
               </>

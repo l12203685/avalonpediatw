@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Copy, ExternalLink } from 'lucide-react';
 import { OWNER_LOGIN, issueUrl, loadDrafts, saveDrafts } from '../../utils/siteConsole';
+import { tx } from '../../i18n/tx';
 
 /**
  * 送意見到 GitHub 的小框（百科主控台、牌譜紀錄的「有問題的局」共用）。網站自己不收意見、沒有伺服器金鑰：
@@ -69,14 +70,14 @@ export default function SuggestBox({
           onChange={(e) => { setText(e.target.value); setCopied(null); }}
           rows={3}
           maxLength={3000}
-          placeholder={placeholder ?? '你的意見（例如：建議選哪個、為什麼）'}
+          placeholder={placeholder ?? tx('你的意見（例如：建議選哪個、為什麼）')}
           className="w-full rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-2 text-sm text-zinc-100 placeholder-zinc-500 focus:border-amber-400 focus:outline-none"
         />
       )}
       {copyText && (
         <div className="space-y-1">
           <p className="text-[11px] text-zinc-400">
-            {isComment ? `要貼到 #${issueNo} 的留言（GitHub 不能先幫你填好，請複製後貼上）：` : '這段太長、帶不進表單，請複製後貼到表單的「補充」：'}
+            {isComment ? tx`要貼到 #${issueNo} 的留言（GitHub 不能先幫你填好，請複製後貼上）：` : tx('這段太長、帶不進表單，請複製後貼到表單的「補充」：')}
           </p>
           <textarea
             ref={preview}
@@ -84,7 +85,7 @@ export default function SuggestBox({
             value={copyText}
             rows={Math.min(6, copyText.split('\n').length + 1)}
             onFocus={(e) => e.currentTarget.select()}
-            aria-label="預先寫好的留言"
+            aria-label={tx('預先寫好的留言')}
             className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 font-mono text-xs text-zinc-200"
           />
         </div>
@@ -92,7 +93,7 @@ export default function SuggestBox({
       <div className="flex flex-wrap items-center gap-2">
         {copyText && (
           <button type="button" onClick={copy} disabled={!ready} className={`${btn} border border-zinc-600 text-zinc-100 hover:border-amber-400 disabled:cursor-not-allowed disabled:opacity-40`}>
-            <Copy size={12} />複製
+            <Copy size={12} />{tx('複製')}
           </button>
         )}
         <a
@@ -103,13 +104,13 @@ export default function SuggestBox({
           onClick={(e) => { if (!ready) { e.preventDefault(); return; } copy(); }}
           className={`${btn} bg-amber-500 text-black hover:bg-amber-400 ${ready ? '' : 'pointer-events-none opacity-40'}`}
         >
-          <ExternalLink size={12} />{sendLabel ?? (isComment ? `複製並打開 #${issueNo} 留言` : '到 GitHub 開新 Issue')}
+          <ExternalLink size={12} />{sendLabel ?? (isComment ? tx`複製並打開 #${issueNo} 留言` : tx('到 GitHub 開新 Issue'))}
         </a>
-        {copied === 'ok' && <span className="text-xs text-emerald-300" role="status">已複製，到 GitHub 貼上就好</span>}
-        {copied === 'fail' && <span className="text-xs text-amber-300" role="status">沒辦法自動複製，上面的字已選好，請自己複製</span>}
+        {copied === 'ok' && <span className="text-xs text-emerald-300" role="status">{tx('已複製，到 GitHub 貼上就好')}</span>}
+        {copied === 'fail' && <span className="text-xs text-amber-300" role="status">{tx('沒辦法自動複製，上面的字已選好，請自己複製')}</span>}
       </div>
       <p className="text-[11px] leading-relaxed text-zinc-500">
-        要先登入 GitHub（免費註冊）。用你自己的帳號送，大家都看得到，請不要寫玩家名字。這是意見：只有站長本人（{OWNER_LOGIN}）寫「站長裁定：」的留言才算決定。
+        {tx`要先登入 GitHub（免費註冊）。用你自己的帳號送，大家都看得到，請不要寫玩家名字。這是意見：只有站長本人（${OWNER_LOGIN}）寫「站長裁定：」的留言才算決定。`}
       </p>
     </div>
   );

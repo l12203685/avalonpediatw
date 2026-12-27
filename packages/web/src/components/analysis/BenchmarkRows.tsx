@@ -26,30 +26,6 @@ type TFn = (key: string, opts?: Record<string, unknown>) => string;
 
 const K = 'analytics.benchmark';
 
-const DEFAULT_LABEL: Record<BenchmarkGroup['id'], string> = {
-  casual: '散客（<{{n}}場）',
-  regular: '排除散客後全體',
-  prTop: '排除散客後 前{{top}}%',
-  prMid: '排除散客後 中間{{mid}}%',
-  prBottom: '排除散客後 後{{bottom}}%',
-};
-
-const DEFAULT_SHORT: Record<BenchmarkGroup['id'], string> = {
-  casual: '散客 <{{n}}',
-  regular: '全體（排除散客）',
-  prTop: '前{{top}}%',
-  prMid: '中間{{mid}}%',
-  prBottom: '後{{bottom}}%',
-};
-
-const DEFAULT_TIP: Record<BenchmarkGroup['id'], string> = {
-  casual: '生涯未滿 {{n}} 場的玩家的座位（{{players}} 人、{{seats}} 個座位）。',
-  regular: '散客以外的所有座位（{{players}} 人、{{seats}} 個座位）。',
-  prTop: '散客以外、那一局開打前 Elo PR ≥ {{topPr}} 的座位（PR 前 {{top}}%；{{players}} 人、{{seats}} 個座位）。暫定與沒評分的座位不算。',
-  prMid: '「一般玩家」的基準：散客以外、那一局開打前 Elo PR 在 {{bottom}} 以上、未滿 {{topPr}} 的座位（中間 {{mid}}%；{{players}} 人、{{seats}} 個座位）。暫定與沒評分的座位不算。',
-  prBottom: '散客以外、那一局開打前 Elo PR 未滿 {{bottom}} 的座位（PR 後 {{bottom}}%；{{players}} 人、{{seats}} 個座位）。暫定與沒評分的座位不算。',
-};
-
 function labelVars(section: BenchmarksSection, group: BenchmarkGroup): Record<string, unknown> {
   const cuts = section.cuts ?? DEFAULT_BENCHMARK_CUTS;
   return {
@@ -61,19 +37,15 @@ function labelVars(section: BenchmarksSection, group: BenchmarkGroup): Record<st
 /** 組名 (完整；short = 窄表用的短名)。 */
 export function benchmarkName(t: TFn, section: BenchmarksSection, group: BenchmarkGroup, short = false): string {
   const kind = short ? 'short' : 'label';
-  return t(`${K}.${kind}.${group.id}`, {
-    defaultValue: (short ? DEFAULT_SHORT : DEFAULT_LABEL)[group.id], ...labelVars(section, group),
-  });
+  return t(`${K}.${kind}.${group.id}`, labelVars(section, group));
 }
 
 /** 滑鼠提示：這組是誰 + 基準列的共同說明。 */
 export function benchmarkTip(t: TFn, section: BenchmarksSection, group: BenchmarkGroup): string {
   return [
     benchmarkName(t, section, group),
-    t(`${K}.tip.${group.id}`, { defaultValue: DEFAULT_TIP[group.id], ...labelVars(section, group) }),
-    t(`${K}.tip.common`, {
-      defaultValue: '基準列：逐座位合併計算（一局有兩位散客就算兩場），看篩選後這組的全部座位（理論勝率也是，不是最近 N 場）；不排名、不受排序影響、不算進人數。',
-    }),
+    t(`${K}.tip.${group.id}`, labelVars(section, group)),
+    t(`${K}.tip.common`),
   ].join('\n');
 }
 
@@ -81,7 +53,7 @@ export function BenchmarkBadge(): JSX.Element {
   const { t } = useTranslation('common');
   return (
     <span className="not-italic whitespace-nowrap rounded border border-sky-800/60 bg-sky-950/60 px-1 py-px text-[9px] font-semibold leading-none text-sky-300">
-      {t(`${K}.badge`, { defaultValue: '基準' })}
+      {t(`${K}.badge`)}
     </span>
   );
 }
@@ -143,12 +115,12 @@ export function BenchmarkToggle({ className = '' }: { className?: string }): JSX
       .filter((n) => n + other <= BENCHMARK_CUT_LIMITS.maxSum);
     return (
       <label className="inline-flex items-center gap-0.5">
-        {t(`${K}.cut.${which}`, { defaultValue: which === 'top' ? '前' : '後' })}
+        {t(`${K}.cut.${which}`)}
         <select
           value={value}
           onChange={(e) => choose({ [which]: Number(e.target.value) })}
           className="rounded border border-zinc-700 bg-zinc-900 px-0.5 py-0 text-xs text-zinc-200"
-          aria-label={t(`${K}.cut.${which}Label`, { defaultValue: which === 'top' ? '基準列：前幾 %（依當局 Elo PR）' : '基準列：後幾 %（依當局 Elo PR）' })}
+          aria-label={t(`${K}.cut.${which}Label`)}
           data-testid={`benchmark-cut-${which}`}
         >
           {choices.map((n) => <option key={n} value={n}>{n}%</option>)}
@@ -166,12 +138,12 @@ export function BenchmarkToggle({ className = '' }: { className?: string }): JSX
           className="h-3 w-3 accent-sky-500"
           data-testid="benchmark-toggle"
         />
-        {t(`${K}.toggle`, { defaultValue: '顯示基準列' })}
+        {t(`${K}.toggle`)}
       </label>
       {show && (
         <span
           className="inline-flex items-center gap-1"
-          title={t(`${K}.cut.hint`, { defaultValue: '依那一局開打前的 Elo PR 分組：前 X% = PR ≥ 100 − X、後 Y% = PR < Y，剩下的是中間；會跟著分享連結。' })}
+          title={t(`${K}.cut.hint`)}
         >
           {select('top')}
           {select('bottom')}

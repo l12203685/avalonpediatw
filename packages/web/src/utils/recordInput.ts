@@ -7,26 +7,30 @@
  *
  * 純函式，packages/web/tests/record-input.test.mjs 直接測。
  */
+import { tx as uiTx } from '../i18n/tx';
 import { TEAM_SIZES, seatsFromRecord } from './recordParse';
 import {
   RECORDS_SEATS,
   approveCount,
   gameSeats,
   isForcedProposal,
+  joinItems,
   missionIsRed,
   resultSentence,
+  seatLabel,
   type RecordDisplayPrefs,
   type RecordGame,
   type RecordLake,
   type RecordOutcome,
   type RecordProposal,
   type RecordRound,
+  type Tx,
 } from './records';
 
 export const RECORD_INPUT_MAX = 4000;
 const NAME_MAX = 24;
 
-/** 範例（編的）：分頁的「看範例」載入這一局。測試確認它沒有任何問題。 */
+/** 範例（編的）：分頁的「看範例」載入這一局。測試確認它沒有任何問題。不翻：牌譜格式的字和編的名字。 */
 export const RECORD_INPUT_EXAMPLE = [
   '124', '259 1+', '367', '478 7-', '156', 'ooo',
   '1567', '1679 1-', '1568 24+', 'ooox', '0>7 x',
@@ -76,6 +80,7 @@ const INVISIBLE_RE = /[\ufe0f\u200b-\u200f\u2060\ufeff]/g;
 const NAME_RE = /^\s*([0-9０-９]{1,2})\s*[.．、:：]\s*(.*?)\s*$/;
 const ASSASSIN_RE = /^(?:刺客)?刺殺?(?:對象|目標)? ?:? ?(.*)$/;
 const RESULT_RE = /^(?:遊戲)?(?:結果)? ?:? ?(三紅|三藍死|三藍被刀|三藍活|三藍躲刺)$/;
+/** 不翻：牌譜裡的結果字 → 資料值。 */
 const RESULT_WORD: Readonly<Record<string, RecordOutcome>> = {
   三紅: '三紅', 三藍死: '三藍死', 三藍被刀: '三藍死', 三藍活: '三藍活', 三藍躲刺: '三藍活',
 };
@@ -135,6 +140,7 @@ function classifyLine(raw: string, no: number): Item | null {
   if (ZERO_MISSION_RE.test(s)) return { ...at, kind: 'mission', mission: s.toLowerCase().replace(/0/g, 'o') };
   const lake = LAKE_RE.exec(s) ?? OLD_LAKE_RE.exec(s);
   if (lake) {
+    // 不翻：解析牌譜的字
     const claim = (lake[3] ?? '').toLowerCase().replace('藍', 'o').replace('紅', 'x') as RecordLake['claim'];
     return { ...at, kind: 'lake', holder: lake[1], target: lake[2], claim };
   }
@@ -202,15 +208,17 @@ function guessSeats(items: readonly Item[]): number {
 }
 
 /** 看不懂的那一行該怎麼改。 */
-function unreadableMessage(text: string): string {
-  if (/^[0-9][0-9 ,、./]*$/.test(text)) return '看不懂。隊伍的座位連著寫，不用空格或逗號，例如 257';
-  if (/^[0-9].*[+-]/.test(text)) return '看不懂投票標記。寫成座位加 + 或 -，用空格跟隊伍隔開，例如 257 7- 1+';
-  if (/^[0-9].*>/.test(text)) return '看不懂湖。寫成 持湖的人>被湖的人 宣告，例如 0>3 x';
-  if (/^[ox]+/i.test(text)) return '看不懂任務結果。只用 o（成功）和 x（失敗），例如 oox';
-  return '看不懂這一行。派隊寫 257 1+、任務結果寫 oox、湖寫 0>3 x';
+function unreadableMessage(text: string, tx: Tx): string {
+  if (/^[0-9][0-9 ,、./]*$/.test(text)) return tx('看不懂。隊伍的座位連著寫，不用空格或逗號，例如 257');
+  if (/^[0-9].*[+-]/.test(text)) return tx('看不懂投票標記。寫成座位加 + 或 -，用空格跟隊伍隔開，例如 257 7- 1+');
+  if (/^[0-9].*>/.test(text)) return tx('看不懂湖。寫成 持湖的人>被湖的人 宣告，例如 0>3 x');
+  if (/^[ox]+/i.test(text)) return tx('看不懂任務結果。只用 o（成功）和 x（失敗），例如 oox');
+  return tx('看不懂這一行。派隊寫 257 1+、任務結果寫 oox、湖寫 0>3 x');
 }
 
-export function parseRecordInput(text: string, opts: { seats?: number } = {}): RecordInput {
+/** tx：畫面用 useTx() 的那個傳進來，換語言時會重算；沒給就照網站現在的語言。 */
+export function parseRecordInput(text: string, opts: { seats?: number; tx?: Tx } = {}): RecordInput {
+  const tx = opts.tx ?? uiTx;
   const items: Item[] = [];
   let blankKill: Extract<Item, { kind: 'assassin' }> | null = null;
   text.split(/\r\n?|\n/).forEach((raw, i) => {
@@ -236,7 +244,7 @@ export function parseRecordInput(text: string, opts: { seats?: number } = {}): R
   /** 這幾個座位都在這一局裡嗎；不在就記一筆。 */
   const known = (item: Item, digits: string): boolean => {
     const out = [...new Set(digits.replace(/[^0-9]/g, ''))].filter((s) => !seatList.includes(s));
-    if (out.length > 0) say(item, 'error', `${seats} 人局沒有 ${out.join('、')} 家`);
+    if (out.length > 0) say(item, 'error', tx`${seats} 人局沒有 ${joinItems(out)} 家`);
     return out.length === 0;
   };
 
@@ -261,14 +269,14 @@ export function parseRecordInput(text: string, opts: { seats?: number } = {}): R
       const lastOne = a === current.length - 1;
       if (!ok || a >= 4 || p.votesUnknown || isForcedProposal(a, p)) return;
       const yes = approveCount(p, a, seatList) ?? 0;
-      if (lastOne && passed && yes < majority) say(item, 'hint', `這隊算起來只有 ${yes} 票贊成，要 ${majority} 票才會出任務。是不是漏記隊外的贊成（+）？`);
-      if (!lastOne && yes >= majority) say(item, 'hint', `這隊算起來有 ${yes} 票贊成、已經過了，後面卻又派一隊。是不是漏記隊上的反對（-）或任務結果？`);
+      if (lastOne && passed && yes < majority) say(item, 'hint', tx`這隊算起來只有 ${yes} 票贊成，要 ${majority} 票才會出任務。是不是漏記隊外的贊成（+）？`);
+      if (!lastOne && yes >= majority) say(item, 'hint', tx`這隊算起來有 ${yes} 票贊成、已經過了，後面卻又派一隊。是不是漏記隊上的反對（-）或任務結果？`);
     });
   };
   const closeRound = (item: Item, mission: string): void => {
     const r = rounds.length;
-    if (current.length === 0) say(item, 'error', '這行任務結果前面沒有派隊');
-    if (mission.length !== sizes[r]) say(item, 'error', `第 ${r + 1} 局出 ${sizes[r]} 個人，任務結果要剛好 ${sizes[r]} 個 o／x`);
+    if (current.length === 0) say(item, 'error', tx('這行任務結果前面沒有派隊'));
+    if (mission.length !== sizes[r]) say(item, 'error', tx`第 ${r + 1} 局出 ${sizes[r]} 個人，任務結果要剛好 ${sizes[r]} 個 o／x`);
     checkVotes(true);
     rounds.push({ proposals: current.map((c) => c.p), mission });
     current = [];
@@ -280,12 +288,12 @@ export function parseRecordInput(text: string, opts: { seats?: number } = {}): R
       if (stopped) return;
       if (footer) {
         stopped = true;
-        say(item, 'error', '前面已經寫了六碼、刺殺或名字，這裡又開始派隊。一次只畫一局，從這行起沒有畫');
+        say(item, 'error', tx('前面已經寫了六碼、刺殺或名字，這裡又開始派隊。一次只畫一局，從這行起沒有畫'));
         return;
       }
       if (item.kind !== 'lake' && (red >= 3 || blue >= 3)) {
         stopped = true;
-        say(item, 'error', `${red >= 3 ? '紅方' : '藍方'}已經拿下三次任務，這局結束了。從這行起沒有畫`);
+        say(item, 'error', red >= 3 ? tx('紅方已經拿下三次任務，這局結束了。從這行起沒有畫') : tx('藍方已經拿下三次任務，這局結束了。從這行起沒有畫'));
         return;
       }
     }
@@ -295,19 +303,21 @@ export function parseRecordInput(text: string, opts: { seats?: number } = {}): R
         let ok = known(item, item.team);
         if (new Set(item.team).size !== item.team.length) {
           ok = false;
-          say(item, 'error', '同一隊裡有重複的座位（第十個座位寫 0）');
+          say(item, 'error', tx('同一隊裡有重複的座位（第十個座位寫 0）'));
         } else if (item.team.length !== sizes[r] && item.tokens.every((t) => voteToken(t))) {
           ok = false;
-          say(item, 'error', `第 ${r + 1} 局要派 ${sizes[r]} 個人，這行寫了 ${item.team.length} 個`);
+          say(item, 'error', tx`第 ${r + 1} 局要派 ${sizes[r]} 個人，這行寫了 ${item.team.length} 個`);
         }
-        if (current.length === 5) say(item, 'error', `第 ${r + 1} 局已經派了 5 次。是不是漏了任務結果？`);
+        if (current.length === 5) say(item, 'error', tx`第 ${r + 1} 局已經派了 5 次。是不是漏了任務結果？`);
         const votes: string[] = [];
         for (const t of item.tokens) {
           const v = voteToken(t);
           if (v) votes.push(v);
           else {
             ok = false;
-            say(item, 'error', `看不懂「${t}」。投票標記寫成座位加 + 或 -，例如 7- 1+${/^[0-9]+$/.test(t) ? '；如果是隊伍的座位，要連著寫' : ''}`);
+            say(item, 'error', /^[0-9]+$/.test(t)
+              ? tx`看不懂「${t}」。投票標記寫成座位加 + 或 -，例如 7- 1+；如果是隊伍的座位，要連著寫`
+              : tx`看不懂「${t}」。投票標記寫成座位加 + 或 -，例如 7- 1+`);
           }
         }
         const plus = new Set(votes.join(' ').match(/[0-9]+(?=\+)/g)?.join('') ?? '');
@@ -316,10 +326,10 @@ export function parseRecordInput(text: string, opts: { seats?: number } = {}): R
         const both = [...plus].filter((s) => minus.has(s));
         if (both.length > 0) {
           ok = false;
-          say(item, 'error', `${both.join('、')} 家同時寫了贊成和反對`);
+          say(item, 'error', tx`${joinItems(both)} 家同時寫了贊成和反對`);
         }
         const inTeam = [...plus].filter((s) => item.team.includes(s) && !minus.has(s));
-        if (inTeam.length > 0) say(item, 'hint', `${inTeam.join('、')} 家本來就在隊上，贊成不用寫。如果是反對，寫 ${inTeam.join('')}-`);
+        if (inTeam.length > 0) say(item, 'hint', tx`${joinItems(inTeam)} 家本來就在隊上，贊成不用寫。如果是反對，寫 ${inTeam.join('')}-`);
         current.push({ p: item.unknown ? { team: item.team, votes, votesUnknown: true } : { team: item.team, votes }, item, ok });
         if (item.mission) closeRound(item, item.mission);
         break;
@@ -330,12 +340,12 @@ export function parseRecordInput(text: string, opts: { seats?: number } = {}): R
       case 'lake': {
         const after = rounds.length;
         const prev = lakes[lakes.length - 1];
-        if (after === 0) say(item, 'error', '湖要寫在任務結果後面，這行沒有畫');
-        else if (prev?.after === after) say(item, 'error', `第 ${after} 局任務後已經用過湖，這行沒有畫`);
+        if (after === 0) say(item, 'error', tx('湖要寫在任務結果後面，這行沒有畫'));
+        else if (prev?.after === after) say(item, 'error', tx`第 ${after} 局任務後已經用過湖，這行沒有畫`);
         else if (known(item, item.holder + item.target)) {
-          if (current.length > 0) say(item, 'error', `湖要寫在下一局派隊前面，這裡當成第 ${after} 局任務後用的`);
-          if (item.holder === item.target) say(item, 'error', '持湖的人和被湖的人是同一家');
-          else if (prev && item.holder !== prev.target) say(item, 'hint', `上一次湖給了 ${prev.target} 家，這次應該是 ${prev.target} 家用湖`);
+          if (current.length > 0) say(item, 'error', tx`湖要寫在下一局派隊前面，這裡當成第 ${after} 局任務後用的`);
+          if (item.holder === item.target) say(item, 'error', tx('持湖的人和被湖的人是同一家'));
+          else if (prev && item.holder !== prev.target) say(item, 'hint', tx`上一次湖給了 ${prev.target} 家，這次應該是 ${prev.target} 家用湖`);
           lakes.push({ after, holder: item.holder, target: item.target, claim: item.claim });
         }
         break;
@@ -344,8 +354,8 @@ export function parseRecordInput(text: string, opts: { seats?: number } = {}): R
         if (n > first && first >= 0) footer = true;
         if (stopped) break;
         const seen = item.config.replace(/\?/g, '');
-        if (new Set(seen).size !== seen.length) say(item, 'error', '六碼裡有重複的座位。順序是 刺客、莫甘娜、莫德雷德、奧伯倫、派西維爾、梅林');
-        else if (config !== null && config !== item.config) say(item, 'error', `前面已經寫了六碼 ${config}，跟這行不一樣`);
+        if (new Set(seen).size !== seen.length) say(item, 'error', tx('六碼裡有重複的座位。順序是 刺客、莫甘娜、莫德雷德、奧伯倫、派西維爾、梅林'));
+        else if (config !== null && config !== item.config) say(item, 'error', tx`前面已經寫了六碼 ${config}，跟這行不一樣`);
         else if (known(item, item.config)) config = item.config;
         break;
       }
@@ -354,9 +364,9 @@ export function parseRecordInput(text: string, opts: { seats?: number } = {}): R
         if (stopped) break;
         const m = TARGET_RE.exec(item.target);
         if (m) {
-          if (kill && kill !== seatOf(m[1])) say(item, 'error', `前面已經寫刺殺 ${kill} 家，跟這行不一樣`);
+          if (kill && kill !== seatOf(m[1])) say(item, 'error', tx`前面已經寫刺殺 ${kill} 家，跟這行不一樣`);
           else if (known(item, seatOf(m[1]))) kill = seatOf(m[1]);
-        } else if (!NO_TARGET_RE.test(item.target)) say(item, 'error', '看不懂刺殺的對象。寫座位就好，例如 刺客刺殺:5');
+        } else if (!NO_TARGET_RE.test(item.target)) say(item, 'error', tx('看不懂刺殺的對象。寫座位就好，例如 刺客刺殺:5'));
         break;
       }
       case 'result':
@@ -366,7 +376,7 @@ export function parseRecordInput(text: string, opts: { seats?: number } = {}): R
       case 'name': {
         if (n > first && first >= 0) footer = true;
         if (stopped || !item.name) break;
-        if (namedSeats.has(item.seat)) say(item, 'error', `${item.seat} 家的名字寫了兩次`);
+        if (namedSeats.has(item.seat)) say(item, 'error', tx`${item.seat} 家的名字寫了兩次`);
         else if (known(item, item.seat)) names[seatIndex(item.seat)] = item.name;
         namedSeats.add(item.seat);
         break;
@@ -374,8 +384,8 @@ export function parseRecordInput(text: string, opts: { seats?: number } = {}): R
       default:
         // 牌譜前後的標題、心得不管；夾在中間的、看起來想寫牌譜的才提醒
         if (stopped || HEADER_RE.test(item.text)) break;
-        if (n > first && n < last) say(item, 'error', unreadableMessage(item.text));
-        else if ((first < 0 || n > last) && GAMEISH_RE.test(item.text) && !(footer && CHINESE_RE.test(item.text))) say(item, 'error', unreadableMessage(item.text));
+        if (n > first && n < last) say(item, 'error', unreadableMessage(item.text, tx));
+        else if ((first < 0 || n > last) && GAMEISH_RE.test(item.text) && !(footer && CHINESE_RE.test(item.text))) say(item, 'error', unreadableMessage(item.text, tx));
     }
   });
   checkVotes(false);
@@ -386,11 +396,18 @@ export function parseRecordInput(text: string, opts: { seats?: number } = {}): R
   let outcome: RecordOutcome | '' = '';
   const w = word as { outcome: RecordOutcome; item: Item } | null;
   const merlin = config === null ? '?' : (config as string)[5];
+  // 不翻：牌譜的結果值
   if (red >= 3) outcome = '三紅';
   else if (blue >= 3 && kill && merlin !== '?') outcome = kill === merlin ? '三藍死' : '三藍活';
   else if (blue >= 3 && w && w.outcome !== '三紅') outcome = w.outcome;
   if (w && (outcome ? outcome !== w.outcome : true)) {
-    say(w.item, 'hint', outcome ? `照任務${outcome === '三紅' ? '' : '和刺殺'}算起來是${outcome}，跟這行不一樣` : '照前面的任務結果，還沒打到這個結果');
+    say(w.item, 'hint', !outcome
+      ? tx('照前面的任務結果，還沒打到這個結果')
+      : outcome === '三紅'
+        ? tx('照任務算起來是三紅，跟這行不一樣')
+        : outcome === '三藍死'
+          ? tx('照任務和刺殺算起來是三藍死，跟這行不一樣')
+          : tx('照任務和刺殺算起來是三藍活，跟這行不一樣'));
   }
   const game: RecordGame = {
     config: config ?? '',
@@ -410,13 +427,14 @@ export const hasRoles = (game: RecordGame): boolean => /[0-9]/.test(game.config)
 export const hasNames = (game: RecordGame): boolean => game.names.some(Boolean);
 
 /** 圖上面那一句結果（觀眾貼的局可能沒打完、沒寫刺殺，不能說成「模擬」）。 */
-export function inputResultText(game: RecordGame, prefs: RecordDisplayPrefs): string {
-  if (game.outcome) return resultSentence(game, prefs);
+export function inputResultText(game: RecordGame, prefs: RecordDisplayPrefs, tx: Tx = uiTx): string {
+  if (game.outcome) return resultSentence(game, prefs, tx);
   const n = game.seats ?? 10;
   const done = game.rounds.filter((r) => r.mission);
   const blue = done.filter((r, i) => !missionIsRed(r.mission, i, n)).length;
-  if (blue >= 3) return `藍方拿下三次任務${game.assassination ? `；刺殺 ${game.assassination} 家` : ''}`;
-  return done.length > 0 ? `打完 ${done.length} 局任務，還沒分出勝負` : '還沒出任務';
+  if (blue >= 3 && game.assassination) return tx`藍方拿下三次任務；刺殺 ${seatLabel(game, game.assassination, { roles: false, names: false }, tx)}`;
+  if (blue >= 3) return tx('藍方拿下三次任務');
+  return done.length > 0 ? tx`打完 ${done.length} 局任務，還沒分出勝負` : tx('還沒出任務');
 }
 
 // ── 網址 ──────────────────────────────────────────────────────────────────────────────

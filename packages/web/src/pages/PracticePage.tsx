@@ -10,6 +10,8 @@ import DuoPanel from '../components/practice/DuoPanel';
 import { useDuoStore } from '../store/duoStore';
 import { PRACTICE_NS } from '../i18n/practice';
 import HelpLink from '../components/HelpLink';
+import { txNode } from '../hooks/txNode';
+import { tx } from '../i18n/tx';
 
 /**
  * 與機器人練習（站長 2026-11-03：「如果我希望自己跟 9 個機器人玩呢」）— 自己 + 9 個機器人的 10 人局，不計戰績。
@@ -134,7 +136,7 @@ export default function PracticePage(): JSX.Element {
         <Play size={14} className="flex-shrink-0" />{t('setupTab')}
       </button>
       <button type="button" role="tab" aria-selected={duoOpen} data-testid="practice-tab-duo" onClick={() => { closeHistory(); openDuo(); }} className={tabCls(duoOpen)}>
-        <Swords size={14} className="flex-shrink-0" />雙人瓦
+        <Swords size={14} className="flex-shrink-0" />{tx('雙人瓦')}
       </button>
       <button type="button" role="tab" aria-selected={historyOpen} data-testid="practice-tab-history" onClick={() => { closeDuo(); if (!historyOpen) openHistory(null); }} className={tabCls(historyOpen)}>
         <ClipboardList size={14} className="flex-shrink-0" />{t('historyTab')}
@@ -178,7 +180,7 @@ export default function PracticePage(): JSX.Element {
         data-testid="practice-seat-filler-link"
         className="mt-2 flex w-full items-center justify-between gap-2 rounded-lg border border-zinc-700 bg-zinc-900/80 px-3 py-2 text-left text-xs text-zinc-200 transition-colors hover:bg-zinc-800"
       >
-        <span><span className="font-bold text-amber-200">叫AI騎士 補位</span>（開房缺人時）</span>
+        <span>{txNode`${<span className="font-bold text-amber-200">{tx('叫AI騎士 補位')}</span>}（開房缺人時）`}</span>
         <ChevronRight size={14} className="flex-shrink-0 text-zinc-500" />
       </button>
     </div>

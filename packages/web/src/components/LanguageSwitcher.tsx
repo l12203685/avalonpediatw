@@ -9,6 +9,7 @@ interface LanguageSwitcherProps {
   variant?: 'compact' | 'full';
 }
 
+// 不翻：各語言的自稱，每種語言看到的都一樣
 const LOCALE_SUFFIX: Record<Locale, string> = {
   'zh-TW': '繁中',
   'zh-CN': '简中',
@@ -40,7 +41,7 @@ export default function LanguageSwitcher({
     setOpen(false);
   };
 
-  const currentLabel = t(`language.${current}`, { defaultValue: current === 'zh-CN' ? '简' : current === 'en' ? 'EN' : '繁' });
+  const currentLabel = t(`language.${current}`, { /* 不翻：各語言的自稱 */ defaultValue: current === 'zh-CN' ? '简' : current === 'en' ? 'EN' : '繁' });
 
   return (
     <div className={`relative ${className}`} data-testid="language-switcher">

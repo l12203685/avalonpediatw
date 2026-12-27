@@ -12,6 +12,7 @@ import type { RecordList } from '../utils/records';
 import { knightDisplayName } from '../utils/knightNames';
 import { ApiError } from './apiRequest';
 import { SERVER_URL } from './serverUrl';
+import { tx } from '../i18n/tx';
 
 // 2026-04-26: removed `NGROK_SKIP_HEADER` — backend tunnel migrated off ngrok
 // (cloudflared quick tunnel today; named tunnel planned). The header was a
@@ -122,10 +123,10 @@ export async function updateMyProfile(
 export async function uploadAvatar(token: string, file: File): Promise<{ avatarUrl: string }> {
   const allowed = ['image/jpeg', 'image/png', 'image/webp'];
   if (!allowed.includes(file.type)) {
-    throw new Error('只接受 JPG / PNG / WebP 圖片');
+    throw new Error(tx('只接受 JPG / PNG / WebP 圖片'));
   }
   if (file.size > 1 * 1024 * 1024) {
-    throw new Error('圖片超過 1MB 上限');
+    throw new Error(tx('圖片超過 1MB 上限'));
   }
   const res = await fetch(`${SERVER_URL}/api/user/avatar`, {
     method: 'POST',
@@ -696,6 +697,7 @@ export interface AnalysisTheorySettings extends AnalysisTheoryConfig {
   overallMinGames: number;
 }
 
+// 不翻：統計資料裡的角色名當鍵
 const THEORY_ROLES = ['刺客', '莫甘娜', '莫德雷德', '奧伯倫', '派西維爾', '梅林', '忠臣'];
 
 function roleWindowMap(special: number, loyal: number): Record<string, number> {

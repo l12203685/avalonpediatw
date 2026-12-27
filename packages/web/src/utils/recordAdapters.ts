@@ -145,6 +145,7 @@ export function replayQuizRecordGame(q: Pick<ReplayQuizQuestion, 'playerCount' |
   });
 }
 
+/** 不翻：跟資料裡的角色名比對。 */
 const CONFIG_ROLE_KEYS: ReadonlyArray<readonly string[]> = [
   ['assassin', '刺客'], ['morgana', '莫甘娜'], ['mordred', '莫德雷德'], ['oberon', '奧伯倫'], ['percival', '派西維爾'], ['merlin', '梅林'],
 ];
@@ -165,6 +166,7 @@ export const minionsOf = (roles: ReadonlyArray<{ seat: number; role: string }>):
 export function aiGameRecordGame(t: AiGameTrace): RecordGame {
   const red = t.missions.filter((m) => m.result === 'fail').length;
   const blue = t.missions.length - red;
+  // 不翻：牌譜的結果值
   const outcome: RecordOutcome | '' = red >= 3 ? '三紅' : t.winner === 'good' ? '三藍活' : t.winner === 'evil' && blue >= 3 ? '三藍死' : '';
   const seats = Math.max(t.seats.length, ...t.seats.map((s) => s.seat), 5);
   const names = Array.from({ length: seats }, (_, i) => t.seats.find((s) => s.seat === i + 1)?.name ?? '');
@@ -215,6 +217,7 @@ export function replayRecordGame(events: ReadonlyArray<{ event_type: string; eve
     .filter((r): r is { seat: number; role: string } => !!r && isNum((r as { seat?: unknown }).seat) && typeof (r as { role?: unknown }).role === 'string');
   const red = missions.filter((m) => m.fails >= (m.round === 4 && (d.seats as number) >= 7 ? 2 : 1)).length;
   const blue = missions.length - red;
+  // 不翻：牌譜的結果值
   const outcome: RecordOutcome | '' = red >= 3 ? '三紅' : d.winner === 'good' ? '三藍活' : d.winner === 'evil' && blue >= 3 ? '三藍死' : '';
   return buildRecordGame({
     seats: d.seats,

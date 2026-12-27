@@ -1,6 +1,7 @@
 import { User } from '@avalon/shared';
 import { NO_OAUTH_PROVIDERS, parseLoginProviders, type LoginProviders } from '../utils/loginProviders';
 import { SERVER_URL } from './serverUrl';
+import { tx } from '../i18n/tx';
 
 // Check if Firebase is configured
 const hasFirebaseConfig = !!(
@@ -383,33 +384,33 @@ export function extractOAuthErrorFromUrl(): string | null {
                       : provider === 'line'    ? 'LINE'
                       : provider === 'google'  ? 'Google'
                       : provider === 'github'  ? 'GitHub'
-                      : '第三方';
+                      : tx('第三方');
   // 2026-04-23 OAuth-primary：provider_not_linked 已由後端 auto-register 取代；
   // 下面兩個是新增的 defensive 錯誤（provider 沒授權 email / Firestore 寫入失敗）。
   if (error === 'provider_no_email' && provider === 'github') {
-    return 'GitHub 帳號沒有「已驗證的主要信箱」，無法建立帳號。請到 GitHub 設定 → Emails 驗證主要信箱後再試，或改用 email 註冊';
+    return tx('GitHub 帳號沒有「已驗證的主要信箱」，無法建立帳號。請到 GitHub 設定 → Emails 驗證主要信箱後再試，或改用 email 註冊');
   }
   if (error === 'provider_no_email') {
-    return `${providerLabel} 沒提供 email，無法自動建立帳號。請改用 email 註冊，或回到 ${providerLabel} 授權 email 存取後再試`;
+    return tx`${providerLabel} 沒提供 email，無法自動建立帳號。請改用 email 註冊，或回到 ${providerLabel} 授權 email 存取後再試`;
   }
   if (error === 'oauth_autoregister_failed') {
-    return `${providerLabel} 自動建立帳號失敗，請稍後再試，或改用 email 註冊`;
+    return tx`${providerLabel} 自動建立帳號失敗，請稍後再試，或改用 email 註冊`;
   }
   // 舊 provider_not_linked 理論上已不會出現（後端 auto-register）；留字串避免 regression。
   if (error === 'provider_not_linked') {
-    return `${providerLabel} 尚未綁定過站上帳號，請改用 email 註冊`;
+    return tx`${providerLabel} 尚未綁定過站上帳號，請改用 email 註冊`;
   }
   const messages: Record<string, string> = {
-    discord_denied:  'Discord 登入已取消',
-    discord_failed:  'Discord 登入失敗，請再試一次',
-    line_denied:     'Line 登入已取消',
-    line_failed:     'Line 登入失敗，請再試一次',
-    invalid_state:   '登入驗證失敗（CSRF），請重新嘗試',
-    github_denied:   'GitHub 登入已取消',
-    github_failed:   'GitHub 登入失敗，請再試一次',
-    github_conflict: '這個信箱的站上帳號已經綁定另一個 GitHub 帳號，一個帳號只能對應一個 GitHub',
+    discord_denied:  tx('Discord 登入已取消'),
+    discord_failed:  tx('Discord 登入失敗，請再試一次'),
+    line_denied:     tx('Line 登入已取消'),
+    line_failed:     tx('Line 登入失敗，請再試一次'),
+    invalid_state:   tx('登入驗證失敗（CSRF），請重新嘗試'),
+    github_denied:   tx('GitHub 登入已取消'),
+    github_failed:   tx('GitHub 登入失敗，請再試一次'),
+    github_conflict: tx('這個信箱的站上帳號已經綁定另一個 GitHub 帳號，一個帳號只能對應一個 GitHub'),
   };
-  return messages[error] || '登入失敗，請再試一次';
+  return messages[error] || tx('登入失敗，請再試一次');
 }
 
 // ── OAuth Quick Login (2026-04-23 Edward) ────────────────────
@@ -451,7 +452,7 @@ export async function quickLoginWithGoogle(): Promise<AuthResult> {
     body: JSON.stringify({ idToken }),
   });
   if (!res.ok) {
-    throw await parseAuthError(res, 'Google 快速登入失敗');
+    throw await parseAuthError(res, tx('Google 快速登入失敗'));
   }
   const data = await res.json() as AuthResult;
   return data;
@@ -596,7 +597,7 @@ export async function loginOrRegister(
     body: JSON.stringify({ email, password }),
   });
   if (!res.ok) {
-    throw await parseAuthError(res, '登入失敗，請稍後再試');
+    throw await parseAuthError(res, tx('登入失敗，請稍後再試'));
   }
   const data = await res.json() as AuthResult;
   return {
@@ -618,7 +619,7 @@ export async function forgotPassword(
     body: JSON.stringify({ email }),
   });
   if (!res.ok && res.status !== 202) {
-    throw await parseAuthError(res, '送出失敗，請稍後再試');
+    throw await parseAuthError(res, tx('送出失敗，請稍後再試'));
   }
   const data = await res.json().catch(() => ({}));
   return { ok: true, ttlMs: (data as { ttl_ms?: number }).ttl_ms };
@@ -638,7 +639,7 @@ export async function resetPassword(
     body: JSON.stringify({ token, newPassword }),
   });
   if (!res.ok) {
-    throw await parseAuthError(res, '重設失敗，連結可能已過期');
+    throw await parseAuthError(res, tx('重設失敗，連結可能已過期'));
   }
   const data = await res.json() as { ok: boolean; userId: string };
   return { ok: true, userId: data.userId };
@@ -661,7 +662,7 @@ export async function changePassword(
     body: JSON.stringify({ oldPassword, newPassword }),
   });
   if (!res.ok) {
-    throw await parseAuthError(res, '改密碼失敗，請稍後再試');
+    throw await parseAuthError(res, tx('改密碼失敗，請稍後再試'));
   }
   return { ok: true };
 }
@@ -686,7 +687,7 @@ export async function claimHistory(
     body: JSON.stringify({ uuid, email, password }),
   });
   if (!res.ok) {
-    throw await parseAuthError(res, '找不到符合的舊帳號');
+    throw await parseAuthError(res, tx('找不到符合的舊帳號'));
   }
   const data = await res.json() as { ok: boolean; claimedUuid: string };
   return { ok: true, claimedUuid: data.claimedUuid };
@@ -716,8 +717,8 @@ export function estimatePasswordStrength(password: string): PasswordStrength {
   const hints: string[] = [];
 
   // 長度是最大一塊。12 字以上幾乎一定夠 — 大多數線上資料庫洩漏密碼 <10 字。
-  if (password.length >= 8)  score += 1; else hints.push('至少 8 字元');
-  if (password.length >= 12) score += 1; else if (password.length >= 8) hints.push('建議 12 字以上更安全');
+  if (password.length >= 8)  score += 1; else hints.push(tx('至少 8 字元'));
+  if (password.length >= 12) score += 1; else if (password.length >= 8) hints.push(tx('建議 12 字以上更安全'));
 
   // 字元多樣性
   const hasLower  = /[a-z]/.test(password);
@@ -726,13 +727,13 @@ export function estimatePasswordStrength(password: string): PasswordStrength {
   const hasSymbol = /[^A-Za-z0-9]/.test(password);
 
   if (hasLower && hasUpper) score += 1;
-  else if (!hasLower && !hasUpper) hints.push('需要至少一個英文字母');
+  else if (!hasLower && !hasUpper) hints.push(tx('需要至少一個英文字母'));
 
   if (hasDigit) score += 1;
-  else hints.push('加個數字');
+  else hints.push(tx('加個數字'));
 
   if (hasSymbol) score += 1;
-  else if (score >= 2) hints.push('加個符號會更強');
+  else if (score >= 2) hints.push(tx('加個符號會更強'));
 
   // clamp 到 0-4
   const finalScore = Math.min(4, Math.max(0, score)) as 0 | 1 | 2 | 3 | 4;

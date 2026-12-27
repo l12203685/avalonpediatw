@@ -4,6 +4,7 @@
  */
 import { useEffect, useState } from 'react';
 import { AVATAR_SIZE, avatarImageUrl, avatarKey, checkAvatarSource, knightPlayerIdFromName, squareCrop } from '../utils/knightAvatar';
+import { tx } from '../i18n/tx';
 import { SERVER_URL } from './serverUrl';
 
 const TTL_MS = 5 * 60 * 1000;
@@ -94,14 +95,14 @@ export async function fileToAvatarJpegBase64(file: File): Promise<string> {
   try {
     img = await decode(file);
   } catch {
-    throw new Error('這張圖打不開，請換一張');
+    throw new Error(tx('這張圖打不開，請換一張'));
   }
   try {
     const canvas = document.createElement('canvas');
     canvas.width = AVATAR_SIZE;
     canvas.height = AVATAR_SIZE;
     const ctx = canvas.getContext('2d');
-    if (!ctx) throw new Error('這個瀏覽器不能處理圖片');
+    if (!ctx) throw new Error(tx('這個瀏覽器不能處理圖片'));
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, AVATAR_SIZE, AVATAR_SIZE);
     const { sx, sy, side } = squareCrop(img.width, img.height);
@@ -113,7 +114,7 @@ export async function fileToAvatarJpegBase64(file: File): Promise<string> {
       // 伺服器上限 30 KB（原始位元組）。
       if (b64.length * 0.75 <= 29 * 1024) return b64;
     }
-    throw new Error('這張圖壓不到夠小，請換一張單純一點的');
+    throw new Error(tx('這張圖壓不到夠小，請換一張單純一點的'));
   } finally {
     img.close();
   }

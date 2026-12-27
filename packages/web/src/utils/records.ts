@@ -23,6 +23,21 @@ import {
   type LineupFilterState,
 } from './lineupFilter';
 import { recordMatchesBranch, sanitizeBranch, type RecordBranch } from '../components/analysis/stateTree/recordBranch';
+import { TX_SLOT, tx as uiTx, txKey, txLocale } from '../i18n/tx';
+import { listSep } from './seatDisplay';
+
+/** 給人看的文字用哪一個 tx（預設照網站現在的語言）。 */
+export type Tx = typeof uiTx;
+/** 一律顯示繁體的 tx：存成圖片的牌譜圖用（圖會貼到群組，不跟著網站語言）。 */
+export const zhTx = ((text: string | TemplateStringsArray, ...params: unknown[]): string => (typeof text === 'string'
+  ? text
+  : txKey(text).replace(TX_SLOT, (_, i: string) => String(params[Number(i)] ?? '')))) as Tx;
+const tx = uiTx;
+
+/** 幾個東西排在一起：中文用頓號、英文用逗號。 */
+export const joinItems = (items: readonly string[]): string => items.join(listSep());
+/** 「標題：內容」中間的冒號，前後的字分開畫的時候用。 */
+export const colon = (): string => (txLocale() === 'en' ? ': ' : '：');
 
 export const RECORDS_SEATS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'] as const;
 export const DISCORD_GUILD_ID = '1132682489840812113';
@@ -131,7 +146,7 @@ export interface RecordList {
   posts: RecordPost[];
 }
 
-/** 配置六碼的角色順序。 */
+/** 配置六碼的角色順序。不翻：名字是資料（跟統計的角色名比對、存成圖片用），畫面上顯示用 ROLE_TEXT。 */
 export const CONFIG_ROLES = [
   { name: '刺客', short: '刺', red: true },
   { name: '莫甘娜', short: '娜', red: true },
@@ -140,11 +155,25 @@ export const CONFIG_ROLES = [
   { name: '派西維爾', short: '派', red: false },
   { name: '梅林', short: '梅', red: false },
 ] as const;
+/** 不翻：同 CONFIG_ROLES。 */
 export const LOYAL_ROLE = { name: '忠臣', short: '忠', red: false } as const;
 
+/** 不翻：同 CONFIG_ROLES。 */
 export const MINION_ROLE = { name: '爪牙', short: '爪', red: true } as const;
 
 export type RecordRole = (typeof CONFIG_ROLES)[number] | typeof LOYAL_ROLE | typeof MINION_ROLE;
+
+/** 角色在畫面上的名字與一個字的簡稱（照網站的語言）。 */
+export const ROLE_TEXT: Readonly<Record<RecordRole['name'], { readonly name: string; readonly short: string }>> = {
+  刺客: { get name() { return tx('刺客'); }, get short() { return tx('刺'); } },
+  莫甘娜: { get name() { return tx('莫甘娜'); }, get short() { return tx('娜'); } },
+  莫德雷德: { get name() { return tx('莫德雷德'); }, get short() { return tx('德'); } },
+  奧伯倫: { get name() { return tx('奧伯倫'); }, get short() { return tx('奧'); } },
+  派西維爾: { get name() { return tx('派西維爾'); }, get short() { return tx('派'); } },
+  梅林: { get name() { return tx('梅林'); }, get short() { return tx('梅'); } },
+  忠臣: { get name() { return tx('忠臣'); }, get short() { return tx('忠'); } },
+  爪牙: { get name() { return tx('爪牙'); }, get short() { return tx('爪'); } },
+};
 
 /** 某座位的角色（配置裡沒有 = 忠臣）。 */
 export function roleOfSeat(config: string, seat: string): RecordRole {
@@ -157,12 +186,33 @@ export function seatRole(game: Pick<RecordGame, 'config' | 'minions'>, seat: str
   return game.minions?.includes(seat) ? MINION_ROLE : roleOfSeat(game.config, seat);
 }
 
-/** 結果的三種寫法：論壇標籤名稱（三紅／三藍被刀／三藍躲刺）。 */
+/** 結果的三種寫法：論壇標籤名稱（三紅／三藍被刀／三藍躲刺）。不翻：跟貼文的標籤比對、存成圖片用；畫面上顯示用 RESULT_TEXT。 */
 export const RESULT_TAGS: Readonly<Record<RecordOutcome, string>> = {
   三紅: '三紅',
   三藍死: '三藍被刀',
   三藍活: '三藍躲刺',
 };
+/** 結果標籤在畫面上的寫法（照網站的語言）。 */
+export const RESULT_TEXT: Readonly<Record<RecordOutcome, string>> = {
+  get 三紅() { return tx('三紅'); },
+  get 三藍死() { return tx('三藍被刀'); },
+  get 三藍活() { return tx('三藍躲刺'); },
+};
+/** 論壇標籤、線瓦／面瓦在畫面上的寫法；不認得的標籤照貼文原樣。 */
+const TAG_TEXT: Readonly<Record<string, string>> = {
+  get 三紅() { return tx('三紅'); },
+  get 三藍被刀() { return tx('三藍被刀'); },
+  get 三藍躲刺() { return tx('三藍躲刺'); },
+  get 線瓦() { return tx('線瓦'); },
+  get 面瓦() { return tx('面瓦'); },
+  get 娛樂() { return tx('娛樂'); },
+  get 其他() { return tx('其他'); },
+  get 模擬() { return tx('模擬'); },
+  get 已收錄() { return tx('已收錄'); },
+  get 待修正() { return tx('待修正'); },
+};
+export const tagText = (tag: string): string => TAG_TEXT[tag] ?? tag;
+/** 不翻：論壇標籤 → 牌譜的結果值，解析用。 */
 const TAG_OUTCOME: Readonly<Record<string, RecordOutcome>> = { 三紅: '三紅', 三藍被刀: '三藍死', 三藍躲刺: '三藍活' };
 
 /** 一篇的結果：讀得懂用牌譜的結果，否則看結果標籤（剛好一個才算）。 */
@@ -215,11 +265,11 @@ export function approveCount(proposal: RecordProposal, attemptIndex: number, sea
 }
 
 /** 湖的宣告怎麼顯示：o 宣告藍、x 宣告紅、? 未記錄（平台沒記到宣告）、沒寫。 */
-export function lakeClaimLabel(claim: string): string {
-  if (claim === 'o') return '宣告藍';
-  if (claim === 'x') return '宣告紅';
-  if (claim === '?') return '未記錄';
-  return '沒寫宣告';
+export function lakeClaimLabel(claim: string, tx: Tx = uiTx): string {
+  if (claim === 'o') return tx('宣告藍');
+  if (claim === 'x') return tx('宣告紅');
+  if (claim === '?') return tx('未記錄');
+  return tx('沒寫宣告');
 }
 
 /** 任務失敗數。 */
@@ -249,7 +299,7 @@ export function sortedTeam(team: string): string {
   return [...team].sort((a, b) => RECORDS_SEATS.indexOf(a as never) - RECORDS_SEATS.indexOf(b as never)).join('');
 }
 
-/** 照 DC 牌譜頻道的格式重組文字（牌譜各行 → 六碼 → 刺客刺殺:X → 1.暱稱 … 0.暱稱），可複製貼回 DC。 */
+/** 照 DC 牌譜頻道的格式重組文字（牌譜各行 → 六碼 → 刺客刺殺:X → 1.暱稱 … 0.暱稱），可複製貼回 DC。不翻：牌譜格式的字。 */
 export function recordsText(game: RecordGame): string {
   const lakes = new Map(game.lakes.map((l) => [l.after, l]));
   const lines: string[] = [];
@@ -277,24 +327,55 @@ export function isDiscordPost(post: Pick<RecordPost, 'id'>): boolean {
 
 /** 來源標籤（清單與單局頁）：DC／試算表／DC＋試算表。 */
 export function sourceLabel(post: Pick<RecordPost, 'id' | 'src'>): string {
-  if (post.src === 'sheet' || !isDiscordPost(post)) return '試算表';
-  return post.src === 'dc+sheet' ? 'DC＋試算表' : 'DC';
+  if (post.src === 'sheet' || !isDiscordPost(post)) return tx('試算表');
+  return post.src === 'dc+sheet' ? tx('DC＋試算表') : txLocale() === 'en' ? 'Discord' : 'DC';
 }
 
 /** 實戰／模擬。 */
-export function kindLabel(post: Pick<RecordPost, 'sim'>): '實戰' | '模擬' {
-  return post.sim ? '模擬' : '實戰';
+export function kindLabel(post: Pick<RecordPost, 'sim'>): string {
+  return post.sim ? tx('模擬') : tx('實戰');
 }
 
-/** 失誤標籤（順序與名稱同 generate_cache.MISTAKE_TAGS）與說明。 */
+/** 不翻：資料裡的失誤標籤名稱（同 generate_cache.MISTAKE_TAGS）。 */
 export const SERIOUS_MISTAKE = '嚴重失誤';
-export const RECORD_MISTAKE_TAGS: ReadonlyArray<{ tag: string; serious: boolean; help: string }> = [
-  { tag: SERIOUS_MISTAKE, serious: true, help: '有「已證有紅的隊出任務」或「藍方隊長派已證有紅的隊」' },
-  { tag: '已證有紅的隊出任務', serious: true, help: '前面失敗任務的隊員組成，已經公開證明這隊裡的紅方足以讓任務失敗，這隊還是出任務了' },
-  { tag: '藍方隊長派已證有紅的隊', serious: true, help: '藍方隊長（隊長照輪替推算）提出了從他自己的視角已證明有紅的隊' },
-  { tag: '藍方贊成已證有紅的隊', serious: false, help: '藍方對自己視角已證明有紅的隊投贊成（非強制、票數與結果對得上的提議）' },
-  { tag: '藍方持湖宣告不符（待查）', serious: false, help: '梅林以外的藍方持湖，宣告的陣營與目標的真實陣營不同（可能是記錄打錯或刻意）' },
-  { tag: '紅方賽點未出失敗（待查）', serious: false, help: '紅方已拿兩次任務、隊上紅方足以讓任務失敗，任務卻成功（可能是撞牌或記錄錯誤）' },
+/** 失誤標籤（順序與名稱同 generate_cache.MISTAKE_TAGS）與說明。tag = 資料裡的名稱（比對、記住篩選用），label、help 是畫面上的字。 */
+export const RECORD_MISTAKE_TAGS: ReadonlyArray<{ readonly tag: string; readonly serious: boolean; readonly label: string; readonly help: string }> = [
+  {
+    tag: SERIOUS_MISTAKE,
+    serious: true,
+    get label() { return tx('嚴重失誤'); },
+    get help() { return tx('有「已證有紅的隊出任務」或「藍方隊長派已證有紅的隊」'); },
+  },
+  {
+    tag: /* 不翻：資料裡的標籤名稱 */ '已證有紅的隊出任務',
+    serious: true,
+    get label() { return tx('已證有紅的隊出任務'); },
+    get help() { return tx('前面失敗任務的隊員組成，已經公開證明這隊裡的紅方足以讓任務失敗，這隊還是出任務了'); },
+  },
+  {
+    tag: /* 不翻：資料裡的標籤名稱 */ '藍方隊長派已證有紅的隊',
+    serious: true,
+    get label() { return tx('藍方隊長派已證有紅的隊'); },
+    get help() { return tx('藍方隊長（隊長照輪替推算）提出了從他自己的視角已證明有紅的隊'); },
+  },
+  {
+    tag: /* 不翻：資料裡的標籤名稱 */ '藍方贊成已證有紅的隊',
+    serious: false,
+    get label() { return tx('藍方贊成已證有紅的隊'); },
+    get help() { return tx('藍方對自己視角已證明有紅的隊投贊成（非強制、票數與結果對得上的提議）'); },
+  },
+  {
+    tag: /* 不翻：資料裡的標籤名稱 */ '藍方持湖宣告不符（待查）',
+    serious: false,
+    get label() { return tx('藍方持湖宣告不符（待查）'); },
+    get help() { return tx('梅林以外的藍方持湖，宣告的陣營與目標的真實陣營不同（可能是記錄打錯或刻意）'); },
+  },
+  {
+    tag: /* 不翻：資料裡的標籤名稱 */ '紅方賽點未出失敗（待查）',
+    serious: false,
+    get label() { return tx('紅方賽點未出失敗（待查）'); },
+    get help() { return tx('紅方已拿兩次任務、隊上紅方足以讓任務失敗，任務卻成功（可能是撞牌或記錄錯誤）'); },
+  },
 ];
 
 /** 一篇的失誤標籤（不重複，照 RECORD_MISTAKE_TAGS 的順序）。 */
@@ -307,7 +388,7 @@ export function mistakeTags(post: RecordPost): string[] {
 export function mistakeDetails(post: RecordPost, tag: string): string[] {
   return (post.mistakes ?? [])
     .filter((m) => m[0] === tag && m[1] > 0)
-    .map(([, round, seats]) => `第 ${round} 局${seats ? `：${[...seats].join('、')} 家` : ''}`);
+    .map(([, round, seats]) => (seats ? tx`第 ${round} 局：${joinItems([...seats])} 家` : tx`第 ${round} 局`));
 }
 
 /** 貼文的陣容強度 → 共用判斷用的形狀（沒評分 = null）。 */
@@ -368,6 +449,7 @@ export function recordsFilterActive(filter: RecordFilter): boolean {
 /** 篩選記在瀏覽器（同顯示角色／名稱的開關）：下次打開牌譜紀錄還是同樣的條件。 */
 export const RECORDS_FILTER_KEY = 'avalon.records.filter';
 
+/** 不翻：篩選存在瀏覽器的值。 */
 const RESULT_FILTERS: readonly RecordResultFilter[] = ['all', '三紅', '三藍死', '三藍活', 'unreadable'];
 const KIND_FILTERS: readonly RecordKindFilter[] = ['real', 'sim', 'all'];
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -530,12 +612,12 @@ export function cutViewer(config: string, seat: string | undefined): CutViewer |
   if (!seat || !RECORDS_SEATS.includes(seat as (typeof RECORDS_SEATS)[number])) return null;
   const role = roleOfSeat(config, seat);
   const at = (i: number): string => config[i] ?? '';
-  const list = (seats: string[]): string => seats.filter((s) => s && s !== seat).sort((a, b) => RECORDS_SEATS.indexOf(a as (typeof RECORDS_SEATS)[number]) - RECORDS_SEATS.indexOf(b as (typeof RECORDS_SEATS)[number])).join('、');
+  const list = (seats: string[]): string => joinItems(seats.filter((s) => s && s !== seat).sort((a, b) => RECORDS_SEATS.indexOf(a as (typeof RECORDS_SEATS)[number]) - RECORDS_SEATS.indexOf(b as (typeof RECORDS_SEATS)[number])));
   let knows: string | null = null;
   // 配置六碼：刺客、莫甘娜、莫德雷德、奧伯倫、派西維爾、梅林。
-  if (role.name === '梅林') knows = `看到的紅方：${list([at(0), at(1), at(3)])}（莫德雷德看不到）`;
-  else if (role.name === '派西維爾') knows = `兩根拇指（梅林和莫甘娜）：${list([at(5), at(1)])}`;
-  else if (role.name === '刺客' || role.name === '莫甘娜' || role.name === '莫德雷德') knows = `紅方隊友：${list([at(0), at(1), at(2)])}（奧伯倫看不到）`;
+  if (role.name === '梅林') knows = tx`看到的紅方：${list([at(0), at(1), at(3)])}（莫德雷德看不到）`;
+  else if (role.name === '派西維爾') knows = tx`兩根拇指（梅林和莫甘娜）：${list([at(5), at(1)])}`;
+  else if (role.name === '刺客' || role.name === '莫甘娜' || role.name === '莫德雷德') knows = tx`紅方隊友：${list([at(0), at(1), at(2)])}（奧伯倫看不到）`;
   return { seat, role, knows };
 }
 
@@ -568,14 +650,14 @@ export function cutRecordGame(game: RecordGame, cut: RecordCut): RecordGame {
 
 /** cut 停在哪裡的說明：「第 3 局第 5 次派票」或「刺殺」。 */
 export function cutLabel(game: RecordGame, cut: RecordCut): string {
-  if (cut.upto === 'A') return '刺殺';
+  if (cut.upto === 'A') return tx('刺殺');
   let left = cut.upto;
   for (let r = 0; r < game.rounds.length; r++) {
     const n = game.rounds[r].proposals.length;
-    if (left < n) return `第 ${r + 1} 局第 ${left + 1} 次派票`;
+    if (left < n) return tx`第 ${r + 1} 局第 ${left + 1} 次派票`;
     left -= n;
   }
-  return '整局最後';
+  return tx('整局最後');
 }
 
 /** 改名前的舊連結（#paipu、#paipu=<id>，2026-10-31 以前分享的）：App 換成新的 #records…。 */
@@ -610,30 +692,35 @@ export function readRecordsPrefs(getItem: (key: string) => string | null): Recor
 }
 
 /** 一個座位在畫面上的寫法：「3 家」（第十個座位是「0 家」），開了名稱加暱稱、開了角色加（角色）。 */
-export function seatLabel(game: RecordGame, seat: string, prefs: RecordDisplayPrefs): string {
+export function seatLabel(game: RecordGame, seat: string, prefs: RecordDisplayPrefs, tx: Tx = uiTx): string {
   const i = RECORDS_SEATS.indexOf(seat as (typeof RECORDS_SEATS)[number]);
   const name = prefs.names ? game.names[i] ?? '' : '';
-  const role = prefs.roles ? `（${seatRole(game, seat).name}）` : '';
-  return `${seat} 家${name ? ` ${name}` : ''}${role}`;
+  const roleName = seatRole(game, seat).name;
+  const role = prefs.roles ? (tx === zhTx ? roleName : ROLE_TEXT[roleName].name) : '';
+  if (name) return role ? tx`${seat} 家 ${name}（${role}）` : tx`${seat} 家 ${name}`;
+  return role ? tx`${seat} 家（${role}）` : tx`${seat} 家`;
 }
 
 /** 結果的說明句；關掉角色時不寫刺殺對象的角色、也不寫刺中梅林與否（結果標籤本身就說了）。 */
-export function resultSentence(game: RecordGame, prefs: RecordDisplayPrefs): string {
+export function resultSentence(game: RecordGame, prefs: RecordDisplayPrefs, tx: Tx = uiTx): string {
   if (game.outcome === '') {
     const done = game.rounds.filter((r) => r.mission).length;
-    return `模擬：${done ? `打完 ${done} 局任務` : '還沒出任務'}，還沒分出勝負`;
+    return done ? tx`模擬：打完 ${done} 局任務，還沒分出勝負` : tx('模擬：還沒出任務，還沒分出勝負');
   }
-  if (game.outcome === '三紅') return '紅方拿下三次任務';
+  if (game.outcome === '三紅') return tx('紅方拿下三次任務');
   if (!game.assassination) {
-    if (!prefs.roles) return '藍方拿下三次任務';
-    return game.outcome === '三藍死' ? '藍方拿下三次任務；梅林被刺中' : '藍方拿下三次任務；刺客沒刺中梅林';
+    if (!prefs.roles) return tx('藍方拿下三次任務');
+    return game.outcome === '三藍死' ? tx('藍方拿下三次任務；梅林被刺中') : tx('藍方拿下三次任務；刺客沒刺中梅林');
   }
   const assassin = game.config[0];
   const target = game.assassination;
   // 刺客是誰也是角色資訊：關掉角色時只寫刺殺了幾家
-  if (!prefs.roles) return `藍方拿下三次任務；刺殺 ${seatLabel(game, target, prefs)}`;
-  const base = `藍方拿下三次任務；刺客 ${seatLabel(game, assassin, { ...prefs, roles: false })} 刺殺 ${seatLabel(game, target, prefs)}`;
-  return `${base}${target === game.config[5] ? '，刺中梅林' : '，沒刺中'}`;
+  if (!prefs.roles) return tx`藍方拿下三次任務；刺殺 ${seatLabel(game, target, prefs, tx)}`;
+  const from = seatLabel(game, assassin, { ...prefs, roles: false }, tx);
+  const to = seatLabel(game, target, prefs, tx);
+  return target === game.config[5]
+    ? tx`藍方拿下三次任務；刺客 ${from} 刺殺 ${to}，刺中梅林`
+    : tx`藍方拿下三次任務；刺客 ${from} 刺殺 ${to}，沒刺中`;
 }
 
 /**
@@ -664,6 +751,7 @@ export function deriveLeaders(game: RecordGame): string[][] | null {
  * 「1345 26780+」。強制局（第 5 次、沒有標記）只有隊伍。從實際的票重組，所以不管原文怎麼寫標記，順序都一致。
  */
 export function proposalLine(proposal: RecordProposal, attemptIndex: number): string {
+  // 不翻：牌譜格式的字
   if (proposal.votesUnknown) return `${[proposal.team, ...proposal.votes].join(' ')}（票沒記全）`;
   const votes = proposalVotes(proposal, attemptIndex);
   if (!votes) return proposal.team;

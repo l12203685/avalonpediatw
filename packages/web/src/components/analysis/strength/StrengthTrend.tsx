@@ -4,6 +4,8 @@ import {
   Area, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts';
 import { RIVER_HALF, riverSeries, type RiverPoint, type StrengthReport } from '@avalon/shared/stats';
+import { txNode } from '../../../hooks/txNode';
+import { tx } from '../../../i18n/tx';
 import { OUTCOME_COLORS, InfoTip, Takeaway } from '../ui';
 import { useMediaQuery } from '../overview/useMediaQuery';
 import { strengthTrendGlance } from '../core/glance';
@@ -49,13 +51,13 @@ function RiverTip({ active, payload, mode }: { active?: boolean; payload?: Array
   const f = (v: number): string => (mode === 'elo' ? v.toFixed(0) : v.toFixed(0));
   return (
     <div className="rounded-md border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-200 shadow-lg">
-      <div className="font-mono text-zinc-400">{d.date} 前後 · {d.n} 局</div>
-      <div>{mode === 'elo' ? '桌上 Elo' : '桌上 PR'}：最高 {f(d.max)}、Q3 {f(d.q3)}、<b>中位 {f(d.median)}</b>、平均 {mode === 'elo' ? d.mean.toFixed(1) : d.mean.toFixed(1)}、Q1 {f(d.q1)}、最低 {f(d.min)}</div>
-      <div>S（中位數）{d.s.toFixed(1)}</div>
+      <div className="font-mono text-zinc-400">{tx`${d.date} 前後 · ${d.n} 局`}</div>
+      <div>{txNode`${mode === 'elo' ? tx('桌上 Elo') : tx('桌上 PR')}：最高 ${f(d.max)}、Q3 ${f(d.q3)}、${<b>{tx`中位 ${f(d.median)}`}</b>}、平均 ${mode === 'elo' ? d.mean.toFixed(1) : d.mean.toFixed(1)}、Q1 ${f(d.q1)}、最低 ${f(d.min)}`}</div>
+      <div>{tx`S（中位數）${d.s.toFixed(1)}`}</div>
       <div className="text-zinc-400">
-        <span style={{ color: OUTCOME_COLORS.三紅 }}>三個任務失敗 {d.threeRed.toFixed(0)}%</span>{' · '}
-        <span style={{ color: OUTCOME_COLORS.三藍死 }}>梅林被刺中 {d.blueDead.toFixed(0)}%</span>{' · '}
-        <span style={{ color: OUTCOME_COLORS.三藍活 }}>藍方贏 {d.blueAlive.toFixed(0)}%</span>
+        <span style={{ color: OUTCOME_COLORS.三紅 }}>{tx`三個任務失敗 ${d.threeRed.toFixed(0)}%`}</span>{' · '}
+        <span style={{ color: OUTCOME_COLORS.三藍死 }}>{tx`梅林被刺中 ${d.blueDead.toFixed(0)}%`}</span>{' · '}
+        <span style={{ color: OUTCOME_COLORS.三藍活 }}>{tx`藍方贏 ${d.blueAlive.toFixed(0)}%`}</span>
       </div>
     </div>
   );
@@ -81,7 +83,7 @@ export default function StrengthTrend({ report }: { report: StrengthReport }): J
   const lead = sentenceText(t, strengthTrendGlance(
     first ? { date: fmtDate(first.t), median: first.median } : null,
     last ? { date: fmtDate(last.t), median: last.median } : null,
-    mode === 'elo' ? '賽前 Elo' : '實力排名（PR）',
+    mode === 'elo' ? tx('賽前 Elo') : tx('實力排名（PR）'),
     mode === 'elo' ? TREND_EVEN_ELO : TREND_EVEN_PR,
   ));
   return (
@@ -89,7 +91,7 @@ export default function StrengthTrend({ report }: { report: StrengthReport }): J
       {lead && (
         <Takeaway className="mb-2">
           <p className="text-sm font-semibold text-white sm:text-[15px]" data-testid="strength-trend-lead">{lead}</p>
-          <p className="text-zinc-400">白線＝那段時間典型一桌的中位數；色帶＝同一桌從最弱到最強的人。</p>
+          <p className="text-zinc-400">{tx('白線＝那段時間典型一桌的中位數；色帶＝同一桌從最弱到最強的人。')}</p>
         </Takeaway>
       )}
       <div className="flex flex-wrap items-center gap-1.5">
@@ -105,17 +107,17 @@ export default function StrengthTrend({ report }: { report: StrengthReport }): J
               mode === m ? 'border-blue-500 bg-blue-600 text-white' : 'border-zinc-700 text-zinc-300 hover:border-zinc-500'
             }`}
           >
-            {m === 'elo' ? '賽前 Elo' : 'PR（S）'}
+            {m === 'elo' ? tx('賽前 Elo') : 'PR（S）'}
           </button>
         ))}
-        <InfoTip title="陣容強度的走勢圖" help="help-strength-river">
-          每一點把前後各 30 局合起來看，畫出那段時間典型的一桌：色帶是最弱到最強的人，白線是中位數。
+        <InfoTip title={tx('陣容強度的走勢圖')} help="help-strength-river">
+          {tx('每一點把前後各 30 局合起來看，畫出那段時間典型的一桌：色帶是最弱到最強的人，白線是中位數。')}
         </InfoTip>
         <span className="ml-auto flex flex-wrap gap-2 text-[11px] text-zinc-400">
-          <span className="inline-flex items-center gap-1"><span className="inline-block h-2.5 w-3 rounded-sm bg-blue-400/20" />最低～最高</span>
-          <span className="inline-flex items-center gap-1"><span className="inline-block h-2.5 w-3 rounded-sm bg-blue-400/50" />中間一半</span>
-          <span className="inline-flex items-center gap-1"><span className="inline-block h-0.5 w-3 bg-zinc-100" />中位</span>
-          <span className="inline-flex items-center gap-1"><span className="inline-block h-0.5 w-3 border-t border-dashed border-amber-300" />平均</span>
+          <span className="inline-flex items-center gap-1"><span className="inline-block h-2.5 w-3 rounded-sm bg-blue-400/20" />{tx('最低～最高')}</span>
+          <span className="inline-flex items-center gap-1"><span className="inline-block h-2.5 w-3 rounded-sm bg-blue-400/50" />{tx('中間一半')}</span>
+          <span className="inline-flex items-center gap-1"><span className="inline-block h-0.5 w-3 bg-zinc-100" />{tx('中位')}</span>
+          <span className="inline-flex items-center gap-1"><span className="inline-block h-0.5 w-3 border-t border-dashed border-amber-300" />{tx('平均')}</span>
         </span>
       </div>
       <div className="h-[240px] w-full sm:h-[340px]">
@@ -132,7 +134,7 @@ export default function StrengthTrend({ report }: { report: StrengthReport }): J
           </ComposedChart>
         </ResponsiveContainer>
       </div>
-      <div className="h-[56px] w-full" aria-label="同一段時間三種結果的比例">
+      <div className="h-[56px] w-full" aria-label={tx('同一段時間三種結果的比例')}>
         <ResponsiveContainer width="100%" height="100%">
           <ComposedChart data={data} margin={{ ...margin, top: 0 }} syncId="strength-river">
             <XAxis dataKey="t" type="number" domain={xDomain} hide />
@@ -145,8 +147,8 @@ export default function StrengthTrend({ report }: { report: StrengthReport }): J
         </ResponsiveContainer>
       </div>
       <p className="flex flex-wrap gap-x-3 text-[11px] text-zinc-500">
-        <span>細條：<span style={{ color: OUTCOME_COLORS.三紅 }}>三個任務失敗</span>／<span style={{ color: OUTCOME_COLORS.三藍死 }}>梅林被刺中</span>／<span style={{ color: OUTCOME_COLORS.三藍活 }}>藍方贏</span> 的比例（前後各 30 局）</span>
-        <span>{report.points.length} 局有陣容強度（篩選後共 {report.games} 局）</span>
+        <span>{txNode`細條：${<span style={{ color: OUTCOME_COLORS.三紅 }}>{tx('三個任務失敗')}</span>}／${<span style={{ color: OUTCOME_COLORS.三藍死 }}>{tx('梅林被刺中')}</span>}／${<span style={{ color: OUTCOME_COLORS.三藍活 }}>{tx('藍方贏')}</span>} 的比例（前後各 30 局）`}</span>
+        <span>{tx`${report.points.length} 局有陣容強度（篩選後共 ${report.games} 局）`}</span>
       </p>
     </div>
   );

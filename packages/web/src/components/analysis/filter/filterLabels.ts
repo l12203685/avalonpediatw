@@ -2,7 +2,8 @@ import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { METRICS, type Clause, type MetricId } from '@avalon/shared/stats';
 import { useRoleLabel } from '../roleLabels';
-import { displaySeatKey } from '../../../utils/seatDisplay';
+import { useTx } from '../../../hooks/useTx';
+import { displaySeatKey, listSep } from '../../../utils/seatDisplay';
 import { OUTCOME_LABEL_KEYS, type OutcomeKey } from '../ui';
 
 /**
@@ -19,9 +20,10 @@ export function useClauseLabel(): (clause: Clause) => string {
   const en = (i18n.language ?? '').startsWith('en');
   const role = useRoleLabel();
   const metric = useMetricLabel();
+  const tx = useTx();
   return useCallback((clause: Clause): string => {
     const k = 'analytics.filter.clause';
-    const join = (xs: ReadonlyArray<string | number>): string => xs.join('、');
+    const join = (xs: ReadonlyArray<string | number>): string => xs.join(listSep());
     const side = (s: string): string => t(`analytics.filter.sideValues.${s}`);
     const range = (min?: number, max?: number): { min: string; max: string } => ({
       min: min === undefined ? '…' : String(min), max: max === undefined ? '…' : String(max),
@@ -66,8 +68,8 @@ export function useClauseLabel(): (clause: Clause) => string {
         case 'firstTeam': {
           const parts: string[] = [];
           if (clause.redCount) parts.push(`${join(clause.redCount)}${t('analytics.filter.sideValues.red')}`);
-          if (clause.hasMerlin !== undefined) parts.push(`${clause.hasMerlin ? '+' : '−'}${role('梅林')}`);
-          if (clause.hasPercival !== undefined) parts.push(`${clause.hasPercival ? '+' : '−'}${role('派西維爾')}`);
+          if (clause.hasMerlin !== undefined) parts.push(`${clause.hasMerlin ? '+' : '−'}${role(/* 不翻：角色鍵 */ '梅林')}`);
+          if (clause.hasPercival !== undefined) parts.push(`${clause.hasPercival ? '+' : '−'}${role(/* 不翻：角色鍵 */ '派西維爾')}`);
           return t(`${k}.firstTeam`, { detail: parts.length ? ` ${parts.join(' ')}` : '' });
         }
         case 'lakeCount':
@@ -95,13 +97,13 @@ export function useClauseLabel(): (clause: Clause) => string {
           const parts: string[] = [];
           if (clause.sMin !== undefined) parts.push(`S ≥ ${clause.sMin}`);
           if (clause.strongPr !== undefined && clause.strongCount !== undefined) parts.push(`PR ${clause.strongPr}+ ≥ ${clause.strongCount}`);
-          if (clause.merlinPrMin !== undefined) parts.push(`${en ? 'Merlin' : '梅林'} PR ≥ ${clause.merlinPrMin}`);
-          if (clause.percivalPrMin !== undefined) parts.push(`${en ? 'Percival' : '派西'} PR ≥ ${clause.percivalPrMin}`);
-          if (clause.redMinPrMin !== undefined) parts.push(`${en ? 'weakest red' : '紅方最低'} PR ≥ ${clause.redMinPrMin}`);
-          if (clause.loyalMinPrMin !== undefined) parts.push(`${en ? 'weakest loyal' : '忠臣最低'} PR ≥ ${clause.loyalMinPrMin}`);
-          if (clause.gapMin !== undefined) parts.push(`${en ? 'red − blue mean PR' : '紅−藍平均 PR'} ≥ ${clause.gapMin}`);
-          const glue = clause.combine === 'or' ? (en ? ' or ' : ' 或 ') : (en ? ' and ' : ' 且 ');
-          return t(`${k}.lineup`, { detail: parts.join(glue) + (clause.includeUnscored ? (en ? ' (+ unscored)' : '（含未評分）') : '') });
+          if (clause.merlinPrMin !== undefined) parts.push(`${tx('梅林')} PR ≥ ${clause.merlinPrMin}`);
+          if (clause.percivalPrMin !== undefined) parts.push(`${tx('派西')} PR ≥ ${clause.percivalPrMin}`);
+          if (clause.redMinPrMin !== undefined) parts.push(tx`紅方最低 PR ≥ ${clause.redMinPrMin}`);
+          if (clause.loyalMinPrMin !== undefined) parts.push(tx`忠臣最低 PR ≥ ${clause.loyalMinPrMin}`);
+          if (clause.gapMin !== undefined) parts.push(tx`紅−藍平均 PR ≥ ${clause.gapMin}`);
+          const glue = ` ${clause.combine === 'or' ? tx('或') : tx('且')} `;
+          return t(`${k}.lineup`, { detail: parts.join(glue) + (clause.includeUnscored ? tx('（含未評分）') : '') });
         }
         case 'withPlayer': {
           const parts: string[] = [];
@@ -109,7 +111,7 @@ export function useClauseLabel(): (clause: Clause) => string {
           if (clause.side) parts.push(side(clause.side));
           if (clause.seat) parts.push(`#${join(clause.seat)}`);
           if (clause.result) parts.push(t(`analytics.filter.fields.${clause.result}`));
-          return t(`${k}.withPlayer`, { player: clause.player, detail: parts.length ? `（${parts.join('，')}）` : '' });
+          return t(`${k}.withPlayer`, { player: clause.player, detail: parts.length ? (en ? ` (${parts.join(', ')})` : `（${parts.join('，')}）`) : '' });
         }
         case 'withAnyPlayer':
           return t(`${k}.withAnyPlayer`, { values: join(clause.players) });
@@ -124,7 +126,7 @@ export function useClauseLabel(): (clause: Clause) => string {
           const threshold = typeof who.pr === 'number' ? t(`${k}.prThreshold`, { value: who.pr }) : String(who.value);
           return t(`${k}.excludeMetric`, {
             metric: metric(who.metric),
-            role: who.role ? `（${role(who.role)}）` : '',
+            role: who.role ? (en ? ` (${role(who.role)})` : `（${role(who.role)}）`) : '',
             op: t(`analytics.filter.ops.${who.op}`),
             threshold,
             scope,
@@ -135,5 +137,5 @@ export function useClauseLabel(): (clause: Clause) => string {
       }
     })();
     return 'not' in clause && clause.not ? t(`${k}.not`, { text }) : text;
-  }, [t, role, metric, en]);
+  }, [t, role, metric, en, tx]);
 }

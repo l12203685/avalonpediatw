@@ -10,7 +10,10 @@ import {
   buildIdIndex, dateRange, gameLabel, idGameRow, mergedInto, nameKey, sameGameConflicts, searchIds,
   type ClaimData, type IdSummary, type SearchHit,
 } from '../components/idClaim/claimIndex';
-import { displaySeatNumber } from '../utils/seatDisplay';
+import { displaySeatNumber, listSep } from '../utils/seatDisplay';
+import { displayRoleName } from '../utils/roleSlang';
+import { tx, txLocale } from '../i18n/tx';
+import { txNode } from '../hooks/txNode';
 import { GitHubMark, GuestGitHubLogin, useGitHubStatus } from '../components/GitHubLogin';
 import { getStoredToken } from '../services/socket';
 import HelpLink from '../components/HelpLink';
@@ -66,8 +69,8 @@ export default function IdClaimPage(): JSX.Element {
   );
 
   const othersProblem = others.length === 0
-    ? '至少選一個其他 ID'
-    : main && others.some((o) => nameKey(o) === nameKey(main)) ? '其他 ID 不能跟主 ID 相同' : '';
+    ? tx('至少選一個其他 ID')
+    : main && others.some((o) => nameKey(o) === nameKey(main)) ? tx('其他 ID 不能跟主 ID 相同') : '';
   const canSubmit = main !== null && !othersProblem && !sending;
 
   const gamesOf = (name: string): number | undefined => ready?.index.get(name)?.games;
@@ -95,12 +98,12 @@ export default function IdClaimPage(): JSX.Element {
             account = {
               ok: true,
               text: claim.status === 'approved'
-                ? `主 ID 已經綁到你的帳號（GitHub @${gh.login}）。`
-                : `主 ID 已送出綁定到你的帳號（GitHub @${gh.login}），等站長確認。`,
+                ? tx`主 ID 已經綁到你的帳號（GitHub @${gh.login}）。`
+                : tx`主 ID 已送出綁定到你的帳號（GitHub @${gh.login}），等站長確認。`,
             };
           } catch (err) {
             account = err instanceof KnightApiError && err.code === 'already_owned'
-              ? { ok: true, text: `主 ID 原本就綁在你的帳號（GitHub @${gh.login}）。` }
+              ? { ok: true, text: tx`主 ID 原本就綁在你的帳號（GitHub @${gh.login}）。` }
               : {
                 ok: false,
                 text: knightClaimFailureText(err instanceof KnightApiError
@@ -118,9 +121,9 @@ export default function IdClaimPage(): JSX.Element {
     } catch (err) {
       const status = err instanceof IdClaimError ? err.status : 0;
       setError(
-        status === 429 ? '送出太頻繁了，請過幾分鐘再試。'
-          : status === 400 ? '內容格式不對（名字太長或重複？），請檢查後再送。'
-            : '送出失敗，請稍後再試，或在 LINE／DC 打「/認領 主ID 其他ID」。',
+        status === 429 ? tx('送出太頻繁了，請過幾分鐘再試。')
+          : status === 400 ? tx('內容格式不對（名字太長或重複？），請檢查後再送。')
+            : tx('送出失敗，請稍後再試，或在 LINE／DC 打「/認領 主ID 其他ID」。'),
       );
     } finally {
       setSending(false);
@@ -132,17 +135,17 @@ export default function IdClaimPage(): JSX.Element {
       {/* 站長 2026-12-02：ID 認領併進牌譜紀錄（分頁 全部牌譜｜有問題的局｜ID 認領） */}
       <RecordsTabs active="claim" />
       <h1 className="flex items-center gap-2 text-xl font-bold text-white">
-        <UserCheck size={22} className="text-emerald-400" /> ID 認領
+        <UserCheck size={22} className="text-emerald-400" /> {tx('ID 認領')}
       </h1>
       <p className="mt-1 text-sm leading-relaxed text-zinc-300">
-        用過好幾個 ID？站長核准後，其他 ID 的戰績會併到你的主 ID。 <HelpLink anchor="help-id-claim" /> <HelpLink anchor="help-claims" text="三種認領差在哪？" />
+        {tx('用過好幾個 ID？站長核准後，其他 ID 的戰績會併到你的主 ID。')} <HelpLink anchor="help-id-claim" /> <HelpLink anchor="help-claims" text={tx('三種認領差在哪？')} />
       </p>
 
       <div className="mt-3 space-y-1 rounded-lg border border-sky-800/70 bg-sky-950/60 p-3 text-xs leading-relaxed text-sky-100" data-testid="id-claim-notice">
-        <p className="flex items-start gap-1.5"><Info size={14} className="mt-0.5 flex-shrink-0" /><span><b>不用登入。</b>送出後會<b>公開</b>貼到 LINE／DC 群組；核准後在下次每日更新生效。</span></p>
+        <p className="flex items-start gap-1.5"><Info size={14} className="mt-0.5 flex-shrink-0" /><span>{txNode`${<b>{tx('不用登入。')}</b>}送出後會${<b>{tx('公開')}</b>}貼到 LINE／DC 群組；核准後在下次每日更新生效。`}</span></p>
         <p className="pl-5">
           <a href={SYNC_CHANNEL_URL} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-0.5 text-sky-300 underline-offset-2 hover:underline">
-            到 DC 同步閒聊看認領進度 <ExternalLink size={11} />
+            {tx('到 DC 同步閒聊看認領進度')} <ExternalLink size={11} />
           </a>
         </p>
       </div>
@@ -151,16 +154,16 @@ export default function IdClaimPage(): JSX.Element {
         <div className="mt-3 flex items-start gap-2 rounded-lg border border-emerald-700 bg-emerald-950/70 p-3 text-sm text-emerald-100" data-testid="id-claim-sent">
           <CheckCircle2 size={18} className="mt-0.5 flex-shrink-0 text-emerald-400" />
           <div className="min-w-0">
-            <p className="font-semibold">已送出：{sent.main} ← {sent.others.join('、')}</p>
-            <p className="mt-0.5 text-xs text-emerald-200/90">等站長核准，下次每日更新生效。還有別的 ID 可以再送一筆。</p>
+            <p className="font-semibold">{tx`已送出：${sent.main} ← ${sent.others.join(listSep())}`}</p>
+            <p className="mt-0.5 text-xs text-emerald-200/90">{tx('等站長核准，下次每日更新生效。還有別的 ID 可以再送一筆。')}</p>
             {sent.account?.ok && (
               <p className="mt-0.5 text-xs text-emerald-200/90" data-testid="id-claim-account-result">
                 {sent.account.text}{' '}
-                <a href="#my-knight" className="text-sky-300 underline-offset-2 hover:underline">到「我的騎士」</a>
+                <a href="#my-knight" className="text-sky-300 underline-offset-2 hover:underline">{tx('到「我的騎士」')}</a>
               </p>
             )}
           </div>
-          <button type="button" onClick={() => setSent(null)} aria-label="關閉" className="ml-auto text-emerald-300 hover:text-white"><X size={16} /></button>
+          <button type="button" onClick={() => setSent(null)} aria-label={tx('關閉')} className="ml-auto text-emerald-300 hover:text-white"><X size={16} /></button>
         </div>
       )}
       {sent?.account && !sent.account.ok && (
@@ -168,33 +171,33 @@ export default function IdClaimPage(): JSX.Element {
           <AlertTriangle size={18} className="mt-0.5 flex-shrink-0 text-rose-400" />
           <p className="min-w-0 text-xs leading-relaxed">
             {sent.account.text}{' '}
-            <a href="#my-knight" className="font-semibold text-sky-300 underline-offset-2 hover:underline">到「我的騎士」</a>
+            <a href="#my-knight" className="font-semibold text-sky-300 underline-offset-2 hover:underline">{tx('到「我的騎士」')}</a>
           </p>
         </div>
       )}
 
       {load.state === 'loading' && (
-        <LoadingHint label="載入對局資料…" className="mt-3 flex items-center gap-2 text-xs text-zinc-400" iconSize={13} />
+        <LoadingHint label={tx('載入對局資料…')} className="mt-3 flex items-center gap-2 text-xs text-zinc-400" iconSize={13} />
       )}
       {load.state === 'failed' && (
         <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-amber-700/70 bg-amber-950/60 p-3 text-xs leading-relaxed text-amber-100" data-testid="id-claim-data-failed">
           <p className="flex min-w-0 items-start gap-1.5">
             <AlertTriangle size={14} className="mt-0.5 flex-shrink-0" />
-            <span>對局資料暫時讀不到，仍可直接輸入 ID 送出（名字要跟紀錄一樣）。</span>
+            <span>{tx('對局資料暫時讀不到，仍可直接輸入 ID 送出（名字要跟紀錄一樣）。')}</span>
           </p>
           <RetryButton onRetry={() => { setLoad({ state: 'loading' }); setReload((n) => n + 1); }} />
         </div>
       )}
 
-      <Section title="主 ID（正式名字）" hint="合併後戰績顯示的名字">
+      <Section title={tx('主 ID（正式名字）')} hint={tx('合併後戰績顯示的名字')}>
         {main ? (
           <IdCard name={main} load={load} onRemove={() => setMain(null)} role="main" />
         ) : (
-          <IdSearch load={load} exclude={chosen} placeholder="搜尋你的主 ID" onPick={setMain} testId="id-claim-main-search" />
+          <IdSearch load={load} exclude={chosen} placeholder={tx('搜尋你的主 ID')} onPick={setMain} testId="id-claim-main-search" />
         )}
       </Section>
 
-      <Section title="其他 ID（同一個人）" hint={`最多 ${MAX_OTHERS} 個`}>
+      <Section title={tx('其他 ID（同一個人）')} hint={tx`最多 ${MAX_OTHERS} 個`}>
         <div className="space-y-2">
           {others.map((name) => (
             <IdCard key={name} name={name} load={load} onRemove={() => setOthers(others.filter((o) => o !== name))} role="other" />
@@ -203,7 +206,7 @@ export default function IdClaimPage(): JSX.Element {
             <IdSearch
               load={load}
               exclude={chosen}
-              placeholder={others.length === 0 ? '搜尋你用過的其他 ID' : '再加一個'}
+              placeholder={others.length === 0 ? tx('搜尋你用過的其他 ID') : tx('再加一個')}
               onPick={(name) => setOthers([...others, name])}
               testId="id-claim-other-search"
             />
@@ -213,37 +216,37 @@ export default function IdClaimPage(): JSX.Element {
           <div className="mt-2 rounded-lg border border-amber-600/80 bg-amber-950/70 p-3 text-xs leading-relaxed text-amber-100" data-testid="id-claim-conflict">
             <p className="flex items-start gap-1.5 font-semibold">
               <AlertTriangle size={14} className="mt-0.5 flex-shrink-0" />
-              這些 ID 曾經同一局都在桌上，照理不會是同一個人（還是可以送出，請在備註說明）：
+              {tx('這些 ID 曾經同一局都在桌上，照理不會是同一個人（還是可以送出，請在備註說明）：')}
             </p>
             <ul className="mt-1 space-y-0.5 pl-5">
               {conflicts.slice(0, 5).map((c) => (
-                <li key={c.game.seq}>{gameLabel(c.game)}：{c.seats.map((s) => `${s.name}（${displaySeatNumber(s.seat)} 家）`).join('、')}</li>
+                <li key={c.game.seq}>{gameLabel(c.game)}{txLocale() === 'en' ? ': ' : '：'}{c.seats.map((s) => tx`${s.name}（${displaySeatNumber(s.seat)} 家）`).join(listSep())}</li>
               ))}
-              {conflicts.length > 5 && <li>…還有 {conflicts.length - 5} 局</li>}
+              {conflicts.length > 5 && <li>{tx`…還有 ${conflicts.length - 5} 局`}</li>}
             </ul>
           </div>
         )}
       </Section>
 
-      <Section title="聯絡與備註" hint="選填">
+      <Section title={tx('聯絡與備註')} hint={tx('選填')}>
         <label className="block text-xs text-zinc-400">
-          暱稱／DC 名稱（方便聯絡）
+          {tx('暱稱／DC 名稱（方便聯絡）')}
           <input
             value={contact}
             onChange={(e) => setContact(e.target.value)}
             maxLength={32}
-            placeholder="例如 DC 上的名字"
+            placeholder={tx('例如 DC 上的名字')}
             className="mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-800 px-2.5 py-1.5 text-sm text-white placeholder-zinc-500 focus:border-sky-500 focus:outline-none"
           />
         </label>
         <label className="mt-2 block text-xs text-zinc-400">
-          備註
+          {tx('備註')}
           <textarea
             value={note}
             onChange={(e) => setNote(e.target.value)}
             maxLength={500}
             rows={3}
-            placeholder="例如：哪幾場用了玩笑名字、為什麼換 ID"
+            placeholder={tx('例如：哪幾場用了玩笑名字、為什麼換 ID')}
             className="mt-1 w-full resize-none rounded-lg border border-zinc-700 bg-zinc-800 p-2.5 text-sm text-white placeholder-zinc-500 focus:border-sky-500 focus:outline-none"
           />
         </label>
@@ -251,21 +254,21 @@ export default function IdClaimPage(): JSX.Element {
 
       {/* 訪客：先用 GitHub 登入，主 ID 就能同時綁到自己的帳號（站長 2026-12-02「網站哪邊有用 github 登入?」） */}
       <div className="mt-3">
-        <GuestGitHubLogin testId="id-claim-github-login" hint="登入 GitHub 可同時把主 ID 綁到帳號。" />
+        <GuestGitHubLogin testId="id-claim-github-login" hint={tx('登入 GitHub 可同時把主 ID 綁到帳號。')} />
       </div>
       {gh.linked && gh.login && (
         <label className="mt-3 flex items-start gap-2 rounded-lg border border-zinc-700 bg-zinc-900/70 p-3 text-xs leading-relaxed text-zinc-300" data-testid="id-claim-bind-account">
           <input type="checkbox" checked={bindToAccount} onChange={(e) => setBindToAccount(e.target.checked)} className="mt-0.5" />
           <span>
-            <span className="inline-flex items-center gap-1 font-semibold text-zinc-100"><GitHubMark size={12} />同時把主 ID 綁到我的帳號（GitHub @{gh.login}）</span>
-            <br />公開貼文只有 ID，不含你的 GitHub 或信箱。
+            <span className="inline-flex items-center gap-1 font-semibold text-zinc-100"><GitHubMark size={12} />{tx`同時把主 ID 綁到我的帳號（GitHub @${gh.login}）`}</span>
+            <br />{tx('公開貼文只有 ID，不含你的 GitHub 或信箱。')}
           </span>
         </label>
       )}
 
       <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-xs text-zinc-400" data-testid="id-claim-status">
-          {!main ? '先選主 ID' : othersProblem || `${main} ← ${others.join('、')}`}
+          {!main ? tx('先選主 ID') : othersProblem || `${main} ← ${others.join(listSep())}`}
         </p>
         <button
           type="button"
@@ -275,7 +278,7 @@ export default function IdClaimPage(): JSX.Element {
           className="flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-bold text-white transition hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-40"
         >
           {sending ? <Loader size={15} className="animate-spin" /> : <Send size={15} />}
-          送出認領
+          {tx('送出認領')}
         </button>
       </div>
       {error && <p className="mt-2 text-right text-xs text-red-300" role="alert">{error}</p>}
@@ -356,7 +359,7 @@ function IdSearch({ load, exclude, placeholder, onPick, testId }: {
             <li key={h.name}>
               {h.aliasOf ? (
                 <div className="px-3 py-1.5 text-sm text-zinc-500">
-                  {h.name} <span className="text-xs">— 已併入「{h.aliasOf}」</span>
+                  {h.name} <span className="text-xs">{tx`— 已併入「${h.aliasOf}」`}</span>
                 </div>
               ) : (
                 <button
@@ -365,7 +368,7 @@ function IdSearch({ load, exclude, placeholder, onPick, testId }: {
                   className="flex w-full items-baseline justify-between gap-2 px-3 py-1.5 text-left text-sm text-white hover:bg-zinc-800"
                 >
                   <span className="min-w-0 break-all">{h.name}</span>
-                  <span className="flex-shrink-0 text-xs text-zinc-400">{h.games} 場{h.last ? `・最近 ${h.last}` : ''}</span>
+                  <span className="flex-shrink-0 text-xs text-zinc-400">{h.last ? tx`${h.games} 場・最近 ${h.last}` : tx`${h.games} 場`}</span>
                 </button>
               )}
             </li>
@@ -373,12 +376,12 @@ function IdSearch({ load, exclude, placeholder, onPick, testId }: {
           {freeText && (
             <li>
               <button type="button" onClick={() => pick(typed)} className="flex w-full items-center gap-1.5 px-3 py-1.5 text-left text-sm text-white hover:bg-zinc-800">
-                <Plus size={14} /> 用「{typed}」
+                <Plus size={14} /> {tx`用「${typed}」`}
               </button>
             </li>
           )}
           {ready && hits.length === 0 && (
-            <li className="px-3 py-1.5 text-xs text-zinc-500">紀錄裡沒有這個 ID（要跟紀錄裡寫的一樣）</li>
+            <li className="px-3 py-1.5 text-xs text-zinc-500">{tx('紀錄裡沒有這個 ID（要跟紀錄裡寫的一樣）')}</li>
           )}
         </ul>
       )}
@@ -403,15 +406,15 @@ function IdCard({ name, load, onRemove, role }: { name: string; load: Load; onRe
         <div className="min-w-0 flex-1">
           <p className="break-all text-sm font-bold text-white">{name}</p>
           <p className="mt-0.5 text-xs text-zinc-400">
-            {summary ? `${summary.games} 場・${dateRange(summary)}` : ready ? '紀錄裡沒有這個 ID' : load.state === 'loading' ? '載入中…' : '場數不明'}
+            {summary ? tx`${summary.games} 場・${dateRange(summary)}` : ready ? tx('紀錄裡沒有這個 ID') : load.state === 'loading' ? tx('載入中…') : tx('場數不明')}
           </p>
           {merged.length > 0 && (
             <p className="mt-0.5 text-[11px] text-sky-300">
-              已合併：{merged.join('、')}{role === 'other' ? '（核准後也一起歸到主 ID）' : ''}
+              {role === 'other' ? tx`已合併：${merged.join(listSep())}（核准後也一起歸到主 ID）` : tx`已合併：${merged.join(listSep())}`}
             </p>
           )}
         </div>
-        <button type="button" onClick={onRemove} aria-label={`移除 ${name}`} className="flex-shrink-0 rounded p-0.5 text-zinc-500 hover:bg-zinc-700 hover:text-white">
+        <button type="button" onClick={onRemove} aria-label={tx`移除 ${name}`} className="flex-shrink-0 rounded p-0.5 text-zinc-500 hover:bg-zinc-700 hover:text-white">
           <X size={16} />
         </button>
       </div>
@@ -423,7 +426,7 @@ function IdCard({ name, load, onRemove, role }: { name: string; load: Load; onRe
           aria-expanded={expanded}
         >
           {expanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
-          {expanded ? '收起對局' : '看這個 ID 的對局'}
+          {expanded ? tx('收起對局') : tx('看這個 ID 的對局')}
         </button>
       )}
       {expanded && summary && (
@@ -432,17 +435,17 @@ function IdCard({ name, load, onRemove, role }: { name: string; load: Load; onRe
             <li key={r.game.seq} className="px-2 py-1.5 text-xs">
               <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                 <span className="font-mono text-zinc-300">{gameLabel(r.game)}</span>
-                <span className="text-zinc-400">{displaySeatNumber(r.seat)} 家</span>
-                <span className="text-white">{r.role || '角色不明'}</span>
-                {r.result && <span className={r.result === '勝' ? 'text-emerald-400' : 'text-red-400'}>{r.result}</span>}
+                <span className="text-zinc-400">{tx`${displaySeatNumber(r.seat)} 家`}</span>
+                <span className="text-white">{r.role ? displayRoleName(r.role) : tx('角色不明')}</span>
+                {r.result && <span className={r.result === '勝' ? 'text-emerald-400' : 'text-red-400'}>{r.result === '勝' ? tx('勝') : tx('敗')}</span>}
               </div>
-              <p className="mt-0.5 break-words text-[11px] text-zinc-500">同桌：{r.mates.join('、') || '—'}</p>
+              <p className="mt-0.5 break-words text-[11px] text-zinc-500">{tx`同桌：${r.mates.join(listSep()) || '—'}`}</p>
             </li>
           ))}
           {summary.games > shown && (
             <li>
               <button type="button" onClick={() => setShown(shown + GAMES_PAGE * 2)} className="w-full px-2 py-1.5 text-center text-xs text-sky-300 hover:text-sky-200">
-                再顯示（還有 {summary.games - shown} 局）
+                {tx`再顯示（還有 ${summary.games - shown} 局）`}
               </button>
             </li>
           )}

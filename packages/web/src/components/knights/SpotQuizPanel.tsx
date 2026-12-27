@@ -30,6 +30,8 @@ import {
 } from '../../services/spotQuiz';
 import { LoadingHint, LoadError } from '../LoadState';
 import { actionErrorText, loadErrorText } from '../../utils/loadError';
+import { tx, txLocale } from '../../i18n/tx';
+import { txNode } from '../../hooks/txNode';
 
 const cardCls = 'space-y-3 rounded-xl border border-zinc-800 bg-zinc-900/80 p-3 sm:p-4';
 const inputCls =
@@ -39,6 +41,9 @@ function fmtPct(v: number | null | undefined): string {
   if (typeof v !== 'number' || !Number.isFinite(v)) return '—';
   return `${(v * 100).toFixed(1)}%`;
 }
+
+/** 列舉時中間的符號。 */
+const listSep = (): string => (txLocale() === 'en' ? ', ' : '、');
 
 function roleLabel(role: string): string {
   return ROLE_LABELS[role] ?? role;
@@ -116,7 +121,7 @@ export default function SpotQuizPanel({ knightDisplayName }: SpotQuizPanelProps)
 
       const token = getStoredToken();
       if (!token) {
-        setError('請先登入正式帳號');
+        setError(tx('請先登入正式帳號'));
         setLoading(false);
         return;
       }
@@ -187,7 +192,7 @@ export default function SpotQuizPanel({ knightDisplayName }: SpotQuizPanelProps)
     if (!question || !canSubmit) return;
     const token = getStoredToken();
     if (!token) {
-      setSubmitError('請先重新登入');
+      setSubmitError(tx('請先重新登入'));
       return;
     }
 
@@ -223,7 +228,7 @@ export default function SpotQuizPanel({ knightDisplayName }: SpotQuizPanelProps)
       const updated = await fetchMySpotQuizStats(token, { limit: 10 });
       setRecent(updated.recent);
     } catch (err) {
-      setSubmitError(actionErrorText(err, '送出作答失敗'));
+      setSubmitError(actionErrorText(err, tx('送出作答失敗')));
     } finally {
       setSubmitting(false);
     }
@@ -235,7 +240,7 @@ export default function SpotQuizPanel({ knightDisplayName }: SpotQuizPanelProps)
       <section className={cardCls}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="flex items-center gap-1.5 text-sm font-bold text-amber-200">
-            <Brain size={16} />出題學思考：教 {knightDisplayName} 你的「為什麼」
+            <Brain size={16} />{tx`出題學思考：教 ${knightDisplayName} 你的「為什麼」`}
           </h2>
           <button
             type="button"
@@ -243,25 +248,25 @@ export default function SpotQuizPanel({ knightDisplayName }: SpotQuizPanelProps)
             disabled={loading}
             className="inline-flex items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-300 hover:bg-zinc-800 hover:text-white disabled:opacity-50"
           >
-            <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />換一題
+            <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />{tx('換一題')}
           </button>
         </div>
 
         <p className="text-xs leading-relaxed text-zinc-300">
-          系統會優先挑出你的騎士與百科 AI 意見分歧、或關鍵洗尾／湖中／刺殺的匿名局面（名字一律換成 1家～9家、0家）。你的「為什麼」原文只存私人紀錄；去個資後的決策與思考標籤會進入學習語料，讓騎士越來越像你的思考方式。
+          {tx('系統會優先挑出你的騎士與百科 AI 意見分歧、或關鍵洗尾／湖中／刺殺的匿名局面（名字一律換成 1家～9家、0家）。你的「為什麼」原文只存私人紀錄；去個資後的決策與思考標籤會進入學習語料，讓騎士越來越像你的思考方式。')}
         </p>
 
         {stats && (
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             <div className="rounded-lg border border-amber-500/40 bg-amber-950/20 p-2.5 text-center">
-              <div className="text-[11px] text-amber-200">已累積題數</div>
+              <div className="text-[11px] text-amber-200">{tx('已累積題數')}</div>
               <div className="mt-0.5 text-lg font-bold text-white" data-testid="spot-quiz-total">
                 {stats.totalAnswered}
               </div>
-              <div className="text-[11px] text-zinc-400">剩餘 {remainingCount} / {poolSize}</div>
+              <div className="text-[11px] text-zinc-400">{tx`剩餘 ${remainingCount} / ${poolSize}`}</div>
             </div>
             <div className="rounded-lg border border-zinc-800 bg-zinc-950/60 p-2.5 text-center">
-              <div className="text-[11px] text-zinc-300">與我的騎士一致</div>
+              <div className="text-[11px] text-zinc-300">{tx('與我的騎士一致')}</div>
               <div className="mt-0.5 text-lg font-bold text-white">{fmtPct(stats.knightAgreementRate)}</div>
               <div className="text-[11px] text-zinc-400">
                 {stats.knightAgreed} / {stats.knightCompared}
@@ -269,10 +274,10 @@ export default function SpotQuizPanel({ knightDisplayName }: SpotQuizPanelProps)
             </div>
             <div className="col-span-2 rounded-lg border border-zinc-800 bg-zinc-950/60 p-2.5">
               <div className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-zinc-300">
-                <Tag size={12} className="text-amber-300" />你最常看重的思考線索
+                <Tag size={12} className="text-amber-300" />{tx('你最常看重的思考線索')}
               </div>
               {stats.topTags.length === 0 ? (
-                <p className="text-xs text-zinc-500">作答並勾選標籤後，這裡會累積你的高頻思考線索。</p>
+                <p className="text-xs text-zinc-500">{tx('作答並勾選標籤後，這裡會累積你的高頻思考線索。')}</p>
               ) : (
                 <div className="flex flex-wrap gap-1.5" data-testid="spot-quiz-top-tags">
                   {stats.topTags.slice(0, 6).map((t) => (
@@ -291,7 +296,7 @@ export default function SpotQuizPanel({ knightDisplayName }: SpotQuizPanelProps)
 
         {/* 動作篩選 */}
         <div className="flex flex-wrap items-center gap-1.5 pt-1">
-          <span className="text-xs text-zinc-400">題型篩選：</span>
+          <span className="text-xs text-zinc-400">{tx('題型篩選：')}</span>
           {(['all', ...REPLAY_QUIZ_ACTIONS] as const).map((key) => {
             const active = actionFilter === key;
             return (
@@ -305,7 +310,7 @@ export default function SpotQuizPanel({ knightDisplayName }: SpotQuizPanelProps)
                     : 'border border-zinc-700 bg-zinc-950 text-zinc-300 hover:bg-zinc-800'
                 }`}
               >
-                {key === 'all' ? '主動學習推薦' : ACTION_LABELS[key]}
+                {key === 'all' ? tx('主動學習推薦') : ACTION_LABELS[key]}
               </button>
             );
           })}
@@ -317,13 +322,13 @@ export default function SpotQuizPanel({ knightDisplayName }: SpotQuizPanelProps)
       )}
 
       {loading && (
-        <LoadingHint label={`正在為 ${knightDisplayName} 挑選高價值匿名局面…`} className={`${cardCls} flex items-center gap-2 text-sm text-zinc-300`} iconSize={16} iconClassName="text-amber-300" />
+        <LoadingHint label={tx`正在為 ${knightDisplayName} 挑選高價值匿名局面…`} className={`${cardCls} flex items-center gap-2 text-sm text-zinc-300`} iconSize={16} iconClassName="text-amber-300" />
       )}
 
       {!loading && !question && !error && (
         <section className={cardCls}>
-          <p className="text-sm font-semibold text-amber-200">目前篩選條件下的題目已全部作答完畢！</p>
-          <p className="text-xs text-zinc-400">可以切換上方的題型篩選，繼續訓練其他決策環節。</p>
+          <p className="text-sm font-semibold text-amber-200">{tx('目前篩選條件下的題目已全部作答完畢！')}</p>
+          <p className="text-xs text-zinc-400">{tx('可以切換上方的題型篩選，繼續訓練其他決策環節。')}</p>
         </section>
       )}
 
@@ -346,14 +351,13 @@ export default function SpotQuizPanel({ knightDisplayName }: SpotQuizPanelProps)
           {/* 作答＋標籤＋理由 */}
           <section className={cardCls} data-testid="spot-quiz-answer-box">
             <h3 className="text-sm font-bold text-amber-200">
-              你的決定：
-              {question.action === 'team' && `請選出這次要派出的 ${question.requiredTeamSize} 位隊員`}
+              {question.action === 'team' && tx`你的決定：請選出這次要派出的 ${question.requiredTeamSize} 位隊員`}
               {question.action === 'vote' &&
-                `${question.currentLeaderLabel} 派 ${(question.proposedTeamSeats ?? []).map(seatLabel).join('、')}，你要投贊成還是反對？`}
-              {question.action === 'lakeTarget' && '你是持湖人，你要驗哪一個座位？'}
+                tx`你的決定：${seatLabel(question.currentLeaderSeat)} 派 ${(question.proposedTeamSeats ?? []).map(seatLabel).join(listSep())}，你要投贊成還是反對？`}
+              {question.action === 'lakeTarget' && tx('你的決定：你是持湖人，你要驗哪一個座位？')}
               {question.action === 'lakeClaim' &&
-                `你驗了 ${question.inspectedTargetLabel}（實際：${question.inspectedResult === 'good' ? '藍方好人' : '紅方壞人'}），你要公開宣告什麼？`}
-              {question.action === 'assassinate' && '藍方三藍達成，你要刺殺哪一個座位？'}
+                tx`你的決定：你驗了 ${question.inspectedTargetSeat ? seatLabel(question.inspectedTargetSeat) : question.inspectedTargetLabel}（實際：${question.inspectedResult === 'good' ? tx('藍方好人') : tx('紅方壞人')}），你要公開宣告什麼？`}
+              {question.action === 'assassinate' && tx('你的決定：藍方三藍達成，你要刺殺哪一個座位？')}
             </h3>
 
             {question.action === 'team' && (
@@ -374,16 +378,17 @@ export default function SpotQuizPanel({ knightDisplayName }: SpotQuizPanelProps)
                             : 'border-zinc-700 bg-zinc-950 text-zinc-200 hover:bg-zinc-800'
                         } disabled:opacity-60`}
                       >
-                        {s.label}{isMe ? ' (你)' : ''}
+                        {isMe ? tx`${seatLabel(s.seat)} (你)` : seatLabel(s.seat)}
                       </button>
                     );
                   })}
                 </div>
                 <p className="text-xs text-zinc-400">
-                  已選 {selectedTeam.length} / {question.requiredTeamSize} 人：
-                  <span className="text-white">
-                    {selectedTeam.length > 0 ? selectedTeam.map(seatLabel).join('、') : '尚未選擇'}
-                  </span>
+                  {txNode`已選 ${selectedTeam.length} / ${question.requiredTeamSize} 人：${
+                    <span className="text-white">
+                      {selectedTeam.length > 0 ? selectedTeam.map(seatLabel).join(listSep()) : tx('尚未選擇')}
+                    </span>
+                  }`}
                 </p>
               </div>
             )}
@@ -400,7 +405,7 @@ export default function SpotQuizPanel({ knightDisplayName }: SpotQuizPanelProps)
                       : 'border-zinc-700 bg-zinc-950 text-zinc-200 hover:bg-zinc-800'
                   } disabled:opacity-60`}
                 >
-                  贊成（白票）
+                  {tx('贊成（白票）')}
                 </button>
                 <button
                   type="button"
@@ -412,7 +417,7 @@ export default function SpotQuizPanel({ knightDisplayName }: SpotQuizPanelProps)
                       : 'border-zinc-700 bg-zinc-950 text-zinc-200 hover:bg-zinc-800'
                   } disabled:opacity-60`}
                 >
-                  反對（黑票）
+                  {tx('反對（黑票）')}
                 </button>
               </div>
             )}
@@ -452,7 +457,7 @@ export default function SpotQuizPanel({ knightDisplayName }: SpotQuizPanelProps)
                       : 'border-zinc-700 bg-zinc-950 text-zinc-200 hover:bg-zinc-800'
                   } disabled:opacity-60`}
                 >
-                  宣告藍方（好人）
+                  {tx('宣告藍方（好人）')}
                 </button>
                 <button
                   type="button"
@@ -464,7 +469,7 @@ export default function SpotQuizPanel({ knightDisplayName }: SpotQuizPanelProps)
                       : 'border-zinc-700 bg-zinc-950 text-zinc-200 hover:bg-zinc-800'
                   } disabled:opacity-60`}
                 >
-                  宣告紅方（壞人）
+                  {tx('宣告紅方（壞人）')}
                 </button>
               </div>
             )}
@@ -473,7 +478,7 @@ export default function SpotQuizPanel({ knightDisplayName }: SpotQuizPanelProps)
             {availableTags.length > 0 && (
               <div className="space-y-1.5 pt-1">
                 <p className="text-xs font-semibold text-zinc-300">
-                  這次看重的線索標籤（選填，最多 5 個；去個資後會納入公開統計與學習語料）
+                  {tx('這次看重的線索標籤（選填，最多 5 個；去個資後會納入公開統計與學習語料）')}
                 </p>
                 <div className="flex flex-wrap gap-1.5">
                   {availableTags.map((tag) => {
@@ -501,7 +506,7 @@ export default function SpotQuizPanel({ knightDisplayName }: SpotQuizPanelProps)
             {/* 選填「為什麼」開放式文字 */}
             <div className="space-y-1">
               <label htmlFor="spot-quiz-reason" className="block text-xs font-semibold text-zinc-300">
-                為什麼當下會這樣選？（選填；原文僅存私人儲存，絕不公開顯示）
+                {tx('為什麼當下會這樣選？（選填；原文僅存私人儲存，絕不公開顯示）')}
               </label>
               <textarea
                 id="spot-quiz-reason"
@@ -510,7 +515,7 @@ export default function SpotQuizPanel({ knightDisplayName }: SpotQuizPanelProps)
                 disabled={Boolean(feedback)}
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
-                placeholder="例如：兩紅聽牌一定要保外白，這隊有可疑座位不能放行…"
+                placeholder={tx('例如：兩紅聽牌一定要保外白，這隊有可疑座位不能放行…')}
                 className={inputCls}
               />
             </div>
@@ -530,7 +535,7 @@ export default function SpotQuizPanel({ knightDisplayName }: SpotQuizPanelProps)
                 data-testid="spot-quiz-submit"
               >
                 {submitting ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={14} />}
-                送出決策並看看我的騎士怎麼選
+                {tx('送出決策並看看我的騎士怎麼選')}
               </button>
             ) : (
               <div
@@ -545,26 +550,26 @@ export default function SpotQuizPanel({ knightDisplayName }: SpotQuizPanelProps)
                   {feedback.matchedKnight === true ? (
                     <>
                       <CheckCircle2 size={16} className="text-emerald-300" />
-                      {feedback.knightDisplayName} 和你的選擇完全一致！
+                      {tx`${feedback.knightDisplayName} 和你的選擇完全一致！`}
                     </>
                   ) : (
                     <>
                       <XCircle size={16} className="text-amber-300" />
-                      {feedback.knightDisplayName} 和你想的不太一樣（已記下這筆學習樣本）
+                      {tx`${feedback.knightDisplayName} 和你想的不太一樣（已記下這筆學習樣本）`}
                     </>
                   )}
                 </div>
                 <div className="space-y-0.5 text-zinc-200">
-                  <p>你的選擇：<strong>{feedback.userAnswerLabel}</strong></p>
+                  <p>{txNode`你的選擇：${<strong>{feedback.userAnswerLabel}</strong>}`}</p>
                   {feedback.knightAnswerLabel && (
-                    <p>{feedback.knightDisplayName} 的選擇：<strong>{feedback.knightAnswerLabel}</strong></p>
+                    <p>{txNode`${feedback.knightDisplayName} 的選擇：${<strong>{feedback.knightAnswerLabel}</strong>}`}</p>
                   )}
                   {feedback.baikeAnswerLabel && feedback.baikeAnswerLabel !== feedback.knightAnswerLabel && (
-                    <p className="text-zinc-400">百科 AI 預設選擇：{feedback.baikeAnswerLabel}</p>
+                    <p className="text-zinc-400">{tx`百科 AI 預設選擇：${feedback.baikeAnswerLabel}`}</p>
                   )}
                   {feedback.tags.length > 0 && (
                     <p className="pt-1">
-                      已記錄線索標籤：{feedback.tags.join('、')}
+                      {tx`已記錄線索標籤：${feedback.tags.join(listSep())}`}
                     </p>
                   )}
                 </div>
@@ -573,7 +578,7 @@ export default function SpotQuizPanel({ knightDisplayName }: SpotQuizPanelProps)
                   onClick={() => void loadNext(actionFilter)}
                   className="inline-flex items-center gap-1.5 rounded-lg bg-white px-4 py-1.5 text-xs font-bold text-black hover:bg-zinc-200"
                 >
-                  下一題 <ArrowRight size={13} />
+                  {tx('下一題')} <ArrowRight size={13} />
                 </button>
               </div>
             )}
@@ -584,7 +589,7 @@ export default function SpotQuizPanel({ knightDisplayName }: SpotQuizPanelProps)
       {/* 最近作答紀錄（私人） */}
       {recent.length > 0 && (
         <section className={cardCls}>
-          <h3 className="text-xs font-bold text-zinc-300">最近出題紀錄（僅本人可見，最新 {recent.length} 筆）</h3>
+          <h3 className="text-xs font-bold text-zinc-300">{tx`最近出題紀錄（僅本人可見，最新 ${recent.length} 筆）`}</h3>
           <ul className="space-y-1.5">
             {recent.map((r) => (
               <li
@@ -593,7 +598,7 @@ export default function SpotQuizPanel({ knightDisplayName }: SpotQuizPanelProps)
               >
                 <div className="flex flex-wrap items-center justify-between gap-1">
                   <span className="font-semibold text-zinc-100">
-                    {ACTION_LABELS[r.action]} · {r.seatLabel} {roleLabel(r.role)}
+                    {ACTION_LABELS[r.action]} · {seatLabel(r.seat)} {roleLabel(r.role)}
                   </span>
                   <span
                     className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${
@@ -602,17 +607,16 @@ export default function SpotQuizPanel({ knightDisplayName }: SpotQuizPanelProps)
                         : 'bg-amber-950/70 text-amber-200'
                     }`}
                   >
-                    {r.matchedKnight ? '與騎士一致' : '與騎士不同'}
+                    {r.matchedKnight ? tx('與騎士一致') : tx('與騎士不同')}
                   </span>
                 </div>
                 <p className="mt-0.5 text-zinc-300">
-                  你選：{r.userAnswerLabel}
-                  {r.knightAnswerLabel ? ` ｜ 騎士選：${r.knightAnswerLabel}` : ''}
+                  {r.knightAnswerLabel ? tx`你選：${r.userAnswerLabel} ｜ 騎士選：${r.knightAnswerLabel}` : tx`你選：${r.userAnswerLabel}`}
                 </p>
                 {r.tags.length > 0 && (
-                  <p className="mt-0.5 text-[11px] text-amber-200/90">標籤：{r.tags.join('、')}</p>
+                  <p className="mt-0.5 text-[11px] text-amber-200/90">{tx`標籤：${r.tags.join(listSep())}`}</p>
                 )}
-                {r.reason && <p className="mt-0.5 text-[11px] text-zinc-400">私人理由：{r.reason}</p>}
+                {r.reason && <p className="mt-0.5 text-[11px] text-zinc-400">{tx`私人理由：${r.reason}`}</p>}
               </li>
             ))}
           </ul>

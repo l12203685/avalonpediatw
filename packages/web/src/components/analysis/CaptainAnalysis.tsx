@@ -52,6 +52,7 @@ interface CaptainRow extends OutcomeGroupRow {
   factionTotal: number;
 }
 
+// 不翻：資料裡的陣營當鍵
 const FACTIONS: readonly Faction[] = ['紅方', '藍方'];
 const RESULTS: readonly ('pass' | 'fail')[] = ['pass', 'fail'];
 
@@ -136,7 +137,7 @@ export default function CaptainAnalysis({ lowSample }: { lowSample?: number }): 
     const row = failShare(faction);
     return row ? { failPct: row.share, missions: row.factionTotal } : null;
   };
-  const glance = captainGlance({ red: failOf('紅方'), blue: failOf('藍方') }, data?.perMission);
+  const glance = captainGlance(/* 不翻：資料裡的陣營當鍵 */ { red: failOf('紅方'), blue: failOf('藍方') }, data?.perMission);
   const g = 'analytics.glance.captain';
   const missions = (n: number): string => t(`${g}.missions`, { n: formatInt(n) });
   // 成功｜失敗：fail = 失敗的比例，成功用 100 減（兩段加起來 100%）

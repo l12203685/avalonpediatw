@@ -10,8 +10,10 @@
  *  改名並拿掉沒在用的 ELO 下限欄位。）
  */
 
+import { tx } from '../i18n/tx';
+
 export interface GamesTier {
-  label: string;
+  readonly label: string;
   color: string;       // Tailwind text color class
   bgColor: string;     // Tailwind bg color class
   borderColor: string; // Tailwind border color class
@@ -21,9 +23,9 @@ export interface GamesTier {
 
 /** Three tiers, low → high. */
 export const GAMES_TIERS: readonly GamesTier[] = [
-  { label: '<100 場',    color: 'text-blue-400',   bgColor: 'bg-blue-900/40',   borderColor: 'border-blue-700',   minGames: 0   },
-  { label: '100-199 場', color: 'text-purple-400', bgColor: 'bg-purple-900/40', borderColor: 'border-purple-700', minGames: 100 },
-  { label: '≥200 場',    color: 'text-orange-400', bgColor: 'bg-orange-900/40', borderColor: 'border-orange-700', minGames: 200 },
+  { get label() { return tx('<100 場'); },    color: 'text-blue-400',   bgColor: 'bg-blue-900/40',   borderColor: 'border-blue-700',   minGames: 0   },
+  { get label() { return tx('100-199 場'); }, color: 'text-purple-400', bgColor: 'bg-purple-900/40', borderColor: 'border-purple-700', minGames: 100 },
+  { get label() { return tx('≥200 場'); },    color: 'text-orange-400', bgColor: 'bg-orange-900/40', borderColor: 'border-orange-700', minGames: 200 },
 ];
 
 /** The highest tier whose minGames the player has. */

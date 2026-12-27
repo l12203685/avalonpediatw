@@ -28,7 +28,7 @@ import {
   lineTree,
   playerActionText,
   lastNoteText,
-  MY_KNIGHT_SELF_BUTTON,
+  myKnightSelfButton,
   ownCompareActive,
   ownCompareStateText,
   ownMarkText,
@@ -60,7 +60,7 @@ function game(index: number, batchStartedAt: number, unviewed = 0, changed = 0, 
 
 describe('我的 AI 打 10 局：網站文字', () => {
   it('按鈕固定 10 局；座位 10 寫 0家', () => {
-    expect(MY_KNIGHT_SELF_BUTTON).toBe('讓我的 AI 打 10 局');
+    expect(myKnightSelfButton()).toBe('讓我的 AI 打 10 局');
     expect(seatZh(10)).toBe('0家');
     expect(seatZh(4)).toBe('4家');
   });

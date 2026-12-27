@@ -16,6 +16,7 @@ import { sendTurnNotification } from './notifications';
 import audioService from './audio';
 import { SERVER_URL } from './serverUrl';
 import { ConnectError, isTokenRejection } from '../utils/connectError';
+import { tx } from '../i18n/tx';
 
 // 2026-04-27 持久化登入 (Edward: 「登入後常駐 不用每次重開頁面就要重新登入」):
 // 之前 `_storedToken` 只存模組變數，重新整理頁面就清空 → `getStoredToken()` 回 null →
@@ -66,7 +67,7 @@ export function getSocket(): Socket {
     throw new Error('Socket not initialized');
   }
   if (!socket.connected) {
-    throw new Error('尚未連線 - 請稍候再試');
+    throw new Error(tx('尚未連線 - 請稍候再試'));
   }
   return socket;
 }
@@ -224,31 +225,31 @@ export async function initializeSocket(token: string): Promise<void> {
       const playerIds = Object.keys(room.players);
       const leaderId = playerIds[room.leaderIndex % playerIds.length];
       if (room.state === 'voting' && room.questTeam.length === 0 && leaderId === cp.id) {
-        sendTurnNotification('⚔️ Avalon — 輪到你了！', '你是隊長，請選擇任務隊伍');
+        sendTurnNotification(tx('⚔️ Avalon — 輪到你了！'), tx('你是隊長，請選擇任務隊伍'));
       } else if (room.state === 'voting' && room.questTeam.length > 0 && !(cp.id in room.votes)) {
-        sendTurnNotification('🗳️ Avalon — 輪到你投票！', '贊成或反對此次任務隊伍');
+        sendTurnNotification(tx('🗳️ Avalon — 輪到你投票！'), tx('贊成或反對此次任務隊伍'));
       } else if (room.state === 'quest' && room.questTeam.includes(cp.id)) {
-        sendTurnNotification('⚔️ Avalon — 任務投票！', '你在任務隊伍中，請投票成功或失敗');
+        sendTurnNotification(tx('⚔️ Avalon — 任務投票！'), tx('你在任務隊伍中，請投票成功或失敗'));
       } else if (room.state === 'discussion' && room.players[cp.id]?.role === 'assassin') {
-        sendTurnNotification('🗡️ Avalon — 你是刺客！', '好人贏得了任務。選擇你的目標刺殺梅林！');
+        sendTurnNotification(tx('🗡️ Avalon — 你是刺客！'), tx('好人贏得了任務。選擇你的目標刺殺梅林！'));
       }
     }
   });
 
   socket.on('game:player-joined', (player: Player) => {
-    store.addToast(`${player.name} 加入了房間`, 'info');
+    store.addToast(tx`${player.name} 加入了房間`, 'info');
   });
 
   socket.on('game:player-reconnected', (playerId: string) => {
     const { room } = useGameStore.getState();
     const name = room?.players[playerId]?.name ?? playerId;
-    store.addToast(`${name} 重新連線`, 'success');
+    store.addToast(tx`${name} 重新連線`, 'success');
   });
 
   socket.on('game:player-left', (playerId: string) => {
     const { room } = useGameStore.getState();
     const name = room?.players[playerId]?.name ?? playerId;
-    store.addToast(`${name} 斷線`, 'info');
+    store.addToast(tx`${name} 斷線`, 'info');
   });
 
   socket.on('game:spectating', (roomId: string) => {
@@ -257,7 +258,7 @@ export async function initializeSocket(token: string): Promise<void> {
   });
 
   socket.on('game:kicked', (_roomId: string) => {
-    store.addToast('你已被房主移出房間', 'error');
+    store.addToast(tx('你已被房主移出房間'), 'error');
     store.setRoom(null);
     store.setGameState('home');
   });
@@ -278,7 +279,7 @@ export async function initializeSocket(token: string): Promise<void> {
   socket.on('game:started', (room: Room) => {
     store.updateRoom(room);
     store.setGameState('voting');
-    store.addToast('🎭 遊戲開始！查看你的角色', 'success');
+    store.addToast(tx('🎭 遊戲開始！查看你的角色'), 'success');
     audioService.playSound('game-start');
     // Sync current player's role from room (server assigns roles on start)
     const cp = useGameStore.getState().currentPlayer;
@@ -302,7 +303,7 @@ export async function initializeSocket(token: string): Promise<void> {
       });
       const myTeam = room.players[cp.id].team;
       const won = room.evilWins ? myTeam === 'evil' : myTeam === 'good';
-      store.addToast(won ? '🏆 你贏了！' : '😔 你輸了', won ? 'success' : 'error');
+      store.addToast(won ? tx('🏆 你贏了！') : tx('😔 你輸了'), won ? 'success' : 'error');
     }
   });
 
@@ -317,21 +318,23 @@ export async function initializeSocket(token: string): Promise<void> {
   });
   socket.on('duo:partner', (notice: DuoPartnerNotice) => {
     if (!notice || typeof notice.roomId !== 'string') return;
-    const seat = notice.seat === 10 ? '0家' : `${notice.seat}家`;
+    const seat = notice.seat === 10 ? '0' : notice.seat;
     if (notice.state === 'away' || notice.state === 'left') {
       useDuoStore.getState().setPartner(notice);
-      store.addToast(`對方（${seat}）${notice.state === 'left' ? '離開了' : '斷線了'}：可以等他回來，或讓百科代打、結束這局`, 'info');
+      store.addToast(notice.state === 'left'
+        ? tx`對方（${seat}家）離開了：可以等他回來，或讓百科代打、結束這局`
+        : tx`對方（${seat}家）斷線了：可以等他回來，或讓百科代打、結束這局`, 'info');
     } else {
       useDuoStore.getState().setPartner(null);
-      if (notice.state === 'back') store.addToast(`對方（${seat}）回來了`, 'success');
+      if (notice.state === 'back') store.addToast(tx`對方（${seat}家）回來了`, 'success');
     }
   });
   socket.on('duo:closed', (msg: { reason?: string }) => {
     useDuoStore.getState().setState(null);
-    store.addToast(msg?.reason || '這個雙人瓦已經關掉了', 'info');
+    store.addToast(msg?.reason || tx('這個雙人瓦已經關掉了'), 'info');
   });
   socket.on('duo:abandoned', () => {
-    store.addToast('這一局結束了（不算進對戰紀錄）', 'info');
+    store.addToast(tx('這一局結束了（不算進對戰紀錄）'), 'info');
   });
 
   // chat:message-received is handled by ChatPanel component via getSocket().on()

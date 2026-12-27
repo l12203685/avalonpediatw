@@ -14,7 +14,7 @@ export function scoresheetRoom(trace: PracticeTracePayload): { room: Room; me: P
   for (const s of [...trace.seats].sort((a, b) => a.seat - b.seat)) {
     players[s.playerId] = {
       id: s.playerId,
-      name: s.isBot ? s.name : '你',
+      name: s.isBot ? s.name : /* 不翻：寫進牌譜的座位名稱，會跟著文字牌譜整份複製出去 */ '你',
       role: s.role,
       team: s.team,
       status: 'active',

@@ -2,11 +2,14 @@ import { ArrowRight, Filter, Lightbulb } from 'lucide-react';
 import { UNIT_LABELS, type DiscoveryFinding } from '@avalon/shared/stats';
 import { useStatsFilter } from '../../../stats/statsFilter';
 import { withClauses } from '../../../stats/filterDraft';
+import { txNode } from '../../../hooks/txNode';
+import { tx, txLocale } from '../../../i18n/tx';
 import { useDiscoveryNav } from './discoveryNav';
 import {
   findingClause, findingClusters, findingGrouping, findingLink, findingNotes, findingSentence, findingStrategy, formatCi, formatDiff, formatDiffPlain,
   formatValue,
 } from './discoveryText';
+import { statText } from '../strength/statText';
 import { InfoTip } from '../ui';
 import { openDiscoveryLink } from './openDiscoveryLink';
 
@@ -34,21 +37,21 @@ export default function DiscoveryCard({ finding: f }: { finding: DiscoveryFindin
   );
   return (
     <li className="rounded-lg border border-zinc-800 bg-zinc-900/70 px-3 py-2 text-xs text-zinc-300" data-testid="discovery-card">
-      <p className="text-[13px] leading-snug text-zinc-100" title={`${f.dimension.help}；${f.metric.help}`}>{findingSentence(f)}</p>
+      <p className="text-[13px] leading-snug text-zinc-100" title={[f.dimension.help, f.metric.help].map(statText).join(txLocale() === 'en' ? '; ' : '；')}>{findingSentence(f)}</p>
       <div className="mt-1.5 grid grid-cols-[auto_1fr] items-center gap-x-2 gap-y-0.5 tabular-nums">
-        <span className="truncate text-zinc-400">{f.a.label}</span>
-        <span>{bar(f.a.value, 'bg-amber-400')} <b className="ml-1 text-zinc-100">{formatValue(f.a.value, k)}</b> <span className="text-zinc-500">樣本 {f.a.n}</span></span>
-        <span className="truncate text-zinc-400">{f.b.label}</span>
-        <span>{bar(f.b.value, 'bg-zinc-400')} <b className="ml-1 text-zinc-100">{formatValue(f.b.value, k)}</b> <span className="text-zinc-500">樣本 {f.b.n}</span></span>
+        <span className="truncate text-zinc-400">{statText(f.a.label)}</span>
+        <span>{bar(f.a.value, 'bg-amber-400')} <b className="ml-1 text-zinc-100">{formatValue(f.a.value, k)}</b> <span className="text-zinc-500">{tx`樣本 ${f.a.n}`}</span></span>
+        <span className="truncate text-zinc-400">{statText(f.b.label)}</span>
+        <span>{bar(f.b.value, 'bg-zinc-400')} <b className="ml-1 text-zinc-100">{formatValue(f.b.value, k)}</b> <span className="text-zinc-500">{tx`樣本 ${f.b.n}`}</span></span>
       </div>
       <p className="mt-1 flex flex-wrap items-center gap-x-1.5 text-[11px] text-zinc-400" data-testid="discovery-diff">
-        <span>前者<b className="ml-0.5 text-zinc-100">{formatDiffPlain(f.diff, k)}</b></span>
-        <InfoTip text="統計細節" title="統計細節" testId="discovery-stat-detail">
-          <p>差 {formatDiff(f.diff, k)}（{formatCi(f)}，q {f.q < 0.001 ? '< 0.001' : `= ${f.q.toFixed(3)}`}）· 單位：{UNIT_LABELS[f.unit]}</p>
-          <p>pp＝百分點。95% CI＝差距大概落在這個範圍；q 越小，越不像只是運氣（已經算進「同時比了很多項」）。</p>
+        <span>{txNode`前者${<b className="ml-0.5 text-zinc-100">{formatDiffPlain(f.diff, k)}</b>}`}</span>
+        <InfoTip text={tx('統計細節')} title={tx('統計細節')} testId="discovery-stat-detail">
+          <p>{tx`差 ${formatDiff(f.diff, k)}（${formatCi(f)}，q ${f.q < 0.001 ? '< 0.001' : `= ${f.q.toFixed(3)}`}）· 單位：${statText(UNIT_LABELS[f.unit])}`}</p>
+          <p>{tx('pp＝百分點。95% CI＝差距大概落在這個範圍；q 越小，越不像只是運氣（已經算進「同時比了很多項」）。')}</p>
         </InfoTip>
       </p>
-      {clusters && <p className="text-[11px] text-zinc-500">樣本：{clusters}</p>}
+      {clusters && <p className="text-[11px] text-zinc-500">{tx`樣本：${clusters}`}</p>}
       {findingNotes(f).map((n) => <p key={n} className="text-[11px] text-zinc-500">※ {n}</p>)}
       {strategy && (
         <p className="mt-1.5 flex gap-1.5 rounded-md border border-amber-800/40 bg-amber-950/30 px-2 py-1 text-[12px] leading-snug text-amber-100" data-testid="discovery-strategy">
@@ -57,7 +60,7 @@ export default function DiscoveryCard({ finding: f }: { finding: DiscoveryFindin
         </p>
       )}
       {f.strategy && !strategy && f.strategy.reason && (
-        <p className="mt-1 text-[11px] text-zinc-500" data-testid="discovery-strategy-suppressed">不給策略：{f.strategy.reason}</p>
+        <p className="mt-1 text-[11px] text-zinc-500" data-testid="discovery-strategy-suppressed">{tx`不給策略：${statText(f.strategy.reason)}`}</p>
       )}
       {(clause || grouping || link) && (
         <div className="mt-1 flex flex-wrap gap-2">
@@ -65,7 +68,7 @@ export default function DiscoveryCard({ finding: f }: { finding: DiscoveryFindin
             <button
               type="button"
               onClick={() => openDiscoveryLink(link)}
-              title={link.contextOnly ? `那一頁沒有依「${f.dimension.label}」拆，看到的是整體的數字` : undefined}
+              title={link.contextOnly ? tx`那一頁沒有依「${statText(f.dimension.label)}」拆，看到的是整體的數字` : undefined}
               className="inline-flex items-center gap-1 text-[11px] text-blue-300 hover:text-blue-200"
               data-testid="discovery-open-link"
             >
@@ -74,12 +77,12 @@ export default function DiscoveryCard({ finding: f }: { finding: DiscoveryFindin
           )}
           {grouping && (
             <button type="button" onClick={() => openGrouping(grouping)} className="inline-flex items-center gap-1 text-[11px] text-blue-300 hover:text-blue-200" data-testid="discovery-open-grouping">
-              在組成比較打開<ArrowRight size={11} />
+              {tx('在組成比較打開')}<ArrowRight size={11} />
             </button>
           )}
           {clause && (
             <button type="button" onClick={() => setFilter(withClauses(filter, clause.kind, clause as never))} className="inline-flex items-center gap-1 text-[11px] text-blue-300 hover:text-blue-200" data-testid="discovery-apply-filter">
-              <Filter size={11} />只看「{f.a.label}」的局
+              <Filter size={11} />{tx`只看「${statText(f.a.label)}」的局`}
             </button>
           )}
         </div>

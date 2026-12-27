@@ -7,6 +7,8 @@ import { aiGamesErrorText, fetchAiGame, fetchAiGames } from '../services/aiGames
 import { parseAiGameName, type AiGameListItem, type AiGameTrace } from '../utils/aiGames';
 import HelpLink from '../components/HelpLink';
 import { LoadingHint, LoadError } from '../components/LoadState';
+import { txNode } from '../hooks/txNode';
+import { tx } from '../i18n/tx';
 
 /**
  * 百科AI 對局（Edward 2026-11-05：「剛剛玩的那場模擬局有紀錄嗎? 我想對百科AI的一些行動跟投票作回饋 像這樣回饋的功能可不可以寫在網站上
@@ -55,26 +57,26 @@ function ListView({ visible }: { visible: boolean }): JSX.Element {
   return (
     <div className="space-y-3">
       <header className="space-y-1">
-        <h1 className="flex items-center gap-2 text-lg font-bold"><Bot size={20} className="text-amber-300" />AI騎士 對局</h1>
+        <h1 className="flex items-center gap-2 text-lg font-bold"><Bot size={20} className="text-amber-300" />{tx('AI騎士 對局')}</h1>
         <p className="text-xs leading-relaxed text-zinc-300">
-          AI騎士 打過的局（也同步到 DC
-          <a href={PAIPU_FORUM_URL} target="_blank" rel="noopener noreferrer" className="mx-1 text-emerald-300 underline underline-offset-2">#牌譜紀錄與覆盤</a>
-          ）。點一局看理由，覺得怪就按「這步怪怪的」。 <HelpLink anchor="help-ai-games" />
+          {txNode`AI騎士 打過的局（也同步到 DC${
+            <a href={PAIPU_FORUM_URL} target="_blank" rel="noopener noreferrer" className="mx-1 text-emerald-300 underline underline-offset-2">{/* 不翻：DC 頻道的名字 */ '#牌譜紀錄與覆盤'}</a>
+          }）。點一局看理由，覺得怪就按「這步怪怪的」。`} <HelpLink anchor="help-ai-games" />
         </p>
       </header>
       {/* 叫百科AI 補位（站長 2026-11-19：不在 LINE／DC 群組的人也能叫） */}
       <SeatFillerCard />
       {list.state === 'loading' && (
-        <LoadingHint label="讀取中…" className="inline-flex items-center gap-2 py-8 text-sm text-zinc-300" iconSize={16} />
+        <LoadingHint label={tx('讀取中…')} className="inline-flex items-center gap-2 py-8 text-sm text-zinc-300" iconSize={16} />
       )}
       {list.state === 'failed' && (
         <LoadError message={list.error} onRetry={() => { setList({ state: 'loading' }); setReload((n) => n + 1); }} className="py-6" align="start" />
       )}
       {list.state === 'ready' && (
         <>
-          {list.stale && <p className="text-[11px] text-amber-300/90">DC 暫時讀不到，顯示的是稍早的清單</p>}
+          {list.stale && <p className="text-[11px] text-amber-300/90">{tx('DC 暫時讀不到，顯示的是稍早的清單')}</p>}
           {list.games.length === 0 ? (
-            <p className="py-8 text-center text-sm text-zinc-400">還沒有AI騎士 對局</p>
+            <p className="py-8 text-center text-sm text-zinc-400">{tx('還沒有AI騎士 對局')}</p>
           ) : (
             <ul data-testid="ai-games-list" className="divide-y divide-zinc-800 overflow-hidden rounded-lg border border-zinc-800 bg-zinc-900/70">
               {list.games.map((g) => {
@@ -115,10 +117,10 @@ function GameView({ id }: { id: string }): JSX.Element {
   return (
     <div className="space-y-3">
       <button type="button" onClick={closeAiGame} className="inline-flex items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-200 hover:bg-zinc-800">
-        <ArrowLeft size={14} />AI騎士 對局清單
+        <ArrowLeft size={14} />{tx('AI騎士 對局清單')}
       </button>
       {game.state === 'loading' && (
-        <LoadingHint label="讀取中…" className="inline-flex items-center gap-2 py-8 text-sm text-zinc-300" iconSize={16} />
+        <LoadingHint label={tx('讀取中…')} className="inline-flex items-center gap-2 py-8 text-sm text-zinc-300" iconSize={16} />
       )}
       {game.state === 'failed' && (
         <LoadError message={game.error} onRetry={() => { setGame({ state: 'loading' }); setReload((n) => n + 1); }} className="py-6" align="start" />

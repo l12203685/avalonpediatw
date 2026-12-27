@@ -10,6 +10,8 @@
  *   - HackMD 的殘留：開頭的 `---` 資料區塊（標題、標籤、最後編輯者）與 `[TOC]` 行不顯示。
  */
 
+import { tx } from '../i18n/tx';
+
 export type WikiColor = 'red' | 'blue' | 'orange' | 'teal';
 
 export const WIKI_COLOR_SCHEME = 'wiki-color:';
@@ -28,8 +30,16 @@ export const WIKI_COLOR_SCHEME = 'wiki-color:';
 export const WIKI_TAG_SCHEME = 'wiki-tag:';
 export type WikiLayer = 'logic' | 'exp';
 export const WIKI_TAGS: Readonly<Record<WikiLayer, { label: string; color: string; hint: string }>> = {
-  logic: { label: '邏輯', color: '黃字', hint: '規則寫明，或由規則與陣營目標一定推得出來' },
-  exp: { label: '經驗', color: '綠字', hint: '多場遊戲常見的情況與建議，多數成立但有例外' },
+  logic: {
+    get label() { return tx('邏輯'); },
+    get color() { return tx('黃字'); },
+    get hint() { return tx('規則寫明，或由規則與陣營目標一定推得出來'); },
+  },
+  exp: {
+    get label() { return tx('經驗'); },
+    get color() { return tx('綠字'); },
+    get hint() { return tx('多場遊戲常見的情況與建議，多數成立但有例外'); },
+  },
 };
 /** 文章裡可能出現的標記文字 → 層級（舊標記過渡期照樣認得）；null = 拿掉不顯示。 */
 const LAYER_OF_LABEL: Readonly<Record<string, WikiLayer | null>> = {

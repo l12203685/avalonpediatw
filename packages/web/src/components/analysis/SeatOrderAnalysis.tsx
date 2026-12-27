@@ -101,13 +101,13 @@ export default function SeatOrderAnalysis(): JSX.Element {
   const hasInterleave = perms.some(p => p['穿插紅勝率'] !== undefined);
   const interleaveColumns: StatColumn<Perm>[] = [
     { key: 'order', label: t('analytics.deep.seatOrder.permCol') },
-    { key: '穿插率', label: t('analytics.deep.seatOrder.interleaveRateCol'), format: 'pct', n: 'total', lowSample },
+    { key: /* 不翻：快取的欄位名 */ '穿插率', label: t('analytics.deep.seatOrder.interleaveRateCol'), format: 'pct', n: 'total', lowSample },
     {
-      key: '穿插紅勝率', label: t('analytics.r6.tabsb.order.interleaveRed'), format: 'pct', tone: 'red',
+      key: /* 不翻：快取的欄位名 */ '穿插紅勝率', label: t('analytics.r6.tabsb.order.interleaveRed'), format: 'pct', tone: 'red',
       n: p => p['穿插任務'], lowSample,
     },
     {
-      key: '無穿插紅勝率', label: t('analytics.r6.tabsb.order.noInterleaveRed'), format: 'pct', tone: 'red',
+      key: /* 不翻：快取的欄位名 */ '無穿插紅勝率', label: t('analytics.r6.tabsb.order.noInterleaveRed'), format: 'pct', tone: 'red',
       n: p => p.total - p['穿插任務'], lowSample,
     },
     { key: 'redWinRate', label: t('analytics.r6.tabsb.order.overallRed'), format: 'pct', tone: 'red', n: 'total', emphasis: true },

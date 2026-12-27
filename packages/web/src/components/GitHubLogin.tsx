@@ -8,6 +8,7 @@ import { fetchGitHubStatus, signInWithGitHub, NO_GITHUB, type GitHubStatus } fro
 import { getStoredToken } from '../services/socket';
 import { fetchMyKnight } from '../services/myKnight';
 import { claimedPlayerId, gitHubPlayerMappingText, gitHubSignedInText } from '../utils/githubAccount';
+import { tx } from '../i18n/tx';
 
 /**
  * 「用 GitHub 登入」（站長 2026-12-02：「把github 登入的功能跟這個網站整併」「網站上的玩家也可以用github
@@ -53,13 +54,13 @@ export function GitHubLoginButton({ mode = 'login', testId, className, label: la
   mode?: 'login' | 'bind';
   testId?: string;
   className?: string;
-  /** 換掉按鈕上的字（例：英文介面）；沒給用預設的繁中。 */
+  /** 換掉按鈕上的字（例：英文介面）；沒給用預設的字。 */
   label?: string;
 }): JSX.Element | null {
   const providers = useLoginProviders();
   const [busy, setBusy] = useState(false);
   if (!gitHubLoginVisible(providers)) return null;
-  const label = labelOverride ?? (mode === 'bind' ? '綁定 GitHub 帳號' : '用 GitHub 登入');
+  const label = labelOverride ?? (mode === 'bind' ? tx('綁定 GitHub 帳號') : tx('用 GitHub 登入'));
   return (
     <button
       type="button"
@@ -111,7 +112,7 @@ export function GitHubSignedInNote({ className, testId }: { className?: string; 
   return (
     <p className={className ?? 'flex min-w-0 items-center gap-1.5 text-xs leading-[1.16] text-zinc-300'} data-testid={testId ?? 'github-signed-in-note'}>
       <GitHubMark size={13} className="flex-shrink-0" />
-      <span className="line-clamp-2 [overflow-wrap:anywhere]">{gh.signedInWithGitHub ? gitHubSignedInText(gh.login) : `已綁定 GitHub 帳號 @${gh.login}`}</span>
+      <span className="line-clamp-2 [overflow-wrap:anywhere]">{gh.signedInWithGitHub ? gitHubSignedInText(gh.login) : tx`已綁定 GitHub 帳號 @${gh.login}`}</span>
     </p>
   );
 }
@@ -139,7 +140,7 @@ export function GitHubPlayerMapping(): JSX.Element | null {
       <GitHubMark size={14} />
       <span>{gitHubPlayerMappingText(gh.login, mapped?.playerId ?? null, mapped?.pending === true)}</span>
       {mapped === null && (
-        <a href="#my-knight" className="text-xs text-sky-300 underline-offset-2 hover:underline">去認領我的玩家 ID</a>
+        <a href="#my-knight" className="text-xs text-sky-300 underline-offset-2 hover:underline">{tx('去認領我的玩家 ID')}</a>
       )}
     </div>
   );
@@ -161,7 +162,7 @@ export function GitHubBindRow({ isGuest }: { isGuest: boolean }): JSX.Element | 
         className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-[#24292f] hover:bg-[#32383f] disabled:opacity-50 text-white font-semibold py-2 px-3 rounded-lg border border-zinc-600 transition-colors"
       />
       <p className="text-[11px] text-zinc-500">
-        只讀名稱與已驗證信箱，不會代你發文或改你的程式碼。
+        {tx('只讀名稱與已驗證信箱，不會代你發文或改你的程式碼。')}
       </p>
     </div>
   );

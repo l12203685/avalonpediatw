@@ -22,6 +22,7 @@ import {
 import { claimHistory } from '../services/auth';
 import { LoadingHint, LoadError } from '../components/LoadState';
 import { actionErrorText, loadErrorText, errorStatus } from '../utils/loadError';
+import { tx, txLocale } from '../i18n/tx';
 
 /**
  * 2026-04-27 IA 拆分 (Edward 23:47)
@@ -157,18 +158,18 @@ export default function PersonalStatsPage(): JSX.Element {
     const uuid = claimUuid.trim();
     const email = claimEmail.trim();
     if (!uuid || !email || !claimPassword) {
-      setClaimError(t('common:stats.claimAllRequired', { defaultValue: 'UUID、信箱、密碼三項必填' }));
+      setClaimError(t('common:stats.claimAllRequired'));
       return;
     }
     if (uuid === currentPlayer?.id) {
-      setClaimError(t('common:stats.mergeUuidSelf', { defaultValue: '不能把自己合併到自己' }));
+      setClaimError(t('common:stats.mergeUuidSelf'));
       return;
     }
     setClaimBusy(true);
     setClaimError(null);
     try {
       await claimHistory(token, uuid, email, claimPassword);
-      addToast(t('common:stats.claimSuccess', { defaultValue: '歷史戰績認領完成' }), 'success');
+      addToast(t('common:stats.claimSuccess'), 'success');
       setClaimExpanded(false);
       setClaimUuid(''); setClaimEmail(''); setClaimPassword('');
       // 重新載入 timeline + profile
@@ -182,7 +183,7 @@ export default function PersonalStatsPage(): JSX.Element {
         setTimelineLoading(false);
       }
     } catch (err) {
-      setClaimError(actionErrorText(err, t('common:stats.claimFailed', { defaultValue: '認領失敗' })));
+      setClaimError(actionErrorText(err, t('common:stats.claimFailed')));
     } finally {
       setClaimBusy(false);
     }
@@ -193,23 +194,21 @@ export default function PersonalStatsPage(): JSX.Element {
     if (!token) return;
     const trimmed = mergeUuid.trim();
     if (trimmed.length === 0) {
-      setMergeError(t('common:stats.mergeUuidRequired', { defaultValue: '請輸入要合併的 UUID' }));
+      setMergeError(t('common:stats.mergeUuidRequired'));
       return;
     }
     if (trimmed === currentPlayer?.id) {
-      setMergeError(t('common:stats.mergeUuidSelf', { defaultValue: '不能把自己合併到自己' }));
+      setMergeError(t('common:stats.mergeUuidSelf'));
       return;
     }
     // eslint-disable-next-line no-alert
-    if (!window.confirm(t('common:stats.mergeUuidConfirm', {
-      defaultValue: '合併後該 UUID 的戰績/徽章/好友會併入當前帳號，原帳號會刪除。確定繼續？',
-    }))) return;
+    if (!window.confirm(t('common:stats.mergeUuidConfirm'))) return;
 
     setMergeBusy(true);
     setMergeError(null);
     try {
       await mergeAccountByUuid(token, trimmed);
-      addToast(t('common:stats.mergeUuidSuccess', { defaultValue: '戰績合併完成' }), 'success');
+      addToast(t('common:stats.mergeUuidSuccess'), 'success');
       setMergeExpanded(false);
       setMergeUuid('');
       setTimelineLoading(true);
@@ -222,7 +221,7 @@ export default function PersonalStatsPage(): JSX.Element {
         setTimelineLoading(false);
       }
     } catch (err) {
-      setMergeError(actionErrorText(err, t('common:stats.mergeUuidFailed', { defaultValue: '合併失敗' })));
+      setMergeError(actionErrorText(err, t('common:stats.mergeUuidFailed')));
     } finally {
       setMergeBusy(false);
     }
@@ -376,8 +375,8 @@ export default function PersonalStatsPage(): JSX.Element {
           <div className="bg-zinc-900/60 border border-zinc-700 rounded-xl p-6 text-sm text-zinc-300 flex items-start gap-3">
             <AlertCircle size={18} className="flex-shrink-0 mt-0.5 text-amber-400" />
             <div>
-              <p className="font-semibold text-white mb-1">訪客模式</p>
-              <p className="text-zinc-400">戰績 / 追蹤列表需要登入帳號。綁定訪客帳號後即可保留個人數據。</p>
+              <p className="font-semibold text-white mb-1">{tx('訪客模式')}</p>
+              <p className="text-zinc-400">{tx('戰績 / 追蹤列表需要登入帳號。綁定訪客帳號後即可保留個人數據。')}</p>
             </div>
           </div>
         )}
@@ -404,12 +403,12 @@ export default function PersonalStatsPage(): JSX.Element {
                     onClick={handleCopyUuid}
                     data-testid="personal-stats-btn-copy-uuid"
                     className="inline-flex items-center gap-1 text-[11px] px-2 py-1 rounded bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-300 hover:text-white transition-colors"
-                    title={t('common:settings.copyUuid', { defaultValue: '複製 UUID' })}
+                    title={t('common:settings.copyUuid')}
                   >
                     {copiedUuid ? <Check size={12} /> : <Copy size={12} />}
                     {copiedUuid
-                      ? t('common:settings.copied', { defaultValue: '已複製' })
-                      : t('common:settings.copy', { defaultValue: '複製' })}
+                      ? t('common:settings.copied')
+                      : t('common:settings.copy')}
                   </button>
                 </div>
 
@@ -422,14 +421,12 @@ export default function PersonalStatsPage(): JSX.Element {
                     className="inline-flex items-center gap-2 text-xs px-3 py-1.5 rounded-lg bg-amber-900/40 hover:bg-amber-800/50 border border-amber-700/60 text-amber-200 hover:text-white transition-colors"
                   >
                     <Link2 size={12} />
-                    {t('common:stats.claimHistoryBtn', { defaultValue: '歷史戰績認領' })}
+                    {t('common:stats.claimHistoryBtn')}
                   </button>
                 ) : (
                   <div className="space-y-2 bg-zinc-950/40 border border-amber-700/40 rounded-lg p-3">
                     <p className="text-[11px] text-zinc-400">
-                      {t('common:stats.claimHistoryHint', {
-                        defaultValue: '輸入舊帳號的 UUID + 主要信箱 + 密碼，三項全對才能併入戰績/徽章/好友',
-                      })}
+                      {t('common:stats.claimHistoryHint')}
                     </p>
                     <div className="relative">
                       <UserCircle size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400" />
@@ -437,7 +434,7 @@ export default function PersonalStatsPage(): JSX.Element {
                         type="text"
                         value={claimUuid}
                         onChange={e => { setClaimUuid(e.target.value); if (claimError) setClaimError(null); }}
-                        placeholder={t('common:stats.mergeUuidPlaceholder', { defaultValue: 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx' })}
+                        placeholder={t('common:stats.mergeUuidPlaceholder')}
                         data-testid="personal-stats-input-claim-uuid"
                         maxLength={128}
                         className="w-full bg-zinc-950 border border-zinc-700 rounded-lg pl-7 pr-3 py-2 text-white placeholder-zinc-600 font-mono text-xs focus:outline-none focus:border-white"
@@ -449,7 +446,7 @@ export default function PersonalStatsPage(): JSX.Element {
                         type="email"
                         value={claimEmail}
                         onChange={e => { setClaimEmail(e.target.value); if (claimError) setClaimError(null); }}
-                        placeholder={t('common:stats.claimEmailPlaceholder', { defaultValue: '舊帳號的主要信箱' })}
+                        placeholder={t('common:stats.claimEmailPlaceholder')}
                         data-testid="personal-stats-input-claim-email"
                         className="w-full bg-zinc-950 border border-zinc-700 rounded-lg pl-7 pr-3 py-2 text-white placeholder-zinc-600 text-xs focus:outline-none focus:border-white"
                       />
@@ -460,7 +457,7 @@ export default function PersonalStatsPage(): JSX.Element {
                         type={claimShowPw ? 'text' : 'password'}
                         value={claimPassword}
                         onChange={e => { setClaimPassword(e.target.value); if (claimError) setClaimError(null); }}
-                        placeholder={t('common:stats.claimPasswordPlaceholder', { defaultValue: '舊帳號的密碼' })}
+                        placeholder={t('common:stats.claimPasswordPlaceholder')}
                         data-testid="personal-stats-input-claim-password"
                         autoComplete="current-password"
                         className="w-full bg-zinc-950 border border-zinc-700 rounded-lg pl-7 pr-8 py-2 text-white placeholder-zinc-600 text-xs focus:outline-none focus:border-white"
@@ -468,7 +465,7 @@ export default function PersonalStatsPage(): JSX.Element {
                       <button
                         type="button"
                         onClick={() => setClaimShowPw(v => !v)}
-                        aria-label={claimShowPw ? '隱藏' : '顯示'}
+                        aria-label={claimShowPw ? tx('隱藏') : tx('顯示')}
                         className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-300"
                       >
                         {claimShowPw ? <EyeOff size={12} /> : <Eye size={12} />}
@@ -486,7 +483,7 @@ export default function PersonalStatsPage(): JSX.Element {
                         className="inline-flex items-center gap-2 bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-black font-semibold py-1.5 px-3 rounded-lg text-sm transition-colors"
                       >
                         {claimBusy && <Loader size={14} className="animate-spin" />}
-                        {t('common:stats.claimConfirm', { defaultValue: '認領' })}
+                        {t('common:stats.claimConfirm')}
                       </button>
                       <button
                         type="button"
@@ -513,20 +510,18 @@ export default function PersonalStatsPage(): JSX.Element {
                     className="inline-flex items-center gap-2 text-xs px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-300 hover:text-white transition-colors"
                   >
                     <Link2 size={12} />
-                    {t('common:stats.mergeByUuid', { defaultValue: '以 UUID 綁定歷史戰績' })}
+                    {t('common:stats.mergeByUuid')}
                   </button>
                 ) : (
                   <div className="space-y-2 bg-zinc-950/40 border border-zinc-800 rounded-lg p-3">
                     <p className="text-[11px] text-zinc-400">
-                      {t('common:stats.mergeUuidHint', {
-                        defaultValue: '輸入另一個帳號的 UUID，戰績/徽章/好友會併入當前帳號，原帳號將刪除。',
-                      })}
+                      {t('common:stats.mergeUuidHint')}
                     </p>
                     <input
                       type="text"
                       value={mergeUuid}
                       onChange={e => { setMergeUuid(e.target.value); if (mergeError) setMergeError(null); }}
-                      placeholder={t('common:stats.mergeUuidPlaceholder', { defaultValue: 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx' })}
+                      placeholder={t('common:stats.mergeUuidPlaceholder')}
                       data-testid="personal-stats-input-merge-uuid"
                       maxLength={128}
                       className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-white placeholder-zinc-600 font-mono text-xs focus:outline-none focus:border-white"
@@ -543,7 +538,7 @@ export default function PersonalStatsPage(): JSX.Element {
                         className="inline-flex items-center gap-2 bg-white hover:bg-zinc-200 disabled:opacity-50 text-black font-semibold py-1.5 px-3 rounded-lg text-sm transition-colors"
                       >
                         {mergeBusy && <Loader size={14} className="animate-spin" />}
-                        {t('common:stats.mergeConfirm', { defaultValue: '合併' })}
+                        {t('common:stats.mergeConfirm')}
                       </button>
                       <button
                         type="button"
@@ -561,7 +556,7 @@ export default function PersonalStatsPage(): JSX.Element {
 
             {/* 2026-04-27 Edward 23:47：從 ProfilePage 搬來 — Elo + 段位 + 徽章 */}
             {profileLoading && (
-              <LoadingHint label="載入戰績..." className="bg-avalon-card/40 border border-gray-700 rounded-xl p-4 flex items-center justify-center text-zinc-400 gap-2" iconSize={16} />
+              <LoadingHint label={tx('載入戰績...')} className="bg-avalon-card/40 border border-gray-700 rounded-xl p-4 flex items-center justify-center text-zinc-400 gap-2" iconSize={16} />
             )}
             {!profileLoading && profileErr && (
               <LoadError message={profileErr} onRetry={() => setReloadProfile(n => n + 1)} className="rounded-xl border border-gray-700 bg-avalon-card/40 p-4" />
@@ -750,22 +745,22 @@ export default function PersonalStatsPage(): JSX.Element {
             >
               <div className="flex items-center gap-3 mb-3">
                 <History size={18} className="text-white" />
-                <h2 className="text-lg font-bold text-white flex-1">近 50 場</h2>
+                <h2 className="text-lg font-bold text-white flex-1">{tx('近 50 場')}</h2>
                 {!timelineLoading && timeline.length > 0 && (
                   <span className="text-xs text-zinc-400">
-                    {wins}W / {losses}L · 勝率 {(wins / timeline.length * 100).toFixed(1)}%
+                    {tx`${wins}W / ${losses}L · 勝率 ${(wins / timeline.length * 100).toFixed(1)}%`}
                   </span>
                 )}
               </div>
 
               {timelineLoading && (
-                <LoadingHint label="載入戰績..." className="flex items-center justify-center py-8 text-zinc-400 gap-2" iconSize={16} />
+                <LoadingHint label={tx('載入戰績...')} className="flex items-center justify-center py-8 text-zinc-400 gap-2" iconSize={16} />
               )}
               {timelineErr && !timelineLoading && (
                 <LoadError message={timelineErr} onRetry={() => setReloadTimeline(n => n + 1)} className="py-4" />
               )}
               {!timelineLoading && !timelineErr && timeline.length === 0 && (
-                <p className="text-sm text-zinc-400 py-4 text-center">還沒有戰績紀錄</p>
+                <p className="text-sm text-zinc-400 py-4 text-center">{tx('還沒有戰績紀錄')}</p>
               )}
               {!timelineLoading && !timelineErr && timeline.length > 0 && (
                 <TimelineGrid timeline={timeline} onClick={gameId => navigateToReplay(gameId)} />
@@ -783,24 +778,24 @@ export default function PersonalStatsPage(): JSX.Element {
                 <Users size={18} className="text-white" />
                 <h2 className="text-lg font-bold text-white flex-1">{t('common:settings.watchlist')}</h2>
                 {!watchlistLoading && watchlist.length > 0 && (
-                  <span className="text-xs text-zinc-400">{watchlist.length} 位</span>
+                  <span className="text-xs text-zinc-400">{tx`${watchlist.length} 位`}</span>
                 )}
               </div>
 
               {watchlistLoading && (
-                <LoadingHint label="載入追蹤列表..." className="flex items-center justify-center py-6 text-zinc-400 gap-2" iconSize={16} />
+                <LoadingHint label={tx('載入追蹤列表...')} className="flex items-center justify-center py-6 text-zinc-400 gap-2" iconSize={16} />
               )}
               {watchlistErr && !watchlistLoading && (
                 <LoadError message={watchlistErr} onRetry={() => setReloadWatchlist(n => n + 1)} className="py-4" />
               )}
               {!watchlistLoading && !watchlistErr && watchlist.length === 0 && (
                 <div className="py-6 text-center">
-                  <p className="text-sm text-zinc-400 mb-2">還沒有追蹤玩家</p>
+                  <p className="text-sm text-zinc-400 mb-2">{tx('還沒有追蹤玩家')}</p>
                   <button
                     onClick={() => setGameState('friends')}
                     className="text-xs px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-300 hover:text-white transition-colors"
                   >
-                    去追蹤玩家
+                    {tx('去追蹤玩家')}
                   </button>
                 </div>
               )}
@@ -809,7 +804,7 @@ export default function PersonalStatsPage(): JSX.Element {
                 <div className="space-y-2">
                   <div className="flex items-center gap-2 text-[11px] text-zinc-400 px-1">
                     <Swords size={12} />
-                    <span className="flex-1">對戰歷史（同贏率 / 同敗率 / 獨立勝率）</span>
+                    <span className="flex-1">{tx('對戰歷史（同贏率 / 同敗率 / 獨立勝率）')}</span>
                     {pairsLoading && <Loader size={12} className="animate-spin" />}
                   </div>
                   {watchlist.map(friend => {
@@ -824,7 +819,7 @@ export default function PersonalStatsPage(): JSX.Element {
                     );
                   })}
                   <p className="text-[11px] text-zinc-400 pt-2">
-                    獨立勝率 = 排除與對方同場後，我自己那批場次的勝率
+                    {tx('獨立勝率 = 排除與對方同場後，我自己那批場次的勝率')}
                   </p>
                 </div>
               )}
@@ -861,7 +856,7 @@ function TimelineGrid({
       <div className="grid grid-cols-10 gap-1">
         {ordered.map(g => {
           const date = new Date(g.endedAt);
-          const title = `${g.won ? '勝' : '敗'} · ${g.role ?? '—'} · ${date.toLocaleDateString('zh-TW')} ${date.toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' })}`;
+          const title = `${g.won ? tx('勝') : tx('敗')} · ${g.role ?? '—'} · ${date.toLocaleDateString(txLocale())} ${date.toLocaleTimeString(txLocale(), { hour: '2-digit', minute: '2-digit' })}`;
           return (
             <button
               key={g.gameId}
@@ -877,7 +872,7 @@ function TimelineGrid({
           );
         })}
       </div>
-      <p className="text-[10px] text-zinc-400 pt-1">點方塊可查看牌譜</p>
+      <p className="text-[10px] text-zinc-400 pt-1">{tx('點方塊可查看牌譜')}</p>
     </div>
   );
 }
@@ -904,13 +899,13 @@ function PairRow({
       <div className="flex-1 min-w-0">
         <p className="font-semibold text-white text-sm truncate">{friend.display_name}</p>
         <p className="text-[11px] text-zinc-400">
-          {pair ? `同場 ${pair.sharedGames}/${pair.totalGames}` : '—'}
+          {pair ? tx`同場 ${pair.sharedGames}/${pair.totalGames}` : '—'}
         </p>
       </div>
       <div className="grid grid-cols-3 gap-2 text-center">
-        <RateCell label="同贏率" value={pair?.sameWinRate} color="text-emerald-400" />
-        <RateCell label="同敗率" value={pair?.sameLossRate} color="text-red-400" />
-        <RateCell label="獨立勝率" value={pair?.independentWinRate} color="text-blue-400" />
+        <RateCell label={tx('同贏率')} value={pair?.sameWinRate} color="text-emerald-400" />
+        <RateCell label={tx('同敗率')} value={pair?.sameLossRate} color="text-red-400" />
+        <RateCell label={tx('獨立勝率')} value={pair?.independentWinRate} color="text-blue-400" />
       </div>
     </button>
   );

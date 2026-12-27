@@ -5,6 +5,7 @@
  * packages/server/src/practice/types.ts (the types below are a structural copy).
  */
 import type { LadyOfTheLakeRecord, QuestRecord, Role, VoteRecord } from '@avalon/shared';
+import { tx } from '../i18n/tx';
 import { getSocket } from './socket';
 import { practiceLinkKey, readPracticeLinks } from '../utils/practiceLinks';
 import { useGameStore } from '../store/gameStore';
@@ -187,7 +188,7 @@ function emitWithAck<T>(event: string, ...args: unknown[]): Promise<T> {
   const socket = getSocket();
   return new Promise<T>((resolve, reject) => {
     socket.timeout(ACK_TIMEOUT_MS).emit(event, ...args, (err: Error | null, res: T) => {
-      if (err) reject(new Error('伺服器沒有回應，請稍後再試'));
+      if (err) reject(new Error(tx('伺服器沒有回應，請稍後再試')));
       else resolve(res);
     });
   });
@@ -196,14 +197,14 @@ function emitWithAck<T>(event: string, ...args: unknown[]): Promise<T> {
 /** Create + start a practice room (the player + 9 bots). Resolves with the room id. */
 export async function createPracticeRoom(options: PracticeOptions): Promise<string> {
   const res = await emitWithAck<{ ok: boolean; roomId?: string; error?: string }>('practice:create', options);
-  if (!res?.ok || !res.roomId) throw new Error(res?.error || '無法建立練習房');
+  if (!res?.ok || !res.roomId) throw new Error(res?.error || tx('無法建立練習房'));
   return res.roomId;
 }
 
 /** Pull the trace after the game ended (e.g. the push was missed). */
 export async function fetchPracticeTrace(roomId: string): Promise<PracticeTracePayload> {
   const res = await emitWithAck<{ ok: boolean; payload?: PracticeTracePayload; error?: string }>('practice:get-trace', roomId);
-  if (!res?.ok || !res.payload) throw new Error(res?.error || '讀取決策紀錄失敗');
+  if (!res?.ok || !res.payload) throw new Error(res?.error || tx('讀取決策紀錄失敗'));
   return res.payload;
 }
 
@@ -254,7 +255,7 @@ export async function answerPracticeFollowUp(roomId: string, text: string): Prom
 export async function fetchPracticeHistory(): Promise<PracticeHistoryList> {
   const keys = readPracticeLinks().map((l) => ({ gameId: l.gameId, key: l.key }));
   const res = await emitWithAck<{ ok: boolean; error?: string } & Partial<PracticeHistoryList>>('practice:history-list', { keys });
-  if (!res?.ok || !Array.isArray(res.games)) throw new Error(res?.error || '讀取練習局失敗');
+  if (!res?.ok || !Array.isArray(res.games)) throw new Error(res?.error || tx('讀取練習局失敗'));
   return { games: res.games, days: res.days ?? 30, maxGames: res.maxGames ?? 50 };
 }
 
@@ -265,7 +266,7 @@ export async function fetchPracticeHistoryGame(gameId: string, key?: string): Pr
     'practice:history-get',
     { gameId, ...(k ? { key: k } : {}) },
   );
-  if (!res?.ok || !res.payload) throw new Error(res?.error || '讀取這一局失敗');
+  if (!res?.ok || !res.payload) throw new Error(res?.error || tx('讀取這一局失敗'));
   return res.payload;
 }
 

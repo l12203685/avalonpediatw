@@ -237,7 +237,7 @@ export default function GameBoard({
   const isGameEnded = room.state === 'ended';
   const resolveRoleLabel = (role: string | null | undefined): string | undefined => {
     if (!role) return undefined;
-    return t(`roleLabel.${role}`, { defaultValue: t('roleLabel.unknown', { defaultValue: '未知' }) });
+    return t(`roleLabel.${role}`, { defaultValue: t('roleLabel.unknown') });
   };
 
   const renderPlayerCard = (player: Player, seatIndex: number, side: 'left' | 'right'): JSX.Element => {

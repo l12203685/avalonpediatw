@@ -70,6 +70,7 @@ export function useLakeData(): { data: LakeAnalysisData | null; loading: boolean
   return { data, loading, error };
 }
 
+// 不翻：資料裡的陣營，拿來比對
 const RED = '紅方';
 
 /** 幾組 OutcomeBreakdown 相加 (例：紅方持湖 + 藍方持湖 = 這次湖的全部局)。 */

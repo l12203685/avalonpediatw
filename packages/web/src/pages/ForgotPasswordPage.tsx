@@ -4,6 +4,7 @@ import { forgotPassword } from '../services/auth';
 import { useGameStore } from '../store/gameStore';
 import BrandHeader from '../components/BrandHeader';
 import { actionErrorText } from '../utils/loadError';
+import { tx } from '../i18n/tx';
 
 /**
  * 忘密頁（Phase C email-only 架構）：
@@ -23,7 +24,7 @@ export default function ForgotPasswordPage(): JSX.Element {
 
   const handleSubmit = async (): Promise<void> => {
     if (!email.trim()) {
-      setError('請輸入信箱');
+      setError(tx('請輸入信箱'));
       return;
     }
     setLoading(true);
@@ -33,7 +34,7 @@ export default function ForgotPasswordPage(): JSX.Element {
       setTtlMs(result.ttlMs);
       setSubmitted(true);
     } catch (err) {
-      setError(actionErrorText(err, '送出失敗'));
+      setError(actionErrorText(err, tx('送出失敗')));
     } finally {
       setLoading(false);
     }
@@ -52,18 +53,18 @@ export default function ForgotPasswordPage(): JSX.Element {
           <div className="flex items-center gap-2">
             <button
               onClick={handleBackToLogin}
-              aria-label="返回登入"
+              aria-label={tx('返回登入')}
               className="p-1 rounded hover:bg-zinc-800 text-zinc-400 hover:text-white"
             >
               <ArrowLeft size={18} />
             </button>
-            <h1 className="text-white text-lg font-bold">忘記密碼</h1>
+            <h1 className="text-white text-lg font-bold">{tx('忘記密碼')}</h1>
           </div>
 
           {!submitted ? (
             <>
               <p className="text-xs text-zinc-400">
-                輸入註冊時的信箱，系統會寄重設連結到該信箱
+                {tx('輸入註冊時的信箱，系統會寄重設連結到該信箱')}
               </p>
 
               {error && (
@@ -73,7 +74,7 @@ export default function ForgotPasswordPage(): JSX.Element {
               )}
 
               <div className="space-y-1.5">
-                <label htmlFor="forgot-email" className="text-xs text-zinc-400 font-semibold">信箱</label>
+                <label htmlFor="forgot-email" className="text-xs text-zinc-400 font-semibold">{tx('信箱')}</label>
                 <div className="relative">
                   <Mail size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500" />
                   <input
@@ -97,23 +98,23 @@ export default function ForgotPasswordPage(): JSX.Element {
                 className="w-full bg-white hover:bg-zinc-200 disabled:opacity-50 text-black font-bold py-2.5 rounded-xl transition-all flex items-center justify-center gap-2"
               >
                 {loading && <Loader size={18} className="animate-spin" />}
-                送出
+                {tx('送出')}
               </button>
             </>
           ) : (
             <div className="text-center space-y-4 py-3" data-testid="forgot-submitted">
               <CheckCircle2 size={48} className="mx-auto text-emerald-400" />
               <div className="space-y-1">
-                <p className="text-white font-semibold">若信箱有對應帳號，重設連結已寄出</p>
+                <p className="text-white font-semibold">{tx('若信箱有對應帳號，重設連結已寄出')}</p>
                 <p className="text-xs text-zinc-400">
-                  請到信箱收信。連結{ttlMs ? ` ${Math.round(ttlMs / 60000)} 分鐘` : ' 30 分鐘'}內有效
+                  {tx`請到信箱收信。連結 ${ttlMs ? Math.round(ttlMs / 60000) : 30} 分鐘內有效`}
                 </p>
               </div>
               <button
                 onClick={handleBackToLogin}
                 className="w-full bg-zinc-800 hover:bg-zinc-700 text-white font-semibold py-2.5 rounded-xl border border-zinc-700"
               >
-                回到登入
+                {tx('回到登入')}
               </button>
             </div>
           )}

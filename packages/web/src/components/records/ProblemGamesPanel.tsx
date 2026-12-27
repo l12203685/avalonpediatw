@@ -2,9 +2,11 @@ import { RecordTextBlock } from './RecordTextLine';
 import { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import SuggestBox from '../console/SuggestBox';
+import { tx } from '../../i18n/tx';
+import { txNode } from '../../hooks/txNode';
 import { openRecords } from './recordsLink';
 import {
-  GAME_FIX_OPTION,
+  GAME_FIX_LABEL,
   gameFixComment,
   gameFixNewIssue,
   issueForGame,
@@ -25,6 +27,7 @@ import {
   type PublicProblemGames,
 } from '../../services/siteConsole';
 import { loadErrorText } from '../../utils/loadError';
+import { tagText } from '../../utils/records';
 import { LoadError } from '../LoadState';
 
 /**
@@ -38,11 +41,11 @@ import { LoadError } from '../LoadState';
 
 const GROUP_ORDER: ProblemGroup[] = ['error', 'conflict', 'dup', 'stuck', 'excluded'];
 const GROUP_SHORT: Record<ProblemGroup, string> = {
-  error: '規則矛盾',
-  conflict: '來源不一致',
-  dup: '疑似重複',
-  stuck: '黏局／讀不懂',
-  excluded: '錯誤局',
+  get error() { return tx('規則矛盾'); },
+  get conflict() { return tx('來源不一致'); },
+  get dup() { return tx('疑似重複'); },
+  get stuck() { return tx('黏局／讀不懂'); },
+  get excluded() { return tx('錯誤局'); },
 };
 const GROUP_STYLE: Record<ProblemGroup, string> = {
   error: 'border-rose-500/60 text-rose-300',
@@ -52,33 +55,34 @@ const GROUP_STYLE: Record<ProblemGroup, string> = {
   excluded: 'border-zinc-500/60 text-zinc-400',
 };
 const HANDLED_LABEL: Record<HandledGame['kind'], string> = {
-  set: '已更正紀錄',
-  exclude: '站長已裁定：這局不記錄',
-  dup: '已併為同一局',
-  other: '已處理',
+  get set() { return tx('已更正紀錄'); },
+  get exclude() { return tx('站長已裁定：這局不記錄'); },
+  get dup() { return tx('已併為同一局'); },
+  get other() { return tx('已處理'); },
 };
 
-const ACTIONS: { id: GameFixAction; hint: string }[] = [
-  { id: 'retype', hint: '下面是目前的紀錄，有錯的地方直接改（DC 牌譜格式）。' },
-  { id: 'exclude', hint: '說明為什麼這局不該算進戰績。' },
-  { id: 'same', hint: '跟哪一局是同一局？填另一個局號（例如 S1234、D…、Discord 貼文編號）。' },
-  { id: 'sheet', hint: '試算表的紀錄才對，Discord 那筆不算。' },
-  { id: 'seat', hint: '哪一家寫錯？只用局號和座位說：這一家其實是另一局的哪一家那位（不用打名字，這頁是公開的）。' },
-  { id: 'other', hint: '其他看法。' },
+const ACTIONS: { id: GameFixAction; readonly hint: string }[] = [
+  { id: 'retype', get hint() { return tx('下面是目前的紀錄，有錯的地方直接改（DC 牌譜格式）。'); } },
+  { id: 'exclude', get hint() { return tx('說明為什麼這局不該算進戰績。'); } },
+  { id: 'same', get hint() { return tx('跟哪一局是同一局？填另一個局號（例如 S1234、D…、Discord 貼文編號）。'); } },
+  { id: 'sheet', get hint() { return tx('試算表的紀錄才對，Discord 那筆不算。'); } },
+  { id: 'seat', get hint() { return tx('哪一家寫錯？只用局號和座位說：這一家其實是另一局的哪一家那位（不用打名字，這頁是公開的）。'); } },
+  { id: 'other', get hint() { return tx('其他看法。'); } },
 ];
 
 type Status = 'open' | 'handled';
 
 function SourceText({ s }: { s: ProblemSource }): JSX.Element {
   const body = s.text ?? s.raw ?? '';
+  const problem = s.problem || tx('讀不懂');
   return (
     <div className="min-w-0 rounded-md border border-zinc-800 bg-zinc-950 p-2">
       <div className="mb-1 flex flex-wrap gap-1.5 text-[11px] text-zinc-400">
         <span className="font-semibold text-zinc-200">{s.label ?? s.id}</span>
         {s.date && <span>{s.date}</span>}
-        {s.venue && <span>{s.venue}</span>}
+        {s.venue && <span>{tagText(s.venue)}</span>}
       </div>
-      {!s.text && <p className="mb-1 text-[11px] text-amber-300">{s.problem || '讀不懂'}{s.raw ? '，下面是試算表原文（只留牌譜記號）' : ''}</p>}
+      {!s.text && <p className="mb-1 text-[11px] text-amber-300">{s.raw ? tx`${problem}，下面是試算表原文（只留牌譜記號）` : problem}</p>}
       {body ? <pre tabIndex={0} className="overflow-x-auto rounded whitespace-pre-wrap break-all font-mono text-xs leading-relaxed text-zinc-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400">{s.text ? <RecordTextBlock text={s.text} /> : body}</pre> : null}
     </div>
   );
@@ -103,7 +107,7 @@ function FixPanel({ game, sources, issue }: { game: ProblemGame; sources: Proble
   } : null;
   return (
     <div className="space-y-2 rounded-md border border-amber-500/40 bg-amber-500/5 p-2.5">
-      <div className="flex flex-wrap gap-1" role="group" aria-label="修正動作">
+      <div className="flex flex-wrap gap-1" role="group" aria-label={tx('修正動作')}>
         {ACTIONS.map((a) => (
           <button
             key={a.id}
@@ -112,7 +116,7 @@ function FixPanel({ game, sources, issue }: { game: ProblemGame; sources: Proble
             onClick={() => setAction(action === a.id ? null : a.id)}
             className={`rounded-md border px-2 py-1 text-xs font-semibold ${action === a.id ? 'border-amber-400 bg-amber-400 text-black' : 'border-zinc-700 text-zinc-200 hover:border-amber-400'}`}
           >
-            {GAME_FIX_OPTION[a.id]}
+            {GAME_FIX_LABEL[a.id]}
           </button>
         ))}
       </div>
@@ -121,8 +125,8 @@ function FixPanel({ game, sources, issue }: { game: ProblemGame; sources: Proble
         <input
           value={otherId}
           onChange={(e) => setOtherId(e.target.value)}
-          placeholder="另一個局號"
-          aria-label="另一個局號"
+          placeholder={tx('另一個局號')}
+          aria-label={tx('另一個局號')}
           className="w-48 rounded-md border border-zinc-700 bg-zinc-900 px-2 py-1 text-sm text-zinc-100"
         />
       )}
@@ -131,48 +135,48 @@ function FixPanel({ game, sources, issue }: { game: ProblemGame; sources: Proble
           value={seat}
           onChange={(e) => setSeat(Number(e.target.value))}
           className="rounded-md border border-zinc-700 bg-zinc-900 px-2 py-1 text-sm text-zinc-100"
-          aria-label="哪一家"
+          aria-label={tx('哪一家')}
         >
-          <option value={0}>選座位</option>
+          <option value={0}>{tx('選座位')}</option>
           {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => <option key={n} value={n}>{seatText(n)}</option>)}
         </select>
       )}
       {needsSeat && (
         <div className="flex flex-wrap items-center gap-1.5 text-xs text-zinc-300">
-          <span>其實是</span>
-          <input
-            value={otherId}
-            onChange={(e) => setOtherId(e.target.value)}
-            placeholder="另一局的局號（選填）"
-            aria-label="另一局的局號（選填）"
-            className="w-40 rounded-md border border-zinc-700 bg-zinc-900 px-2 py-1 text-sm text-zinc-100"
-          />
-          <span>的</span>
-          <select
-            value={otherSeat}
-            onChange={(e) => setOtherSeat(Number(e.target.value))}
-            className="rounded-md border border-zinc-700 bg-zinc-900 px-2 py-1 text-sm text-zinc-100"
-            aria-label="另一局的哪一家"
-          >
-            <option value={0}>幾家</option>
-            {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => <option key={n} value={n}>{seatText(n)}</option>)}
-          </select>
-          <span>那位</span>
+          {txNode`其實是${(
+            <input
+              value={otherId}
+              onChange={(e) => setOtherId(e.target.value)}
+              placeholder={tx('另一局的局號（選填）')}
+              aria-label={tx('另一局的局號（選填）')}
+              className="w-40 rounded-md border border-zinc-700 bg-zinc-900 px-2 py-1 text-sm text-zinc-100"
+            />
+          )}的${(
+            <select
+              value={otherSeat}
+              onChange={(e) => setOtherSeat(Number(e.target.value))}
+              className="rounded-md border border-zinc-700 bg-zinc-900 px-2 py-1 text-sm text-zinc-100"
+              aria-label={tx('另一局的哪一家')}
+            >
+              <option value={0}>{tx('幾家')}</option>
+              {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => <option key={n} value={n}>{seatText(n)}</option>)}
+            </select>
+          )}那位`}
         </div>
       )}
       {fix && (
         <>
           <p className="text-[11px] text-zinc-400">
             {issue
-              ? <>這一局在 <a href={issueUrl(issue)} target="_blank" rel="noopener noreferrer" className="text-indigo-300 underline">#{issue}</a> 等站長決定，請在那張留言。</>
-              : '這一局還沒有 Issue，按下面開一張「牌譜修正」（局號、動作、座位會先幫你填好）。'}
+              ? txNode`這一局在 ${<a href={issueUrl(issue)} target="_blank" rel="noopener noreferrer" className="text-indigo-300 underline">#{issue}</a>} 等站長決定，請在那張留言。`
+              : tx('這一局還沒有 Issue，按下面開一張「牌譜修正」（局號、動作、座位會先幫你填好）。')}
           </p>
           <SuggestBox
             key={`${game.id}:${action}`}
             draftKey={`game:${game.id}:${action}`}
             canSend={ready}
             allowText={!needsSeat}
-            placeholder={action === 'retype' ? (base || '正確的紀錄') : '補充說明（選填；不要寫名字）'}
+            placeholder={action === 'retype' ? (base || tx('正確的紀錄')) : tx('補充說明（選填；不要寫名字）')}
             target={issue
               ? { kind: 'comment', issue, comment: (t) => gameFixComment(fix, t) }
               : { kind: 'new', open: (t) => gameFixNewIssue(fix, t), copy: (t) => gameFixComment(fix, t) }}
@@ -189,7 +193,7 @@ function ProblemDetails({ game, sources, issue }: { game: ProblemGame; sources: 
     <div className="space-y-2 pt-1">
       {sources.length > 0 ? (
         <div className="grid gap-2 sm:grid-cols-2">{sources.map((s) => <SourceText key={`${s.id}:${s.label}`} s={s} />)}</div>
-      ) : <p className="text-xs text-zinc-500">這一局沒有可以顯示的紀錄文字。</p>}
+      ) : <p className="text-xs text-zinc-500">{tx('這一局沒有可以顯示的紀錄文字。')}</p>}
       <FixPanel game={game} sources={sources} issue={issue} />
     </div>
   );
@@ -198,7 +202,7 @@ function ProblemDetails({ game, sources, issue }: { game: ProblemGame; sources: 
 function DetailsToggle({ open, onToggle }: { open: boolean; onToggle: () => void }): JSX.Element {
   return (
     <button type="button" aria-expanded={open} onClick={onToggle} className="inline-flex items-center gap-0.5 text-amber-300">
-      {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}看紀錄、送修正
+      {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}{tx('看紀錄、送修正')}
     </button>
   );
 }
@@ -210,15 +214,15 @@ function ProblemCard({ game, sources, inList, issue }: { game: ProblemGame; sour
       <div className="flex flex-wrap items-center gap-1.5">
         <span className="font-mono text-sm font-semibold text-white">{game.id}</span>
         {game.date && <span className="rounded bg-zinc-800 px-1.5 text-[11px] text-zinc-300">{game.date}</span>}
-        {game.venue && <span className="rounded bg-zinc-800 px-1.5 text-[11px] text-zinc-300">{game.venue}</span>}
-        {game.kind === 'sim' && <span className="rounded bg-zinc-800 px-1.5 text-[11px] text-zinc-300">模擬</span>}
+        {game.venue && <span className="rounded bg-zinc-800 px-1.5 text-[11px] text-zinc-300">{tagText(game.venue)}</span>}
+        {game.kind === 'sim' && <span className="rounded bg-zinc-800 px-1.5 text-[11px] text-zinc-300">{tx('模擬')}</span>}
         <span className={`rounded-full border px-2 text-[11px] ${GROUP_STYLE[game.group]}`}>{GROUP_SHORT[game.group]}</span>
       </div>
       <p className="text-sm font-semibold text-zinc-100">{game.problem}</p>
       {game.detail && <p className="whitespace-pre-wrap break-words text-xs text-zinc-400">{game.detail}</p>}
       <div className="flex flex-wrap items-center gap-3 text-xs">
         {inList && (
-          <button type="button" onClick={() => openRecords(game.id)} className="text-amber-300 underline">看這局</button>
+          <button type="button" onClick={() => openRecords(game.id)} className="text-amber-300 underline">{tx('看這局')}</button>
         )}
         <DetailsToggle open={open} onToggle={() => setOpen(!open)} />
       </div>
@@ -238,15 +242,15 @@ function HandledRow({ ruling, game, sources, inList, issue }: {
         <span className="font-mono font-semibold text-white">{ruling.id}</span>
         <span className="text-emerald-300">{HANDLED_LABEL[ruling.kind]}</span>
         {ruling.duplicateOf && <span className="text-zinc-400">→ {ruling.duplicateOf}</span>}
-        {ruling.date && <span className="text-zinc-400">{ruling.date} 裁定</span>}
+        {ruling.date && <span className="text-zinc-400">{tx`${ruling.date} 裁定`}</span>}
         {inList && (
-          <button type="button" onClick={() => openRecords(ruling.duplicateOf ?? ruling.id)} className="text-amber-300 underline">看這局</button>
+          <button type="button" onClick={() => openRecords(ruling.duplicateOf ?? ruling.id)} className="text-amber-300 underline">{tx('看這局')}</button>
         )}
         {game && <DetailsToggle open={open} onToggle={() => setOpen(!open)} />}
       </div>
       {game && open && (
         <div className="space-y-1 pt-1.5">
-          <p className="whitespace-pre-wrap break-words text-zinc-300">原因：{game.problem}{game.detail ? `（${game.detail}）` : ''}</p>
+          <p className="whitespace-pre-wrap break-words text-zinc-300">{game.detail ? tx`原因：${game.problem}（${game.detail}）` : tx`原因：${game.problem}`}</p>
           <ProblemDetails game={game} sources={sources} issue={issue} />
         </div>
       )}
@@ -285,21 +289,20 @@ export default function ProblemGamesPanel({ postIds }: { postIds: Set<string> })
   if (error) {
     return <LoadError message={error} onRetry={() => load(true)} className="rounded-lg border border-zinc-800 bg-zinc-900/80 p-4" align="start" />;
   }
-  if (!data) return <p className="py-6 text-center text-sm text-zinc-400">正在讀取有問題的局…</p>;
+  if (!data) return <p className="py-6 text-center text-sm text-zinc-400">{tx('正在讀取有問題的局…')}</p>;
 
   return (
     <div className="space-y-3" data-testid="problem-games">
       <p className="text-xs leading-relaxed text-zinc-400">
-        牌譜總庫逐局檢查後有問題的局（每天凌晨更新）。打過或記得的話，按「看紀錄、送修正」選一個動作，到 GitHub 用自己的帳號留言（要先登入 GitHub）；站長看過、裁定後才會改。
-        這裡只顯示局號與座位號碼，名字請點「看這局」。
+        {tx('牌譜總庫逐局檢查後有問題的局（每天凌晨更新）。打過或記得的話，按「看紀錄、送修正」選一個動作，到 GitHub 用自己的帳號留言（要先登入 GitHub）；站長看過、裁定後才會改。 這裡只顯示局號與座位號碼，名字請點「看這局」。')}
       </p>
-      <div className="flex flex-wrap gap-1" role="group" aria-label="處理狀態">
-        <button type="button" aria-pressed={status === 'open'} onClick={() => setStatus('open')} className={chip(status === 'open')}>待處理 {openGames.length}</button>
-        <button type="button" aria-pressed={status === 'handled'} onClick={() => setStatus('handled')} className={chip(status === 'handled')}>已處理 {settled.length}</button>
+      <div className="flex flex-wrap gap-1" role="group" aria-label={tx('處理狀態')}>
+        <button type="button" aria-pressed={status === 'open'} onClick={() => setStatus('open')} className={chip(status === 'open')}>{tx`待處理 ${openGames.length}`}</button>
+        <button type="button" aria-pressed={status === 'handled'} onClick={() => setStatus('handled')} className={chip(status === 'handled')}>{tx`已處理 ${settled.length}`}</button>
       </div>
       {status === 'open' && (
-        <div className="flex flex-wrap gap-1" role="group" aria-label="問題種類">
-          <button type="button" aria-pressed={group === 'all'} onClick={() => setGroup('all')} className={chip(group === 'all')}>全部 {counts.all}</button>
+        <div className="flex flex-wrap gap-1" role="group" aria-label={tx('問題種類')}>
+          <button type="button" aria-pressed={group === 'all'} onClick={() => setGroup('all')} className={chip(group === 'all')}>{tx`全部 ${counts.all}`}</button>
           {GROUP_ORDER.filter((g) => counts[g]).map((g) => (
             <button key={g} type="button" aria-pressed={group === g} onClick={() => setGroup(g)} className={chip(group === g)} title={data.groups[g]}>
               {GROUP_SHORT[g]} {counts[g]}
@@ -314,7 +317,7 @@ export default function ProblemGamesPanel({ postIds }: { postIds: Set<string> })
               <ProblemCard key={g.id} game={g} sources={sourcesOf(g.id)} inList={postIds.has(g.id)} issue={issueForGame(g.id, issues)} />
             ))}
           </div>
-        ) : <p className="py-6 text-center text-sm text-zinc-400">這一類目前沒有問題局。</p>
+        ) : <p className="py-6 text-center text-sm text-zinc-400">{tx('這一類目前沒有問題局。')}</p>
       ) : (
         <ul className="divide-y divide-zinc-800 rounded-lg border border-zinc-800 bg-zinc-900/80" data-testid="problem-handled">
           {settled.map(({ ruling, game }) => (

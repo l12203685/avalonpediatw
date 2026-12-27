@@ -16,12 +16,14 @@ import { branchOfNode } from '../stateTree/recordBranch';
 import { RECORDS_FILTER_KEY, parseRecordsFilter } from '../../../utils/records';
 import { goSitePage } from '../../start/siteGo';
 import { LoadError, LoadingHint } from '../../LoadState';
+import { tx } from '../../../i18n/tx';
+import { txNode } from '../../../hooks/txNode';
 
 const MODES: { id: LakeMode; label: string }[] = [
-  { id: 'claim', label: '湖的宣告' },
-  { id: 'truth', label: '宣告 × 真假' },
-  { id: 'holder', label: '持湖陣營 × 宣告' },
-  { id: 'none', label: '只看任務' },
+  { id: 'claim', get label() { return tx('湖的宣告'); } },
+  { id: 'truth', get label() { return tx('宣告 × 真假'); } },
+  { id: 'holder', get label() { return tx('持湖陣營 × 宣告'); } },
+  { id: 'none', get label() { return tx('只看任務'); } },
 ];
 
 const MIN_N_OPTIONS = [5, 10, 20, 30];
@@ -37,16 +39,16 @@ function Legend({ metric, mid }: { metric: ColorMetric; mid: number | null }): J
     const rate = t < 0.5 ? m * (t * 2) : m + (1 - m) * ((t - 0.5) * 2);
     return divergingColor(rate, mid, metric);
   });
-  const name = metric === 'blueWin' ? '藍方最後贏的比例' : '三個任務失敗的比例';
+  const name = metric === 'blueWin' ? tx('藍方最後贏的比例') : tx('三個任務失敗的比例');
   return (
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-zinc-400">
       <span>{name}</span>
       <span>0%</span>
       <span className="h-2.5 w-28 rounded-sm" style={{ background: `linear-gradient(to right, ${stops.join(',')})` }} aria-hidden />
       <span>100%</span>
-      <span className="text-zinc-500">（灰＝全體 {pct(mid)}）</span>
+      <span className="text-zinc-500">{tx`（灰＝全體 ${pct(mid)}）`}</span>
       <span className="ml-2 inline-block h-2.5 w-4 rounded-sm border border-dashed border-zinc-500" aria-hidden />
-      <span className="text-zinc-500">其他＝局數太少的走法加在一起</span>
+      <span className="text-zinc-500">{tx('其他＝局數太少的走法加在一起')}</span>
     </div>
   );
 }
@@ -81,7 +83,7 @@ export default function StateTreeTab(): JSX.Element {
   }, [root, expandedFor, treeKey, mode]);
 
   if (state.status === 'loading') {
-    return <LoadingHint label="整理局勢樹…" className="flex items-center justify-center gap-3 py-12 text-gray-400" />;
+    return <LoadingHint label={tx('整理局勢樹…')} className="flex items-center justify-center gap-3 py-12 text-gray-400" />;
   }
   if (state.status === 'error' || !root || !findings) {
     return (
@@ -125,20 +127,20 @@ export default function StateTreeTab(): JSX.Element {
       <StateTreeSummary f={findings} desktop={desktop} excluded={excluded} />
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <SectionTabs items={MODES} value={mode} onChange={(m) => { setMode(m); setSelectedId(null); }} size="sm" ariaLabel="湖的分支方式" />
+        <SectionTabs items={MODES} value={mode} onChange={(m) => { setMode(m); setSelectedId(null); }} size="sm" ariaLabel={tx('湖的分支方式')} />
         <label className="flex items-center gap-1.5 text-xs text-zinc-400">
-          顏色
+          {tx('顏色')}
           <select
             value={metric}
             onChange={(e) => setMetric(e.target.value as ColorMetric)}
             className="rounded-md border border-zinc-700 bg-zinc-900 px-1.5 py-1 text-xs text-zinc-200"
           >
-            <option value="blueWin">藍方最後贏的比例</option>
-            <option value="threeRed">三個任務失敗的比例</option>
+            <option value="blueWin">{tx('藍方最後贏的比例')}</option>
+            <option value="threeRed">{tx('三個任務失敗的比例')}</option>
           </select>
         </label>
         <label className="flex items-center gap-1.5 text-xs text-zinc-400">
-          少於
+          {txNode`少於${
           <select
             value={minN}
             onChange={(e) => { setMinN(Number(e.target.value)); setSelectedId(null); }}
@@ -146,11 +148,11 @@ export default function StateTreeTab(): JSX.Element {
           >
             {MIN_N_OPTIONS.map((v) => <option key={v} value={v}>{v}</option>)}
           </select>
-          局併成其他
+          }局併成其他`}
         </label>
         <div className="flex gap-1.5">
-          <button type="button" onClick={() => setExpanded(allExpandable(root))} className="rounded-md border border-zinc-700 px-2 py-1 text-xs text-zinc-300 hover:bg-zinc-800">全部展開</button>
-          <button type="button" onClick={() => setExpanded(defaultExpanded(root, defaultRound(mode)))} className="rounded-md border border-zinc-700 px-2 py-1 text-xs text-zinc-300 hover:bg-zinc-800">收合</button>
+          <button type="button" onClick={() => setExpanded(allExpandable(root))} className="rounded-md border border-zinc-700 px-2 py-1 text-xs text-zinc-300 hover:bg-zinc-800">{tx('全部展開')}</button>
+          <button type="button" onClick={() => setExpanded(defaultExpanded(root, defaultRound(mode)))} className="rounded-md border border-zinc-700 px-2 py-1 text-xs text-zinc-300 hover:bg-zinc-800">{tx('收合')}</button>
         </div>
       </div>
       <Legend metric={metric} mid={mid} />

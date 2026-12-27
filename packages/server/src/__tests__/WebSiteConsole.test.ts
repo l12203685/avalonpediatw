@@ -11,6 +11,7 @@ import {
   isSiteFeedbackIssue, issueComment, issueForGame, loadDrafts, mentionsId, newIssueUrl, saveDrafts, shortTitle, sortDecisionCards,
   splitProblemGames, yamlField, type GhIssue,
 } from '../../../web/src/utils/siteConsole';
+import { setTxLocale } from '../../../web/src/i18n/tx';
 import { parseStatsHash } from '../../../web/src/utils/statsLinks';
 
 const issue = (n: number, title: string, body: string, updated: string): GhIssue => ({
@@ -87,6 +88,17 @@ describe('意見改用 GitHub', () => {
     expect(gameFixSummary({ gameId: 'S659', action: 'seat', seat: 10, otherId: 'S968', otherSeat: 3 })).toBe('建議：S659 的 0家 其實是 S968 的 3家那位');
     expect(gameFixSummary({ gameId: 'S659', action: 'seat', seat: 4 })).toBe('建議：S659 的 4家 寫錯');
     expect(gameFixSummary({ gameId: 'S58', action: 'other' })).toBe('建議（其他）：S58');
+  });
+
+  it('介面換成英文，送到 GitHub 的字還是中文', () => {
+    setTxLocale('en');
+    try {
+      const fix = { gameId: 'S659', action: 'seat', seat: 10, otherId: 'S968', otherSeat: 3 } as const;
+      expect(gameFixSummary(fix)).toBe('建議：S659 的 0家 其實是 S968 的 3家那位');
+      expect(params(gameFixNewIssue(fix).url)).toMatchObject({ fix: '座位寫錯', seat: '0家 → S968 的 3家' });
+    } finally {
+      setTxLocale('zh-TW');
+    }
   });
 
   it('貼到既有 Issue 的留言：補充接在後面，重打的紀錄放程式碼區塊', () => {

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ClipboardList, ExternalLink, Loader2, MessageCircle, RefreshCw, Send } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { BOARD_NS } from '../i18n/board';
+import { tx } from '../i18n/tx';
 import { useGameStore } from '../store/gameStore';
 import { getStoredToken } from '../services/socket';
 import BoardLoginPrompt, { useBoardEnabled } from '../components/BoardLoginPrompt';
@@ -10,8 +11,8 @@ import HelpLink from '../components/HelpLink';
 import { LoadError, LoadingHint } from '../components/LoadState';
 import { fetchReports, ReportsError, reportsErrorText, submitReply } from '../services/reports';
 import {
-  BOARD_CATEGORIES, boardNeedsLogin, loadBoardDraft, saveBoardDraft, REPORT_STATUS_HINT, REPORT_STATUS_ORDER, REPORT_STATUS_STYLE, SOURCE_LABEL, countByCategory, countByStatus, filterByCategory,
-  filterCount, filterReports, loadMyReports, pageLabel, reportDateText, reportLinkText, sortNewest,
+  BOARD_CATEGORIES, boardNeedsLogin, loadBoardDraft, saveBoardDraft, REPORT_STATUS_HINT, REPORT_STATUS_LABEL, REPORT_STATUS_ORDER, REPORT_STATUS_STYLE, SOURCE_LABEL, countByCategory, countByStatus, filterByCategory,
+  filterCount, filterReports, kindText, loadMyReports, pageLabel, reportDateText, reportLinkText, sortNewest,
   type BoardCategory, type PublicReport, type StatusFilter,
 } from '../utils/reports';
 
@@ -32,14 +33,14 @@ import {
 type ListState =
   | { state: 'loading' }
   | { state: 'ready'; reports: PublicReport[]; stale: boolean; board: boolean }
-  | { state: 'failed'; error: string };
+  | { state: 'failed'; error: unknown };
 
 const CATEGORY_KEY: Record<BoardCategory, string> = { all: 'catAll', question: 'catQuestion', problem: 'catProblem', suggestion: 'catSuggestion' };
 
 const FILTERS: { id: StatusFilter; label: string }[] = [
-  { id: 'all', label: '全部' },
-  { id: 'open', label: '還沒處理完' },
-  ...REPORT_STATUS_ORDER.map((s) => ({ id: s as StatusFilter, label: s })),
+  { id: 'all', get label() { return tx('全部'); } },
+  { id: 'open', get label() { return tx('還沒處理完'); } },
+  ...REPORT_STATUS_ORDER.map((s) => ({ id: s as StatusFilter, get label() { return REPORT_STATUS_LABEL[s]; } })),
 ];
 
 export default function ReportsPage(): JSX.Element {
@@ -55,7 +56,7 @@ export default function ReportsPage(): JSX.Element {
     let cancelled = false;
     fetchReports(reload.fresh)
       .then((r) => { if (!cancelled) setList({ state: 'ready', reports: sortNewest(r.reports), stale: r.stale, board: r.board }); })
-      .catch((err: unknown) => { if (!cancelled) setList({ state: 'failed', error: reportsErrorText(err) }); });
+      .catch((err: unknown) => { if (!cancelled) setList({ state: 'failed', error: err }); });
     return (): void => { cancelled = true; };
   }, [reload]);
 
@@ -77,15 +78,15 @@ export default function ReportsPage(): JSX.Element {
   return (
     <div className="relative z-10 mx-auto max-w-3xl space-y-4 overflow-x-hidden px-3 py-4 text-white sm:px-4">
       <header className="space-y-1">
-        <h1 className="flex items-center gap-2 text-lg font-bold"><ClipboardList size={20} className="text-sky-300" />{board ? t('title') : '問題回報'}</h1>
+        <h1 className="flex items-center gap-2 text-lg font-bold"><ClipboardList size={20} className="text-sky-300" />{board ? t('title') : tx('問題回報')}</h1>
         <p className="text-xs leading-relaxed text-zinc-300">
-          {board ? t('intro') : '網站壞了、文章有誤、想要什麼功能，都可以留言；網站上不顯示暱稱。'}{' '}
+          {board ? t('intro') : tx('網站壞了、文章有誤、想要什麼功能，都可以留言；網站上不顯示暱稱。')}{' '}
           <HelpLink anchor="help-feedback" />
         </p>
       </header>
 
-      <section className="rounded-xl border border-zinc-800 bg-zinc-900/80 p-3 sm:p-4" aria-label="回報表單">
-        <h2 className="mb-2 text-sm font-bold">{board ? t('formTitle') : '我要回報'}</h2>
+      <section className="rounded-xl border border-zinc-800 bg-zinc-900/80 p-3 sm:p-4" aria-label={tx('回報表單')}>
+        <h2 className="mb-2 text-sm font-bold">{board ? t('formTitle') : tx('我要回報')}</h2>
         <FeedbackForm
           board={board}
           onSent={(id) => {
@@ -96,7 +97,7 @@ export default function ReportsPage(): JSX.Element {
         />
       </section>
 
-      <section className="space-y-2" aria-label="回報清單">
+      <section className="space-y-2" aria-label={tx('回報清單')}>
         {board && categoryCounts && (
           <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={t('catLabel')} data-testid="board-categories">
             {BOARD_CATEGORIES.map((c) => (
@@ -114,7 +115,7 @@ export default function ReportsPage(): JSX.Element {
             ))}
           </div>
         )}
-        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="依狀態篩選">
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={tx('依狀態篩選')}>
           {FILTERS.map(({ id, label }) => {
             const n = counts ? filterCount(counts, id) : null;
             if (id === '已處理' && n === 0) return null; // 舊標記沒有就不顯示這顆
@@ -136,9 +137,9 @@ export default function ReportsPage(): JSX.Element {
             type="button"
             onClick={refresh}
             className="ml-auto inline-flex items-center gap-1 rounded-lg border border-zinc-700 px-2 py-1 text-xs text-zinc-300 hover:bg-zinc-800"
-            aria-label="重新讀取"
+            aria-label={tx('重新讀取')}
           >
-            <RefreshCw size={12} />重新讀取
+            <RefreshCw size={12} />{tx('重新讀取')}
           </button>
         </div>
 
@@ -146,16 +147,16 @@ export default function ReportsPage(): JSX.Element {
           <LoadingHint className="flex items-center gap-2 py-8 text-sm text-zinc-300" iconSize={16} />
         )}
         {list.state === 'failed' && (
-          <LoadError message={list.error} onRetry={refresh} align="start" className="py-6" />
+          <LoadError message={reportsErrorText(list.error)} onRetry={refresh} align="start" className="py-6" />
         )}
         {list.state === 'ready' && (
           <>
-            {list.stale && <p className="text-[11px] text-amber-300/90">DC 暫時讀不到，顯示的是稍早的清單</p>}
+            {list.stale && <p className="text-[11px] text-amber-300/90">{tx('DC 暫時讀不到，顯示的是稍早的清單')}</p>}
             {justSentMissing && (
-              <p className="text-[11px] text-zinc-400">你剛送的 #{justSent} 還沒出現，過幾分鐘再按「重新讀取」。</p>
+              <p className="text-[11px] text-zinc-400">{tx`你剛送的 #${justSent} 還沒出現，過幾分鐘再按「重新讀取」。`}</p>
             )}
             {shown.length === 0 ? (
-              <p className="py-8 text-center text-sm text-zinc-400">{filter === 'all' ? '最近還沒有回報' : '這個狀態目前沒有回報'}</p>
+              <p className="py-8 text-center text-sm text-zinc-400">{filter === 'all' ? tx('最近還沒有回報') : tx('這個狀態目前沒有回報')}</p>
             ) : (
               <ul data-testid="reports-list" className="space-y-2">
                 {shown.map((r) => <ReportItem key={`${r.id}-${r.createdAt}`} report={r} mine={mineSet.has(r.id)} board={board} />)}
@@ -164,7 +165,7 @@ export default function ReportsPage(): JSX.Element {
             <p className="pt-1 text-[11px] leading-relaxed text-zinc-500">
               {board
                 ? t('listNote')
-                : '最近約 60 天的回報；想拿掉請跟管理者說。'}
+                : tx('最近約 60 天的回報；想拿掉請跟管理者說。')}
             </p>
           </>
         )}
@@ -175,7 +176,7 @@ export default function ReportsPage(): JSX.Element {
 
 function ReportItem({ report: r, mine, board }: { report: PublicReport; mine: boolean; board: boolean }): JSX.Element {
   const where = pageLabel(r.page);
-  const meta = [reportDateText(r.createdAt), r.kindLabel, r.source ? `來自${SOURCE_LABEL[r.source]}` : '', where ? `頁面：${where}` : ''].filter(Boolean);
+  const meta = [reportDateText(r.createdAt), kindText(r.kindLabel), r.source ? tx`來自${SOURCE_LABEL[r.source]}` : '', where ? tx`頁面：${where}` : ''].filter(Boolean);
   const updated = r.updatedAt ? reportDateText(r.updatedAt) : '';
   const { t } = useTranslation(BOARD_NS);
   return (
@@ -185,17 +186,17 @@ function ReportItem({ report: r, mine, board }: { report: PublicReport; mine: bo
           title={REPORT_STATUS_HINT[r.status]}
           className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${REPORT_STATUS_STYLE[r.status]}`}
         >
-          {r.status}
+          {REPORT_STATUS_LABEL[r.status] ?? r.status}
         </span>
         <span className="font-mono text-zinc-500">#{r.id}</span>
-        {mine && <span className="rounded bg-sky-900/70 px-1.5 py-0.5 text-sky-200">你送的</span>}
+        {mine && <span className="rounded bg-sky-900/70 px-1.5 py-0.5 text-sky-200">{tx('你送的')}</span>}
         <span className="min-w-0 break-words">{meta.join('・')}</span>
       </div>
       <p className="mt-1.5 whitespace-pre-wrap break-words text-sm leading-relaxed text-zinc-100">{r.text}</p>
       {board && r.name && <p className="mt-0.5 text-[11px] text-zinc-400" data-testid="board-asker">{t(r.kind === 'question' ? 'askedBy' : 'postedBy', { name: r.name })}</p>}
       {(r.note || r.link) && (
         <div className="mt-2 rounded-md border-l-2 border-emerald-600 bg-emerald-950/30 px-2.5 py-1.5 text-xs leading-relaxed text-emerald-100">
-          <span className="font-semibold">管理者：</span>
+          <span className="font-semibold">{tx('管理者：')}</span>
           {r.note && <span className="whitespace-pre-wrap break-words">{r.note}</span>}
           {r.link && (
             <a href={r.link} target="_blank" rel="noopener noreferrer nofollow" className="ml-1 inline-flex items-center gap-0.5 break-all text-sky-300 underline underline-offset-2 hover:text-sky-200">

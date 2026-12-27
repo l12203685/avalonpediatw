@@ -16,6 +16,7 @@ import { DECISION_LABEL, REPO_URL, issueUrl } from '../utils/siteConsole';
  */
 const q = (label: string): string => `${REPO_URL}/issues?q=${encodeURIComponent(`is:issue is:open label:${label}`)}`;
 
+// 不翻：GitHub 上的標籤名
 export const CONSOLE_LINKS = [
   { id: 'decisions', href: q(DECISION_LABEL) },
   { id: 'index', href: issueUrl(307) },

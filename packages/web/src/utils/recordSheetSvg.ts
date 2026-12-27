@@ -23,6 +23,7 @@ import {
   type RecordDisplayPrefs,
   type RecordGame,
   type RecordTextPart,
+  zhTx,
 } from './records';
 
 export const RECORD_SVG_WIDTH = 1080;
@@ -94,10 +95,11 @@ export function wrapName(name: string, width: number, size = NAME_SIZE): string[
 }
 
 export interface RecordSvgOptions extends RecordDisplayPrefs {
-  /** 結果那一句（inputResultText）。 */
+  /** 結果那一句（inputResultText，一樣給 zhTx）。 */
   result: string;
 }
 
+/** 不翻：存成圖片的牌譜圖固定用繁體（貼到 LINE、DC 群組給別人看），不跟著網站語言；共用的句子一律給 zhTx。 */
 export function recordSheetSvg(game: RecordGame, opts: RecordSvgOptions): { svg: string; width: number; height: number } {
   const seats = gameSeats(game);
   const n = game.seats ?? RECORDS_SEATS.length;
@@ -180,8 +182,8 @@ export function recordSheetSvg(game: RecordGame, opts: RecordSvgOptions): { svg:
       const mid = y + rh / 2 + fs * 0.36;
       out.push(box(PAD, y, RECORD_SVG_WIDTH - PAD * 2, rh, '#0b3442'), box(PAD, y, LEAD_W, rh, '#164e63'));
       out.push(label(PAD + LEAD_W / 2, mid, '湖中', fs - 4, '#a5f3fc', 'middle', true));
-      const who = `${seatLabel(game, lake.holder, opts)} 驗 ${seatLabel(game, lake.target, opts)} → `;
-      const claim = lakeClaimLabel(lake.claim);
+      const who = `${seatLabel(game, lake.holder, opts, zhTx)} 驗 ${seatLabel(game, lake.target, opts, zhTx)} → `;
+      const claim = lakeClaimLabel(lake.claim, zhTx);
       // 名字加角色可能很長：縮到放得進座位那幾欄
       const size = Math.min(fs - 2, Math.floor((seatW * seats.length - 12) / textEm(who + claim)));
       out.push(segs(midX, mid, [

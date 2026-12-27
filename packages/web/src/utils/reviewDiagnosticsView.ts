@@ -1,4 +1,5 @@
 import type { Role } from '@avalon/shared';
+import { tx } from '../i18n/tx';
 import { seatText } from './seatDisplay';
 import { wikiHash } from './wikiHash';
 
@@ -89,13 +90,13 @@ export interface ReviewDiagnosticsResult {
 /** 暗色高對比嚴重度視覺與文案規格（WCAG AA 以上對比度）。 */
 export interface SeverityMeta {
   key: DiagnosticSeverity;
-  label: string;
-  shortLabel: string;
+  readonly label: string;
+  readonly shortLabel: string;
   symbol: string;
   badgeClass: string;
   borderClass: string;
   deltaClass: string;
-  description: string;
+  readonly description: string;
 }
 
 export const SEVERITY_ORDER: readonly DiagnosticSeverity[] = [
@@ -113,33 +114,33 @@ const SEVERITY_RANK: Record<DiagnosticSeverity, number> = {
 const SEVERITY_META_MAP: Record<DiagnosticSeverity, SeverityMeta> = {
   blunder: {
     key: 'blunder',
-    label: '嚴重失誤',
-    shortLabel: '嚴重失誤',
+    get label() { return tx('嚴重失誤'); },
+    get shortLabel() { return tx('嚴重失誤'); },
     symbol: '??',
     badgeClass: 'border-rose-500/80 bg-rose-950/90 text-rose-100',
     borderClass: 'border-rose-500/60',
     deltaClass: 'border-rose-500/70 bg-rose-950/80 text-rose-200',
-    description: '直接逆轉局勢或大幅拉低陣營勝率的關鍵判斷失誤。',
+    get description() { return tx('直接逆轉局勢或大幅拉低陣營勝率的關鍵判斷失誤。'); },
   },
   mistake: {
     key: 'mistake',
-    label: '明顯失誤',
-    shortLabel: '明顯失誤',
+    get label() { return tx('明顯失誤'); },
+    get shortLabel() { return tx('明顯失誤'); },
     symbol: '?',
     badgeClass: 'border-amber-500/80 bg-amber-950/90 text-amber-100',
     borderClass: 'border-amber-500/60',
     deltaClass: 'border-amber-500/70 bg-amber-950/80 text-amber-200',
-    description: '明顯偏離最佳路線、讓對手取得主動權的決策。',
+    get description() { return tx('明顯偏離最佳路線、讓對手取得主動權的決策。'); },
   },
   inaccuracy: {
     key: 'inaccuracy',
-    label: '瑕疵',
-    shortLabel: '瑕疵',
+    get label() { return tx('瑕疵'); },
+    get shortLabel() { return tx('瑕疵'); },
     symbol: '?!',
     badgeClass: 'border-sky-500/80 bg-sky-950/90 text-sky-100',
     borderClass: 'border-sky-500/60',
     deltaClass: 'border-sky-500/70 bg-sky-950/80 text-sky-200',
-    description: '尚可接受但仍有更佳資訊效率或防刺選擇的細節。',
+    get description() { return tx('尚可接受但仍有更佳資訊效率或防刺選擇的細節。'); },
   },
 };
 
@@ -156,9 +157,9 @@ export function roleToTeam(role?: Role): 'good' | 'evil' | null {
 
 /** 座位號轉台灣牌桌口語稱呼：1家–9家、第 10 座一律顯示為 0家。 */
 export function formatSeatLabel(seat: number): string {
-  if (!Number.isFinite(seat)) return '0家';
+  if (!Number.isFinite(seat)) return seatText(10);
   const normalized = Math.trunc(seat);
-  if (normalized === 0 || normalized === 10) return '0家';
+  if (normalized === 0 || normalized === 10) return seatText(10);
   return seatText(normalized);
 }
 

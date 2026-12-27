@@ -280,7 +280,7 @@ const en: typeof zhTW = {
   winnerGood: 'Good wins',
   winnerEvil: 'Evil wins',
   endReason: {
-    failed_quests: 'three failed quests',
+    failed_quests: 'three failed missions',
     vote_rejections: 'five rejected teams',
     merlin_assassinated: 'Merlin assassinated',
     assassination_failed: 'assassination missed',
@@ -292,7 +292,7 @@ const en: typeof zhTW = {
   filterKinds: 'Decision type',
   round: 'Round {{round}}',
   attempt: 'Proposal {{attempt}}',
-  questCards: 'Quest cards',
+  questCards: 'Mission cards',
   lake: 'Lady of the Lake',
   assassination: 'Assassination',
   votesSummary: 'Bot votes: approve {{yes}} / reject {{no}}',
@@ -375,7 +375,7 @@ const en: typeof zhTW = {
   kind: {
     team_propose: 'Proposal',
     team_vote: 'Vote',
-    quest_card: 'Quest card',
+    quest_card: 'Mission card',
     lake_target: 'Lake target',
     lake_declare: 'Lake claim',
     assassinate: 'Assassination',

@@ -9,6 +9,7 @@ import { boardNeedsLogin, feedbackPage, loadBoardDraft, rememberMyReport, saveBo
 import BoardLoginPrompt, { useBoardEnabled } from './BoardLoginPrompt';
 import { feedbackIssueUrl } from '../utils/githubAccount';
 import { GitHubMark, GuestGitHubLogin, useGitHubStatus } from './GitHubLogin';
+import { tx } from '../i18n/tx';
 
 /**
  * 問題回報的表單（右下角「問題回報」與「回報與修正」頁共用；站長 2026-11-19 把回報頁做成留言板）。
@@ -23,10 +24,13 @@ import { GitHubMark, GuestGitHubLogin, useGitHubStatus } from './GitHubLogin';
 export type FeedbackType = 'bug' | 'suggestion' | 'content' | 'question';
 
 export const FEEDBACK_TYPES: { id: FeedbackType; label: string; Icon: typeof Bug; on: string; placeholder: string }[] = [
-  { id: 'bug', label: '錯誤', Icon: Bug, on: 'bg-red-900/50 border-red-600 text-red-200', placeholder: '哪一頁、做了什麼、看到什麼，例如：牌譜紀錄在手機上表格超出畫面' },
-  { id: 'content', label: '文章內容', Icon: BookOpen, on: 'bg-sky-900/50 border-sky-600 text-sky-200', placeholder: '哪篇文章、哪一段有誤或需要補充' },
-  { id: 'suggestion', label: '建議', Icon: Lightbulb, on: 'bg-yellow-900/50 border-yellow-600 text-yellow-200', placeholder: '想看到什麼功能或改法' },
+  { id: 'bug', get label() { return tx('錯誤'); }, Icon: Bug, on: 'bg-red-900/50 border-red-600 text-red-200', get placeholder() { return tx('哪一頁、做了什麼、看到什麼，例如：牌譜紀錄在手機上表格超出畫面'); } },
+  { id: 'content', get label() { return tx('文章內容'); }, Icon: BookOpen, on: 'bg-sky-900/50 border-sky-600 text-sky-200', get placeholder() { return tx('哪篇文章、哪一段有誤或需要補充'); } },
+  { id: 'suggestion', get label() { return tx('建議'); }, Icon: Lightbulb, on: 'bg-yellow-900/50 border-yellow-600 text-yellow-200', get placeholder() { return tx('想看到什麼功能或改法'); } },
 ];
+
+// 不翻：寫進 GitHub Issue 標題的類型，站長看中文
+const ISSUE_TYPE_LABEL: Record<FeedbackType, string> = { bug: '錯誤', content: '文章內容', suggestion: '建議', question: '提問' };
 
 export default function FeedbackForm({ onSent, extra, board: boardProp }: {
   /** 留言板開著（呼叫的人已經知道時直接給；沒給就自己問伺服器）。 */
@@ -73,7 +77,7 @@ export default function FeedbackForm({ onSent, extra, board: boardProp }: {
       const page = feedbackPage(window.location.pathname, window.location.hash, gameState);
       const { id } = await submitFeedback({ type, message: message.trim(), name: name.trim() || undefined, page }, getStoredToken() ?? undefined);
       if (id) rememberMyReport(id);
-      addToast(id ? `已送出（編號 #${id}），謝謝！處理進度會寫在「問題回報」頁` : '已送出，謝謝！管理者每天處理', 'success');
+      addToast(id ? tx`已送出（編號 #${id}），謝謝！處理進度會寫在「問題回報」頁` : tx('已送出，謝謝！管理者每天處理'), 'success');
       setMessage('');
       if (board) saveBoardDraft(null);
       onSent?.(id);
@@ -83,7 +87,7 @@ export default function FeedbackForm({ onSent, extra, board: boardProp }: {
         addToast(t('loginRequiredToast'), 'error');
         return;
       }
-      addToast('送出失敗，請稍後再試，或在 LINE／DC 打 /回報 內容', 'error');
+      addToast(tx('送出失敗，請稍後再試，或在 LINE／DC 打 /回報 內容'), 'error');
     } finally {
       setSending(false);
     }
@@ -113,7 +117,7 @@ export default function FeedbackForm({ onSent, extra, board: boardProp }: {
         placeholder={current.placeholder}
         rows={4}
         maxLength={1000}
-        aria-label="回報內容"
+        aria-label={tx('回報內容')}
         className="w-full resize-none rounded-lg border border-zinc-700 bg-zinc-800 p-2.5 text-sm text-white placeholder-zinc-500 focus:border-sky-500 focus:outline-none"
       />
       {/* 留言板開著：名字用登入的，不另外填 */}
@@ -123,32 +127,30 @@ export default function FeedbackForm({ onSent, extra, board: boardProp }: {
       <input
         value={name}
         onChange={(e) => setName(e.target.value)}
-        placeholder="暱稱（選填，只貼到 LINE／DC，網站上不顯示）"
+        placeholder={tx('暱稱（選填，只貼到 LINE／DC，網站上不顯示）')}
         maxLength={32}
-        aria-label="暱稱（選填）"
+        aria-label={tx('暱稱（選填）')}
         className="w-full rounded-lg border border-zinc-700 bg-zinc-800 px-2.5 py-1.5 text-sm text-white placeholder-zinc-500 focus:border-sky-500 focus:outline-none"
       />
       )}
       {extra}
       <p className="text-xs leading-relaxed text-zinc-500" data-testid="feedback-public-note">
-        {board ? t('formNote') : (
-          <>送出就公開在「問題回報」頁（不顯示暱稱）和 LINE／DC（顯示暱稱）；請不要寫別人的名字或個人資料。</>
-        )}
+        {board ? t('formNote') : tx('送出就公開在「問題回報」頁（不顯示暱稱）和 LINE／DC（顯示暱稱）；請不要寫別人的名字或個人資料。')}
       </p>
       {/* 訪客：可以先用 GitHub 登入（站長 2026-12-02「網站哪邊有用 github 登入?」）；不登入也能回報 */}
-      {!board && <GuestGitHubLogin testId="feedback-github-login" hint="不登入也能回報；登入後可以改用自己的 GitHub 帳號回報。" />}
+      {!board && <GuestGitHubLogin testId="feedback-github-login" hint={tx('不登入也能回報；登入後可以改用自己的 GitHub 帳號回報。')} />}
       {/* 留言板開著、還沒登入：送出按鈕的位置換成說明＋登入按鈕 */}
       {needLogin && <BoardLoginPrompt testId="feedback-board-login" />}
       {gh.linked && gh.login && (
         <a
-          href={feedbackIssueUrl(message, current.label)}
+          href={feedbackIssueUrl(message, ISSUE_TYPE_LABEL[type])}
           target="_blank"
           rel="noopener noreferrer"
           data-testid="feedback-github-issue"
           className="flex items-center gap-1.5 text-xs text-zinc-300 underline-offset-2 hover:text-white hover:underline"
         >
           <GitHubMark size={12} />
-          改用我的 GitHub 帳號（@{gh.login}）回報（公開在 GitHub，帶入上面的內容）
+          {tx`改用我的 GitHub 帳號（@${gh.login}）回報（公開在 GitHub，帶入上面的內容）`}
           <ExternalLink size={11} aria-hidden="true" />
         </a>
       )}
@@ -162,7 +164,7 @@ export default function FeedbackForm({ onSent, extra, board: boardProp }: {
           className="flex items-center gap-1.5 rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-sky-700 disabled:opacity-40"
         >
           {sending ? <Loader size={12} className="animate-spin" /> : <Send size={12} />}
-          送出
+          {tx('送出')}
         </button>
       </div>
       )}

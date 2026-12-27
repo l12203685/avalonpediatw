@@ -65,6 +65,7 @@ import {
   displaySeatNumber,
   seatOf,
   formatTeamSeatsWithSeparator,
+  listSep,
 } from '../utils/seatDisplay';
 import { LAKE_IMAGE, getBoardImage } from '../utils/avalonAssets';
 import { CampDisc } from '../components/CampDisc';
@@ -77,14 +78,24 @@ import { abandonDuo, isDuoRoomId, startDuo, takeoverDuo } from '../services/duo'
 import { PRACTICE_NS } from '../i18n/practice';
 import { useMediaQuery, WIDE_BOARD_QUERY } from '../hooks/useMediaQuery';
 import { actionErrorText } from '../utils/loadError';
+import { tx } from '../i18n/tx';
 
 // Friendly label for the room-level thinking-time multiplier.
 function timerLabel(multiplier: number | null | undefined): string {
-  if (multiplier === null) return '無限';
+  if (multiplier === null) return tx('無限');
   if (multiplier === 0.5) return '0.5x';
   if (multiplier === 1.5) return '1.5x';
   if (multiplier === 2) return '2x';
   return '1x';
+}
+
+/** 下拉選單的字：shared 的 label 是中文資料，這裡照介面語言顯示。 */
+function timerOptionLabel(opt: { label: string; value: TimerMultiplier }): string {
+  if (opt.value === 0.5) return tx('0.5x (加速)');
+  if (opt.value === 1) return tx('1x (標準)');
+  if (opt.value === 2) return tx('2x (慢節奏)');
+  if (opt.value === null) return tx('無限 (不計時)');
+  return opt.label;
 }
 
 const LOBBY_TIMEOUT_MS = 12_000;
@@ -93,20 +104,32 @@ const LOBBY_TIMEOUT_MS = 12_000;
 // Edward 2026-04-26: lobby chips 顯示全名 — 派西+莫甘娜為「+娜 套組」 (因 morgana
 // 從 chip 列被 filter 掉, percival 啟用即同時啟用莫甘娜).
 const ROLE_OPTION_INFO: Record<string, { label: string; short: string; description: string; paired?: string }> = {
-  percival: { label: '派西維爾 + 莫甘娜', short: '派+娜', description: '派西維爾看到梅林（以及莫甘娜，若啟用）', paired: 'morgana' },
-  morgana:  { label: '莫甘娜',           short: '娜',     description: '莫甘娜偽裝成梅林，混淆派西維爾',        paired: 'percival' },
-  mordred:  { label: '莫德雷德',         short: '德',     description: '莫德雷德對梅林隱形，危險的隱藏邪惡' },
-  oberon:   { label: '奧伯倫',           short: '奧',     description: '奧伯倫對邪惡陣營隱形（孤獨邪惡）' },
+  percival: {
+    get label() { return tx('派西維爾 + 莫甘娜'); }, get short() { return tx('派+娜'); },
+    get description() { return tx('派西維爾看到梅林（以及莫甘娜，若啟用）'); }, paired: 'morgana',
+  },
+  morgana: {
+    get label() { return tx('莫甘娜'); }, get short() { return tx('娜'); },
+    get description() { return tx('莫甘娜偽裝成梅林，混淆派西維爾'); }, paired: 'percival',
+  },
+  mordred: {
+    get label() { return tx('莫德雷德'); }, get short() { return tx('德'); },
+    get description() { return tx('莫德雷德對梅林隱形，危險的隱藏邪惡'); },
+  },
+  oberon: {
+    get label() { return tx('奧伯倫'); }, get short() { return tx('奧'); },
+    get description() { return tx('奧伯倫對邪惡陣營隱形（孤獨邪惡）'); },
+  },
 };
 
 const ROLE_LABEL: Record<string, string> = {
-  merlin: '梅林',
-  percival: '派西維爾',
-  loyal: '忠臣',
-  assassin: '刺客',
-  morgana: '莫甘娜',
-  mordred: '莫德雷德',
-  oberon: '奧伯倫',
+  get merlin() { return tx('梅林'); },
+  get percival() { return tx('派西維爾'); },
+  get loyal() { return tx('忠臣'); },
+  get assassin() { return tx('刺客'); },
+  get morgana() { return tx('莫甘娜'); },
+  get mordred() { return tx('莫德雷德'); },
+  get oberon() { return tx('奧伯倫'); },
 };
 const GOOD_ROLES = new Set(['merlin', 'percival', 'loyal']);
 const ALL_ROLES_FOR_CHIPS: string[] = [
@@ -375,25 +398,25 @@ export default function RoomPage(): JSX.Element {
         {timedOut ? (
           <>
             <p className="text-red-400 font-semibold">
-              連線逾時，請重新整理再試。
+              {tx('連線逾時，請重新整理再試。')}
             </p>
             <button
-              onClick={() => { addToast('已返回首頁', 'info'); setGameState('home'); }}
+              onClick={() => { addToast(tx('已返回首頁'), 'info'); setGameState('home'); }}
               className="flex items-center gap-2 bg-gray-700 hover:bg-gray-600 text-white font-bold py-2 px-6 rounded-lg transition-colors"
             >
               <ArrowLeft size={16} />
-              返回首頁
+              {tx('返回首頁')}
             </button>
           </>
         ) : (
           <>
             <div className="inline-block animate-spin rounded-full h-10 w-10 border-t-2 border-b-2 border-blue-400" />
-            <p>連線中...</p>
+            <p>{tx('連線中...')}</p>
             <button
               onClick={() => setGameState('home')}
               className="mt-2 text-sm text-gray-500 hover:text-gray-300 transition-colors underline"
             >
-              取消
+              {tx('取消')}
             </button>
           </>
         )}
@@ -617,8 +640,8 @@ export default function RoomPage(): JSX.Element {
               else kickPlayer(room.id, player.id);
             }}
             className="absolute -top-1 -right-1 p-0.5 bg-red-900/80 hover:bg-red-800 border border-red-500 text-red-100 hover:text-white rounded-full transition-colors z-40 shadow-md"
-            title={player.isBot ? `移除機器人` : `踢出 ${player.name}`}
-            aria-label={player.isBot ? `移除機器人 ${player.name}` : `踢出 ${player.name}`}
+            title={player.isBot ? tx('移除機器人') : tx`踢出 ${player.name}`}
+            aria-label={player.isBot ? tx`移除機器人 ${player.name}` : tx`踢出 ${player.name}`}
           >
             <X size={11} />
           </button>
@@ -633,7 +656,7 @@ export default function RoomPage(): JSX.Element {
       {/* Header row — host name + tags + room code + add AI + leave + lock */}
       <div className="relative z-10 shrink-0 flex items-center justify-between gap-1 px-2 py-1 text-[clamp(0.5rem,1.7vw,0.65rem)]">
         <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-yellow-900/30 border border-yellow-700/60 text-yellow-200 font-semibold whitespace-nowrap min-w-0 truncate">
-          <span className="hidden sm:inline">房主：</span>
+          <span className="hidden sm:inline">{tx('房主：')}</span>
           <span className="truncate">{room.players[room.host]?.name ?? '—'}</span>
         </span>
 
@@ -641,19 +664,19 @@ export default function RoomPage(): JSX.Element {
           {(room.casual || playerList.some(p => p.isBot)) && (
             <span
               className="inline-flex items-center px-1 py-0.5 rounded-full text-[clamp(0.5rem,1.5vw,0.62rem)] font-semibold bg-amber-900/40 border border-amber-600 text-amber-200 whitespace-nowrap"
-              title="此局不計入戰績統計"
+              title={tx('此局不計入戰績統計')}
             >
-              {room.casual ? '娛樂' : '含 AI'}
+              {room.casual ? tx('娛樂') : tx('含 AI')}
             </span>
           )}
           <div className="inline-flex items-center gap-0.5 bg-avalon-card/50 border border-gray-600 rounded px-1 py-0.5 whitespace-nowrap">
             <span className="text-[clamp(0.65rem,2vw,0.85rem)] font-mono font-bold text-yellow-400 tracking-wider">
               {shortCode.slice(0, 4)}
             </span>
-            <button onClick={handleCopyRoomId} className="text-gray-300 hover:text-white" title="複製代碼">
+            <button onClick={handleCopyRoomId} className="text-gray-300 hover:text-white" title={tx('複製代碼')}>
               {copied === 'code' ? <Check size={11} className="text-blue-400" /> : <Copy size={11} />}
             </button>
-            <button onClick={handleCopyLink} className="text-blue-300 hover:text-blue-100 ml-0.5 border-l border-gray-700 pl-1" title="複製邀請連結">
+            <button onClick={handleCopyLink} className="text-blue-300 hover:text-blue-100 ml-0.5 border-l border-gray-700 pl-1" title={tx('複製邀請連結')}>
               {copied === 'link' ? <Check size={11} className="text-amber-400" /> : <Link size={11} />}
             </button>
           </div>
@@ -667,17 +690,17 @@ export default function RoomPage(): JSX.Element {
             onClick={() => {
               if (isHost) {
                 const otherHumans = playerList.filter(p => !p.isBot && p.id !== currentPlayer.id).length;
-                const msg = otherHumans > 0 ? '確定離開房間？' : '確定離開？房間將解散。';
+                const msg = otherHumans > 0 ? tx('確定離開房間？') : tx('確定離開？房間將解散。');
                 if (!window.confirm(msg)) return;
               }
               leaveRoom(room.id);
             }}
             className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded border text-[clamp(0.5rem,1.5vw,0.62rem)] font-semibold bg-gray-800/40 border-gray-700 text-gray-300 hover:bg-red-900/30 hover:border-red-700 hover:text-red-300 transition-colors whitespace-nowrap"
-            title="離開房間"
+            title={tx('離開房間')}
             data-testid="lobby-leave-button"
           >
             <LogOut size={9} />
-            離房
+            {tx('離房')}
           </button>
 
           {isHost && (
@@ -693,7 +716,7 @@ export default function RoomPage(): JSX.Element {
               }`}
               data-testid="lobby-password-toggle"
             >
-              {room.isPrivate ? <><Lock size={9} /> 鎖</> : <><Unlock size={9} /> 公</>}
+              {room.isPrivate ? <><Lock size={9} /> {tx('鎖')}</> : <><Unlock size={9} /> {tx('公')}</>}
             </button>
           )}
         </div>
@@ -703,7 +726,7 @@ export default function RoomPage(): JSX.Element {
         <div className="relative z-10 shrink-0 flex items-center gap-2 max-w-sm px-2 pb-1">
           <input
             type="password"
-            placeholder="設定密碼"
+            placeholder={tx('設定密碼')}
             value={newPassword}
             onChange={e => setNewPassword(e.target.value)}
             onKeyDown={e => {
@@ -725,7 +748,7 @@ export default function RoomPage(): JSX.Element {
             }}
             className="px-2 py-0.5 bg-yellow-600 hover:bg-yellow-700 text-white text-xs rounded transition-colors"
           >
-            確認
+            {tx('確認')}
           </button>
         </div>
       )}
@@ -735,7 +758,7 @@ export default function RoomPage(): JSX.Element {
         <div className="relative z-10 shrink-0 px-2 py-0.5 space-y-0.5 border-y border-gray-800/60 bg-black/20">
           {isHost && (
             <div className="flex flex-nowrap items-center gap-0.5 overflow-x-auto">
-              <span className="text-[clamp(0.5rem,1.5vw,0.62rem)] uppercase tracking-wider text-gray-500 font-semibold mr-0.5 shrink-0">角色</span>
+              <span className="text-[clamp(0.5rem,1.5vw,0.62rem)] uppercase tracking-wider text-gray-500 font-semibold mr-0.5 shrink-0">{tx('角色')}</span>
               {(Object.keys(ROLE_OPTION_INFO) as (keyof typeof ROLE_OPTION_INFO)[])
                 .filter(k => k !== 'morgana')
                 .map(key => {
@@ -769,7 +792,7 @@ export default function RoomPage(): JSX.Element {
                 disabled={!isHost}
                 className="w-3 h-3 accent-cyan-500"
               />
-              <span className="text-gray-300 font-semibold">湖</span>
+              <span className="text-gray-300 font-semibold">{tx('湖')}</span>
             </label>
             {ladyChecked && playerList.length >= 7 && isHost && (
               <select
@@ -777,8 +800,8 @@ export default function RoomPage(): JSX.Element {
                 onChange={e => handleSelectAdvanced('ladyStart', e.target.value)}
                 className="bg-gray-900 border border-gray-600 rounded px-1 py-0.5 text-[clamp(0.5rem,1.5vw,0.62rem)] text-white focus:outline-none focus:border-cyan-500 shrink-0"
               >
-                <option value="seat0">隊長右</option>
-                <option value="random">隨機起始</option>
+                <option value="seat0">{tx('隊長右')}</option>
+                <option value="random">{tx('隨機起始')}</option>
                 {Array.from({ length: playerList.length }, (_, i) => (
                   <option key={i + 1} value={`seat${i + 1}`}>{i + 1}</option>
                 ))}
@@ -803,7 +826,7 @@ export default function RoomPage(): JSX.Element {
                       key={opt.value === null ? 'null' : String(opt.value)}
                       value={opt.value === null ? 'null' : String(opt.value)}
                     >
-                      {opt.label}
+                      {timerOptionLabel(opt)}
                     </option>
                   ))}
                 </select>
@@ -815,26 +838,26 @@ export default function RoomPage(): JSX.Element {
 
           {previewQuestSizes.length > 0 && (
             <div className="flex flex-nowrap items-center gap-1 text-[clamp(0.5rem,1.5vw,0.62rem)] overflow-x-auto">
-              <span className="uppercase tracking-wider text-gray-500 font-semibold mr-0.5 shrink-0">任務</span>
+              <span className="uppercase tracking-wider text-gray-500 font-semibold mr-0.5 shrink-0">{tx('任務')}</span>
               {previewQuestSizes.map((sz, i) => (
                 <span
                   key={i}
                   className="px-1 py-0.5 rounded font-semibold border bg-gray-800/40 border-gray-700 text-gray-300 whitespace-nowrap shrink-0"
                 >
-                  第 {i + 1} 局 {sz} 人
+                  {tx`第 ${i + 1} 局 ${sz} 人`}
                 </span>
               ))}
               {room.roleOptions?.swapR1R2 && (
-                <span className="text-amber-400 ml-0.5 whitespace-nowrap shrink-0">·第 1、2 局對調</span>
+                <span className="text-amber-400 ml-0.5 whitespace-nowrap shrink-0">{tx('·第 1、2 局對調')}</span>
               )}
               {is9Variant && (
-                <span className="text-amber-400 ml-0.5 whitespace-nowrap shrink-0">·奧伯倫</span>
+                <span className="text-amber-400 ml-0.5 whitespace-nowrap shrink-0">{tx('·奧伯倫')}</span>
               )}
             </div>
           )}
 
           <div className="flex flex-nowrap items-center gap-1 text-[clamp(0.5rem,1.5vw,0.62rem)] overflow-x-auto">
-            <span className="uppercase tracking-wider text-gray-500 font-semibold mr-0.5 shrink-0">配置</span>
+            <span className="uppercase tracking-wider text-gray-500 font-semibold mr-0.5 shrink-0">{tx('配置')}</span>
             {ALL_ROLES_FOR_CHIPS.map(role => {
               const isActive = activeRolesSet.has(role);
               const isGood = GOOD_ROLES.has(role);
@@ -847,7 +870,7 @@ export default function RoomPage(): JSX.Element {
                   className={`px-1 py-0.5 rounded font-semibold border whitespace-nowrap transition-all shrink-0 ${
                     isActive ? `${baseColor} shadow-sm` : 'bg-gray-800/30 border-transparent text-gray-500 opacity-50'
                   }`}
-                  title={isActive ? `${ROLE_LABEL[role]} · 該局會出現` : `${ROLE_LABEL[role]} · 該局不會出現`}
+                  title={isActive ? tx`${ROLE_LABEL[role]} · 該局會出現` : tx`${ROLE_LABEL[role]} · 該局不會出現`}
                 >
                   {ROLE_LABEL[role] ?? role}
                 </span>
@@ -863,7 +886,7 @@ export default function RoomPage(): JSX.Element {
               aria-expanded={showMoreRules}
               aria-controls="lobby-more-rules"
             >
-              <span>更多規則</span>
+              <span>{tx('更多規則')}</span>
               {showMoreRules ? <ChevronUp size={11} /> : <ChevronDown size={11} />}
             </button>
           )}
@@ -872,8 +895,8 @@ export default function RoomPage(): JSX.Element {
             <div id="lobby-more-rules" className="space-y-1 pt-1">
               <label className="flex items-center justify-between bg-gray-800/40 border border-gray-700 rounded px-2 py-1 cursor-pointer">
                 <div className="flex-1 pr-2 min-w-0">
-                  <div className="text-[clamp(0.6rem,1.8vw,0.75rem)] font-bold text-white">第 1、2 局人數對調</div>
-                  <p className="text-[9px] text-gray-500 leading-tight truncate">交換第 1、2 局任務人數</p>
+                  <div className="text-[clamp(0.6rem,1.8vw,0.75rem)] font-bold text-white">{tx('第 1、2 局人數對調')}</div>
+                  <p className="text-[9px] text-gray-500 leading-tight truncate">{tx('交換第 1、2 局任務人數')}</p>
                 </div>
                 <input
                   type="checkbox"
@@ -885,8 +908,8 @@ export default function RoomPage(): JSX.Element {
 
               <label className="flex items-center justify-between bg-gray-800/40 border border-gray-700 rounded px-2 py-1 cursor-pointer">
                 <div className="flex-1 pr-2 min-w-0">
-                  <div className="text-[clamp(0.6rem,1.8vw,0.75rem)] font-bold text-white">奧伯倫必出失敗</div>
-                  <p className="text-[9px] text-gray-500 leading-tight truncate">奧伯倫強制投失敗票</p>
+                  <div className="text-[clamp(0.6rem,1.8vw,0.75rem)] font-bold text-white">{tx('奧伯倫必出失敗')}</div>
+                  <p className="text-[9px] text-gray-500 leading-tight truncate">{tx('奧伯倫強制投失敗票')}</p>
                 </div>
                 <input
                   type="checkbox"
@@ -899,14 +922,14 @@ export default function RoomPage(): JSX.Element {
               {playerList.length === 9 && (
                 <div className="bg-gray-800/40 border border-gray-700 rounded px-2 py-1 space-y-1">
                   <div>
-                    <p className="text-[clamp(0.6rem,1.8vw,0.75rem)] font-bold text-white mb-0.5">9 人局變體</p>
+                    <p className="text-[clamp(0.6rem,1.8vw,0.75rem)] font-bold text-white mb-0.5">{tx('9 人局變體')}</p>
                     <select
                       value={(room.roleOptions as unknown as Record<string, string>)?.variant9Player ?? 'standard'}
                       onChange={e => handleSelectAdvanced('variant9Player', e.target.value)}
                       className="w-full bg-gray-900 border border-gray-600 rounded px-1.5 py-0.5 text-[clamp(0.5rem,1.5vw,0.62rem)] text-white focus:outline-none focus:border-amber-500"
                     >
-                      <option value="standard">標準 (6 好 3 壞)</option>
-                      <option value="oberonMandatory">奧伯倫強制 (5 好 4 壞)</option>
+                      <option value="standard">{tx('標準 (6 好 3 壞)')}</option>
+                      <option value="oberonMandatory">{tx('奧伯倫強制 (5 好 4 壞)')}</option>
                     </select>
                   </div>
 
@@ -921,8 +944,8 @@ export default function RoomPage(): JSX.Element {
                         }`}
                       >
                         <div className="flex-1 pr-2 min-w-0">
-                          <div className="text-[clamp(0.6rem,1.8vw,0.75rem)] font-bold text-white">保護局反轉</div>
-                          <p className="text-[9px] text-gray-500 leading-tight truncate">第 1/2/3/5 局 1 失敗 = 任務失敗</p>
+                          <div className="text-[clamp(0.6rem,1.8vw,0.75rem)] font-bold text-white">{tx('保護局反轉')}</div>
+                          <p className="text-[9px] text-gray-500 leading-tight truncate">{tx('第 1/2/3/5 局 1 失敗 = 任務失敗')}</p>
                         </div>
                         <input
                           type="checkbox"
@@ -967,7 +990,7 @@ export default function RoomPage(): JSX.Element {
             }`}
           >
             <ClipboardList size={12} />
-            {scoresheetExpanded ? '收回牌譜' : '看牌譜'}
+            {scoresheetExpanded ? tx('收回牌譜') : tx('看牌譜')}
           </button>
         </div>
       )}
@@ -983,8 +1006,8 @@ export default function RoomPage(): JSX.Element {
                   : 'bg-gray-800/30 border-gray-700 text-gray-400'
               }`}>
                 {readyCount === humanPlayers.length
-                  ? `✓ 全部已準備（${readyCount}/${humanPlayers.length}）`
-                  : `${readyCount}/${humanPlayers.length} 位玩家已準備`}
+                  ? tx`✓ 全部已準備（${readyCount}/${humanPlayers.length}）`
+                  : tx`${readyCount}/${humanPlayers.length} 位玩家已準備`}
               </div>
             )}
             <button
@@ -997,9 +1020,9 @@ export default function RoomPage(): JSX.Element {
               }`}
             >
               <Play size={14} />
-              開始遊戲
+              {tx('開始遊戲')}
               {!canStart && (
-                <span className="text-[clamp(0.5rem,1.5vw,0.62rem)] opacity-80">（還需 {5 - playerList.length} 人）</span>
+                <span className="text-[clamp(0.5rem,1.5vw,0.62rem)] opacity-80">{tx`（還需 ${5 - playerList.length} 人）`}</span>
               )}
             </button>
           </div>
@@ -1012,7 +1035,7 @@ export default function RoomPage(): JSX.Element {
                 : 'bg-gray-800/50 border-gray-600 text-gray-300 hover:bg-blue-900/30 hover:border-blue-600 hover:text-blue-300'
             }`}
           >
-            {isReady ? '✓ 已準備（點擊取消）' : '準備好了'}
+            {isReady ? tx('✓ 已準備（點擊取消）') : tx('準備好了')}
           </button>
         )}
       </div>
@@ -1067,13 +1090,13 @@ export default function RoomPage(): JSX.Element {
           data-testid="practice-banner"
           className="relative z-10 shrink-0 flex items-center justify-between gap-2 mx-3 mt-2 rounded-lg border border-emerald-600/60 bg-emerald-950/50 px-3 py-1 text-[10px] sm:text-[11px] text-emerald-100"
         >
-          <span className="inline-flex items-center gap-1 min-w-0"><Bot size={12} className="shrink-0" /><span className="truncate">{isDuo ? '雙人瓦・不計戰績' : tp('banner')}</span></span>
+          <span className="inline-flex items-center gap-1 min-w-0"><Bot size={12} className="shrink-0" /><span className="truncate">{isDuo ? tx('雙人瓦・不計戰績') : tp('banner')}</span></span>
           <button
             type="button"
-            onClick={() => { if (window.confirm(isDuo && !isEndedPhase ? '確定離開這局雙人瓦？（對方可以讓百科代打你的座位）' : tp('leaveConfirm'))) leaveRoom(room.id); }}
+            onClick={() => { if (window.confirm(isDuo && !isEndedPhase ? tx('確定離開這局雙人瓦？（對方可以讓百科代打你的座位）') : tp('leaveConfirm'))) leaveRoom(room.id); }}
             className="shrink-0 rounded border border-emerald-700 px-2 py-0.5 text-emerald-200 hover:bg-emerald-900/60"
           >
-            {isDuo ? '離開這局' : tp('leave')}
+            {isDuo ? tx('離開這局') : tp('leave')}
           </button>
         </div>
       )}
@@ -1084,7 +1107,9 @@ export default function RoomPage(): JSX.Element {
           role="alert"
           className="relative z-10 shrink-0 mx-3 mt-2 rounded-lg border border-amber-600/70 bg-amber-950/60 px-3 py-1.5 text-[11px] sm:text-xs text-amber-100"
         >
-          <p>對方（{duoPartner.seat === 10 ? '0' : duoPartner.seat}家）{duoPartner.state === 'left' ? '離開了' : '斷線了'}。可以等他回來，或：</p>
+          <p>{duoPartner.state === 'left'
+            ? tx`對方（${displaySeatNumber(duoPartner.seat)}家）離開了。可以等他回來，或：`
+            : tx`對方（${displaySeatNumber(duoPartner.seat)}家）斷線了。可以等他回來，或：`}</p>
           <div className="mt-1 flex flex-wrap gap-1.5">
             <button
               type="button"
@@ -1092,18 +1117,18 @@ export default function RoomPage(): JSX.Element {
               onClick={() => { takeoverDuo(room.id).catch((err: unknown) => addToast(actionErrorText(err), 'error')); }}
               className="rounded border border-amber-500 bg-amber-600/80 px-2 py-0.5 font-bold text-black hover:bg-amber-500"
             >
-              讓 AI騎士_百科 代打他的座位
+              {tx('讓 AI騎士_百科 代打他的座位')}
             </button>
             <button
               type="button"
               data-testid="duo-abandon"
               onClick={() => {
-                if (!window.confirm('結束這一局？（沒有結果，不算進對戰紀錄）')) return;
+                if (!window.confirm(tx('結束這一局？（沒有結果，不算進對戰紀錄）'))) return;
                 abandonDuo(room.id).catch((err: unknown) => addToast(actionErrorText(err), 'error'));
               }}
               className="rounded border border-zinc-500 bg-zinc-800 px-2 py-0.5 font-semibold text-zinc-100 hover:bg-zinc-700"
             >
-              結束這局
+              {tx('結束這局')}
             </button>
           </div>
         </div>
@@ -1196,8 +1221,8 @@ export default function RoomPage(): JSX.Element {
                 setScoresheetTrialPinned(next);
                 setScoresheetExpanded(next);
               }}
-              title={scoresheetTrialPinned ? '取消釘住牌譜（試行模式）' : '釘住牌譜為主畫面（試行模式）'}
-              aria-label={scoresheetTrialPinned ? '取消釘住牌譜' : '釘住牌譜為主畫面'}
+              title={scoresheetTrialPinned ? tx('取消釘住牌譜（試行模式）') : tx('釘住牌譜為主畫面（試行模式）')}
+              aria-label={scoresheetTrialPinned ? tx('取消釘住牌譜') : tx('釘住牌譜為主畫面')}
               aria-pressed={scoresheetTrialPinned}
               data-testid="game-btn-scoresheet-pin"
               className={`flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-full transition-colors border ${
@@ -1233,8 +1258,8 @@ export default function RoomPage(): JSX.Element {
         <div className="flex items-center gap-1.5 flex-shrink-0">
           <button
             onClick={() => setScoresheetExpanded(v => !v)}
-            title={scoresheetExpanded ? '收回牌譜' : '展開牌譜'}
-            aria-label={scoresheetExpanded ? '收回牌譜' : '展開牌譜'}
+            title={scoresheetExpanded ? tx('收回牌譜') : tx('展開牌譜')}
+            aria-label={scoresheetExpanded ? tx('收回牌譜') : tx('展開牌譜')}
             aria-pressed={scoresheetExpanded}
             data-testid="game-btn-scoresheet-toggle-ended"
             className={`flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-full transition-colors border ${
@@ -1253,8 +1278,8 @@ export default function RoomPage(): JSX.Element {
               setScoresheetTrialPinned(next);
               setScoresheetExpanded(next);
             }}
-            title={scoresheetTrialPinned ? '取消釘住牌譜（試行模式）' : '釘住牌譜為主畫面（試行模式）'}
-            aria-label={scoresheetTrialPinned ? '取消釘住牌譜' : '釘住牌譜為主畫面'}
+            title={scoresheetTrialPinned ? tx('取消釘住牌譜（試行模式）') : tx('釘住牌譜為主畫面（試行模式）')}
+            aria-label={scoresheetTrialPinned ? tx('取消釘住牌譜') : tx('釘住牌譜為主畫面')}
             aria-pressed={scoresheetTrialPinned}
             data-testid="game-btn-scoresheet-pin-ended"
             className={`flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-full transition-colors border ${
@@ -1331,11 +1356,11 @@ export default function RoomPage(): JSX.Element {
               data-testid="duo-again"
               className="inline-flex items-center gap-1 rounded-lg border border-violet-400 bg-violet-600/80 px-2.5 py-1 font-bold text-white hover:bg-violet-500"
             >
-              <RotateCcw size={13} />再來一局（同樣的陣容）
+              <RotateCcw size={13} />{tx('再來一局（同樣的陣容）')}
             </button>
           ) : (
             <span data-testid="duo-wait-host" className="inline-flex items-center rounded-lg border border-zinc-700 px-2.5 py-1 text-zinc-300">
-              {duoState?.roomId === room.id ? '等開邀請的人開下一局' : '雙人瓦已經關掉了'}
+              {duoState?.roomId === room.id ? tx('等開邀請的人開下一局') : tx('雙人瓦已經關掉了')}
             </span>
           )
         ) : (
@@ -1354,7 +1379,7 @@ export default function RoomPage(): JSX.Element {
           data-testid="practice-home"
           className="inline-flex items-center gap-1 rounded-lg border border-zinc-600 bg-zinc-800/60 px-2.5 py-1 font-semibold text-zinc-200 hover:bg-zinc-700/60"
         >
-          <Home size={13} />{isDuo ? '回雙人瓦' : tp('home')}
+          <Home size={13} />{isDuo ? tx('回雙人瓦') : tp('home')}
         </button>
       </div>
     </>
@@ -1532,7 +1557,7 @@ export default function RoomPage(): JSX.Element {
                       {q.result === 'success' ? '✓' : '✗'}
                     </span>
                     <span className="text-gray-400">{t('game:assassin.roundPrefix', { round: q.round })}</span>
-                    <span className="text-gray-300 truncate">{formatTeamSeatsWithSeparator(q.team, room.players, '、')}</span>
+                    <span className="text-gray-300 truncate">{formatTeamSeatsWithSeparator(q.team, room.players, listSep())}</span>
                     {q.result === 'fail' && q.failCount > 0 && <span className="text-red-400 ml-1">{t('game:assassin.failBadge', { count: q.failCount })}</span>}
                   </div>
                 ))}

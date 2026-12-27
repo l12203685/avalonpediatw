@@ -44,7 +44,7 @@ export default function IOSInstallGuide({ isOpen, onClose }: IOSInstallGuideProp
             <button
               type="button"
               onClick={onClose}
-              aria-label={t('action.close', { defaultValue: '關閉' })}
+              aria-label={t('action.close')}
               className="absolute top-3 right-3 text-zinc-400 hover:text-white transition-colors"
             >
               <X size={18} />
@@ -52,10 +52,10 @@ export default function IOSInstallGuide({ isOpen, onClose }: IOSInstallGuideProp
 
             <div className="text-center space-y-1">
               <h3 className="text-lg font-bold text-white">
-                {t('home.installIosTitle', { defaultValue: '加到主畫面' })}
+                {t('home.installIosTitle')}
               </h3>
               <p className="text-xs text-zinc-400">
-                {t('home.installIosSubtitle', { defaultValue: '在 Safari 中依下列步驟加入主畫面，使用體驗等同原生 App' })}
+                {t('home.installIosSubtitle')}
               </p>
             </div>
 
@@ -67,12 +67,12 @@ export default function IOSInstallGuide({ isOpen, onClose }: IOSInstallGuideProp
                 </div>
                 <div className="flex-1 text-sm text-zinc-200 leading-relaxed">
                   <div className="flex items-center gap-1.5 flex-wrap">
-                    <span>{t('home.installIosStep1Pre', { defaultValue: '點擊底部' })}</span>
+                    <span>{t('home.installIosStep1Pre')}</span>
                     <span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-blue-900/40 border border-blue-700/50 rounded text-blue-200">
                       <Share size={12} />
-                      {t('home.installIosShare', { defaultValue: '分享' })}
+                      {t('home.installIosShare')}
                     </span>
-                    <span>{t('home.installIosStep1Post', { defaultValue: '按鈕' })}</span>
+                    <span>{t('home.installIosStep1Post')}</span>
                   </div>
                 </div>
               </li>
@@ -83,10 +83,10 @@ export default function IOSInstallGuide({ isOpen, onClose }: IOSInstallGuideProp
                 </div>
                 <div className="flex-1 text-sm text-zinc-200 leading-relaxed">
                   <div className="flex items-center gap-1.5 flex-wrap">
-                    <span>{t('home.installIosStep2Pre', { defaultValue: '選擇' })}</span>
+                    <span>{t('home.installIosStep2Pre')}</span>
                     <span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-emerald-900/40 border border-emerald-700/50 rounded text-emerald-200">
                       <Plus size={12} />
-                      {t('home.installIosAddToHome', { defaultValue: '加入主畫面' })}
+                      {t('home.installIosAddToHome')}
                     </span>
                   </div>
                 </div>
@@ -97,15 +97,13 @@ export default function IOSInstallGuide({ isOpen, onClose }: IOSInstallGuideProp
                   3
                 </div>
                 <div className="flex-1 text-sm text-zinc-200 leading-relaxed">
-                  {t('home.installIosStep3', { defaultValue: '右上角按「加入」即完成' })}
+                  {t('home.installIosStep3')}
                 </div>
               </li>
             </ol>
 
             <div className="text-[11px] text-zinc-500 leading-relaxed border-t border-zinc-800 pt-3">
-              {t('home.installIosTip', {
-                defaultValue: '提示：若沒看到「加入主畫面」選項，請確認你正使用 Safari 開啟（Chrome iOS 不支援）。',
-              })}
+              {t('home.installIosTip')}
             </div>
 
             <button
@@ -113,7 +111,7 @@ export default function IOSInstallGuide({ isOpen, onClose }: IOSInstallGuideProp
               onClick={onClose}
               className="w-full bg-white hover:bg-zinc-200 text-black font-bold py-2 px-4 rounded-lg transition-all"
             >
-              {t('action.close', { defaultValue: '關閉' })}
+              {t('action.close')}
             </button>
           </motion.div>
         </motion.div>

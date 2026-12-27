@@ -12,6 +12,8 @@
  * 純函式、不碰 React / DOM：packages/server/src/__tests__/WikiGraph.test.ts 直接測（web 沒有單元測試框架）。
  */
 
+import { tx } from '../i18n/tx';
+
 /** `wiki:<id>` inside an article's markdown (the link target of `[標題](wiki:wiki-48)`). */
 const WIKI_LINK_RE = /wiki:([\w-]+)/g;
 
@@ -102,6 +104,7 @@ export interface BuildWikiGraphOptions {
 }
 
 export const WIKI_GUIDE_ID = 'wiki-153';
+// 不翻：拿來找文章裡的標題
 export const WIKI_READING_HEADING = '建議閱讀順序';
 export const WIKI_READING_CATEGORY = 'beginner';
 
@@ -158,7 +161,7 @@ export function buildWikiGraph(
   categories: readonly WikiGraphCategory[],
   options: BuildWikiGraphOptions = {},
 ): WikiGraph {
-  const rootLabel = options.rootLabel ?? '阿瓦隆百科';
+  const rootLabel = options.rootLabel ?? tx('阿瓦隆百科');
   const readingCategory = options.readingCategory ?? WIKI_READING_CATEGORY;
 
   // First article per id wins (merged hard-coded + API lists).

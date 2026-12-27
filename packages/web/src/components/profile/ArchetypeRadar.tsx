@@ -23,6 +23,7 @@ import {
 } from '../../services/api';
 import { LoadError, LoadingHint } from '../LoadState';
 import { loadErrorText } from '../../utils/loadError';
+import { tx } from '../../i18n/tx';
 
 interface ArchetypeRadarProps {
   /** Display name as keyed in analysis_cache.json (e.g. "Sin", "HAO"). */
@@ -38,22 +39,22 @@ interface StyleRow {
   /** The rate shown, from the raw axis. */
   value: (axis: number) => string;
   /** How the percentile is said: 高於 / 多於. */
-  compare: string;
+  compare: (pct: number) => string;
   help: string;
 }
 
 const ROWS: StyleRow[] = [
   {
-    key: 'honesty', term: 'lakeTruth', label: '持湖說真話', value: (v) => `${v.toFixed(1)}%`, compare: '高於',
-    help: '拿到湖中女神後，宣告和實際陣營相符的比例（藍紅合算；紅方說謊是正常戰術）',
+    key: 'honesty', term: 'lakeTruth', get label() { return tx('持湖說真話'); }, value: (v) => `${v.toFixed(1)}%`, compare: (pct) => tx`高於 ${pct}% 玩家`,
+    get help() { return tx('拿到湖中女神後，宣告和實際陣營相符的比例（藍紅合算；紅方說謊是正常戰術）'); },
   },
   {
-    key: 'flip', term: 'anomalyVote', label: '異常票', value: (v) => (v >= 100 ? '≥20%' : `${(v / 5).toFixed(1)}%`), compare: '多於',
-    help: '隊外投白、隊內投黑的比例（越高 = 投票越不照常規）',
+    key: 'flip', term: 'anomalyVote', get label() { return tx('異常票'); }, value: (v) => (v >= 100 ? '≥20%' : `${(v / 5).toFixed(1)}%`), compare: (pct) => tx`多於 ${pct}% 玩家`,
+    get help() { return tx('隊外投白、隊內投黑的比例（越高 = 投票越不照常規）'); },
   },
   {
-    key: 'stickiness', term: 'topRoleWinRate', label: '最強角色勝率', value: (v) => `${v.toFixed(1)}%`, compare: '高於',
-    help: '自己勝率最高的那個角色的勝率',
+    key: 'stickiness', term: 'topRoleWinRate', get label() { return tx('最強角色勝率'); }, value: (v) => `${v.toFixed(1)}%`, compare: (pct) => tx`高於 ${pct}% 玩家`,
+    get help() { return tx('自己勝率最高的那個角色的勝率'); },
   },
 ];
 
@@ -76,7 +77,7 @@ export default function ArchetypeRadar({ playerName }: ArchetypeRadarProps): JSX
 
   if (loading) {
     return (
-      <LoadingHint label="載入玩家風格..." className="flex items-center justify-center py-10 text-gray-400 gap-3" />
+      <LoadingHint label={tx('載入玩家風格...')} className="flex items-center justify-center py-10 text-gray-400 gap-3" />
     );
   }
 
@@ -91,7 +92,7 @@ export default function ArchetypeRadar({ playerName }: ArchetypeRadarProps): JSX
     return (
       <div className="bg-zinc-900/50 border border-gray-700 rounded-xl p-6 text-center text-gray-400">
         <AlertCircle size={20} className="inline mr-2 align-middle" />
-        資料不足（需 ≥ 10 場）— 目前 {totalGames} 場
+        {tx`資料不足（需 ≥ 10 場）— 目前 ${totalGames} 場`}
       </div>
     );
   }
@@ -99,8 +100,8 @@ export default function ArchetypeRadar({ playerName }: ArchetypeRadarProps): JSX
   return (
     <div className="bg-zinc-900/50 border border-gray-700 rounded-xl p-4 space-y-3">
       <div className="flex items-center justify-between">
-        <h3 className="text-sm font-bold text-gray-300">玩家風格</h3>
-        <span className="text-xs text-gray-500">{resp.data.sampleSize} 場 · 對比 {resp.cohort.n} 位玩家</span>
+        <h3 className="text-sm font-bold text-gray-300">{tx('玩家風格')}</h3>
+        <span className="text-xs text-gray-500">{tx`${resp.data.sampleSize} 場 · 對比 ${resp.cohort.n} 位玩家`}</span>
       </div>
 
       <div className="space-y-3">
@@ -118,7 +119,7 @@ export default function ArchetypeRadar({ playerName }: ArchetypeRadarProps): JSX
               </div>
               <div className="flex justify-between gap-2 text-[11px] mt-0.5">
                 <span className="text-gray-500">{row.help}</span>
-                <span className="text-purple-300 whitespace-nowrap">{row.compare} {pr}% 玩家</span>
+                <span className="text-purple-300 whitespace-nowrap">{row.compare(pr)}</span>
               </div>
             </div>
           );

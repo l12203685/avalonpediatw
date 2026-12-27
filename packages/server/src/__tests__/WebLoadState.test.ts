@@ -125,7 +125,7 @@ describe('畫面不印原始例外', () => {
   });
 
   it('牌譜紀錄清單讀取中也有喚醒提示', () => {
-    expect(read('pages/RecordsPage.tsx')).toMatch(/<LoadingHint label="載入牌譜紀錄中…"/);
+    expect(read('pages/RecordsPage.tsx')).toMatch(/<LoadingHint label=\{tx\('載入牌譜紀錄中…'\)\}/);
   });
 
   it('擂台雷達：點開才載入的程式檔抓不到時，只壞那一塊', () => {

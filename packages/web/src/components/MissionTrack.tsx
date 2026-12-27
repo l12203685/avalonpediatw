@@ -4,6 +4,7 @@ import { motion } from 'framer-motion';
 import { Users } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { CampDisc } from './CampDisc';
+import { tx } from '../i18n/tx';
 
 interface MissionTrackProps {
   room: Room;
@@ -104,7 +105,7 @@ export default function MissionTrack({ room, variant = 'combined' }: MissionTrac
                   <>
                     {/* Edward 2026-04-26 16:58: 任務軌結果改藍紅圓圈整個蓋,
                         砍 ✓ ✗ glyph. Disc 撐滿 w-full h-full 不留邊. */}
-                    <CampDisc team="good" className="w-full h-full" alt="正義方勝利" />
+                    <CampDisc team="good" className="w-full h-full" alt={tx('正義方勝利')} />
                     {failsRequired[i] >= 2 && (
                       <span className="absolute -bottom-1 -right-1 text-amber-300 text-[10px] font-black leading-none drop-shadow-[0_0_2px_rgba(0,0,0,0.9)] z-10">×2</span>
                     )}
@@ -112,7 +113,7 @@ export default function MissionTrack({ room, variant = 'combined' }: MissionTrac
                 )}
                 {result === 'fail' && (
                   <>
-                    <CampDisc team="evil" className="w-full h-full" alt="邪惡方勝利" />
+                    <CampDisc team="evil" className="w-full h-full" alt={tx('邪惡方勝利')} />
                     {failsRequired[i] >= 2 && (
                       <span className="absolute -bottom-1 -right-1 text-amber-300 text-[10px] font-black leading-none drop-shadow-[0_0_2px_rgba(0,0,0,0.9)] z-10">×2</span>
                     )}

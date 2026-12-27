@@ -23,7 +23,7 @@ export default function StatsNoLoginNote({
       className="flex flex-wrap items-center gap-2 rounded-lg border border-emerald-700/50 bg-emerald-900/20 px-3 py-2"
     >
       <p className="flex-1 min-w-[10rem] text-xs text-emerald-100 leading-relaxed">
-        {t('gate.statsNoLogin', { defaultValue: '看戰績、排行與分析都不用登入。' })}
+        {t('gate.statsNoLogin')}
       </p>
       <button
         type="button"
@@ -35,7 +35,7 @@ export default function StatsNoLoginNote({
         className="inline-flex items-center gap-1.5 rounded-md bg-emerald-700 hover:bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white transition-colors"
       >
         <BarChart3 size={14} />
-        {t('gate.goStats', { defaultValue: '直接看戰績統計' })}
+        {t('gate.goStats')}
       </button>
     </div>
   );

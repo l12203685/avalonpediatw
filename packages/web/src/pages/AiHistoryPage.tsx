@@ -9,6 +9,9 @@ import {
 } from '../utils/aiHistory';
 import { loadErrorText } from '../utils/loadError';
 import { LoadError, LoadingHint } from '../components/LoadState';
+import { txNode } from '../hooks/txNode';
+import { useTx } from '../hooks/useTx';
+import { tx } from '../i18n/tx';
 
 /**
  * 百科AI 優化歷程（#ai-history；站長 2026-11-20：「百科網站上可以彙整公布一下目前優化的進程歷史嗎 主要的改動 精簡 一目了然就好
@@ -25,6 +28,7 @@ type HumanState = { status: 'loading' } | { status: 'error'; message: string; re
 
 /** 數據分析「陣容強度」的報告（全部局、不套篩選；和數據分析頁共用統計 Worker 與快取）→ 真人對照列。 */
 function useHumanRefs(): HumanState {
+  const tx = useTx();
   const sHi = useCohortCuts((st) => st.cuts.sHi);
   const [points, setPoints] = useState<Parameters<typeof humanReferenceRows>[0] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -40,7 +44,7 @@ function useHumanRefs(): HumanState {
     if (points) return { status: 'ok', rows: humanReferenceRows(points, sHi) };
     if (error) return { status: 'error', message: error, retry: () => { setError(null); setReload((n) => n + 1); } };
     return { status: 'loading' };
-  }, [points, error, sHi]);
+  }, [points, error, sHi, tx]);
 }
 
 const WIN_COLOR = '#3987e5';
@@ -55,10 +59,9 @@ export default function AiHistoryPage(): JSX.Element {
   return (
     <div className="relative z-10 mx-auto max-w-4xl space-y-6 overflow-x-hidden px-3 py-4 text-white sm:px-4">
       <header className="space-y-2">
-        <h1 className="flex items-center gap-2 text-lg font-bold"><Bot size={20} className="text-amber-300" />AI騎士 優化歷程</h1>
+        <h1 className="flex items-center gap-2 text-lg font-bold"><Bot size={20} className="text-amber-300" />{tx('AI騎士 優化歷程')}</h1>
         <p className="text-xs leading-relaxed text-zinc-300">
-          AI騎士 從 10/28 起一回合改藍方、一回合改紅方，每個改法先在機器人互打裡量，勝率確定變好（或判斷更像真人強者）才改成預設。
-          這頁只列<strong className="text-white">改成預設</strong>的改動：做了什麼、為什麼、讓勝率動了多少。
+          {txNode`AI騎士 從 10/28 起一回合改藍方、一回合改紅方，每個改法先在機器人互打裡量，勝率確定變好（或判斷更像真人強者）才改成預設。 這頁只列${<strong className="text-white">{tx('改成預設')}</strong>}的改動：做了什麼、為什麼、讓勝率動了多少。`}
         </p>
       </header>
       <Headline human={human} />
@@ -67,12 +70,10 @@ export default function AiHistoryPage(): JSX.Element {
       <Timeline />
       <footer className="space-y-1 border-t border-zinc-800 pt-3 text-[11px] leading-relaxed text-zinc-500">
         <p>
-          回合紀錄共 {DATA.stats.rounds} 回合（到第 {DATA.stats.latestRound} 回合），其中 {DATA.stats.adoptedRounds} 回合有改法改成預設、
-          {DATA.stats.notAdoptedRounds} 回合量完沒有任何改法通過；有採用的回合裡也有很多候選量過沒有採用，這頁都不列。
+          {tx`回合紀錄共 ${DATA.stats.rounds} 回合（到第 ${DATA.stats.latestRound} 回合），其中 ${DATA.stats.adoptedRounds} 回合有改法改成預設、${DATA.stats.notAdoptedRounds} 回合量完沒有任何改法通過；有採用的回合裡也有很多候選量過沒有採用，這頁都不列。`}
         </p>
         <p>
-          數字都是全機器人局（10 人局，藍紅雙方都是當時的預設），不是對真人的戰績；差值是「這個改法 − 當時的預設」，
-          有 95% 區間的寫在方括號裡，只有各組種子點估計的寫成「+1.2／+0.8（2 組）」。更新 {DATA.generatedAt}。
+          {tx`數字都是全機器人局（10 人局，藍紅雙方都是當時的預設），不是對真人的戰績；差值是「這個改法 − 當時的預設」， 有 95% 區間的寫在方括號裡，只有各組種子點估計的寫成「+1.2／+0.8（2 組）」。更新 ${DATA.generatedAt}。`}
         </p>
       </footer>
     </div>
@@ -86,25 +87,25 @@ function Headline({ human }: { human: HumanState }): JSX.Element {
   const now = DATA.headline.find((h) => h.key === 'now');
   return (
     <section aria-labelledby="ai-history-headline" className="space-y-3">
-      <h2 id="ai-history-headline" className="sr-only">現在 vs 起點</h2>
+      <h2 id="ai-history-headline" className="sr-only">{tx('現在 vs 起點')}</h2>
       {start && now && (
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          <BigStat label="藍方最終勝率（三藍活）" from={start.win} to={now.win} />
-          <BigStat label="任務三藍率" from={start.task} to={now.task} />
-          <BigStat label="紅方勝率" from={100 - start.win} to={100 - now.win} />
-          <BigStat label="三藍後梅林被刺中" from={start.hit} to={now.hit} />
+          <BigStat label={tx('藍方最終勝率（三藍活）')} from={start.win} to={now.win} />
+          <BigStat label={tx('任務三藍率')} from={start.task} to={now.task} />
+          <BigStat label={tx('紅方勝率')} from={100 - start.win} to={100 - now.win} />
+          <BigStat label={tx('三藍後梅林被刺中')} from={start.hit} to={now.hit} />
         </div>
       )}
       <div tabIndex={0} className="overflow-x-auto rounded-lg border border-zinc-800 bg-zinc-900/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400">
         <table className="w-full min-w-[30rem] text-left text-xs">
           <thead className="text-zinc-400">
             <tr className="border-b border-zinc-800">
-              <th className="px-3 py-2 font-medium">桌別</th>
-              <th className="px-2 py-2 text-right font-medium">任務三藍</th>
-              <th className="px-2 py-2 text-right font-medium">藍方勝（三藍活）</th>
-              <th className="px-2 py-2 text-right font-medium">紅方勝</th>
-              <th className="px-2 py-2 text-right font-medium">刺中率</th>
-              <th className="px-3 py-2 font-medium">樣本</th>
+              <th className="px-3 py-2 font-medium">{tx('桌別')}</th>
+              <th className="px-2 py-2 text-right font-medium">{tx('任務三藍')}</th>
+              <th className="px-2 py-2 text-right font-medium">{tx('藍方勝（三藍活）')}</th>
+              <th className="px-2 py-2 text-right font-medium">{tx('紅方勝')}</th>
+              <th className="px-2 py-2 text-right font-medium">{tx('刺中率')}</th>
+              <th className="px-3 py-2 font-medium">{tx('樣本')}</th>
             </tr>
           </thead>
           <tbody>
@@ -125,12 +126,12 @@ function Headline({ human }: { human: HumanState }): JSX.Element {
                 <td className="px-2 py-2 text-right font-mono tabular-nums">{pct(h.win)}</td>
                 <td className="px-2 py-2 text-right font-mono tabular-nums">{pct(h.red)}</td>
                 <td className="px-2 py-2 text-right font-mono tabular-nums">{pct(h.hit)}</td>
-                <td className="px-3 py-2 text-zinc-400">真人 {h.n.toLocaleString('en-US')} 局</td>
+                <td className="px-3 py-2 text-zinc-400">{tx`真人 ${h.n.toLocaleString('en-US')} 局`}</td>
               </tr>
             ))}
             {human.status !== 'ok' && (
               <tr><td colSpan={6} className="px-3 py-2 text-zinc-500">{human.status === 'loading'
-                ? <LoadingHint label="讀取數據分析的真人局…" className="flex items-center gap-2" iconSize={13} />
+                ? <LoadingHint label={tx('讀取數據分析的真人局…')} className="flex items-center gap-2" iconSize={13} />
                 : <LoadError message={human.message} onRetry={human.retry} className="text-xs" align="start" />}</td></tr>
             )}
           </tbody>
@@ -138,8 +139,7 @@ function Headline({ human }: { human: HumanState }): JSX.Element {
       </div>
       {now?.note && <p className="text-[11px] text-zinc-500">{now.note}。</p>}
       <p className="text-[11px] leading-relaxed text-zinc-500">
-        機器人兩列是機器人互打。真人列和數據分析「陣容強度」同一份資料、同一個算法（AI騎士 局不算；只算有陣容強度 S 的局）：
-        S = 桌上 10 人開打前 PR 的平均；高端桌的切點跟著數據分析「分組」的 S 上切點，高強度 = S ≥ 65。只當參考目標。
+        {tx('機器人兩列是機器人互打。真人列和數據分析「陣容強度」同一份資料、同一個算法（AI騎士 局不算；只算有陣容強度 S 的局）： S = 桌上 10 人開打前 PR 的平均；高端桌的切點跟著數據分析「分組」的 S 上切點，高強度 = S ≥ 65。只當參考目標。')}
       </p>
     </section>
   );
@@ -150,7 +150,7 @@ function BigStat({ label, from, to }: { label: string; from: number | null; to: 
     <div className="rounded-lg border border-zinc-800 bg-zinc-900/70 px-3 py-2">
       <div className="text-[11px] text-zinc-400">{label}</div>
       <div className="mt-0.5 font-mono text-xl font-bold tabular-nums text-white">{pct(to)}</div>
-      <div className="text-[11px] text-zinc-500">起點 {pct(from)}</div>
+      <div className="text-[11px] text-zinc-500">{tx`起點 ${pct(from)}`}</div>
     </div>
   );
 }
@@ -184,15 +184,15 @@ function TrendChart({ series, human }: { series: AiSeriesPoint[]; human: HumanRe
   const step = geo.points.length > 1 ? geo.points[1].x - geo.points[0].x : BOX.width;
   return (
     <section aria-labelledby="ai-history-chart" className="space-y-2">
-      <h2 id="ai-history-chart" className="flex items-center gap-2 text-sm font-bold"><LineChart size={16} className="text-sky-300" />每回合之後的預設</h2>
+      <h2 id="ai-history-chart" className="flex items-center gap-2 text-sm font-bold"><LineChart size={16} className="text-sky-300" />{tx('每回合之後的預設')}</h2>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-zinc-300">
-        <span className="inline-flex items-center gap-1.5"><span className="inline-block h-0.5 w-4 rounded" style={{ background: WIN_COLOR }} />藍方最終勝率（三藍活）</span>
-        <span className="inline-flex items-center gap-1.5"><span className="inline-block h-0.5 w-4 rounded" style={{ background: TASK_COLOR }} />任務三藍率（文件有數字的回合）</span>
-        <span className="inline-flex items-center gap-1.5"><span className="inline-block w-4 border-t border-dashed border-zinc-500" />真人局（全部，數據分析同一份資料）</span>
+        <span className="inline-flex items-center gap-1.5"><span className="inline-block h-0.5 w-4 rounded" style={{ background: WIN_COLOR }} />{tx('藍方最終勝率（三藍活）')}</span>
+        <span className="inline-flex items-center gap-1.5"><span className="inline-block h-0.5 w-4 rounded" style={{ background: TASK_COLOR }} />{tx('任務三藍率（文件有數字的回合）')}</span>
+        <span className="inline-flex items-center gap-1.5"><span className="inline-block w-4 border-t border-dashed border-zinc-500" />{tx('真人局（全部，數據分析同一份資料）')}</span>
       </div>
       <div className="relative rounded-lg border border-zinc-800 bg-zinc-900/70 py-2">
         <div ref={wrapRef} className="w-full">
-        <svg width={BOX.width} height={BOX.height} viewBox={`0 0 ${BOX.width} ${BOX.height}`} className="block h-auto max-w-full" role="img" aria-label="AI騎士 預設每回合之後的藍方最終勝率與任務三藍率">
+        <svg width={BOX.width} height={BOX.height} viewBox={`0 0 ${BOX.width} ${BOX.height}`} className="block h-auto max-w-full" role="img" aria-label={tx('AI騎士 預設每回合之後的藍方最終勝率與任務三藍率')}>
           {geo.ticks.map((t) => (
             <g key={t}>
               <line x1={BOX.left} x2={BOX.width - BOX.right} y1={geo.yOf(t)} y2={geo.yOf(t)} stroke="#3f3f46" strokeWidth={t === 0 ? 1 : 0.5} />
@@ -227,11 +227,11 @@ function TrendChart({ series, human }: { series: AiSeriesPoint[]; human: HumanRe
                 onMouseLeave={() => setHover(null)}
                 onClick={() => setHover(hover === i ? null : i)}
               >
-                <title>{`第 ${pt.p.round} 回合：藍方 ${pct(pt.p.win)}、任務三藍 ${pct(pt.p.task)}`}</title>
+                <title>{tx`第 ${pt.p.round} 回合：藍方 ${pct(pt.p.win)}、任務三藍 ${pct(pt.p.task)}`}</title>
               </rect>
             </g>
           ))}
-          <text x={BOX.width - BOX.right} y={BOX.height - 1} textAnchor="end" fontSize="9" fill="#71717a">回合</text>
+          <text x={BOX.width - BOX.right} y={BOX.height - 1} textAnchor="end" fontSize="9" fill="#71717a">{tx('回合')}</text>
         </svg>
         </div>
         {hp && (
@@ -239,30 +239,28 @@ function TrendChart({ series, human }: { series: AiSeriesPoint[]; human: HumanRe
             className="pointer-events-none absolute top-2 max-w-[calc(100%-3.5rem)] break-words rounded-md border border-zinc-700 bg-zinc-950 px-2 py-1 text-[11px] leading-snug text-zinc-200 shadow"
             style={hp.x / BOX.width > 0.6 ? { right: '0.75rem' } : { left: '3rem' }}
           >
-            <div className="font-semibold text-white">第 {hp.p.round} 回合{hp.p.side ? `（改${hp.p.side === 'blue' ? '藍' : '紅'}方）` : ''}</div>
-            <div>藍方最終勝率 {pct(hp.p.win)}</div>
-            <div>任務三藍 {pct(hp.p.task)}</div>
+            <div className="font-semibold text-white">{hp.p.side === 'blue' ? tx`第 ${hp.p.round} 回合（改藍方）` : hp.p.side === 'red' ? tx`第 ${hp.p.round} 回合（改紅方）` : tx`第 ${hp.p.round} 回合`}</div>
+            <div>{tx`藍方最終勝率 ${pct(hp.p.win)}`}</div>
+            <div>{tx`任務三藍 ${pct(hp.p.task)}`}</div>
             {hp.p.note && <div className="text-zinc-400">{hp.p.note}</div>}
           </div>
         )}
       </div>
       <p className="text-[11px] leading-relaxed text-zinc-400">
-        改紅方的回合藍方勝率會下降，是紅方變強，不是藍方變弱。第 32、33 回合是刻意的取捨：讀人改照真人強者、投票照嚴格的貝氏準則，
-        機器人互打的勝率先掉，換到判斷更準；之後從玩法上拿回來。第 26–30 回合的任務三藍偏高，是當時紅方還沒學會照強者比例藏牌。
-        各回合的局數與種子不同，點和點之間差 1 個百分點以內多半是雜訊。
+        {tx('改紅方的回合藍方勝率會下降，是紅方變強，不是藍方變弱。第 32、33 回合是刻意的取捨：讀人改照真人強者、投票照嚴格的貝氏準則， 機器人互打的勝率先掉，換到判斷更準；之後從玩法上拿回來。第 26–30 回合的任務三藍偏高，是當時紅方還沒學會照強者比例藏牌。 各回合的局數與種子不同，點和點之間差 1 個百分點以內多半是雜訊。')}
       </p>
       <details className="text-xs text-zinc-300">
-        <summary className="cursor-pointer text-zinc-400 hover:text-white">看數字</summary>
+        <summary className="cursor-pointer text-zinc-400 hover:text-white">{tx('看數字')}</summary>
         <div tabIndex={0} className="mt-2 overflow-x-auto rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400">
           <table className="w-full min-w-[20rem] text-left">
             <thead className="text-zinc-400">
-              <tr><th className="py-1 pr-2 font-medium">回合</th><th className="py-1 pr-2 font-medium">改哪一方</th><th className="py-1 pr-2 text-right font-medium">藍方最終勝率</th><th className="py-1 text-right font-medium">任務三藍</th></tr>
+              <tr><th className="py-1 pr-2 font-medium">{tx('回合')}</th><th className="py-1 pr-2 font-medium">{tx('改哪一方')}</th><th className="py-1 pr-2 text-right font-medium">{tx('藍方最終勝率')}</th><th className="py-1 text-right font-medium">{tx('任務三藍')}</th></tr>
             </thead>
             <tbody>
               {series.map((p) => (
                 <tr key={p.round} className="border-t border-zinc-800/60">
                   <td className="py-1 pr-2">{p.round}</td>
-                  <td className="py-1 pr-2 text-zinc-400">{p.side === null ? '起點' : p.side === 'blue' ? '藍方' : '紅方'}</td>
+                  <td className="py-1 pr-2 text-zinc-400">{p.side === null ? tx('起點') : p.side === 'blue' ? tx('藍方') : tx('紅方')}</td>
                   <td className="py-1 pr-2 text-right font-mono tabular-nums">{pct(p.win)}</td>
                   <td className="py-1 text-right font-mono tabular-nums">{pct(p.task)}</td>
                 </tr>
@@ -286,28 +284,29 @@ function RoleSummary(): JSX.Element {
   const rows = useMemo(() => roleSummary(DATA.milestones), []);
   return (
     <section aria-labelledby="ai-history-roles" className="space-y-2">
-      <h2 id="ai-history-roles" className="flex items-center gap-2 text-sm font-bold"><Users size={16} className="text-emerald-300" />分角色</h2>
+      <h2 id="ai-history-roles" className="flex items-center gap-2 text-sm font-bold"><Users size={16} className="text-emerald-300" />{tx('分角色')}</h2>
       <p className="text-[11px] leading-relaxed text-zinc-400">
-        每個改動只算進一格（一次改多個角色的算在「整包」）。加總是各改動當時對當時預設量的點估計相加，對手也一直在變，
-        所以只看量級，不是精確的累計。紅方各格是紅方勝率。
+        {tx('每個改動只算進一格（一次改多個角色的算在「整包」）。加總是各改動當時對當時預設量的點估計相加，對手也一直在變， 所以只看量級，不是精確的累計。紅方各格是紅方勝率。')}
       </p>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         {rows.map((r) => (
           <div key={r.role} className={`rounded-lg border bg-zinc-900/70 px-3 py-2 ${r.side === 'blue' ? 'border-sky-900/70' : 'border-rose-900/70'}`}>
             <div className="flex items-baseline justify-between gap-2">
               <span className="text-sm font-semibold text-white">{ROLE_LABEL[r.role]}</span>
-              <span className="text-[11px] text-zinc-400">{r.count} 項{r.touched > r.count ? `（另有 ${r.touched - r.count} 項整包也改到）` : ''}</span>
+              <span className="text-[11px] text-zinc-400">{r.touched > r.count ? tx`${r.count} 項（另有 ${r.touched - r.count} 項整包也改到）` : tx`${r.count} 項`}</span>
             </div>
             {r.count > 0 && (
               <div className="mt-0.5 text-xs text-zinc-300">
-                {r.side === 'blue' ? '藍方' : '紅方'}勝率加總 <span className="font-mono tabular-nums text-white">{r.winCount > 0 ? signedSum(r.winSum) : '—'}</span>{r.winCount > 0 && ' 個百分點'}
-                {r.taskCount > 0 && <> · 任務三藍 <span className="font-mono tabular-nums text-white">{signedSum(r.taskSum)}</span> 個百分點（{r.taskCount} 項有數字）</>}
+                {r.winCount > 0
+                  ? txNode`${r.side === 'blue' ? tx('藍方') : tx('紅方')}勝率加總 ${<span className="font-mono tabular-nums text-white">{signedSum(r.winSum)}</span>} 個百分點`
+                  : txNode`${r.side === 'blue' ? tx('藍方') : tx('紅方')}勝率加總 ${<span className="font-mono tabular-nums text-white">—</span>}`}
+                {r.taskCount > 0 && <> · {txNode`任務三藍 ${<span className="font-mono tabular-nums text-white">{signedSum(r.taskSum)}</span>} 個百分點（${r.taskCount} 項有數字）`}</>}
               </div>
             )}
             {r.items.length > 0 && (
               <ul className="mt-1 space-y-0.5 text-[11px] leading-snug text-zinc-400">
-                {r.items.slice(0, 4).map((m) => <li key={m.id}>· 第 {m.round} 回合：{m.what}</li>)}
-                {r.items.length > 4 && <li>· 還有 {r.items.length - 4} 項（見下方歷程）</li>}
+                {r.items.slice(0, 4).map((m) => <li key={m.id}>· {tx`第 ${m.round} 回合：${m.what}`}</li>)}
+                {r.items.length > 4 && <li>· {tx`還有 ${r.items.length - 4} 項（見下方歷程）`}</li>}
               </ul>
             )}
           </div>
@@ -320,17 +319,17 @@ function RoleSummary(): JSX.Element {
 // ── 4. 歷程 ────────────────────────────────────────────────────────────────────────
 
 const FILTERS: { key: RoleFilter; label: string }[] = [
-  { key: 'all', label: '全部' },
-  { key: 'blueSide', label: '藍方' },
-  { key: 'reading', label: '讀法' },
-  { key: 'loyal', label: '忠臣' },
-  { key: 'merlin', label: '梅林' },
-  { key: 'percival', label: '派西' },
-  { key: 'redSide', label: '紅方' },
-  { key: 'assassin', label: '刺客' },
-  { key: 'morgana', label: '莫甘娜' },
-  { key: 'mordred', label: '莫德雷德' },
-  { key: 'oberon', label: '奧伯倫' },
+  { key: 'all', get label() { return tx('全部'); } },
+  { key: 'blueSide', get label() { return tx('藍方'); } },
+  { key: 'reading', get label() { return tx('讀法'); } },
+  { key: 'loyal', get label() { return tx('忠臣'); } },
+  { key: 'merlin', get label() { return tx('梅林'); } },
+  { key: 'percival', get label() { return tx('派西'); } },
+  { key: 'redSide', get label() { return tx('紅方'); } },
+  { key: 'assassin', get label() { return tx('刺客'); } },
+  { key: 'morgana', get label() { return tx('莫甘娜'); } },
+  { key: 'mordred', get label() { return tx('莫德雷德'); } },
+  { key: 'oberon', get label() { return tx('奧伯倫'); } },
 ];
 
 function Timeline(): JSX.Element {
@@ -340,11 +339,11 @@ function Timeline(): JSX.Element {
   const total = DATA.milestones.length;
   return (
     <section aria-labelledby="ai-history-timeline" className="space-y-2">
-      <h2 id="ai-history-timeline" className="flex items-center gap-2 text-sm font-bold"><ListChecks size={16} className="text-amber-300" />改成預設的改動（新的在前）</h2>
+      <h2 id="ai-history-timeline" className="flex items-center gap-2 text-sm font-bold"><ListChecks size={16} className="text-amber-300" />{tx('改成預設的改動（新的在前）')}</h2>
       <div className="flex flex-wrap items-center gap-1.5">
-        <div className="mr-1 inline-flex overflow-hidden rounded-lg border border-zinc-700 text-xs" role="group" aria-label="顯示範圍">
-          <button type="button" aria-pressed={highlightsOnly} onClick={() => setHighlightsOnly(true)} className={`px-2.5 py-1 ${highlightsOnly ? 'bg-white text-black' : 'text-zinc-300 hover:bg-zinc-800'}`}>重點</button>
-          <button type="button" aria-pressed={!highlightsOnly} onClick={() => setHighlightsOnly(false)} className={`px-2.5 py-1 ${!highlightsOnly ? 'bg-white text-black' : 'text-zinc-300 hover:bg-zinc-800'}`}>全部 {total} 項</button>
+        <div className="mr-1 inline-flex overflow-hidden rounded-lg border border-zinc-700 text-xs" role="group" aria-label={tx('顯示範圍')}>
+          <button type="button" aria-pressed={highlightsOnly} onClick={() => setHighlightsOnly(true)} className={`px-2.5 py-1 ${highlightsOnly ? 'bg-white text-black' : 'text-zinc-300 hover:bg-zinc-800'}`}>{tx('重點')}</button>
+          <button type="button" aria-pressed={!highlightsOnly} onClick={() => setHighlightsOnly(false)} className={`px-2.5 py-1 ${!highlightsOnly ? 'bg-white text-black' : 'text-zinc-300 hover:bg-zinc-800'}`}>{tx`全部 ${total} 項`}</button>
         </div>
         {FILTERS.map((f) => (
           <button
@@ -359,7 +358,7 @@ function Timeline(): JSX.Element {
         ))}
       </div>
       {list.length === 0 ? (
-        <p className="py-4 text-xs text-zinc-400">這個篩選沒有{highlightsOnly ? '重點' : ''}項目{highlightsOnly ? '，切到「全部」看看' : ''}。</p>
+        <p className="py-4 text-xs text-zinc-400">{highlightsOnly ? tx('這個篩選沒有重點項目，切到「全部」看看。') : tx('這個篩選沒有項目。')}</p>
       ) : (
         <ol className="space-y-2">
           {list.map((m) => <MilestoneCard key={m.id} m={m} />)}
@@ -369,7 +368,11 @@ function Timeline(): JSX.Element {
   );
 }
 
-const KIND_LABEL: Record<AiMilestone['kind'], string> = { strategy: '策略', reading: '讀法', fix: '邏輯修正' };
+const KIND_LABEL: Record<AiMilestone['kind'], string> = {
+  get strategy() { return tx('策略'); },
+  get reading() { return tx('讀法'); },
+  get fix() { return tx('邏輯修正'); },
+};
 
 function DeltaChip({ label, d }: { label: string; d: AiDelta | null }): JSX.Element {
   const trend = deltaTrend(d);
@@ -377,29 +380,28 @@ function DeltaChip({ label, d }: { label: string; d: AiDelta | null }): JSX.Elem
   return (
     <span className="inline-flex items-baseline gap-1">
       <span className="text-zinc-500">{label}</span>
-      <span className={`font-mono tabular-nums ${d ? tone : 'text-zinc-500'}`}>{d ? `${formatDelta(d)} 個百分點` : '沒有單獨量'}</span>
+      <span className={`font-mono tabular-nums ${d ? tone : 'text-zinc-500'}`}>{d ? tx`${formatDelta(d)} 個百分點` : tx('沒有單獨量')}</span>
     </span>
   );
 }
 
 function MilestoneCard({ m }: { m: AiMilestone }): JSX.Element {
-  const sideText = m.side === 'blue' ? '藍方' : '紅方';
   return (
     <li className={`rounded-lg border-l-2 bg-zinc-900/70 px-3 py-2 ${m.side === 'blue' ? 'border-sky-500' : 'border-rose-500'}`}>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-zinc-400">
         <span className="font-mono">{m.date.slice(5).replace('-', '/')}</span>
-        <span>第 {m.round} 回合</span>
-        <span className={m.side === 'blue' ? 'text-sky-300' : 'text-rose-300'}>{sideText}</span>
+        <span>{tx`第 ${m.round} 回合`}</span>
+        <span className={m.side === 'blue' ? 'text-sky-300' : 'text-rose-300'}>{m.side === 'blue' ? tx('藍方') : tx('紅方')}</span>
         {m.roles.filter((r) => r !== 'blue' && r !== 'red').map((r) => (
-          <span key={r} className="rounded border border-zinc-700 px-1.5 leading-4 text-zinc-300">{ROLE_LABEL[r].replace('（藍方全體）', '')}</span>
+          <span key={r} className="rounded border border-zinc-700 px-1.5 leading-4 text-zinc-300">{r === 'reading' ? tx('讀法') : ROLE_LABEL[r]}</span>
         ))}
         <span className="rounded bg-zinc-800 px-1.5 leading-4 text-zinc-300">{KIND_LABEL[m.kind]}</span>
       </div>
       <p className="mt-1 text-sm leading-snug text-white">{m.what}</p>
-      <p className="mt-0.5 text-xs leading-snug text-zinc-400">為什麼：{m.why}</p>
+      <p className="mt-0.5 text-xs leading-snug text-zinc-400">{tx`為什麼：${m.why}`}</p>
       <div className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-[11px]">
-        <DeltaChip label={`${sideText}最終勝率`} d={m.win} />
-        <DeltaChip label="任務三藍" d={m.task} />
+        <DeltaChip label={m.side === 'blue' ? tx('藍方最終勝率') : tx('紅方最終勝率')} d={m.win} />
+        <DeltaChip label={tx('任務三藍')} d={m.task} />
         <span className="text-zinc-500">{m.sample}</span>
       </div>
       {m.note && <p className="mt-0.5 text-[11px] leading-snug text-zinc-500">{m.note}</p>}

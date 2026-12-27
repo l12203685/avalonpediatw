@@ -222,6 +222,7 @@ export interface ConceptCheck {
   suggested?: { slug: string; section?: string };
 }
 
+// 不翻：來源檢查的報告，只印在 CI 和終端機
 export function checkConcept(card: ConceptSourceCard, wiki: WikiSource, hasher: SectionHasher): ConceptCheck {
   const { slug, section } = card.article;
   const base = { id: card.id, slug, section: section ?? null, recordedHash: card.article.sectionHash ?? null };
@@ -302,6 +303,7 @@ export function checkConceptBank(
 }
 
 /** 給人看的報告（CI 的 log、終端機）。 */
+// 不翻：只印在 CI 和終端機
 export function formatCheckReport(report: ConceptCheckReport): string {
   const head = `觀念卡來源檢查：${report.total} 張，待複查 ${report.stale} 張`;
   if (!report.stale) return `${head}。`;

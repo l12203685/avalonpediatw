@@ -8,9 +8,10 @@
  * 測試：packages/server/src/__tests__/WebAiHistory.test.ts（web 沒有測試執行器）。
  */
 import {
-  DEFAULT_COHORT_CUTS, OUTCOME_BLUE_ALIVE, OUTCOME_BLUE_DEAD, OUTCOME_THREE_RED, S_TIERS, TABLE_TIER_LABELS,
+  DEFAULT_COHORT_CUTS, OUTCOME_BLUE_ALIVE, OUTCOME_BLUE_DEAD, OUTCOME_THREE_RED, S_TIERS,
   type StrengthPoint,
 } from '@avalon/shared/stats';
+import { tx } from '../i18n/tx';
 
 /** 角色（篩選與分角色彙整用）。reading = 藍方全體的讀人方法；blue／red = 一次改到多個角色的整包。 */
 export type AiRole =
@@ -19,16 +20,16 @@ export type AiRole =
   | 'blue' | 'red';
 
 export const ROLE_LABEL: Record<AiRole, string> = {
-  reading: '讀法（藍方全體）',
-  loyal: '忠臣',
-  merlin: '梅林',
-  percival: '派西',
-  assassin: '刺客',
-  morgana: '莫甘娜',
-  mordred: '莫德雷德',
-  oberon: '奧伯倫',
-  blue: '藍方多角色整包',
-  red: '紅方多角色整包',
+  get reading() { return tx('讀法（藍方全體）'); },
+  get loyal() { return tx('忠臣'); },
+  get merlin() { return tx('梅林'); },
+  get percival() { return tx('派西'); },
+  get assassin() { return tx('刺客'); },
+  get morgana() { return tx('莫甘娜'); },
+  get mordred() { return tx('莫德雷德'); },
+  get oberon() { return tx('奧伯倫'); },
+  get blue() { return tx('藍方多角色整包'); },
+  get red() { return tx('紅方多角色整包'); },
 };
 
 /** 分角色彙整的順序：藍方在前、紅方在後。 */
@@ -214,7 +215,7 @@ export function formatDelta(d: AiDelta | null | undefined): string {
     const v = signed(d.values[0], k);
     return d.lo !== undefined && d.hi !== undefined ? `${v} [${signed(d.lo, k)}, ${signed(d.hi, k)}]` : v;
   }
-  return `${d.values.map((v) => signed(v, k)).join('／')}（${d.values.length} 組）`;
+  return tx`${d.values.map((v) => signed(v, k)).join('／')}（${d.values.length} 組）`;
 }
 
 /** 有 95% 區間而且整個在 0 以上 = 'up'、整個在 0 以下 = 'down'、跨 0 = 'flat'；沒有區間照點估計（|x| < 0.1 算 flat）。 */
@@ -404,8 +405,8 @@ function refRow(key: HumanRefRow['key'], label: string, range: string, points: r
 export function humanReferenceRows(points: readonly Pick<StrengthPoint, 's' | 'outcome'>[], sHi: number = DEFAULT_COHORT_CUTS.sHi): HumanRefRow[] {
   const veryHigh = S_TIERS.find((t) => t.id === 'high')!;
   return [
-    refRow('all', '真人局（全部）', '有陣容強度的局', points),
-    refRow('high', `${TABLE_TIER_LABELS.high}桌`, `S ≥ ${sHi}`, points.filter((p) => p.s >= sHi)),
-    refRow('veryHigh', veryHigh.label, veryHigh.range, points.filter((p) => p.s >= veryHigh.min)),
+    refRow('all', tx('真人局（全部）'), tx('有陣容強度的局'), points),
+    refRow('high', tx('高端桌'), `S ≥ ${sHi}`, points.filter((p) => p.s >= sHi)),
+    refRow('veryHigh', tx('高強度'), veryHigh.range, points.filter((p) => p.s >= veryHigh.min)),
   ];
 }

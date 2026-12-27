@@ -7,14 +7,15 @@
  * 純函式，packages/server/src/__tests__/WebRecords.test.ts 測。
  */
 import type { LineupCondition } from '@avalon/shared/stats';
+import { tx } from '../i18n/tx';
 
 /** 角色條件：開關與數字（條件鍵 → 畫面上的字）。 */
 export const ROLE_CONDITIONS = [
-  { key: 'merlinPrMin', label: '梅林 PR ≥', min: 0, max: 100, fallback: 70 },
-  { key: 'percivalPrMin', label: '派西 PR ≥', min: 0, max: 100, fallback: 70 },
-  { key: 'redMinPrMin', label: '紅方最低 PR ≥', min: 0, max: 100, fallback: 30 },
-  { key: 'loyalMinPrMin', label: '忠臣最低 PR ≥', min: 0, max: 100, fallback: 30 },
-  { key: 'gapMin', label: '紅方平均 − 藍方平均 PR ≥', min: -100, max: 100, fallback: 10 },
+  { key: 'merlinPrMin', get label() { return tx('梅林 PR ≥'); }, min: 0, max: 100, fallback: 70 },
+  { key: 'percivalPrMin', get label() { return tx('派西 PR ≥'); }, min: 0, max: 100, fallback: 70 },
+  { key: 'redMinPrMin', get label() { return tx('紅方最低 PR ≥'); }, min: 0, max: 100, fallback: 30 },
+  { key: 'loyalMinPrMin', get label() { return tx('忠臣最低 PR ≥'); }, min: 0, max: 100, fallback: 30 },
+  { key: 'gapMin', get label() { return tx('紅方平均 − 藍方平均 PR ≥'); }, min: -100, max: 100, fallback: 10 },
 ] as const;
 
 export type RoleConditionKey = (typeof ROLE_CONDITIONS)[number]['key'];

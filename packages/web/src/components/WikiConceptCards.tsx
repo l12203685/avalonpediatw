@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Lightbulb, CornerDownRight, Layers } from 'lucide-react';
-import { conceptsHash, type ConceptCard } from '../utils/concepts';
+import { CONCEPT_PART_LABEL, conceptsHash, evidenceLabel, type ConceptCard } from '../utils/concepts';
 import { articleConceptGroups, articleConceptAnchorId } from '../utils/conceptLinks';
 import { useZhText } from '../hooks/useZhText';
+import { tx } from '../i18n/tx';
 import ConceptFeedbackLink from './ConceptFeedbackLink';
 import { openWikiArticle } from './wikiLink';
 
@@ -33,15 +34,14 @@ export function useConceptCards(active: boolean): ConceptCard[] {
 
 /** 標題旁的小連結：捲到文末這一節的第一張卡。 */
 export function ConceptSectionChip({ cards }: { cards: readonly ConceptCard[] }): JSX.Element {
-  const zh = useZhText();
   return (
     <button
       type="button"
       data-wiki-jump
       onClick={() => document.getElementById(articleConceptAnchorId(cards[0].id))?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
       className="ml-2 inline-flex items-center gap-0.5 align-middle rounded-full border border-yellow-500/40 bg-yellow-500/10 px-1.5 py-px text-[10px] font-normal leading-4 text-yellow-300 hover:bg-yellow-500/20"
-      aria-label={zh(`本節有 ${cards.length} 張觀念卡`)}
-      title={zh('看本節的觀念卡')}
+      aria-label={tx`本節有 ${cards.length} 張觀念卡`}
+      title={tx('看本節的觀念卡')}
     >
       <Lightbulb size={10} aria-hidden="true" />
       {cards.length}
@@ -49,6 +49,7 @@ export function ConceptSectionChip({ cards }: { cards: readonly ConceptCard[] })
   );
 }
 
+// 不翻：卡片資料的欄位名，顯示用 CONCEPT_PART_LABEL
 const PARTS = ['情境', '觀念', '應用'] as const;
 
 interface WikiConceptCardsProps {
@@ -68,11 +69,11 @@ export default function WikiConceptCards({ articleId, content, cards }: WikiConc
       <div className="flex items-center gap-2 px-4 py-3 border-b border-gray-700/50">
         <Lightbulb size={16} className="text-yellow-400 shrink-0" aria-hidden="true" />
         <h3 id="wiki-concepts-heading" className="text-sm font-bold text-white flex-1">
-          {zh('本篇觀念卡')}
+          {tx('本篇觀念卡')}
         </h3>
-        <span className="text-[11px] text-gray-400">{total} {zh('張')}</span>
+        <span className="text-[11px] text-gray-400">{tx`${total} 張`}</span>
         <a href={conceptsHash()} className="text-[11px] text-yellow-400 hover:text-yellow-300 underline underline-offset-2">
-          {zh('全部觀念卡')}
+          {tx('全部觀念卡')}
         </a>
       </div>
       <div className="px-4 py-3 space-y-4">
@@ -83,13 +84,13 @@ export default function WikiConceptCards({ articleId, content, cards }: WikiConc
                 type="button"
                 onClick={() => openWikiArticle(articleId, g.section ?? undefined)}
                 className="mb-2 inline-flex items-start gap-1 text-left text-xs text-sky-300 hover:text-sky-200"
-                title={zh('回到原文這一節')}
+                title={tx('回到原文這一節')}
               >
                 <CornerDownRight size={12} className="mt-0.5 shrink-0" aria-hidden="true" />
                 {zh(g.heading ?? g.section)}
               </button>
             ) : (
-              <p className="mb-2 text-xs text-gray-400">整篇</p>
+              <p className="mb-2 text-xs text-gray-400">{tx('整篇')}</p>
             )}
             <ul className="space-y-2">
               {g.cards.map((c) => (
@@ -97,16 +98,16 @@ export default function WikiConceptCards({ articleId, content, cards }: WikiConc
                   <dl className="space-y-1 text-[13px] leading-relaxed">
                     {PARTS.map((p) => (
                       <div key={p} className="flex gap-2">
-                        <dt className={`shrink-0 font-semibold ${p === '觀念' ? 'text-yellow-300' : 'text-gray-400'}`}>{zh(p)}</dt>
+                        <dt className={`shrink-0 font-semibold ${p === '觀念' ? 'text-yellow-300' : 'text-gray-400'}`}>{CONCEPT_PART_LABEL[p]}</dt>
                         <dd className={p === '觀念' ? 'text-white' : 'text-gray-200'}>{zh(c[p])}</dd>
                       </div>
                     ))}
                   </dl>
                   <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
-                    {c.evidence && <span className="rounded border border-gray-600 px-1.5 text-gray-300">{zh(`證據：${c.evidence}`)}</span>}
+                    {c.evidence && <span className="rounded border border-gray-600 px-1.5 text-gray-300">{tx`證據：${evidenceLabel(c.evidence).label}`}</span>}
                     <a href={conceptsHash(c.id)} className="inline-flex items-center gap-1 text-yellow-400 hover:text-yellow-300">
                       <Layers size={11} aria-hidden="true" />
-                      {zh('觀念卡頁')}
+                      {tx('觀念卡頁')}
                     </a>
                     <ConceptFeedbackLink card={c} className="text-gray-300 hover:text-white" />
                   </div>

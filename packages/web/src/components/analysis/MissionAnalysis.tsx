@@ -96,7 +96,7 @@ export default function MissionAnalysis(): JSX.Element {
   }
 
   const share = (part: number, total: number): number | null => (total > 0 ? (part / total) * 100 : null);
-  const progression = ['第一局', '第二局', '第三局', '第四局', '第五局'].map(key => rounds?.roundProgression?.[key]);
+  const progression = /* 不翻：快取裡的鍵 */ ['第一局', '第二局', '第三局', '第四局', '第五局'].map(key => rounds?.roundProgression?.[key]);
   const passRows: PassRow[] = (data.missionPassRates ?? []).map(m => {
     const dist = (data.missionOutcomeByRound ?? []).find(o => o.round === m.round);
     // roundProgression 的鍵 第一局..第五局 (generate_cache.py round_labels)；局數對得上才用 (不同篩選／快取不混用)

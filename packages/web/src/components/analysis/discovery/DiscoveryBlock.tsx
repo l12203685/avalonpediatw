@@ -1,5 +1,6 @@
 import { ArrowRight, Sparkles } from 'lucide-react';
 import type { DiscoveryPage } from '@avalon/shared/stats';
+import { tx } from '../../../i18n/tx';
 import DiscoveryCard from './DiscoveryCard';
 import DiscoveryHelp from './DiscoveryHelp';
 import { useDiscovery } from './useDiscovery';
@@ -18,19 +19,19 @@ export default function DiscoveryBlock({ page, count = 3 }: { page: DiscoveryPag
     <section className="mt-4 rounded-xl border border-zinc-800 bg-zinc-950/60 p-3" data-testid={`discovery-block-${page}`}>
       <div className="mb-2 flex flex-wrap items-center gap-1.5">
         <Sparkles size={14} className="text-amber-300" />
-        <h3 className="text-sm font-bold text-zinc-200">自動發現 · {PAGE_LABELS[page]}</h3>
+        <h3 className="text-sm font-bold text-zinc-200">{tx`自動發現 · ${PAGE_LABELS[page]}`}</h3>
         <DiscoveryHelp />
         {state.status === 'ok' && (
           <button type="button" onClick={() => openList(page)} className="ml-auto inline-flex items-center gap-1 text-xs text-blue-300 hover:text-blue-200" data-testid="discovery-see-all">
-            看全部 {queryFindings(state.result.findings, { ...EMPTY_DISCOVERY_QUERY, page }).length} 項<ArrowRight size={12} />
+            {tx`看全部 ${queryFindings(state.result.findings, { ...EMPTY_DISCOVERY_QUERY, page }).length} 項`}<ArrowRight size={12} />
           </button>
         )}
       </div>
-      {state.status === 'loading' && <LoadingHint label="掃描中（約幾秒）…" className="flex items-center gap-2 text-xs text-zinc-500" iconSize={13} />}
+      {state.status === 'loading' && <LoadingHint label={tx('掃描中（約幾秒）…')} className="flex items-center gap-2 text-xs text-zinc-500" iconSize={13} />}
       {state.status === 'error' && <LoadError message={state.message} onRetry={retry} className="text-xs" align="start" />}
       {state.status === 'ok' && ((): JSX.Element => {
         const top = topForPage(state.result.findings, page, count);
-        if (top.length === 0) return <p className="text-xs text-zinc-500">目前的篩選下，這頁沒有明顯的差異。</p>;
+        if (top.length === 0) return <p className="text-xs text-zinc-500">{tx('目前的篩選下，這頁沒有明顯的差異。')}</p>;
         return <ul className="grid gap-2 lg:grid-cols-3">{top.map((f) => <DiscoveryCard key={f.id} finding={f} />)}</ul>;
       })()}
     </section>

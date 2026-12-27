@@ -2,13 +2,20 @@
  * 自動發現的網站文字與清單（web components/analysis/discovery/discoveryText）：一句話、差距與信賴區間、可套用的篩選、
  * 清單的篩選與排序。合成的發現物件。
  */
-import { describe, expect, it } from 'vitest';
-import { DISCOVERY_DIMENSIONS, DISCOVERY_METRICS, type DiscoveryFinding } from '@avalon/shared/stats';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  DISCOVERY_DIMENSIONS, DISCOVERY_METRICS, METRIC_SECTIONS, STRENGTH_DIMENSIONS, STRENGTH_METRICS, UNIT_LABELS, buildStrategy, groupingDef, strategyLine,
+  type DiscoveryFinding, type StrengthGrouping,
+} from '@avalon/shared/stats';
 import {
   EMPTY_DISCOVERY_QUERY, findingClause, findingClusters, findingLink, findingNotes, findingSentence, findingStrategy, formatCi, formatDiff,
   queryFindings, topForPage,
 } from '../../../web/src/components/analysis/discovery/discoveryText';
-import { buildGrouping } from '../../../web/src/components/analysis/strength/compareFormat';
+import { GROUPING_OPTIONS, buildGrouping } from '../../../web/src/components/analysis/strength/compareFormat';
+import { statText } from '../../../web/src/components/analysis/strength/statText';
+import { addEnText, setTxLocale } from '../../../web/src/i18n/tx';
 
 const dim = (unit: string, id: string) => DISCOVERY_DIMENSIONS.find((d) => d.unit === unit && d.id === id)!;
 const met = (unit: string, id: string) => DISCOVERY_METRICS.find((m) => m.unit === unit && m.id === id)!;
@@ -103,5 +110,51 @@ describe('discovery text for the new data (two reds, decisive votes, all votes)'
     expect(queryFindings([twoRed, finding({})], { ...EMPTY_DISCOVERY_QUERY, text: '出任務一定成功' }).map((f) => f.id)).toEqual(['t']);
     expect(queryFindings([twoRed, finding({})], { ...EMPTY_DISCOVERY_QUERY, text: '新手' }).map((f) => f.id)).toEqual(['t']);
     expect(topForPage([twoRed], 'teams', 3).map((f) => f.id)).toEqual(['t']);
+  });
+});
+
+describe('統計程式回來的中文在英文頁都有英文（strength/statText）', () => {
+  afterEach(() => setTxLocale('zh-TW'));
+  const english = (texts: readonly (string | null | undefined)[]): string[] => {
+    const dir = join(__dirname, '../../../web/src/i18n/locales/en/text');
+    for (const f of readdirSync(dir)) addEnText(JSON.parse(readFileSync(join(dir, f), 'utf8')) as Record<string, string>);
+    setTxLocale('en');
+    return texts.filter((t): t is string => Boolean(t)).map(statText);
+  };
+  const HAN = /\p{Script=Han}/u;
+
+  it('維度、指標、分類、單位的名稱與說明', () => {
+    const defs = [...STRENGTH_DIMENSIONS, ...STRENGTH_METRICS, ...DISCOVERY_DIMENSIONS, ...DISCOVERY_METRICS];
+    const texts = [...defs.flatMap((d) => [d.label, d.help]), ...STRENGTH_DIMENSIONS.map((d) => d.group), ...METRIC_SECTIONS, ...Object.values(UNIT_LABELS)];
+    expect(english(texts).filter((t) => HAN.test(t))).toEqual([]);
+  });
+
+  it('組成比較每一種分組的組名與說明（分位數可能是負的）', () => {
+    const groupings = GROUPING_OPTIONS.map((o) => buildGrouping(o.kind, 70, 3, 30, 'gap'))
+      .map((g): StrengthGrouping => (g.kind === 'tertile' ? { ...g, lo: -7.2, hi: 5 } : g));
+    expect(english(groupings.flatMap((g) => groupingDef(g).groups.flatMap((x) => [x.label, x.help]))).filter((t) => HAN.test(t))).toEqual([]);
+  });
+
+  it('可能的策略與不給策略的原因', () => {
+    const texts = DISCOVERY_METRICS.filter((m) => ['twoRed', 'decisive', 'blueVote'].includes(m.unit)).flatMap((m) => (
+      [['playerTier', '強者', '新手'], ['tableTier', '高端', '歡樂'], ['role', '梅林', '其他'], ['seat', '3 號', '其他']].flatMap(([id, a, b]) => (
+        [[20, 20], [-20, -20], [20, 1], [2, 2], [20, null]].map(([diff, withinRole]) => {
+          const s = buildStrategy({
+            unit: m.unit, dimension: dim(m.unit, id), metric: m, diff: diff as number, withinRole,
+            a: { label: a, value: 50 + (diff as number), n: 100, units: 100 }, b: { label: b, value: 50, n: 100, units: 100 },
+          })!;
+          return strategyLine(s) ?? s.reason;
+        })
+      ))
+    ));
+    expect(english(texts).filter((t) => HAN.test(t))).toEqual([]);
+    expect(texts.some((t) => t?.startsWith('可能的策略'))).toBe(true);
+  });
+
+  it('繁體照原字，拿來搜尋的英文也找得到', () => {
+    expect(statText('前 1/3（≥ 62）')).toBe('前 1/3（≥ 62）');
+    expect(english(['前 1/3（≥ 62）', '藍紅｜湖宣告紅?', '0 家'])).toEqual(['top 1/3 (≥ 62)', 'BR, lake claims R?', 'Seat 0']);
+    expect(queryFindings([finding({})], { ...EMPTY_DISCOVERY_QUERY, text: 'merlin' })).toHaveLength(1);
+    expect(queryFindings([finding({})], { ...EMPTY_DISCOVERY_QUERY, text: '梅林' })).toHaveLength(1);
   });
 });

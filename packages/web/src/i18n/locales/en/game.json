@@ -22,13 +22,13 @@
     "bannerTitle": "👁 Spectating — roles hidden",
     "leave": "Leave Spectate",
     "hintVoting": "👁 Spectating — waiting for players to vote...",
-    "hintQuest": "👁 Spectating — the quest team is acting...",
+    "hintQuest": "👁 Spectating — the mission team is acting...",
     "hintLady": "👁 Spectating — Lady of the Lake is inspecting...",
     "hintDiscussion": "👁 Spectating — the Assassin is choosing a target..."
   },
   "action": {
-    "leaderTurn": "👑 Your turn — select a quest team",
-    "questTurn": "⚔️ You are on the quest — vote success or fail",
+    "leaderTurn": "👑 Your turn — select a mission team",
+    "questTurn": "⚔️ You are on the mission — vote success or fail",
     "ladyTurn": "🔮 You hold the Lady — inspect a player",
     "assassinTurn": "🗡️ You are the Assassin — choose your target"
   },
@@ -47,14 +47,14 @@
     "skipDeclaration": "Keep private & continue"
   },
   "assassin": {
-    "questHistoryHeader": "Quest Team History",
+    "questHistoryHeader": "Mission Team History",
     "roundPrefix": "Mission {{round}}:",
     "failBadge": "({{count}} fail)",
     "title": "🗡️ Assassinate Merlin",
     "prompt": "Who do you think is Merlin? Choose your target",
     "selectedHint": "Target selected, awaiting result...",
     "discussionTitle": "💬 Assassination Phase",
-    "goodWonIntro": "The Good team won 3 quests!",
+    "goodWonIntro": "The Good team won 3 missions!",
     "pickingTarget": "The Assassin is choosing a target, trying to find Merlin...",
     "warning": "If the Assassin kills Merlin, Evil wins!"
   },
@@ -71,13 +71,13 @@
     "shortcuts": "Shortcuts: <approve>Y</approve> Approve · <reject>N</reject> Reject"
   },
   "questPanel": {
-    "title": "⚔️ Quest Vote",
-    "subtitle": "Choose to succeed or fail this quest",
-    "notInTeamTitle": "⚔️ Quest in Progress",
+    "title": "⚔️ Mission Vote",
+    "subtitle": "Choose to succeed or fail this mission",
+    "notInTeamTitle": "⚔️ Mission in Progress",
     "notInTeamVoted": "Submitted: <count>{{voted}}/{{total}}</count>",
     "unlimitedTimer": "Untimed",
-    "successBtn": "Quest Success",
-    "failBtn": "Quest Fail",
+    "successBtn": "Mission Success",
+    "failBtn": "Mission Fail",
     "submitting": "Voting…",
     "submitted": "✓ Submitted — waiting for teammates…",
     "goodSideHint": "Good side can only vote success · Shortcut <key>S</key>",

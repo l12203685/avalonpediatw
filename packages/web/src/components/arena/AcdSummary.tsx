@@ -56,7 +56,7 @@ export function AcdSummary({ toDisplay, lang }: AcdSummaryProps): JSX.Element {
                 <tbody>
                   {snapshot.merlinSeats.map((row) => (
                     <tr key={row.seat} className="border-t border-zinc-800 text-zinc-200">
-                      <th scope="row" className="px-2 py-1.5 font-medium">{lang === 'en' ? row.seat.replace('家', '') : label(row.seat)}</th>
+                      <th scope="row" className="px-2 py-1.5 font-medium">{lang === 'en' ? row.seat.replace(/* 不翻：拿掉資料裡座位的「家」，只留數字 */ '家', '') : label(row.seat)}</th>
                       <td className="px-2 py-1.5 text-right">{pct(row.botRedWinPct)}</td>
                       <td className="px-2 py-1.5 text-right" title={`${row.humanGames} ${t('acdGames')}・95% ${row.humanLowPct}% – ${row.humanHighPct}%`}>{pct(row.humanRedWinPct)}</td>
                     </tr>

@@ -18,7 +18,9 @@ import { fmtPct, type AnalysisLeaderboardBoard, type AnalysisRoleTopRow } from '
  */
 
 /** 卡片順序：藍方三角 → 紅方四角 (Edward 列的順序)；快取多出來的角色接在後面。 */
+// 不翻：資料裡的角色名當鍵，拿來排順序
 const CARD_ORDER: readonly string[] = ['梅林', '派西維爾', '忠臣', '莫德雷德', '莫甘娜', '刺客', '奧伯倫'];
+// 不翻：資料裡的角色名，拿來比對
 const RED_ROLES = new Set(['刺客', '莫甘娜', '莫德雷德', '奧伯倫']);
 const TOP_N = 10;
 

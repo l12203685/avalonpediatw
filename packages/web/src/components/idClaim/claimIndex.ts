@@ -6,6 +6,7 @@
  * `aliases`（別名 → 正式名字）用來標示「已合併」。
  */
 import { BLUE_ROLES, RED_ROLES } from '@avalon/shared/stats';
+import { tx } from '../../i18n/tx';
 
 /** 一局：日期、當日第幾場（0 = 不明）、SEATS 順序（1..9、0 家）的名字與角色、哪方贏（'' = 不明）。 */
 export interface ClaimGame {
@@ -139,7 +140,7 @@ export function idGameRow(game: ClaimGame, name: string): IdGameRow | null {
   if (i < 0) return null;
   const role = game.roles[i] ?? '';
   const side = RED_ROLES.has(role) ? 'red' : BLUE_ROLES.has(role) ? 'blue' : '';
-  const result: GameResult = !side || !game.winner ? '' : side === game.winner ? '勝' : '敗';
+  const result: GameResult = !side || !game.winner ? '' : side === game.winner ? /* 不翻：資料值，畫面上另外翻 */ '勝' : /* 不翻：資料值，畫面上另外翻 */ '敗';
   const mates = game.players.filter((p, j): p is string => j !== i && p !== null);
   return { game, seat: seatNumber(i), role, result, mates };
 }
@@ -167,13 +168,13 @@ export function sameGameConflicts(names: string[], data: ClaimData, index: Map<s
 
 /** 「2026-10-31 第 7 場」；沒有日期／場次就省略那一半。 */
 export function gameLabel(game: Pick<ClaimGame, 'date' | 'slot'>): string {
-  const parts = [game.date || '日期不明'];
-  if (game.slot > 0) parts.push(`第 ${game.slot} 場`);
+  const parts = [game.date || tx('日期不明')];
+  if (game.slot > 0) parts.push(tx`第 ${game.slot} 場`);
   return parts.join(' ');
 }
 
 /** 「2024-03-02 – 2026-10-31」；只有一天就一個日期。 */
 export function dateRange(s: Pick<IdSummary, 'first' | 'last'>): string {
-  if (!s.first) return '日期不明';
+  if (!s.first) return tx('日期不明');
   return s.first === s.last ? s.first : `${s.first} – ${s.last}`;
 }
