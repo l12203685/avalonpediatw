@@ -134,7 +134,7 @@ const zhTW = {
       body: [
         '合併最先算：合併之後，每個區塊都把這些人當成同一位玩家。條件裡打原本的名字，也找得到合併後的人。自己設定合併的人，不會再被併進散客。',
         '同一局裡有好幾位散客時，場數和勝率照座位算（一局兩位散客算兩場），默契每局只算一次。',
-        '默契表收錄打滿 200 局的玩家，五張都從同一份牌譜算。篩選時只列三結果配對；另外四張表（同隊贏、同隊輸、我贏時他也贏、默契淨值）算的是全部對局，不跟著篩選，所以先藏起來。',
+        '默契表收錄出賽最多的常客，五張都從同一份牌譜算。篩選時只列三結果配對；另外四張表（同隊贏、同隊輸、我贏時他也贏、默契淨值）算的是全部對局，不跟著篩選，所以先藏起來。',
         'Elo 照對局的先後順序算，不隨篩選改變。',
       ],
     },
@@ -324,7 +324,7 @@ const en: typeof zhTW = {
       body: [
         'Merging comes first: every section then treats these people as one player. Typing an original name in a condition still finds the merged player. People you merge yourself are not pooled into the casual group as well.',
         'When several casual players sit in one game, games and win rates count each seat (two of them in one game = two games), while chemistry counts each game once.',
-        'The chemistry tables list players with 200 games or more, and all five are counted from the same game records. With a filter on, only the three-ending pairs are listed: the other four (won together, lost together, when I win so do they, net chemistry) cover all games and do not follow the filter, so they are hidden.',
+        'The chemistry tables list the most frequent players, and all five are counted from the same game records. With a filter on, only the three-ending pairs are listed: the other four (won together, lost together, when I win so do they, net chemistry) cover all games and do not follow the filter, so they are hidden.',
         'Elo depends on the order of games, so it does not change with the filter.',
       ],
     },
