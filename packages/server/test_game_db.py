@@ -512,6 +512,11 @@ class CorrectionTest(unittest.TestCase):
             entry = doc["corrections"][gid]
             self.assertEqual((set(entry["set"]), entry["by"], entry["date"]), (set(gd.CORRECTABLE), "站長", "2026-11-20"))
             self.assertEqual([c["rule"] for c in gd.validate(entry["set"]) if c["level"] != gd.INFO], [], gid)
+        for gid in ("S1786", "S1794"):  # 站長更正 2026-12-27: round 1 had one line too many
+            entry = doc["corrections"][gid]
+            self.assertEqual((set(entry["set"]), entry["by"], entry["date"]), (set(gd.CORRECTABLE), "站長", "2026-12-27"))
+            self.assertEqual(gd.validate(entry["set"]), [], gid)
+            self.assertEqual(len(entry["set"]["rounds"][0]["proposals"]), 5)
         for gid in ("S270", "S386"):  # 「這局不要記」
             self.assertEqual(doc["corrections"][gid]["exclude"], ["OWNER_EXCLUDE"])
         # GitHub #304 站長裁定 2026-12-03：A、D 組「這局不要記」、B 組「試算表對」、C 組「是同一局，以試算表為準」

@@ -465,6 +465,30 @@
       "by": "站長",
       "date": "2026-12-03",
       "note": "GitHub #304 站長裁定 D 組「這局不要記」：第 1、2 局紀錄黏在一起（第 1 個任務前 7～10 次提議、任務 4 張），不進統計，日後補正可從網站提報"
+    },
+    "S1786": {
+      "set": {
+        "config": "976023",
+        "rounds": [{"proposals":[{"team":"378","votes":["1+"]},{"team":"246","votes":[]},{"team":"138","votes":[]},{"team":"456","votes":["5-"]},{"team":"590","votes":[]}],"mission":"oox"},{"proposals":[{"team":"3680","votes":[]},{"team":"2478","votes":[]},{"team":"1368","votes":[]},{"team":"3689","votes":[]},{"team":"3680","votes":[]}],"mission":"oooo"},{"proposals":[{"team":"3680","votes":["19+"]}],"mission":"ooxx"},{"proposals":[{"team":"12457","votes":["15-","0+"]},{"team":"12345","votes":["5-","60+"]}],"mission":"ooooo"},{"proposals":[{"team":"13457","votes":["135-","6+"]},{"team":"12345","votes":["670+"]}],"mission":"ooooo"}],
+        "lakes": [{"after":2,"holder":"0","target":"3","claim":"o"},{"after":3,"holder":"3","target":"5","claim":"o"},{"after":4,"holder":"5","target":"1","claim":"o"}],
+        "assassination": "3",
+        "outcome": "三藍死"
+      },
+      "by": "站長",
+      "date": "2026-12-27",
+      "note": "站長更正（2026-12-27）：第 1 局多寫一行（4家當隊長那次寫了兩次），拿掉前一行 246；拿掉後每次派隊的隊長順序都接得上，第 5 次提議有出任務，不是尾派沒出任務"
+    },
+    "S1794": {
+      "set": {
+        "config": "741692",
+        "rounds": [{"proposals":[{"team":"178","votes":[]},{"team":"238","votes":[]},{"team":"138","votes":[]},{"team":"148","votes":[]},{"team":"589","votes":[]}],"mission":"ooo"},{"proposals":[{"team":"5689","votes":[]},{"team":"5789","votes":[]},{"team":"1589","votes":["7+"]},{"team":"2589","votes":["6+"]},{"team":"1589","votes":[]}],"mission":"ooox"},{"proposals":[{"team":"1239","votes":["29-"]},{"team":"2589","votes":[]},{"team":"2358","votes":["5-"]},{"team":"2456","votes":["5-"]},{"team":"2589","votes":[]}],"mission":"oooo"},{"proposals":[{"team":"23678","votes":["2378-","1+"]},{"team":"13489","votes":["389-","7+"]},{"team":"25890","votes":["2-","3+"]},{"team":"25890","votes":["13+"]}],"mission":"ooooo"}],
+        "lakes": [{"after":2,"holder":"0","target":"5","claim":"o"},{"after":3,"holder":"5","target":"6","claim":"x"}],
+        "assassination": "2",
+        "outcome": "三藍死"
+      },
+      "by": "站長",
+      "date": "2026-12-27",
+      "note": "站長更正（2026-12-27）：第 1 局多寫一行（5家當隊長那次寫了兩次），拿掉前一行 158；拿掉後每次派隊的隊長順序都接得上，第 5 次提議有出任務，不是尾派沒出任務"
     }
   }
 }

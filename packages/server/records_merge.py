@@ -81,6 +81,16 @@ def vote_tokens(team: str, approvers: str) -> list[str]:
 # 牌譜 tab: games_cache.json rows
 # ---------------------------------------------------------------------------
 
+def seat_names(row: Sequence[Any], doc: Mapping[str, Any]) -> list[str]:
+    players = doc["players"]
+    return [clean_name(players[i]) if 0 <= i < len(players) else "" for i in row[doc["fields"].index("seats")]]
+
+
+def site_category(row: Sequence[Any], doc: Mapping[str, Any]) -> str:
+    category = doc["vocab"]["category"][row[doc["fields"].index("cat")]]
+    return category if category in GAME_CATEGORIES else ""
+
+
 def sheet_game(row: Sequence[Any], doc: Mapping[str, Any]) -> tuple[dict[str, Any] | None, str]:
     """(the site's game object, '') or (None, reason) for one sheet row of the dataset."""
     idx = {name: i for i, name in enumerate(doc["fields"])}
@@ -130,26 +140,25 @@ def sheet_game(row: Sequence[Any], doc: Mapping[str, Any]) -> tuple[dict[str, An
         outcome = dri.outcome_from_record(missions, kill, config)
         if not outcome:
             return None, "outcome"
-    players = doc["players"]
-    names = [clean_name(players[i]) if 0 <= i < len(players) else "" for i in get("seats")]
-    category = doc["vocab"]["category"][get("cat")]
     return {
         "config": config,
-        "names": names,
+        "names": seat_names(row, doc),
         "rounds": rounds,
         "lakes": lakes,
         "assassination": kill,
         "outcome": outcome,
-        "category": category if category in GAME_CATEGORIES else "",
+        "category": site_category(row, doc),
     }, ""
 
 
 GAME_CATEGORIES = ("", *dri.CATEGORY_TAGS, "娛樂", "其他")
 
 
-def sheet_entries(doc: Mapping[str, Any] | None) -> tuple[list[dict[str, Any]], Counter]:
+def sheet_entries(doc: Mapping[str, Any] | None,
+                  retyped: Mapping[str, Mapping[str, Any]] | None = None) -> tuple[list[dict[str, Any]], Counter]:
     """Entries of every 牌譜-tab game of the dataset (Discord匯入 rows are Discord posts, 百科AI games are
-    left out like on Discord). Rows that do not convert are counted and left out."""
+    left out like on Discord). A row that does not convert shows the record the site owner retyped
+    (``retyped``, retyped_records), else no game and SHEET_PROBLEM."""
     counts: Counter = Counter()
     out: list[dict[str, Any]] = []
     if not doc:
@@ -164,6 +173,10 @@ def sheet_entries(doc: Mapping[str, Any] | None) -> tuple[list[dict[str, Any]], 
         game, reason = sheet_game(row, doc)
         gid = str(row[idx["id"]])
         category = doc["vocab"]["category"][row[idx["cat"]]]
+        whole = (retyped or {}).get(SHEET_PREFIX + gid) if game is None else None
+        if whole is not None:  # 站長更正過整局：清單和總庫（game_db.apply_corrections）看到同一份紀錄
+            game = {**{f: whole[f] for f in RETYPED_FIELDS}, "names": seat_names(row, doc), "category": site_category(row, doc)}
+            counts["sheet retyped by 站長"] += 1
         entry: dict[str, Any] = {
             "id": SHEET_PREFIX + gid,
             "title": SHEET_TITLE.format(id=gid),
@@ -324,6 +337,16 @@ def duplicate_ids(corrections: Mapping[str, Any] | None) -> dict[str, str]:
     entries = (corrections or {}).get("corrections") or {}
     return {str(gid): e["duplicateOf"] for gid, e in entries.items()
             if isinstance(e, Mapping) and isinstance(e.get("duplicateOf"), str) and e["duplicateOf"]}
+
+
+RETYPED_FIELDS = ("config", "rounds", "lakes", "assassination", "outcome")  # game_db.CORRECTABLE
+
+
+def retyped_records(corrections: Mapping[str, Any] | None) -> dict[str, dict[str, Any]]:
+    """id -> the whole record of game_db_corrections.json entries whose ``set`` gives every field (整局更正)."""
+    entries = (corrections or {}).get("corrections") or {}
+    return {str(gid): dict(e["set"]) for gid, e in entries.items()
+            if isinstance(e, Mapping) and isinstance(e.get("set"), Mapping) and set(e["set"]) == set(RETYPED_FIELDS)}
 
 
 def merge_posts(dc_posts: Sequence[dict[str, Any]], sheet: Sequence[dict[str, Any]],

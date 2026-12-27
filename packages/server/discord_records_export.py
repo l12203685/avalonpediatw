@@ -321,16 +321,18 @@ def is_discord_id(pid: Any) -> bool:
 
 def merge_sheet(doc: dict[str, Any], games_doc: Mapping[str, Any] | None,
                 sim_rows: Sequence[Mapping[str, Any]] | None,
-                previous: Mapping[str, Any] | None = None, duplicates: Mapping[str, str] | None = None) -> Counter:
+                previous: Mapping[str, Any] | None = None, duplicates: Mapping[str, str] | None = None,
+                retyped: Mapping[str, Mapping[str, Any]] | None = None) -> Counter:
     """Adds the Google Sheet's games (牌譜 tab from games_doc, 模擬瓦 tab from sim_rows) to `doc`'s
     Discord posts, merged by fingerprint and sorted newest first (records_merge). A source that is not
     available this run (games_doc None, sim_rows None) keeps the previous file's entries of it. ``duplicates``
-    (records_merge.duplicate_ids) are left out: the site owner ruled them the same game as another entry."""
+    (records_merge.duplicate_ids) are left out: the site owner ruled them the same game as another entry.
+    ``retyped`` (records_merge.retyped_records) stand in for sheet rows that do not convert."""
     dc = [p for p in doc["posts"] if is_discord_id(p.get("id"))]
     old = [p for p in (previous or {}).get("posts", []) if isinstance(p, dict) and not is_discord_id(p.get("id"))]
     counts: Counter = Counter()
     if games_doc is not None:
-        sheet, c = rm.sheet_entries(games_doc)
+        sheet, c = rm.sheet_entries(games_doc, retyped)
         counts.update(c)
     else:
         sheet = [dict(p) for p in old if str(p.get("id", "")).startswith(rm.SHEET_PREFIX)]
@@ -477,10 +479,10 @@ def annotate_records(doc: dict[str, Any], games_doc: Mapping[str, Any] | None,
     return counts
 
 
-def load_duplicates(path: Path) -> dict[str, str]:
-    """The site owner's duplicateOf rulings (game_db_corrections.json); none when the file is missing."""
+def load_corrections(path: Path) -> dict[str, Any]:
+    """The site owner's rulings (game_db_corrections.json); none when the file is missing."""
     try:
-        return rm.duplicate_ids(json.loads(path.read_text(encoding="utf-8")))
+        return json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
         return {}
 
@@ -806,7 +808,8 @@ def run(args: argparse.Namespace, env: Mapping[str, str] | None = None,
     previous = load_previous(out)
     games_doc = load_games_doc(Path(args.games))
     sim_rows, _ = read_sim_rows(args)
-    merged = merge_sheet(doc, games_doc, sim_rows, previous, load_duplicates(Path(args.corrections)))
+    corrections = load_corrections(Path(args.corrections))
+    merged = merge_sheet(doc, games_doc, sim_rows, previous, rm.duplicate_ids(corrections), rm.retyped_records(corrections))
     annotated = annotate_records(doc, games_doc)
 
     problems = records_problems(doc)
@@ -875,7 +878,8 @@ def run_merge_only(args: argparse.Namespace) -> int:
     doc = json.loads(json.dumps(previous))
     games_doc = load_games_doc(Path(args.games))
     sim_rows, _ = read_sim_rows(args)
-    merged = merge_sheet(doc, games_doc, sim_rows, previous, load_duplicates(Path(args.corrections)))
+    corrections = load_corrections(Path(args.corrections))
+    merged = merge_sheet(doc, games_doc, sim_rows, previous, rm.duplicate_ids(corrections), rm.retyped_records(corrections))
     annotated = annotate_records(doc, games_doc)
     problems = records_problems(doc)
     if problems:

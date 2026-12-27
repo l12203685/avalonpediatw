@@ -1,7 +1,7 @@
 {
  "format": "public-problem-games",
  "version": 1,
- "dbVersion": "0db5dc1e7a95891af35126060487e2bd8e44f32f",
+ "dbVersion": "fed294ea6faeeebaef39246dbde99c0ce58e5338",
  "note": "公開版問題牌譜（scripts/public_problem_games.py）：只有局號、座位號碼與牌譜記號，沒有玩家名字。修正請用網站「牌譜紀錄」→「有問題的局」的按鈕送出意見，站長裁定後由例行同步寫進 game_db_corrections.json。",
  "groups": {
   "excluded": "錯誤局（不記錄）",
@@ -199,40 +199,6 @@
    "sourceLabel": "S2015"
   },
   {
-   "id": "S1786",
-   "group": "excluded",
-   "kind": "real",
-   "date": "2025-02-26",
-   "venue": "",
-   "problem": "尾派（第 5 次提議）沒有出任務",
-   "detail": "第 1 局有 6 次提議（第 5 次提議沒有出任務）",
-   "rules": [
-    "FORCED_NOT_RUN"
-   ],
-   "options": [
-    "確認排除",
-    "其實沒錯（我寫在下面）"
-   ],
-   "sourceLabel": "S1786"
-  },
-  {
-   "id": "S1794",
-   "group": "excluded",
-   "kind": "real",
-   "date": "2025-03-07",
-   "venue": "",
-   "problem": "尾派（第 5 次提議）沒有出任務",
-   "detail": "第 1 局有 6 次提議（第 5 次提議沒有出任務）",
-   "rules": [
-    "FORCED_NOT_RUN"
-   ],
-   "options": [
-    "確認排除",
-    "其實沒錯（我寫在下面）"
-   ],
-   "sourceLabel": "S1794"
-  },
-  {
    "id": "S2035",
    "group": "excluded",
    "kind": "real",
@@ -269,30 +235,6 @@
      "date": "2024-05-25",
      "venue": "面瓦",
      "text": "127\n249\n369\n489\n157\noxx\n6890 0-\n7890 89-\n2689 9-\n2490 1+\n2490\nooox\n0>2 o\n1290\n1289 0+\n2389 2- 50+\n2468\noooo\n350174\n刺客刺殺:4\n結果:三藍死"
-    }
-   ]
-  },
-  "S1786": {
-   "sources": [
-    {
-     "id": "S1786",
-     "label": "試算表 S1786",
-     "date": "2025-02-26",
-     "venue": "線瓦",
-     "problem": "試算表這局的紀錄讀不懂（proposals）",
-     "raw": "378 1+\n246\n138\n246\n456 5-\n590\noox\n3680\n2478\n1368\n3689\n3680\noooo\n0>3 o\n3680 19+\nooxx\n3>5 o\n12457 15-0+\n12345 5-60+\nooooo\n5>1 o\n13457 135-6+\n12345 670+\nooooo\n976023\n刺客刺殺:3\n結果:三藍死"
-    }
-   ]
-  },
-  "S1794": {
-   "sources": [
-    {
-     "id": "S1794",
-     "label": "試算表 S1794",
-     "date": "2025-03-07",
-     "venue": "線瓦",
-     "problem": "試算表這局的紀錄讀不懂（proposals）",
-     "raw": "178\n238\n138\n148\n158\n589\nooo\n5689\n5789\n1589 7+\n2589 6+\n1589\nooox\n0>5 o\n1239 29-\n2589\n2358 5-\n2456 5-\n2589\noooo\n5>6 x\n23678 2378-1+\n13489 389-7+\n25890 2-3+\n25890 13+\nooooo\n741692\n刺客刺殺:2\n結果:三藍死"
     }
    ]
   },
@@ -411,6 +353,16 @@
   }
  },
  "handled": [
+  {
+   "id": "S1794",
+   "kind": "set",
+   "date": "2026-12-27"
+  },
+  {
+   "id": "S1786",
+   "kind": "set",
+   "date": "2026-12-27"
+  },
   {
    "id": "S58",
    "kind": "exclude",
