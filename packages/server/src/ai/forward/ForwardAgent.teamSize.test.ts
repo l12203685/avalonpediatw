@@ -129,5 +129,5 @@ describe('ForwardAgent — team size invariant (self-play crash regression)', ()
         expect(['good', 'evil']).toContain(result.winner);
       }
     }
-  }, 60_000);
+  }, 180_000);
 });

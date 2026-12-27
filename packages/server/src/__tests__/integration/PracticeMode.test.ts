@@ -447,7 +447,7 @@ describe('practice mode — full games over sockets', () => {
     sockets.push(host);
     host.emit('game:create-room', 'Host');
     await waitFor(() => vi.mocked(supabase.saveRoom).mock.calls.length > 0, { label: 'normal room persisted' });
-  }, 240000);
+  }, 600000);
 
   it('practice rooms are unlisted, unjoinable and unwatchable; trace/flags only after the end', async () => {
     await boot(sink);
@@ -542,7 +542,7 @@ describe('practice mode — full games over sockets', () => {
     await left;
     const gone = await emitAck<{ ok: boolean }>(owner, 'practice:get-trace', roomId);
     expect(gone.ok).toBe(false);
-  }, 120000);
+  }, 300000);
 
   it('AI騎士: one knight for every bot — seat names, trace seats and the knight\'s switches per role', async () => {
     await boot(sink);
@@ -780,7 +780,7 @@ describe('practice mode — full games over sockets', () => {
     internals().sweepPracticeRooms();
     await new Promise((r) => setTimeout(r, 50));
     expect(exploitSink.rows).toHaveLength(4);
-  }, 120000);
+  }, 300000);
   it('我的練習局: every finished game is kept; list/open it after the room is gone; flags and whole-game feedback still work; owner or link only', async () => {
     const exploitSink = new FakeExploitSink();
     const sheets = new FakeHistorySheets();

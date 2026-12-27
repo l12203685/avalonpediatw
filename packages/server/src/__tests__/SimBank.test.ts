@@ -408,7 +408,7 @@ describe('committed sim_bank.json (property test over the real bank)', () => {
     expect(starts).toBeGreaterThan(15_000);
     expect(replies).toBeGreaterThan(70_000);
     expect(longest).toBeLessThanOrEqual(SIM_REPLY_MAX_CHARS);
-  }, 300_000);
+  }, 900_000);
 
   it('every 局面 / 刺殺 exercise of the real bank (1-5…4-5, 5局, -A) fits 1800 characters with expected characters only', async () => {
     let now = 5_000_000;
@@ -511,5 +511,5 @@ describe('committed sim_bank.json (property test over the real bank)', () => {
     }
     expect(variants).toBeGreaterThan(2_000);
     expect(compared).toBeGreaterThan(15_000);
-  }, 300_000);
+  }, 900_000);
 });

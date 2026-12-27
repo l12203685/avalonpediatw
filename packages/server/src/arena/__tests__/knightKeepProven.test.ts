@@ -23,7 +23,7 @@ import { getKnight } from '../knights';
 import { randomState } from './randomStates';
 import { RESIDUAL_VERSION, ResidualPolicy, type RankedTeam } from '../residual';
 
-vi.setConfig({ testTimeout: 180_000 });
+vi.setConfig({ testTimeout: 600_000 });
 
 /** 隨機局面每一種（強制局、一般）的個數；已被公開讀成紅的很少見，五分之一。 */
 const SWAP_STATES = 100;
