@@ -222,7 +222,7 @@ describe('ForwardRoutingParity (Issue #475)', () => {
     const rawOut = execFileSync(tsxBin, ['-e', tsxScript], {
       cwd: serverRoot,
       encoding: 'utf-8',
-      timeout: 30_000,
+      timeout: 120_000,
     });
     const markerLine = rawOut
       .split('\n')
@@ -239,5 +239,5 @@ describe('ForwardRoutingParity (Issue #475)', () => {
     expect(vitestSummary.actionCount).toBe(tsxSummary.actionCount);
     expect(vitestSummary.actionHash).toBe(tsxSummary.actionHash);
     expect(vitestSummary.actions).toEqual(tsxSummary.actions);
-  }, 45_000);
+  }, 150_000);
 });

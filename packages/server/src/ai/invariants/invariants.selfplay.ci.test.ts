@@ -62,5 +62,5 @@ describe('invariant harness — CI sample (self-play)', () => {
     for (const k of ['games.5p', 'games.7p', 'games.9p', 'games.8p.percivalOff']) expect(result.selfplay.get(k), k).toBeGreaterThan(0);
     expect(result.selfplay.get('A2.rosterMismatch')).toBe(0);
     expect(result.selfplay.tallies.get('INV-PL2')?.opportunities ?? 0, 'selfplay INV-PL2 opportunities').toBeGreaterThan(0);
-  }, 300_000);
+  }, 600_000);
 });

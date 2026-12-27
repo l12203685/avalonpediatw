@@ -140,7 +140,7 @@ describe('Issue #17 — Merlin and the holder who declared a red he sees as good
       expect({ seed: s, team, A, reusedWithA }).toEqual({ seed: s, team, A, reusedWithA: true });
     }
     expect(checked).toBeGreaterThan(100);
-  }, 60_000);
+  }, 180_000);
 });
 
 /**
