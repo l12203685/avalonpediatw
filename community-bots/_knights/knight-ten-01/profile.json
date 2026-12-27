@@ -2,22 +2,28 @@
   "schema": 2,
   "name": "AI騎士_TEN",
   "author": "AI騎士團",
-  "style": "依一位玩家自己的真人牌局擬合的打法。各方面都接近其他 AI騎士。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在關鍵局在隊上很少內黑；奧伯倫第 1 局上任務約 100% 直接出失敗。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
+  "style": "依一位玩家自己的真人牌局擬合的打法。紅方比其他 AI騎士更會藏。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；紅方第 3、5 局當隊長很少多帶隊友（約 0%）；梅林第 1、2 局約 100% 的提議照忠臣的派法（藏得比較深）；忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在紅方再贏一局就輸的關鍵局更不敢放行；忠臣和派西在關鍵局在隊上很少內黑；奧伯倫第 1 局上任務約 100% 直接出失敗。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
   "official": true,
   "sides": {
     "evil": {
-      "redR1Teammate": false
+      "redR1Teammate": false,
+      "redStackRate65": 0
     }
   },
   "roles": {
+    "merlin": {
+      "merlinCover77": 1
+    },
     "percival": {
-      "goodBayesGood": 0.5,
-      "goodBayesBad": 0.99,
+      "goodBayesGood": 0.6,
+      "goodBayesBad": 0.95,
+      "goodBayesGoodKey": 0.95,
       "goodBayesBadKey": 0.95
     },
     "loyal": {
-      "goodBayesGood": 0.5,
-      "goodBayesBad": 0.99,
+      "goodBayesGood": 0.6,
+      "goodBayesBad": 0.95,
+      "goodBayesGoodKey": 0.95,
       "goodBayesBadKey": 0.95
     },
     "oberon": {
@@ -28,147 +34,147 @@
     "version": 4,
     "vote": {
       "red_off": [
-        0.16237,
-        0.21346,
-        -0.21406
+        0.16899,
+        0.21804,
+        -0.16333
       ],
       "red_on": [
-        0.00747,
-        0.28034,
-        -0.10945
-      ],
-      "loyal_off": [
-        -0.00436,
-        -0.00436,
-        -0.01847
+        -0.01517,
+        0.26492,
+        -0.10834
       ],
       "loyal_on": [
-        0.17492,
-        0.09118,
-        0.02123
+        0.143,
+        0.12435,
+        0.14299
       ],
-      "percival_off": [
-        0.04727,
-        -0.06454,
-        -0.05051
-      ],
-      "percival_on": [
-        0.04694,
-        0.13052,
-        0.04694
+      "loyal_off": [
+        0.05095,
+        -0.03858,
+        0.15087
       ],
       "merlin_off": [
-        0.05807,
-        -0.16585,
-        -0.05807
+        0.01961,
+        -0.16927,
+        -0.08512
       ],
       "merlin_on": [
-        -0.01527,
-        0.24819,
-        0.13487
+        0.0582,
+        0.21214,
+        0.07985
+      ],
+      "percival_off": [
+        0.03767,
+        -0.05785,
+        -0.03262
+      ],
+      "percival_on": [
+        0.24068,
+        -0.02676,
+        -0.14947
       ]
     },
     "team": {
       "red": [
-        1.09677,
-        0.09735,
-        0.74444,
-        1.11496,
-        -0.09128,
-        0.24696,
-        0.05287,
+        1.1132,
+        0.07304,
+        0.78669,
+        1.11875,
+        -0.12713,
+        0.27436,
+        0.02696,
         0,
         0,
         0,
-        -0.01981,
-        -0.37856,
-        -0.72837,
-        0.15358,
-        0.98157,
-        0.68592,
-        -0.80246,
-        -0.78297,
-        0.85033,
-        -0.42242,
-        -0.00284
+        -0.00027,
+        -0.38209,
+        -0.73074,
+        0.14599,
+        0.97455,
+        0.69253,
+        -0.82968,
+        -0.76738,
+        0.83757,
+        -0.35568,
+        0.03263
       ],
       "loyal": [
-        0.96661,
-        0.08967,
-        0.73998,
-        0.1676,
-        -0.60055,
-        0.17817,
-        -0.0235,
+        0.9817,
+        0.11104,
+        0.72977,
+        0.18475,
+        -0.52729,
+        0.21099,
+        -0.04663,
         0,
         0,
         0,
-        -0.11435,
-        0.11318,
-        -0.58461,
-        0.57283,
-        -0.40219,
-        1.6626,
-        -0.58664,
-        -0.47237,
-        0.90404,
-        -0.21869,
-        0.08792
-      ],
-      "percival": [
-        0.71724,
-        0.03883,
-        0.56097,
-        0.07935,
-        -0.23095,
-        0.45877,
-        0.10264,
-        0,
-        0,
-        0,
-        -0.10156,
-        -0.04557,
-        -0.30613,
-        0.12059,
-        -0.15351,
-        1.1405,
-        0.30379,
-        -0.64981,
-        0.41568,
-        -0.16641,
-        0.26862
+        -0.13287,
+        0.07432,
+        -0.56767,
+        0.57797,
+        -0.34965,
+        1.57787,
+        -0.55746,
+        -0.50315,
+        0.93584,
+        -0.29321,
+        0.09587
       ],
       "merlin": [
-        0.98258,
-        0.06515,
-        0.60368,
-        -0.53306,
-        0.10462,
-        0.05686,
-        -0.4857,
+        0.92348,
+        0.19789,
+        0.48594,
+        -0.44415,
+        0.34489,
+        0.05125,
+        -0.48593,
         0,
         0,
         0,
-        0.03919,
-        -0.1918,
-        -0.6476,
-        0.40916,
-        0.355,
-        1.49279,
-        -0.4405,
-        -0.7044,
-        0.88566,
-        -0.17452,
-        0.24955
+        0.09998,
+        -0.20791,
+        -0.63011,
+        0.3555,
+        0.39206,
+        1.50429,
+        -0.48766,
+        -0.77043,
+        0.96166,
+        -0.12225,
+        0.20579
+      ],
+      "percival": [
+        0.72278,
+        0.17783,
+        0.53739,
+        0.42829,
+        -0.19894,
+        0.43291,
+        0.10553,
+        0,
+        0,
+        0,
+        -0.14163,
+        -0.1242,
+        -0.30076,
+        0.11115,
+        0.0402,
+        1.11096,
+        0.22397,
+        -0.67161,
+        0.31454,
+        -0.25562,
+        0.26533
       ]
     },
     "lake": [
-      1.01645,
-      0.00266,
-      0.00342,
-      0.04786,
-      -0.03634,
-      0.02867
+      0.99809,
+      -0.00895,
+      -0.00378,
+      0.04974,
+      -0.02966,
+      0.03818
     ]
   },
   "samples": {
@@ -183,53 +189,53 @@
   "residual": {
     "version": 1,
     "team": {
-      "red": {"self":2.943,"eng":0.171,"pRed":-0.213,"knownRed":0.099,"failOn":-0.45,"succOn":0.425,"lastProp":0.187,"lastMission":0.967,"lakeGood":1.057,"lakeBad":-1.025,"myLakeGood":0.782,"myLakeBad":0.776,"adjacent":-0.183,"dist":-0.338,"approvedFailed":-0.452,"ledFailed":-0.362,"propRound":1.365,"approvedLast":-0.36,"ledRound":-0.295,"failExp":-0.661,"failOnLast":-0.63,"fail2":-1.544,"succAll":0.388,"rejSucc":-1.306,"appMine":0.509,"rejMine":0.348,"inclMe":0.431,"exclSelf":-0.141,"lakeHolder":0.053,"lakeAccuser":-1.083,"votedLikeMe":0.814,"appRate":0.699,"appDirty":0.389,"self_R1":-0.032,"self_R3":-0.313,"self_forced":2.611,"lastProp_R1":-0.009,"lastProp_forced":0.221,"propRound_R1":-0.356,"eng_R1":-0.235,"pRed_R3":-0.134,"dist_R1":0.196,"adjacent_R1":-0.5,"approvedLast_R1":-0.058,"failExp_R3":1.328,"exactEng":0.784,"exactPrevProp":1.084,"exactLastMission":0.997},
-      "merlin": {"self":1.816,"eng":0.204,"pRed":-3.707,"knownRed":0.44,"failOn":-0.354,"succOn":0.179,"lastProp":0.066,"lastMission":0.927,"lakeGood":0.832,"lakeBad":-0.378,"myLakeGood":1.375,"myLakeBad":-0.41,"adjacent":-0.068,"dist":-0.29,"approvedFailed":-0.33,"ledFailed":-0.126,"propRound":1.289,"approvedLast":-0.049,"ledRound":-0.264,"failExp":-0.125,"failOnLast":-0.7,"fail2":-1.175,"succAll":0.803,"rejSucc":0.335,"appMine":0.147,"rejMine":-0.155,"inclMe":0.339,"exclSelf":0.135,"lakeHolder":-0.104,"lakeAccuser":-0.447,"votedLikeMe":0.351,"appRate":0.356,"appDirty":0.152,"self_R1":-0.388,"self_R3":-0.883,"self_forced":2.562,"lastProp_R1":-0.243,"lastProp_forced":0.211,"propRound_R1":-0.548,"eng_R1":-0.163,"pRed_R3":0.178,"dist_R1":0.042,"adjacent_R1":-0.585,"approvedLast_R1":0.098,"failExp_R3":0.487,"exactEng":0.554,"exactPrevProp":1.091,"exactLastMission":-0.198},
-      "percival": {"self":0.238,"eng":0.264,"pRed":-5.558,"thumb":-0.183,"failOn":-0.021,"succOn":0.821,"lastProp":0.079,"lastMission":0.644,"lakeGood":0.464,"lakeBad":-0.5,"myLakeGood":1.348,"myLakeBad":-0.63,"adjacent":-0.123,"dist":-0.481,"approvedFailed":0.069,"ledFailed":-0.068,"propRound":1.195,"approvedLast":-0.219,"ledRound":-0.09,"failExp":-0.649,"failOnLast":-0.281,"fail2":-1.129,"succAll":-0.441,"rejSucc":0.033,"appMine":0.498,"rejMine":0.166,"inclMe":0.471,"exclSelf":0.204,"lakeHolder":0.072,"lakeAccuser":-0.215,"votedLikeMe":0.256,"appRate":0.478,"appDirty":0.429,"self_R1":0.172,"self_R3":0.613,"self_forced":2.462,"lastProp_R1":-0.178,"lastProp_forced":0.301,"propRound_R1":-0.93,"eng_R1":-0.013,"pRed_R3":3.113,"dist_R1":0.082,"adjacent_R1":-0.165,"approvedLast_R1":0.077,"failExp_R3":0.131,"exactEng":0.461,"exactPrevProp":0.825,"exactLastMission":-0.007},
-      "loyal": {"self":2.102,"eng":-0.048,"pRed":-1.086,"failOn":-0.803,"succOn":0.397,"lastProp":0.182,"lastMission":0.943,"lakeGood":0.687,"lakeBad":-0.615,"myLakeGood":1.456,"myLakeBad":-0.435,"adjacent":-0.162,"dist":-0.441,"approvedFailed":-0.034,"ledFailed":-0.23,"propRound":1.944,"approvedLast":-0.426,"ledRound":-0.242,"failExp":-0.153,"failOnLast":-0.504,"fail2":-1.641,"succAll":0.195,"rejSucc":-0.396,"appMine":0.428,"rejMine":0.057,"inclMe":0.505,"exclSelf":0.156,"lakeHolder":0.213,"lakeAccuser":-0.509,"votedLikeMe":0.658,"appRate":0.614,"appDirty":0.386,"self_R1":-0.243,"self_R3":-0.471,"self_forced":2.853,"lastProp_R1":0.004,"lastProp_forced":0.375,"propRound_R1":-1.166,"eng_R1":-0.138,"pRed_R3":-1.435,"dist_R1":0.167,"adjacent_R1":-0.262,"approvedLast_R1":-0.212,"failExp_R3":2.042,"exactEng":0.745,"exactPrevProp":1.093,"exactLastMission":-0.46}
+      "red": {"self":2.751,"eng":0.199,"pRed":-0.081,"knownRed":0.01,"failOn":-0.611,"succOn":0.792,"lastProp":0.366,"lastMission":0.933,"lakeGood":0.833,"lakeBad":-1.023,"myLakeGood":0.811,"myLakeBad":0.516,"adjacent":-0.146,"dist":-0.401,"approvedFailed":-0.483,"ledFailed":-0.457,"propRound":1.3,"approvedLast":-0.38,"ledRound":-0.292,"failExp":-0.554,"failOnLast":-0.567,"fail2":-1.544,"succAll":0.02,"rejSucc":-0.715,"appMine":0.198,"rejMine":0.037,"inclMe":0.471,"exclSelf":-0.028,"lakeHolder":-0.075,"lakeAccuser":-0.547,"votedLikeMe":0.591,"appRate":0.557,"appDirty":0.173,"self_R1":-0.344,"self_R3":-0.546,"self_forced":2.575,"lastProp_R1":0.154,"lastProp_forced":0.111,"propRound_R1":-0.406,"eng_R1":-0.219,"pRed_R3":-0.147,"dist_R1":-0.008,"adjacent_R1":-0.528,"approvedLast_R1":-0.293,"failExp_R3":1.957,"exactEng":0.705,"exactPrevProp":1.284,"exactLastMission":0.527},
+      "merlin": {"self":1.846,"eng":0.291,"pRed":-3.167,"knownRed":-0.062,"failOn":-0.268,"succOn":0.252,"lastProp":0.053,"lastMission":0.898,"lakeGood":0.784,"lakeBad":-0.304,"myLakeGood":1.353,"myLakeBad":-0.489,"adjacent":-0.066,"dist":-0.31,"approvedFailed":-0.37,"ledFailed":-0.14,"propRound":1.547,"approvedLast":-0.06,"ledRound":-0.283,"failExp":-0.332,"failOnLast":-0.68,"fail2":-1.065,"succAll":0.658,"rejSucc":0.483,"appMine":0.143,"rejMine":-0.162,"inclMe":0.378,"exclSelf":0.131,"lakeHolder":-0.112,"lakeAccuser":-0.384,"votedLikeMe":0.346,"appRate":0.533,"appDirty":0.159,"self_R1":-0.331,"self_R3":-0.878,"self_forced":2.578,"lastProp_R1":-0.157,"lastProp_forced":0.248,"propRound_R1":-0.791,"eng_R1":-0.203,"pRed_R3":0.305,"dist_R1":0.02,"adjacent_R1":-0.583,"approvedLast_R1":0.005,"failExp_R3":0.525,"exactEng":0.643,"exactPrevProp":1.114,"exactLastMission":-0.097},
+      "percival": {"self":0.697,"eng":0.135,"pRed":-4.644,"thumb":-0.252,"failOn":-0.172,"succOn":0.695,"lastProp":0.037,"lastMission":1.014,"lakeGood":0.456,"lakeBad":-0.445,"myLakeGood":1.267,"myLakeBad":-0.512,"adjacent":-0.137,"dist":-0.47,"approvedFailed":0.178,"ledFailed":-0.062,"propRound":1.02,"approvedLast":-0.17,"ledRound":-0.056,"failExp":-0.609,"failOnLast":-0.62,"fail2":-1.152,"succAll":-0.389,"rejSucc":0.331,"appMine":0.573,"rejMine":0.219,"inclMe":0.427,"exclSelf":0.224,"lakeHolder":0.044,"lakeAccuser":-0.214,"votedLikeMe":0.221,"appRate":0.101,"appDirty":0.292,"self_R1":0.114,"self_R3":0.017,"self_forced":2.473,"lastProp_R1":-0.406,"lastProp_forced":0.281,"propRound_R1":-0.6,"eng_R1":0.174,"pRed_R3":1.533,"dist_R1":0.143,"adjacent_R1":-0.132,"approvedLast_R1":0.378,"failExp_R3":0.483,"exactEng":0.532,"exactPrevProp":0.755,"exactLastMission":0.081},
+      "loyal": {"self":2.087,"eng":0.025,"pRed":-1.72,"failOn":-0.554,"succOn":0.31,"lastProp":0.123,"lastMission":0.858,"lakeGood":0.498,"lakeBad":-0.516,"myLakeGood":1.618,"myLakeBad":-0.923,"adjacent":-0.143,"dist":-0.395,"approvedFailed":0.068,"ledFailed":-0.271,"propRound":1.631,"approvedLast":-0.24,"ledRound":-0.269,"failExp":-0.249,"failOnLast":-0.602,"fail2":-1.401,"succAll":0.325,"rejSucc":0.024,"appMine":0.159,"rejMine":-0.166,"inclMe":0.547,"exclSelf":0.131,"lakeHolder":0.369,"lakeAccuser":-0.679,"votedLikeMe":0.666,"appRate":0.831,"appDirty":0.154,"self_R1":-0.348,"self_R3":-0.537,"self_forced":2.275,"lastProp_R1":-0.052,"lastProp_forced":0.328,"propRound_R1":-1.232,"eng_R1":-0.334,"pRed_R3":-0.856,"dist_R1":0.215,"adjacent_R1":-0.408,"approvedLast_R1":-0.264,"failExp_R3":1.485,"exactEng":0.81,"exactPrevProp":1.096,"exactLastMission":-0.046}
     },
     "vote": {
-      "red_on": {"bias":2.158,"eng":0.313,"leader":2.318,"attempt":0.36,"preForced":0.541,"round3":-0.14,"redFails":-1.203,"blueWins":-0.701,"cleanLogit":-0.17,"teamKnownRed":-0.137,"teamFailOn":0.396,"teamSuccOn":0.377,"teamLastMission":0.802,"exactLastMission":0.373,"exactPrevProp":0.373,"teamLakeBad":-0.015,"teamLakeGood":0.082,"teamPRedMax":-0.002,"leaderPRed":-0.302,"leaderKnownRed":0.037,"matchPoint":-1.036,"teamFailExp":-1.063,"teamFailOnLast":-0.421,"teamRejSucc":-0.129,"teamLikeMe":0.369,"teamAppDirty":0.273,"teamLakeHolder":0.462,"leaderLikeMe":1.321,"leaderInclMe":-0.506,"leaderLedFailed":-0.501,"leaderExclSelf":-0.275,"iApprovedLast":0.241,"sameAsMyLast":1.474,"outsideFailExp":0.187,"cleanLogit_R3":0.236,"eng_preForced":-0.154},
-      "red_off": {"bias":-3.882,"eng":0.26,"leader":3.779,"attempt":-0.566,"preForced":1.402,"round3":0.384,"redFails":-0.031,"blueWins":-0.171,"cleanLogit":0.359,"teamKnownRed":0.577,"teamFailOn":-0.447,"teamSuccOn":1.081,"teamLastMission":0.834,"exactLastMission":-0.379,"exactPrevProp":1.12,"teamLakeBad":-0.032,"teamLakeGood":0.259,"teamPRedMax":0.629,"leaderPRed":0.237,"leaderKnownRed":-0.756,"matchPoint":1.335,"teamFailExp":0.51,"teamFailOnLast":-0.21,"teamRejSucc":0.256,"teamLikeMe":0.344,"teamAppDirty":0.204,"teamLakeHolder":0.214,"leaderLikeMe":-0.113,"leaderInclMe":0.001,"leaderLedFailed":-0.498,"leaderExclSelf":0.98,"iApprovedLast":0.309,"sameAsMyLast":1.002,"outsideFailExp":0.139,"cleanLogit_R3":-0.109,"eng_preForced":-0.16},
-      "merlin_on": {"bias":2.892,"eng":0.522,"leader":2.421,"attempt":0.124,"preForced":0.441,"round3":0.729,"redFails":-1.187,"blueWins":-0.938,"cleanLogit":0.216,"teamKnownRed":-0.678,"teamFailOn":0.091,"teamSuccOn":0.386,"teamLastMission":-0.43,"exactLastMission":-0.072,"exactPrevProp":-0.191,"teamLakeBad":-0.304,"teamLakeGood":0.171,"teamPRedMax":1.133,"leaderPRed":-0.903,"leaderKnownRed":0.749,"matchPoint":-0.551,"teamFailExp":-0.218,"teamFailOnLast":-0.185,"teamRejSucc":-0.171,"teamLikeMe":0.071,"teamAppDirty":0.034,"teamLakeHolder":0.134,"leaderLikeMe":0.715,"leaderInclMe":-0.358,"leaderLedFailed":0.164,"leaderExclSelf":-1.015,"iApprovedLast":0.798,"sameAsMyLast":0.974,"outsideFailExp":-0.2,"cleanLogit_R3":0.043,"eng_preForced":-0.451},
-      "merlin_off": {"bias":-1.244,"eng":0.865,"leader":3.248,"attempt":0.278,"preForced":0.722,"round3":0.368,"redFails":-0.395,"blueWins":-0.538,"cleanLogit":0.144,"teamKnownRed":0.16,"teamFailOn":-0.333,"teamSuccOn":0.855,"teamLastMission":1.008,"exactLastMission":-0.054,"exactPrevProp":1.549,"teamLakeBad":0.311,"teamLakeGood":0.095,"teamPRedMax":-0.424,"leaderPRed":-0.654,"leaderKnownRed":-0.661,"matchPoint":0.564,"teamFailExp":1.28,"teamFailOnLast":-0.124,"teamRejSucc":-1.155,"teamLikeMe":-0.805,"teamAppDirty":0.216,"teamLakeHolder":0.189,"leaderLikeMe":0.355,"leaderInclMe":0.224,"leaderLedFailed":0.461,"leaderExclSelf":0.447,"iApprovedLast":0.259,"sameAsMyLast":1.509,"outsideFailExp":0.302,"cleanLogit_R3":-0.18,"eng_preForced":-0.069},
-      "percival_on": {"bias":2.647,"eng":0.227,"leader":2.943,"attempt":-0.424,"preForced":0.488,"round3":-0.493,"redFails":-1.493,"blueWins":-0.742,"cleanLogit":0.455,"teamThumb":0.281,"teamFailOn":0.31,"teamSuccOn":0.624,"teamLastMission":-0.419,"exactLastMission":-1.048,"exactPrevProp":-0.18,"teamLakeBad":-0.149,"teamLakeGood":0.267,"teamPRedMax":-0.119,"leaderPRed":-0.26,"matchPoint":-0.387,"teamFailExp":-0.725,"teamFailOnLast":-0.057,"teamRejSucc":-0.187,"teamLikeMe":1.16,"teamAppDirty":0.27,"teamLakeHolder":0.032,"leaderLikeMe":1.036,"leaderInclMe":0.048,"leaderLedFailed":0.048,"leaderExclSelf":-0.129,"iApprovedLast":0.274,"sameAsMyLast":0.985,"outsideFailExp":0.087,"cleanLogit_R3":-0.179,"eng_preForced":-0.478},
-      "percival_off": {"bias":-0.929,"eng":1.218,"leader":1.992,"attempt":0.17,"preForced":0.776,"round3":-0.19,"redFails":-0.899,"blueWins":-0.742,"cleanLogit":0.866,"teamThumb":-0.02,"teamFailOn":-0.133,"teamSuccOn":0.377,"teamLastMission":1.526,"exactLastMission":-0.713,"exactPrevProp":1.119,"teamLakeBad":0.305,"teamLakeGood":-0.112,"teamPRedMax":1.014,"leaderPRed":-0.78,"matchPoint":0.699,"teamFailExp":-0.122,"teamFailOnLast":-0.211,"teamRejSucc":-0.342,"teamLikeMe":0.052,"teamAppDirty":0.383,"teamLakeHolder":0.605,"leaderLikeMe":0.408,"leaderInclMe":0.073,"leaderLedFailed":-0.178,"leaderExclSelf":0.56,"iApprovedLast":0.277,"sameAsMyLast":0.951,"outsideFailExp":0.411,"cleanLogit_R3":-0.594,"eng_preForced":-0.211},
-      "loyal_on": {"bias":2.197,"eng":0.395,"leader":2.349,"attempt":0.313,"preForced":0.51,"round3":0.212,"redFails":-0.649,"blueWins":-0.867,"cleanLogit":-0.277,"teamFailOn":0.071,"teamSuccOn":1.076,"teamLastMission":-0.827,"exactLastMission":-0.008,"exactPrevProp":0.561,"teamLakeBad":-0.014,"teamLakeGood":0.151,"teamPRedMax":-0.147,"leaderPRed":-1.545,"matchPoint":-0.637,"teamFailExp":-0.19,"teamFailOnLast":-0.038,"teamRejSucc":-0.155,"teamLikeMe":0.833,"teamAppDirty":0.09,"teamLakeHolder":0.038,"leaderLikeMe":1.059,"leaderInclMe":-0.212,"leaderLedFailed":-0.561,"leaderExclSelf":-0.201,"iApprovedLast":0.472,"sameAsMyLast":1.036,"outsideFailExp":-0.213,"cleanLogit_R3":0.464,"eng_preForced":-0.239},
-      "loyal_off": {"bias":-0.884,"eng":1.496,"leader":1.656,"attempt":1.086,"preForced":-0.049,"round3":-0.3,"redFails":-0.596,"blueWins":-0.421,"cleanLogit":0.728,"teamFailOn":0.089,"teamSuccOn":0.084,"teamLastMission":0.998,"exactLastMission":-0.007,"exactPrevProp":1.004,"teamLakeBad":-0.304,"teamLakeGood":-0.378,"teamPRedMax":0.807,"leaderPRed":-1.726,"matchPoint":0.023,"teamFailExp":-0.249,"teamFailOnLast":-0.026,"teamRejSucc":0.383,"teamLikeMe":-0.049,"teamAppDirty":0.29,"teamLakeHolder":0.522,"leaderLikeMe":0.488,"leaderInclMe":0.059,"leaderLedFailed":-0.48,"leaderExclSelf":0.674,"iApprovedLast":0.053,"sameAsMyLast":0.372,"outsideFailExp":0.686,"cleanLogit_R3":-0.592,"eng_preForced":-0.653}
+      "red_on": {"bias":1.943,"eng":0.612,"leader":2.291,"attempt":0.325,"preForced":0.288,"round3":-0.535,"redFails":-1.229,"blueWins":-0.508,"cleanLogit":0.121,"teamKnownRed":0.091,"teamFailOn":0.339,"teamSuccOn":0.41,"teamLastMission":-0.023,"exactLastMission":-0.615,"exactPrevProp":0.667,"teamLakeBad":-0.298,"teamLakeGood":0.058,"teamPRedMax":1.057,"leaderPRed":-1.134,"leaderKnownRed":0.399,"matchPoint":-0.018,"teamFailExp":-1.606,"teamFailOnLast":-0.018,"teamRejSucc":0.383,"teamLikeMe":0.736,"teamAppDirty":0.223,"teamLakeHolder":-0.024,"leaderLikeMe":0.589,"leaderInclMe":-0.443,"leaderLedFailed":-0.535,"leaderExclSelf":0.291,"iApprovedLast":0.188,"sameAsMyLast":-0.145,"outsideFailExp":0.11,"cleanLogit_R3":0.116,"eng_preForced":0.149},
+      "red_off": {"bias":-2.583,"eng":0.47,"leader":3.795,"attempt":-0.61,"preForced":1.301,"round3":0.481,"redFails":-0.166,"blueWins":-0.573,"cleanLogit":0.541,"teamKnownRed":0.624,"teamFailOn":-0.235,"teamSuccOn":1.903,"teamLastMission":0.441,"exactLastMission":0.12,"exactPrevProp":0.972,"teamLakeBad":-0.338,"teamLakeGood":0.208,"teamPRedMax":1.127,"leaderPRed":0.208,"leaderKnownRed":-0.475,"matchPoint":0.667,"teamFailExp":-0.456,"teamFailOnLast":-0.144,"teamRejSucc":-0.215,"teamLikeMe":-1.116,"teamAppDirty":0.346,"teamLakeHolder":0.164,"leaderLikeMe":-0.091,"leaderInclMe":-0.174,"leaderLedFailed":-0.055,"leaderExclSelf":0.479,"iApprovedLast":0.263,"sameAsMyLast":0.777,"outsideFailExp":0.217,"cleanLogit_R3":-0.206,"eng_preForced":0.076},
+      "merlin_on": {"bias":2.179,"eng":0.708,"leader":2.492,"attempt":0.389,"preForced":0.096,"round3":0.502,"redFails":-1.13,"blueWins":-0.667,"cleanLogit":0.256,"teamKnownRed":-0.258,"teamFailOn":0.038,"teamSuccOn":-0.226,"teamLastMission":-0.097,"exactLastMission":-0.321,"exactPrevProp":0.478,"teamLakeBad":-0.217,"teamLakeGood":0.12,"teamPRedMax":1.384,"leaderPRed":-1.11,"leaderKnownRed":0.808,"matchPoint":-0.395,"teamFailExp":-0.659,"teamFailOnLast":0.002,"teamRejSucc":0.317,"teamLikeMe":0.908,"teamAppDirty":0.118,"teamLakeHolder":0.115,"leaderLikeMe":0.049,"leaderInclMe":-0.444,"leaderLedFailed":0.378,"leaderExclSelf":-1.026,"iApprovedLast":0.741,"sameAsMyLast":0.702,"outsideFailExp":-0.15,"cleanLogit_R3":0.044,"eng_preForced":-0.159},
+      "merlin_off": {"bias":-0.988,"eng":1.242,"leader":2.621,"attempt":0.041,"preForced":0.49,"round3":0.103,"redFails":-0.92,"blueWins":-0.267,"cleanLogit":-0.078,"teamKnownRed":-0.002,"teamFailOn":0.075,"teamSuccOn":0.008,"teamLastMission":1,"exactLastMission":0.391,"exactPrevProp":1.71,"teamLakeBad":0.234,"teamLakeGood":0.014,"teamPRedMax":-0.868,"leaderPRed":-0.763,"leaderKnownRed":0.092,"matchPoint":0.881,"teamFailExp":0.304,"teamFailOnLast":-0.186,"teamRejSucc":-0.309,"teamLikeMe":0.058,"teamAppDirty":0.255,"teamLakeHolder":0.28,"leaderLikeMe":0.553,"leaderInclMe":-0.081,"leaderLedFailed":-0.577,"leaderExclSelf":0.504,"iApprovedLast":0.065,"sameAsMyLast":1.206,"outsideFailExp":0.257,"cleanLogit_R3":-0.238,"eng_preForced":-0.224},
+      "percival_on": {"bias":2.262,"eng":0.378,"leader":2.829,"attempt":0.286,"preForced":0.318,"round3":-1.253,"redFails":-0.988,"blueWins":-0.551,"cleanLogit":0.555,"teamThumb":0.519,"teamFailOn":0.352,"teamSuccOn":0.55,"teamLastMission":0.112,"exactLastMission":-0.413,"exactPrevProp":0.56,"teamLakeBad":-0.321,"teamLakeGood":-0.018,"teamPRedMax":0.778,"leaderPRed":-0.231,"matchPoint":-0.525,"teamFailExp":-0.455,"teamFailOnLast":-0.064,"teamRejSucc":-0.372,"teamLikeMe":0.281,"teamAppDirty":0.101,"teamLakeHolder":0.118,"leaderLikeMe":0.526,"leaderInclMe":0.163,"leaderLedFailed":0.029,"leaderExclSelf":-0.49,"iApprovedLast":0.328,"sameAsMyLast":0.77,"outsideFailExp":0.104,"cleanLogit_R3":-0.286,"eng_preForced":-0.366},
+      "percival_off": {"bias":-0.017,"eng":1.374,"leader":2.067,"attempt":0.655,"preForced":0.951,"round3":-0.425,"redFails":-0.634,"blueWins":-0.385,"cleanLogit":1.014,"teamThumb":-0.08,"teamFailOn":-0.178,"teamSuccOn":-0.167,"teamLastMission":1.51,"exactLastMission":-0.591,"exactPrevProp":1.474,"teamLakeBad":0.538,"teamLakeGood":0.098,"teamPRedMax":0.957,"leaderPRed":-1.616,"matchPoint":0.407,"teamFailExp":0.063,"teamFailOnLast":-0.165,"teamRejSucc":0.36,"teamLikeMe":0.328,"teamAppDirty":0.224,"teamLakeHolder":0.121,"leaderLikeMe":0.36,"leaderInclMe":-0.127,"leaderLedFailed":-0.363,"leaderExclSelf":0.846,"iApprovedLast":0.642,"sameAsMyLast":1.195,"outsideFailExp":0.042,"cleanLogit_R3":-0.858,"eng_preForced":0.115},
+      "loyal_on": {"bias":2.458,"eng":0.362,"leader":2.158,"attempt":-0.269,"preForced":0.425,"round3":-0.224,"redFails":-0.747,"blueWins":-0.952,"cleanLogit":-0.014,"teamFailOn":0.052,"teamSuccOn":0.896,"teamLastMission":-0.274,"exactLastMission":0.319,"exactPrevProp":0.666,"teamLakeBad":-0.05,"teamLakeGood":0.184,"teamPRedMax":0.153,"leaderPRed":-1.458,"matchPoint":-0.742,"teamFailExp":-0.401,"teamFailOnLast":0.132,"teamRejSucc":-0.2,"teamLikeMe":1.754,"teamAppDirty":0.184,"teamLakeHolder":0.049,"leaderLikeMe":0.431,"leaderInclMe":-0.601,"leaderLedFailed":-0.187,"leaderExclSelf":-0.635,"iApprovedLast":0.284,"sameAsMyLast":1.546,"outsideFailExp":-0.047,"cleanLogit_R3":0.265,"eng_preForced":-0.184},
+      "loyal_off": {"bias":-0.285,"eng":1.191,"leader":2.747,"attempt":1.286,"preForced":0.387,"round3":-0.339,"redFails":-0.659,"blueWins":-0.746,"cleanLogit":1.032,"teamFailOn":-0.268,"teamSuccOn":0.869,"teamLastMission":0.569,"exactLastMission":0.103,"exactPrevProp":1.19,"teamLakeBad":0.591,"teamLakeGood":-0.223,"teamPRedMax":0.27,"leaderPRed":-1.334,"matchPoint":0.344,"teamFailExp":0.768,"teamFailOnLast":-0.052,"teamRejSucc":0.324,"teamLikeMe":0.406,"teamAppDirty":0.297,"teamLakeHolder":0.376,"leaderLikeMe":-0.087,"leaderInclMe":0.136,"leaderLedFailed":-0.189,"leaderExclSelf":1.168,"iApprovedLast":0.155,"sameAsMyLast":0.682,"outsideFailExp":0.125,"cleanLogit_R3":-0.925,"eng_preForced":-0.233}
     },
-    "quest": {"bias":-1.709,"eng":0.344,"round":-0.673,"teamKnownRed":-2.211,"solo":0.438,"teamSize":1.546,"failsNeeded":-1.018,"redFails":0.293,"blueWins":0.744,"assassin":0.07,"morgana":-0.254,"mordred":-0.313,"oberon":-1.213},
+    "quest": {"bias":-1.765,"eng":0.336,"round":-0.724,"teamKnownRed":-2.259,"solo":0.396,"teamSize":1.53,"failsNeeded":-0.963,"redFails":0.291,"blueWins":0.749,"assassin":0.041,"morgana":-0.279,"mordred":-0.302,"oberon":-1.224},
     "lakeTarget": {
-      "good": {"eng":0.464,"pRed":-3.12,"knownRed":-0.109,"thumb":0.161,"failOn":0.446,"succOn":0.355,"lastProp":0.429,"lastMission":0.429,"adjacent":-0.535,"dist":0.232,"approvedFailed":-0.264,"ledFailed":0.214,"propRound":0.192,"approvedLast":0.175,"ledRound":-0.888,"failExp":-0.411,"failOnLast":-0.364,"fail2":-1.08,"succAll":-0.694,"rejSucc":0.408,"appMine":0.159,"rejMine":-0.159,"inclMe":-0.029,"exclSelf":0.085,"votedLikeMe":0.257,"appRate":0.413,"appDirty":0.046,"pRed_R3":2.834,"failExp_R3":-0.389},
-      "evil": {"eng":0.06,"pRed":1.335,"knownRed":-0.857,"failOn":0.205,"succOn":0.187,"lastProp":0.485,"lastMission":0.485,"adjacent":-0.384,"dist":0.17,"approvedFailed":-0.39,"ledFailed":0.143,"propRound":-0.245,"approvedLast":0.111,"ledRound":-0.781,"failExp":0.252,"failOnLast":-0.297,"fail2":-0.873,"succAll":-0.173,"rejSucc":0.99,"appMine":0.123,"rejMine":-0.123,"inclMe":0.13,"exclSelf":-0.139,"votedLikeMe":0.131,"appRate":-0.168,"appDirty":-0.139,"pRed_R3":0.192,"failExp_R3":0.468}
+      "good": {"eng":0.555,"pRed":-3.699,"knownRed":0.057,"thumb":0.074,"failOn":0.687,"succOn":0.251,"lastProp":0.426,"lastMission":0.426,"adjacent":-0.324,"dist":0.167,"approvedFailed":-0.15,"ledFailed":0.666,"propRound":0.069,"approvedLast":0.284,"ledRound":-1.004,"failExp":-0.17,"failOnLast":-0.538,"fail2":-1.145,"succAll":-0.74,"rejSucc":0.466,"appMine":0.119,"rejMine":-0.119,"inclMe":0.103,"exclSelf":0.326,"votedLikeMe":0.405,"appRate":0.251,"appDirty":-0.007,"pRed_R3":3.064,"failExp_R3":-0.731},
+      "evil": {"eng":0.181,"pRed":1.38,"knownRed":-0.915,"failOn":0.392,"succOn":0.116,"lastProp":0.399,"lastMission":0.399,"adjacent":-0.289,"dist":0.261,"approvedFailed":-0.307,"ledFailed":0.024,"propRound":-0.185,"approvedLast":0.14,"ledRound":-0.654,"failExp":0.238,"failOnLast":-0.144,"fail2":-0.897,"succAll":-0.131,"rejSucc":1.049,"appMine":0.13,"rejMine":-0.13,"inclMe":0.338,"exclSelf":-0.18,"votedLikeMe":0.241,"appRate":-0.1,"appDirty":-0.003,"pRed_R3":0.199,"failExp_R3":0.627}
     },
-    "lakeClaim": {"bias":-1.415,"eng":0.188,"truthEvil":-0.292,"targetAlly":0.235,"round":0.06,"targetPRed":-0.847,"targetFailOn":0.351,"blueWins":-0.193,"redFails":0.253},
-    "assassinate": {"eng":1.223,"pRed":-0.413,"failOn":0.051,"succOn":-0.169,"lastProp":0.144,"lastMission":0.144,"lakeGood":0.015,"lakeBad":0.432,"myLakeGood":0.33,"adjacent":-0.028,"dist":0.083,"approvedFailed":0.021,"ledFailed":-0.249,"propRound":0.133,"approvedLast":-0.382,"ledRound":0.157,"failExp":0.037,"failOnLast":-0.242,"fail2":-0.197,"succAll":0.719,"rejSucc":-0.456,"appMine":-0.029,"rejMine":0.029,"inclMe":-3.14,"exclSelf":-0.273,"lakeHolder":0.085,"lakeAccuser":-0.299,"votedLikeMe":-0.427,"appRate":0.118,"appDirty":1.102,"pRed_R3":-0.413,"failExp_R3":0.037}
+    "lakeClaim": {"bias":-1.416,"eng":0.189,"truthEvil":-0.301,"targetAlly":0.246,"round":0.061,"targetPRed":-0.849,"targetFailOn":0.35,"blueWins":-0.191,"redFails":0.252},
+    "assassinate": {"eng":1.222,"pRed":-0.411,"failOn":0.051,"succOn":-0.17,"lastProp":0.146,"lastMission":0.146,"lakeGood":0.011,"lakeBad":0.432,"myLakeGood":0.333,"adjacent":-0.018,"dist":0.092,"approvedFailed":0.016,"ledFailed":-0.242,"propRound":0.14,"approvedLast":-0.377,"ledRound":0.158,"failExp":0.04,"failOnLast":-0.248,"fail2":-0.205,"succAll":0.723,"rejSucc":-0.442,"appMine":-0.029,"rejMine":0.029,"inclMe":-3.154,"exclSelf":-0.277,"lakeHolder":0.083,"lakeAccuser":-0.295,"votedLikeMe":-0.421,"appRate":0.129,"appDirty":1.102,"pRed_R3":-0.411,"failExp_R3":0.04}
   },
   "imitation": {
     "version": 3,
     "team": {
-      "red": {"self":2.466,"eng":0.139,"pRed":-0.363,"knownRed":-0.011,"failOn":1.541,"succOn":-0.534,"lastProp":0.52,"lastMission":0.165,"lakeGood":1.06,"lakeBad":-1.138,"myLakeGood":0.777,"myLakeBad":1.152,"adjacent":-0.344,"dist":-0.978,"approvedFailed":-0.207,"ledFailed":-0.169,"propRound":1.027,"approvedLast":-0.452,"ledRound":-0.276,"failExp":-5.488,"failOnLast":0.208,"fail2":-0.787,"succAll":0.125,"rejSucc":-1.269,"appMine":0.199,"rejMine":0.452,"inclMe":0.68,"exclSelf":-0.078,"lakeHolder":0.038,"lakeAccuser":-0.809,"votedLikeMe":0.764,"appRate":0.71,"appDirty":0.34,"self_R1":-0.192,"self_R3":-0.707,"self_forced":2.783,"lastProp_R1":0.146,"lastProp_forced":0.219,"propRound_R1":-0.089,"eng_R1":-0.104,"pRed_R3":-0.147,"adjacent_R1":-0.385,"approvedLast_R1":-0.255,"failExp_R3":2.168,"off1":-0.419,"off2":-0.424,"off3":-0.396,"off4":-0.364,"off5":-0.355,"off6":-0.35,"off7":-0.174,"off8":-0.058,"off9":0.074,"off2_R1":-0.21,"off3_R1":0.077,"off4_R1":0.025,"off5_R1":0.166,"off6_R1":0.54,"off7_R1":0.35,"off8_R1":-0.372,"off9_R1":-0.385,"inMyLast":0.622,"failWithMe":-0.53,"succWithMe":-0.387,"lastMissionSucc":0.411,"approvedLastMission":-0.018,"ledLastMission":-0.244,"exactEng":0.48,"exactPrevProp":1.808,"exactLastMission":0.59,"ovPrevProp":-1.635,"swap1PrevProp":0.527,"swap1LastMission":-0.399,"pairFail":-1.93,"pairSucc":2.551,"consec":-0.679,"consec_R1":0.389},
-      "merlin": {"self":1.589,"eng":0.247,"pRed":-3.501,"knownRed":0.201,"failOn":0.615,"succOn":-0.984,"lastProp":0.056,"lastMission":-0.092,"lakeGood":0.788,"lakeBad":-0.469,"myLakeGood":1.409,"myLakeBad":-0.736,"adjacent":-0.034,"dist":-0.68,"approvedFailed":-0.323,"ledFailed":-0.079,"propRound":1.191,"approvedLast":-0.107,"ledRound":-0.169,"failExp":-2.245,"failOnLast":0.453,"fail2":-1.166,"succAll":0.582,"rejSucc":0.465,"appMine":0.153,"rejMine":-0.032,"inclMe":0.495,"exclSelf":0.115,"lakeHolder":-0.018,"lakeAccuser":-0.396,"votedLikeMe":0.329,"appRate":0.368,"appDirty":0.198,"self_R1":-0.349,"self_R3":-0.974,"self_forced":2.605,"lastProp_R1":-0.362,"lastProp_forced":0.173,"propRound_R1":-0.274,"eng_R1":-0.149,"pRed_R3":0.205,"dist_R1":0.057,"adjacent_R1":-0.445,"approvedLast_R1":0.19,"failExp_R3":1.397,"off1":-0.146,"off2":-0.241,"off3":-0.412,"off4":-0.216,"off5":-0.199,"off6":-0.14,"off7":-0.207,"off8":-0.141,"off9":0.113,"off1_R1":0.042,"off2_R1":-0.258,"off3_R1":0.124,"off4_R1":0.002,"off5_R1":0.311,"off6_R1":0.556,"off7_R1":0.369,"off8_R1":-0.311,"off9_R1":-0.488,"inMyLast":0.232,"failWithMe":-0.375,"succWithMe":0.121,"lastMissionSucc":0.865,"approvedLastMission":0.145,"ledLastMission":-0.05,"exactEng":0.485,"exactPrevProp":1.405,"exactLastMission":-1.211,"ovPrevProp":-0.631,"swap1PrevProp":0.248,"swap1LastMission":-0.845,"pairFail":-1.497,"pairSucc":2.623,"consec":-0.849,"consec_R1":0.712},
-      "percival": {"self":0.408,"eng":0.277,"pRed":-5.251,"thumb":-0.211,"failOn":0.908,"succOn":0.112,"lastProp":0.054,"lastMission":0.58,"lakeGood":0.469,"lakeBad":-0.638,"myLakeGood":1.287,"myLakeBad":-0.651,"adjacent":-0.091,"dist":-0.408,"approvedFailed":0.214,"ledFailed":-0.12,"propRound":1.119,"approvedLast":-0.242,"ledRound":-0.046,"failExp":-2.403,"failOnLast":0.058,"fail2":-1.297,"succAll":-0.845,"rejSucc":0.045,"appMine":0.511,"rejMine":0.083,"inclMe":0.566,"exclSelf":0.196,"lakeHolder":0.181,"lakeAccuser":-0.216,"votedLikeMe":0.149,"appRate":0.451,"appDirty":0.424,"self_R1":0.101,"self_R3":0.498,"self_forced":2.5,"lastProp_R1":-0.288,"lastProp_forced":0.284,"propRound_R1":-0.768,"eng_R1":0.051,"pRed_R3":3.018,"dist_R1":-0.03,"adjacent_R1":-0.108,"approvedLast_R1":0.173,"failExp_R3":1.215,"off1":0.052,"off2":0.061,"off3":-0.108,"off4":0.001,"off5":0.062,"off6":0.004,"off7":-0.132,"off8":-0.206,"off9":-0.143,"off1_R1":0.039,"off2_R1":-0.445,"off3_R1":0.197,"off4_R1":-0.004,"off5_R1":-0.064,"off6_R1":0.243,"off7_R1":0.449,"off8_R1":-0.369,"off9_R1":-0.147,"inMyLast":-0.038,"failWithMe":-0.166,"succWithMe":0.062,"lastMissionSucc":-0.631,"approvedLastMission":-0.078,"ledLastMission":0.161,"exactEng":0.312,"exactPrevProp":1.453,"exactLastMission":0.458,"ovPrevProp":-0.372,"swap1PrevProp":0.502,"swap1LastMission":0.101,"pairFail":-1.637,"pairSucc":2.244,"consec":-0.32,"consec_R1":0.085},
-      "loyal": {"self":1.977,"eng":-0.046,"pRed":-0.834,"failOn":1.748,"succOn":-0.576,"lastProp":0.302,"lastMission":0.09,"lakeGood":0.725,"lakeBad":-0.836,"myLakeGood":2.359,"myLakeBad":-1.402,"adjacent":-0.345,"dist":-0.898,"approvedFailed":0.053,"ledFailed":-0.331,"propRound":1.803,"approvedLast":-0.413,"ledRound":-0.327,"failExp":-5.959,"failOnLast":0.209,"fail2":-0.763,"succAll":-0.008,"rejSucc":-0.349,"appMine":0.186,"rejMine":-0.153,"inclMe":0.642,"exclSelf":0.075,"lakeHolder":0.32,"lakeAccuser":-0.642,"votedLikeMe":0.554,"appRate":0.773,"appDirty":0.414,"self_R1":-0.433,"self_R3":-0.962,"self_forced":2.891,"lastProp_R1":0.033,"lastProp_forced":0.396,"propRound_R1":-1.354,"eng_R1":-0.195,"pRed_R3":-1.306,"dist_R1":0.259,"adjacent_R1":-0.171,"approvedLast_R1":-0.161,"failExp_R3":2.582,"off1":-0.305,"off2":-0.322,"off3":-0.222,"off4":-0.303,"off5":-0.249,"off6":-0.222,"off7":-0.194,"off8":-0.119,"off9":-0.04,"off1_R1":0.009,"off2_R1":-0.072,"off3_R1":-0.086,"off4_R1":0.005,"off5_R1":0.128,"off6_R1":0.545,"off7_R1":0.251,"off8_R1":-0.168,"off9_R1":-0.18,"inMyLast":0.138,"failWithMe":-0.328,"succWithMe":0.076,"lastMissionSucc":0.626,"approvedLastMission":-0.089,"ledLastMission":0.093,"exactEng":0.64,"exactPrevProp":1.686,"exactLastMission":-0.039,"ovPrevProp":-1.429,"swap1PrevProp":0.427,"swap1LastMission":0.122,"pairFail":-2.076,"pairSucc":2.311,"consec":-0.562,"consec_R1":0.483}
+      "red": {"self":2.441,"eng":0.209,"pRed":-0.316,"knownRed":-0.056,"failOn":1.595,"succOn":-0.529,"lastProp":0.505,"lastMission":0.15,"lakeGood":1.05,"lakeBad":-1.123,"myLakeGood":0.812,"myLakeBad":1.123,"adjacent":-0.344,"dist":-0.968,"approvedFailed":-0.204,"ledFailed":-0.156,"propRound":1.055,"approvedLast":-0.455,"ledRound":-0.27,"failExp":-5.637,"failOnLast":0.215,"fail2":-0.728,"succAll":0.097,"rejSucc":-1.279,"appMine":0.191,"rejMine":0.44,"inclMe":0.679,"exclSelf":-0.064,"lakeHolder":0.029,"lakeAccuser":-0.813,"votedLikeMe":0.758,"appRate":0.688,"appDirty":0.361,"self_R1":-0.19,"self_R3":-0.721,"self_forced":2.776,"lastProp_R1":0.087,"lastProp_forced":0.187,"propRound_R1":-0.068,"eng_R1":-0.164,"pRed_R3":-0.157,"dist_R1":-0.006,"adjacent_R1":-0.382,"approvedLast_R1":-0.24,"failExp_R3":2.136,"off1":-0.419,"off2":-0.416,"off3":-0.388,"off4":-0.358,"off5":-0.35,"off6":-0.354,"off7":-0.178,"off8":-0.052,"off9":0.075,"off1_R1":0.004,"off2_R1":-0.207,"off3_R1":0.073,"off4_R1":0.025,"off5_R1":0.162,"off6_R1":0.549,"off7_R1":0.351,"off8_R1":-0.383,"off9_R1":-0.386,"inMyLast":0.624,"failWithMe":-0.525,"succWithMe":-0.36,"lastMissionSucc":0.431,"approvedLastMission":-0.01,"ledLastMission":-0.26,"exactEng":0.479,"exactPrevProp":1.846,"exactLastMission":0.519,"ovPrevProp":-1.458,"swap1PrevProp":0.534,"swap1LastMission":-0.446,"pairFail":-1.919,"pairSucc":2.537,"consec":-0.683,"consec_R1":0.378},
+      "merlin": {"self":1.607,"eng":0.347,"pRed":-3.019,"knownRed":-0.245,"failOn":0.694,"succOn":-0.917,"lastProp":0.076,"lastMission":-0.072,"lakeGood":0.754,"lakeBad":-0.431,"myLakeGood":1.371,"myLakeBad":-0.809,"adjacent":-0.034,"dist":-0.705,"approvedFailed":-0.342,"ledFailed":-0.099,"propRound":1.403,"approvedLast":-0.102,"ledRound":-0.174,"failExp":-2.475,"failOnLast":0.438,"fail2":-1.083,"succAll":0.458,"rejSucc":0.588,"appMine":0.128,"rejMine":-0.037,"inclMe":0.521,"exclSelf":0.113,"lakeHolder":-0.023,"lakeAccuser":-0.344,"votedLikeMe":0.309,"appRate":0.534,"appDirty":0.201,"self_R1":-0.292,"self_R3":-0.97,"self_forced":2.619,"lastProp_R1":-0.276,"lastProp_forced":0.226,"propRound_R1":-0.475,"eng_R1":-0.11,"pRed_R3":0.309,"dist_R1":0.031,"adjacent_R1":-0.439,"approvedLast_R1":0.099,"failExp_R3":1.483,"off1":-0.129,"off2":-0.242,"off3":-0.432,"off4":-0.209,"off5":-0.209,"off6":-0.118,"off7":-0.203,"off8":-0.16,"off9":0.096,"off1_R1":0.025,"off2_R1":-0.26,"off3_R1":0.135,"off4_R1":-0.006,"off5_R1":0.312,"off6_R1":0.527,"off7_R1":0.337,"off8_R1":-0.315,"off9_R1":-0.463,"inMyLast":0.253,"failWithMe":-0.373,"succWithMe":0.156,"lastMissionSucc":0.794,"approvedLastMission":0.132,"ledLastMission":-0.025,"exactEng":0.632,"exactPrevProp":1.431,"exactLastMission":-1.089,"ovPrevProp":-0.654,"swap1PrevProp":0.266,"swap1LastMission":-0.801,"pairFail":-1.527,"pairSucc":2.601,"consec":-0.847,"consec_R1":0.677},
+      "percival": {"self":0.734,"eng":0.134,"pRed":-4.435,"thumb":-0.282,"failOn":0.718,"succOn":-0.099,"lastProp":0.016,"lastMission":0.679,"lakeGood":0.47,"lakeBad":-0.544,"myLakeGood":1.222,"myLakeBad":-0.507,"adjacent":-0.132,"dist":-0.499,"approvedFailed":0.403,"ledFailed":-0.134,"propRound":0.932,"approvedLast":-0.208,"ledRound":-0.004,"failExp":-2.232,"failOnLast":-0.043,"fail2":-1.265,"succAll":-0.799,"rejSucc":0.228,"appMine":0.547,"rejMine":0.092,"inclMe":0.52,"exclSelf":0.219,"lakeHolder":0.172,"lakeAccuser":-0.23,"votedLikeMe":0.128,"appRate":0.102,"appDirty":0.321,"self_R1":0.062,"self_R3":-0.132,"self_forced":2.535,"lastProp_R1":-0.485,"lastProp_forced":0.276,"propRound_R1":-0.421,"eng_R1":0.195,"pRed_R3":1.455,"adjacent_R1":-0.083,"approvedLast_R1":0.443,"failExp_R3":1.452,"off1":-0.028,"off2":-0.017,"off3":-0.168,"off4":-0.064,"off5":0.035,"off6":-0.024,"off7":-0.147,"off8":-0.217,"off9":-0.104,"off1_R1":0.041,"off2_R1":-0.403,"off3_R1":0.117,"off4_R1":0.046,"off5_R1":-0.035,"off6_R1":0.224,"off7_R1":0.403,"off8_R1":-0.331,"off9_R1":-0.124,"inMyLast":-0.037,"failWithMe":-0.141,"succWithMe":0.089,"lastMissionSucc":-0.229,"approvedLastMission":-0.193,"ledLastMission":0.157,"exactEng":0.431,"exactPrevProp":1.392,"exactLastMission":0.323,"ovPrevProp":-0.405,"swap1PrevProp":0.505,"swap1LastMission":0.001,"pairFail":-1.496,"pairSucc":2.274,"consec":-0.335,"consec_R1":0.056},
+      "loyal": {"self":1.699,"eng":0.091,"pRed":-1.487,"failOn":1.656,"succOn":-0.551,"lastProp":0.253,"lastMission":0.107,"lakeGood":0.65,"lakeBad":-0.687,"myLakeGood":2.249,"myLakeBad":-1.347,"adjacent":-0.315,"dist":-0.792,"approvedFailed":0.119,"ledFailed":-0.345,"propRound":1.719,"approvedLast":-0.364,"ledRound":-0.332,"failExp":-5.58,"failOnLast":0.192,"fail2":-0.725,"succAll":-0.069,"rejSucc":-0.155,"appMine":0.128,"rejMine":-0.222,"inclMe":0.615,"exclSelf":0.114,"lakeHolder":0.303,"lakeAccuser":-0.65,"votedLikeMe":0.539,"appRate":0.756,"appDirty":0.402,"self_R1":-0.306,"self_R3":-0.814,"self_forced":2.927,"lastProp_R1":0.035,"lastProp_forced":0.427,"propRound_R1":-1.251,"eng_R1":-0.336,"pRed_R3":-0.885,"dist_R1":0.209,"adjacent_R1":-0.182,"approvedLast_R1":-0.146,"failExp_R3":2.427,"off1":-0.257,"off2":-0.268,"off3":-0.176,"off4":-0.262,"off5":-0.209,"off6":-0.198,"off7":-0.164,"off8":-0.107,"off9":-0.058,"off1_R1":-0.01,"off2_R1":-0.091,"off3_R1":-0.106,"off4_R1":-0.018,"off5_R1":0.106,"off6_R1":0.535,"off7_R1":0.234,"off8_R1":-0.171,"off9_R1":-0.172,"inMyLast":0.111,"failWithMe":-0.288,"succWithMe":0.051,"lastMissionSucc":0.479,"approvedLastMission":-0.159,"ledLastMission":0.052,"exactEng":0.662,"exactPrevProp":1.663,"exactLastMission":0.136,"ovPrevProp":-1.505,"swap1PrevProp":0.439,"swap1LastMission":0.139,"pairFail":-2.035,"pairSucc":2.287,"consec":-0.552,"consec_R1":0.475}
     },
     "vote": {
-      "red_on": {"bias":2.15,"eng":0.257,"leader":3.63,"attempt":0.295,"preForced":0.112,"round3":-0.713,"redFails":-0.671,"blueWins":-0.431,"cleanLogit":-0.114,"teamKnownRed":0.026,"teamFailOn":0.285,"teamSuccOn":0.172,"teamLastMission":0.673,"exactLastMission":0.025,"exactPrevProp":0.265,"teamLakeBad":-0.138,"teamLakeGood":0.051,"teamPRedMax":-0.458,"leaderPRed":-0.627,"leaderKnownRed":0.132,"matchPoint":-0.742,"teamFailExp":-0.885,"teamFailOnLast":-0.082,"teamRejSucc":0.025,"teamLikeMe":0.403,"teamAppDirty":0.094,"teamLakeHolder":0.093,"leaderLikeMe":0.343,"leaderInclMe":0.009,"leaderLedFailed":-0.107,"leaderExclSelf":-0.44,"iApprovedLast":0.141,"sameAsMyLast":0.698,"outsideFailExp":0.249,"cleanLogit_R3":0.116,"eng_preForced":0.245,"nextLeaderMe":0.073,"iLeadBeforeForced":-0.19,"teamOvMyLast":0.538,"teamMyRejecters":-0.107,"teamFailExpAvg":-0.142,"r1":1.032,"r1a1":0.478,"leaderAppMe":0.046,"teamMyLakeGood":0.105,"teamMyLakeBad":0.637,"teamFailWithMe":-0.222,"teamSuccAll":0.383,"exactMyLast":1.354},
-      "red_off": {"bias":-4.281,"eng":0.198,"leader":5.064,"attempt":0.233,"preForced":0.875,"round3":0.54,"redFails":-0.132,"blueWins":-0.514,"cleanLogit":0.262,"teamKnownRed":0.196,"teamFailOn":-0.363,"teamSuccOn":1.174,"teamLastMission":0.819,"exactLastMission":-0.076,"exactPrevProp":1.162,"teamLakeBad":-0.182,"teamLakeGood":0.278,"teamPRedMax":0.975,"leaderPRed":-0.078,"leaderKnownRed":-0.048,"matchPoint":1.286,"teamFailExp":0.205,"teamFailOnLast":-0.047,"teamRejSucc":-0.034,"teamLikeMe":0.736,"teamAppDirty":0.2,"teamLakeHolder":0.056,"leaderLikeMe":-0.309,"leaderInclMe":0.189,"leaderLedFailed":0.193,"leaderExclSelf":0.584,"iApprovedLast":0.468,"sameAsMyLast":0.998,"outsideFailExp":0.258,"cleanLogit_R3":-0.042,"eng_preForced":0.09,"nextLeaderMe":-0.244,"iLeadBeforeForced":-0.255,"teamOvMyLast":-0.084,"teamMyRejecters":0.026,"teamFailExpAvg":-0.581,"r1":0.081,"r1a1":0.583,"leaderAppMe":0.455,"teamMyLakeGood":-0.066,"teamMyLakeBad":0.03,"teamFailWithMe":-0.014,"teamSuccAll":0.945,"exactMyLast":0.934},
-      "merlin_on": {"bias":2.122,"eng":0.499,"leader":2.795,"attempt":0.2,"preForced":0.158,"round3":0.107,"redFails":-0.679,"blueWins":-0.677,"cleanLogit":0.258,"teamKnownRed":-0.252,"teamFailOn":-0.15,"teamSuccOn":-0.085,"teamLastMission":-0.681,"exactLastMission":-0.213,"exactPrevProp":-0.182,"teamLakeBad":-0.427,"teamLakeGood":-0.059,"teamPRedMax":0.767,"leaderPRed":-1.04,"leaderKnownRed":0.684,"matchPoint":-0.359,"teamFailExp":-0.391,"teamFailOnLast":0.111,"teamRejSucc":0.024,"teamLikeMe":0.377,"teamAppDirty":0.026,"teamLakeHolder":0.158,"leaderLikeMe":0.209,"leaderInclMe":-0.119,"leaderLedFailed":-0.16,"leaderExclSelf":-0.959,"iApprovedLast":0.705,"sameAsMyLast":0.831,"outsideFailExp":-0.267,"cleanLogit_R3":0.007,"eng_preForced":-0.225,"nextLeaderMe":0.044,"iLeadBeforeForced":0.099,"teamOvMyLast":0.975,"teamMyRejecters":0.082,"teamFailExpAvg":-0.145,"r1":1.051,"r1a1":0.933,"leaderAppMe":0.143,"teamMyLakeGood":0.246,"teamMyLakeBad":-0.121,"teamFailWithMe":0.001,"teamSuccAll":0.921,"exactMyLast":0.565},
-      "merlin_off": {"bias":-1.931,"eng":0.687,"leader":3.823,"attempt":0.607,"preForced":0.524,"round3":0.709,"redFails":-0.951,"blueWins":-0.658,"cleanLogit":0.078,"teamKnownRed":0.152,"teamFailOn":-0.379,"teamSuccOn":0.254,"teamLastMission":0.456,"exactLastMission":-0.022,"exactPrevProp":1.554,"teamLakeBad":0.487,"teamLakeGood":0.27,"teamPRedMax":-0.515,"leaderPRed":-0.768,"leaderKnownRed":-0.064,"matchPoint":1.521,"teamFailExp":0.849,"teamFailOnLast":-0.072,"teamRejSucc":-0.23,"teamLikeMe":0.191,"teamAppDirty":0.377,"teamLakeHolder":0.268,"leaderLikeMe":0.443,"leaderInclMe":0.061,"leaderLedFailed":-0.302,"leaderExclSelf":0.603,"iApprovedLast":0.317,"sameAsMyLast":1.338,"outsideFailExp":-0.053,"cleanLogit_R3":-0.096,"eng_preForced":-0.247,"nextLeaderMe":-0.284,"iLeadBeforeForced":-0.653,"teamOvMyLast":0.29,"teamMyRejecters":0.044,"teamFailExpAvg":0.057,"r1":-0.322,"r1a1":0.869,"leaderAppMe":0.149,"teamMyLakeGood":0.172,"teamMyLakeBad":-0.747,"teamFailWithMe":-0.071,"teamSuccAll":0.91,"exactMyLast":1.468},
-      "percival_on": {"bias":2.318,"eng":0.218,"leader":3.799,"attempt":-0.307,"preForced":0.565,"round3":-1.071,"redFails":-0.739,"blueWins":-0.449,"cleanLogit":0.335,"teamThumb":0.055,"teamFailOn":0.099,"teamSuccOn":-0.122,"teamLastMission":-0.186,"exactLastMission":-0.934,"exactPrevProp":0.08,"teamLakeBad":-0.275,"teamLakeGood":0.06,"teamPRedMax":-0.31,"leaderPRed":-0.614,"matchPoint":-0.261,"teamFailExp":-0.588,"teamFailOnLast":0.176,"teamRejSucc":-0.488,"teamLikeMe":0.569,"teamAppDirty":0.119,"teamLakeHolder":0.162,"leaderLikeMe":0.365,"leaderInclMe":0.254,"leaderLedFailed":0.189,"leaderExclSelf":-0.459,"iApprovedLast":0.253,"sameAsMyLast":0.984,"outsideFailExp":0.011,"cleanLogit_R3":-0.116,"eng_preForced":-0.482,"nextLeaderMe":-0.179,"iLeadBeforeForced":0.155,"teamOvMyLast":0.609,"teamMyRejecters":-0.101,"teamFailExpAvg":-0.932,"r1":0.888,"r1a1":-0.018,"leaderAppMe":0.087,"teamMyLakeGood":0.218,"teamMyLakeBad":0.129,"teamFailWithMe":-0.066,"teamSuccAll":1.143,"leaderThumb":0.558,"teamBothThumbs":-0.14,"teamOneThumb":0.335,"exactMyLast":1.139},
-      "percival_off": {"bias":-0.308,"eng":1.327,"leader":2.611,"attempt":0.621,"preForced":0.225,"round3":-1.135,"redFails":-0.914,"blueWins":-0.772,"cleanLogit":0.809,"teamThumb":-0.044,"teamFailOn":-0.023,"teamSuccOn":-0.184,"teamLastMission":0.02,"exactLastMission":-0.479,"exactPrevProp":1.334,"teamLakeBad":0.825,"teamLakeGood":0.342,"teamPRedMax":0.763,"leaderPRed":-1.331,"matchPoint":1.294,"teamFailExp":-0.287,"teamFailOnLast":-0.092,"teamRejSucc":0.663,"teamLikeMe":0.19,"teamAppDirty":0.27,"teamLakeHolder":0.21,"leaderLikeMe":0.383,"leaderInclMe":0.016,"leaderLedFailed":-0.154,"leaderExclSelf":0.661,"iApprovedLast":0.168,"sameAsMyLast":0.9,"outsideFailExp":0.259,"cleanLogit_R3":-0.647,"eng_preForced":-0.576,"nextLeaderMe":-0.489,"iLeadBeforeForced":-0.148,"teamOvMyLast":1.024,"teamMyRejecters":0.046,"teamFailExpAvg":-0.239,"r1":-1.042,"r1a1":0.609,"leaderAppMe":0.394,"teamMyLakeGood":0.473,"teamMyLakeBad":-0.353,"teamFailWithMe":-0.141,"teamSuccAll":1.193,"leaderThumb":0.601,"teamBothThumbs":-0.132,"teamOneThumb":0.219,"exactMyLast":0.77},
-      "loyal_on": {"bias":2.63,"eng":0.28,"leader":3.333,"attempt":-0.151,"preForced":0.304,"round3":-0.373,"redFails":-0.643,"blueWins":-0.728,"cleanLogit":-0.104,"teamFailOn":-0.017,"teamSuccOn":0.293,"teamLastMission":-0.441,"exactLastMission":-0.337,"exactPrevProp":0.115,"teamLakeBad":0.04,"teamLakeGood":0.133,"teamPRedMax":-0.354,"leaderPRed":-1.497,"matchPoint":-0.555,"teamFailExp":-0.288,"teamFailOnLast":0.091,"teamRejSucc":-0.355,"teamLikeMe":0.729,"teamAppDirty":0.159,"teamLakeHolder":0.117,"leaderLikeMe":0.203,"leaderInclMe":-0.017,"leaderLedFailed":-0.05,"leaderExclSelf":-0.309,"iApprovedLast":0.246,"sameAsMyLast":0.86,"outsideFailExp":-0.06,"cleanLogit_R3":0.257,"eng_preForced":-0.141,"nextLeaderMe":-0.085,"iLeadBeforeForced":-0.139,"teamOvMyLast":0.654,"teamMyRejecters":0.056,"teamFailExpAvg":-0.426,"r1":0.884,"r1a1":0.526,"leaderAppMe":0.228,"teamMyLakeGood":-0.098,"teamMyLakeBad":-1.112,"teamFailWithMe":-0.033,"teamSuccAll":1.08,"exactMyLast":1.013},
-      "loyal_off": {"bias":-1.592,"eng":1.312,"leader":3.408,"attempt":0.913,"preForced":0.029,"round3":0.056,"redFails":-0.905,"blueWins":-0.38,"cleanLogit":0.43,"teamFailOn":-0.22,"teamSuccOn":-0.722,"teamLastMission":0.097,"exactLastMission":0.461,"exactPrevProp":1.064,"teamLakeBad":0.333,"teamLakeGood":-0.073,"teamPRedMax":1.301,"leaderPRed":-1.851,"matchPoint":1.441,"teamFailExp":0.435,"teamFailOnLast":0.003,"teamRejSucc":-0.018,"teamLikeMe":0.484,"teamAppDirty":0.243,"teamLakeHolder":0.354,"leaderLikeMe":-0.099,"leaderInclMe":0.279,"leaderLedFailed":0.184,"leaderExclSelf":0.678,"iApprovedLast":-0.037,"sameAsMyLast":0.739,"outsideFailExp":0.436,"cleanLogit_R3":-0.247,"eng_preForced":-0.63,"nextLeaderMe":-0.314,"iLeadBeforeForced":-0.438,"teamOvMyLast":1.125,"teamMyRejecters":-0.01,"teamFailExpAvg":-0.484,"r1":-0.11,"r1a1":0.867,"leaderAppMe":0.403,"teamMyLakeGood":0.303,"teamMyLakeBad":-0.458,"teamFailWithMe":-0.048,"teamSuccAll":1.875,"exactMyLast":1.083}
+      "red_on": {"bias":2.07,"eng":0.407,"leader":3.615,"attempt":0.296,"preForced":0.217,"round3":-0.699,"redFails":-0.675,"blueWins":-0.4,"cleanLogit":-0.117,"teamKnownRed":0.031,"teamFailOn":0.245,"teamSuccOn":0.131,"teamLastMission":0.671,"exactLastMission":-0.003,"exactPrevProp":0.269,"teamLakeBad":-0.184,"teamLakeGood":0.027,"teamPRedMax":-0.446,"leaderPRed":-0.651,"leaderKnownRed":0.167,"matchPoint":-0.743,"teamFailExp":-0.851,"teamFailOnLast":-0.063,"teamRejSucc":0.024,"teamLikeMe":0.415,"teamAppDirty":0.132,"teamLakeHolder":0.064,"leaderLikeMe":0.343,"leaderInclMe":0.011,"leaderLedFailed":-0.113,"leaderExclSelf":-0.461,"iApprovedLast":0.162,"sameAsMyLast":0.708,"outsideFailExp":0.24,"cleanLogit_R3":0.142,"eng_preForced":0.171,"nextLeaderMe":0.079,"iLeadBeforeForced":-0.209,"teamOvMyLast":0.535,"teamMyRejecters":-0.15,"teamFailExpAvg":-0.156,"r1":1.033,"r1a1":0.472,"leaderAppMe":0.101,"teamMyLakeGood":0.084,"teamMyLakeBad":0.619,"teamFailWithMe":-0.198,"teamSuccAll":0.431,"exactMyLast":1.348},
+      "red_off": {"bias":-4.151,"eng":0.259,"leader":4.929,"attempt":0.196,"preForced":0.911,"round3":0.603,"redFails":-0.168,"blueWins":-0.501,"cleanLogit":0.326,"teamKnownRed":0.165,"teamFailOn":-0.425,"teamSuccOn":1.258,"teamLastMission":0.817,"exactLastMission":-0.075,"exactPrevProp":1.159,"teamLakeBad":-0.14,"teamLakeGood":0.235,"teamPRedMax":1.047,"leaderPRed":-0.112,"leaderKnownRed":-0.046,"matchPoint":1.27,"teamFailExp":0.221,"teamFailOnLast":-0.091,"teamRejSucc":-0.023,"teamLikeMe":0.719,"teamAppDirty":0.238,"teamLakeHolder":0.12,"leaderLikeMe":-0.296,"leaderInclMe":0.201,"leaderLedFailed":0.212,"leaderExclSelf":0.587,"iApprovedLast":0.458,"sameAsMyLast":1.011,"outsideFailExp":0.248,"cleanLogit_R3":-0.074,"eng_preForced":0.149,"nextLeaderMe":-0.191,"iLeadBeforeForced":-0.23,"teamOvMyLast":-0.073,"teamMyRejecters":0.011,"teamFailExpAvg":-0.53,"r1":0.074,"r1a1":0.572,"leaderAppMe":0.491,"teamMyLakeGood":-0.081,"teamMyLakeBad":0.003,"teamFailWithMe":-0.01,"teamSuccAll":0.901,"exactMyLast":0.925},
+      "merlin_on": {"bias":2.139,"eng":0.531,"leader":2.743,"attempt":0.125,"preForced":0.15,"round3":0.065,"redFails":-0.688,"blueWins":-0.649,"cleanLogit":0.222,"teamKnownRed":-0.301,"teamFailOn":-0.188,"teamSuccOn":-0.365,"teamLastMission":-0.692,"exactLastMission":-0.077,"exactPrevProp":-0.23,"teamLakeBad":-0.436,"teamLakeGood":-0.042,"teamPRedMax":0.932,"leaderPRed":-0.994,"leaderKnownRed":0.669,"matchPoint":-0.363,"teamFailExp":-0.316,"teamFailOnLast":0.131,"teamRejSucc":0.023,"teamLikeMe":0.425,"teamAppDirty":0.034,"teamLakeHolder":0.154,"leaderLikeMe":0.201,"leaderInclMe":-0.11,"leaderLedFailed":-0.061,"leaderExclSelf":-0.989,"iApprovedLast":0.687,"sameAsMyLast":0.802,"outsideFailExp":-0.259,"cleanLogit_R3":0.037,"eng_preForced":-0.134,"nextLeaderMe":0.05,"iLeadBeforeForced":0.083,"teamOvMyLast":0.931,"teamMyRejecters":0.075,"teamFailExpAvg":-0.19,"r1":1.004,"r1a1":0.938,"leaderAppMe":0.177,"teamMyLakeGood":0.277,"teamMyLakeBad":-0.173,"teamFailWithMe":0.035,"teamSuccAll":1.209,"exactMyLast":0.574},
+      "merlin_off": {"bias":-1.476,"eng":1.005,"leader":3.413,"attempt":0.673,"preForced":0.633,"round3":0.481,"redFails":-1.035,"blueWins":-0.753,"cleanLogit":-0.078,"teamKnownRed":0.196,"teamFailOn":-0.359,"teamSuccOn":0.361,"teamLastMission":0.476,"exactLastMission":0.149,"exactPrevProp":1.51,"teamLakeBad":0.575,"teamLakeGood":0.273,"teamPRedMax":-1.035,"leaderPRed":-0.878,"leaderKnownRed":0.046,"matchPoint":1.458,"teamFailExp":0.84,"teamFailOnLast":-0.022,"teamRejSucc":-0.311,"teamLikeMe":0.173,"teamAppDirty":0.349,"teamLakeHolder":0.275,"leaderLikeMe":0.445,"leaderInclMe":0.132,"leaderLedFailed":-0.305,"leaderExclSelf":0.619,"iApprovedLast":0.332,"sameAsMyLast":1.342,"outsideFailExp":-0.072,"cleanLogit_R3":-0.192,"eng_preForced":-0.034,"nextLeaderMe":-0.266,"iLeadBeforeForced":-0.669,"teamOvMyLast":0.353,"teamMyRejecters":0.03,"teamFailExpAvg":0.089,"r1":-0.343,"r1a1":0.862,"leaderAppMe":0.109,"teamMyLakeGood":0.138,"teamMyLakeBad":-0.767,"teamFailWithMe":-0.123,"teamSuccAll":0.794,"exactMyLast":1.396},
+      "percival_on": {"bias":1.871,"eng":0.396,"leader":3.723,"attempt":-0.301,"preForced":0.468,"round3":-1.109,"redFails":-0.606,"blueWins":-0.335,"cleanLogit":0.313,"teamThumb":0.073,"teamFailOn":0.139,"teamSuccOn":-0.344,"teamLastMission":-0.162,"exactLastMission":-0.749,"exactPrevProp":0.119,"teamLakeBad":-0.17,"teamLakeGood":0.091,"teamPRedMax":0.379,"leaderPRed":-0.618,"matchPoint":-0.364,"teamFailExp":-0.57,"teamFailOnLast":0.15,"teamRejSucc":-0.384,"teamLikeMe":0.474,"teamAppDirty":0.129,"teamLakeHolder":0.172,"leaderLikeMe":0.316,"leaderInclMe":0.255,"leaderLedFailed":0.202,"leaderExclSelf":-0.421,"iApprovedLast":0.256,"sameAsMyLast":0.933,"outsideFailExp":0.036,"cleanLogit_R3":-0.089,"eng_preForced":-0.449,"nextLeaderMe":-0.186,"iLeadBeforeForced":0.157,"teamOvMyLast":0.532,"teamMyRejecters":-0.128,"teamFailExpAvg":-0.923,"r1":0.943,"r1a1":-0.007,"leaderAppMe":0.125,"teamMyLakeGood":0.144,"teamMyLakeBad":0.012,"teamFailWithMe":-0.035,"teamSuccAll":1.292,"leaderThumb":0.577,"teamBothThumbs":-0.137,"teamOneThumb":0.347,"exactMyLast":1.161},
+      "percival_off": {"bias":-0.738,"eng":0.959,"leader":3.101,"attempt":0.6,"preForced":0.741,"round3":-0.602,"redFails":-1.321,"blueWins":-0.824,"cleanLogit":0.751,"teamThumb":-0.113,"teamFailOn":-0.093,"teamSuccOn":-0.226,"teamLastMission":0.039,"exactLastMission":0.005,"exactPrevProp":1.424,"teamLakeBad":0.867,"teamLakeGood":0.229,"teamPRedMax":0.871,"leaderPRed":-1.386,"matchPoint":1.182,"teamFailExp":-0.214,"teamFailOnLast":-0.052,"teamRejSucc":0.501,"teamLikeMe":0.314,"teamAppDirty":0.317,"teamLakeHolder":0.219,"leaderLikeMe":0.414,"leaderInclMe":-0.106,"leaderLedFailed":-0.555,"leaderExclSelf":0.743,"iApprovedLast":0.231,"sameAsMyLast":0.999,"outsideFailExp":0.243,"cleanLogit_R3":-0.612,"eng_preForced":-0.054,"nextLeaderMe":-0.357,"iLeadBeforeForced":-0.138,"teamOvMyLast":0.978,"teamMyRejecters":0.093,"teamFailExpAvg":-0.184,"r1":-1.354,"r1a1":0.674,"leaderAppMe":0.384,"teamMyLakeGood":0.631,"teamMyLakeBad":-0.34,"teamFailWithMe":-0.156,"teamSuccAll":0.891,"leaderThumb":0.636,"teamBothThumbs":-0.169,"teamOneThumb":0.226,"exactMyLast":0.636},
+      "loyal_on": {"bias":2.652,"eng":0.307,"leader":3.38,"attempt":-0.145,"preForced":0.227,"round3":-0.259,"redFails":-0.594,"blueWins":-0.721,"cleanLogit":-0.061,"teamFailOn":-0.009,"teamSuccOn":0.26,"teamLastMission":-0.43,"exactLastMission":-0.334,"exactPrevProp":0.149,"teamLakeBad":0.065,"teamLakeGood":0.083,"teamPRedMax":-0.099,"leaderPRed":-1.427,"matchPoint":-0.734,"teamFailExp":-0.222,"teamFailOnLast":0.133,"teamRejSucc":-0.227,"teamLikeMe":0.741,"teamAppDirty":0.119,"teamLakeHolder":0.094,"leaderLikeMe":0.183,"leaderInclMe":-0.043,"leaderLedFailed":-0.014,"leaderExclSelf":-0.349,"iApprovedLast":0.286,"sameAsMyLast":0.858,"outsideFailExp":-0.071,"cleanLogit_R3":0.305,"eng_preForced":-0.07,"nextLeaderMe":-0.097,"iLeadBeforeForced":-0.14,"teamOvMyLast":0.641,"teamMyRejecters":0.072,"teamFailExpAvg":-0.444,"r1":0.872,"r1a1":0.516,"leaderAppMe":0.22,"teamMyLakeGood":-0.161,"teamMyLakeBad":-1.163,"teamFailWithMe":0.004,"teamSuccAll":1.041,"exactMyLast":0.986},
+      "loyal_off": {"bias":-0.904,"eng":1.165,"leader":3.819,"attempt":1.085,"preForced":0.403,"round3":-0.09,"redFails":-1.15,"blueWins":-0.678,"cleanLogit":0.57,"teamFailOn":-0.236,"teamSuccOn":-0.247,"teamLastMission":0.14,"exactLastMission":0.401,"exactPrevProp":1.173,"teamLakeBad":0.5,"teamLakeGood":-0.033,"teamPRedMax":0.803,"leaderPRed":-1.876,"matchPoint":1.209,"teamFailExp":0.596,"teamFailOnLast":-0.001,"teamRejSucc":0.037,"teamLikeMe":0.426,"teamAppDirty":0.278,"teamLakeHolder":0.419,"leaderLikeMe":-0.096,"leaderInclMe":0.224,"leaderLedFailed":0.115,"leaderExclSelf":0.725,"iApprovedLast":-0.014,"sameAsMyLast":0.79,"outsideFailExp":0.329,"cleanLogit_R3":-0.396,"eng_preForced":-0.218,"nextLeaderMe":-0.273,"iLeadBeforeForced":-0.308,"teamOvMyLast":1.111,"teamMyRejecters":-0.011,"teamFailExpAvg":-0.146,"r1":-0.523,"r1a1":0.991,"leaderAppMe":0.371,"teamMyLakeGood":0.314,"teamMyLakeBad":-0.374,"teamFailWithMe":0.047,"teamSuccAll":1.474,"exactMyLast":1.02}
     },
-    "quest": {"bias":0.057,"eng":0.288,"round":0.093,"solo":0.057,"teamSize":0.519,"failsNeeded":0.057,"redFails":-0.3,"blueWins":0.336,"assassin":0.625,"morgana":0.099,"mordred":0.136,"oberon":-0.804,"r1":-0.292,"leaderMe":0.136,"lastFailed":0.86,"redAhead":0.013,"blueAhead":0.649},
+    "quest": {"bias":0.044,"eng":0.285,"round":0.056,"solo":0.044,"teamSize":0.459,"failsNeeded":0.044,"redFails":-0.311,"blueWins":0.322,"assassin":0.605,"morgana":0.085,"mordred":0.187,"oberon":-0.832,"r1":-0.282,"leaderMe":0.15,"lastFailed":0.848,"redAhead":0.004,"blueAhead":0.637},
     "lakeTarget": {
-      "good": {"eng":0.446,"pRed":-2.893,"knownRed":-0.166,"thumb":0.066,"failOn":0.608,"succOn":0.21,"lastProp":0.269,"lastMission":0.269,"adjacent":-0.314,"dist":0.072,"approvedFailed":-0.221,"ledFailed":0.073,"propRound":0.202,"approvedLast":0.116,"ledRound":-0.843,"failExp":-0.845,"failOnLast":-0.301,"fail2":-0.972,"succAll":-0.687,"rejSucc":0.433,"appMine":0.047,"rejMine":-0.047,"inclMe":-0.092,"exclSelf":0.067,"votedLikeMe":0.233,"appRate":0.461,"appDirty":0.042,"pRed_R3":2.727,"failExp_R3":-0.271,"off1":-0.236,"off2":-0.201,"off3":0.035,"off4":0.224,"off5":0.302,"off6":0.1,"off7":-0.05,"off8":-0.097,"off9":-0.078,"inMyLast":0.248,"failWithMe":-0.074,"succWithMe":0.063,"lastMissionSucc":0.452,"approvedLastMission":0.116,"ledLastMission":0.364},
-      "evil": {"eng":0.05,"pRed":1.101,"knownRed":-0.685,"failOn":0.395,"succOn":-0.032,"lastProp":0.399,"lastMission":0.399,"adjacent":-0.199,"dist":-0.022,"approvedFailed":-0.325,"ledFailed":0.179,"propRound":-0.199,"approvedLast":0.065,"ledRound":-0.531,"failExp":0.025,"failOnLast":-0.165,"fail2":-0.773,"succAll":-0.134,"rejSucc":0.887,"appMine":-0.042,"rejMine":0.042,"inclMe":0.186,"exclSelf":-0.189,"votedLikeMe":-0.045,"appRate":-0.205,"appDirty":-0.17,"pRed_R3":0.173,"failExp_R3":0.467,"off1":-0.264,"off2":-0.225,"off3":0.188,"off4":0.514,"off5":0.174,"off6":0.119,"off7":-0.304,"off8":-0.267,"off9":0.064,"inMyLast":0.484,"failWithMe":-0.58,"succWithMe":0.561,"lastMissionSucc":0.141,"approvedLastMission":0.065,"ledLastMission":-0.117}
+      "good": {"eng":0.573,"pRed":-3.531,"knownRed":0.116,"thumb":0.086,"failOn":0.579,"succOn":0.156,"lastProp":0.278,"lastMission":0.278,"adjacent":-0.274,"dist":0.051,"approvedFailed":-0.207,"ledFailed":0.141,"propRound":0.21,"approvedLast":0.123,"ledRound":-0.848,"failExp":-0.296,"failOnLast":-0.359,"fail2":-0.91,"succAll":-0.7,"rejSucc":0.494,"appMine":0.04,"rejMine":-0.04,"inclMe":-0.079,"exclSelf":0.116,"votedLikeMe":0.284,"appRate":0.387,"appDirty":0.018,"pRed_R3":2.998,"failExp_R3":-0.631,"off1":-0.2,"off2":-0.223,"off3":0.035,"off4":0.235,"off5":0.331,"off6":0.07,"off7":-0.036,"off8":-0.137,"off9":-0.075,"inMyLast":0.21,"failWithMe":0.03,"succWithMe":0.061,"lastMissionSucc":0.309,"approvedLastMission":0.123,"ledLastMission":0.407},
+      "evil": {"eng":0.191,"pRed":1.136,"knownRed":-0.708,"failOn":0.391,"succOn":-0.035,"lastProp":0.401,"lastMission":0.401,"adjacent":-0.192,"dist":-0.005,"approvedFailed":-0.321,"ledFailed":0.169,"propRound":-0.216,"approvedLast":0.07,"ledRound":-0.518,"failExp":-0.011,"failOnLast":-0.133,"fail2":-0.756,"succAll":-0.111,"rejSucc":0.913,"appMine":-0.038,"rejMine":0.038,"inclMe":0.19,"exclSelf":-0.199,"votedLikeMe":-0.001,"appRate":-0.184,"appDirty":-0.157,"pRed_R3":0.154,"failExp_R3":0.56,"off1":-0.269,"off2":-0.244,"off3":0.197,"off4":0.503,"off5":0.173,"off6":0.124,"off7":-0.297,"off8":-0.263,"off9":0.077,"inMyLast":0.466,"failWithMe":-0.567,"succWithMe":0.564,"lastMissionSucc":0.122,"approvedLastMission":0.07,"ledLastMission":-0.121}
     },
-    "lakeClaim": {"bias":-1.975,"eng":0.24,"truthEvil":-0.283,"targetAlly":0.283,"round":0.324,"targetPRed":-0.953,"targetFailOn":0.335,"blueWins":-0.094,"redFails":0.418,"targetFailWithMe":0.577,"targetOnLastMission":-0.216,"r3":-0.802,"targetLeader":-0.148,"targetApprovedMe":-0.31},
-    "assassinate": {"eng":1.197,"pRed":-0.391,"failOn":0.049,"succOn":-0.189,"lastProp":0.086,"lastMission":0.086,"lakeBad":0.393,"myLakeGood":0.344,"adjacent":0.014,"dist":0.031,"approvedFailed":0.028,"ledFailed":-0.227,"propRound":0.047,"approvedLast":-0.2,"ledRound":0.19,"failExp":0.014,"failOnLast":-0.207,"fail2":-0.174,"succAll":0.696,"rejSucc":-0.49,"appMine":-0.12,"rejMine":0.12,"inclMe":-3.127,"exclSelf":-0.27,"lakeHolder":0.016,"lakeAccuser":-0.294,"votedLikeMe":-0.406,"appRate":0.105,"appDirty":1.114,"pRed_R3":-0.391,"failExp_R3":0.014,"off1":-0.039,"off2":-0.108,"off3":0.074,"off4":0.06,"off5":-0.016,"off6":0.055,"off7":0.027,"off8":-0.105,"off9":0.053,"inMyLast":0.217,"failWithMe":0.148,"succWithMe":-0.54,"lastMissionSucc":0.086,"approvedLastMission":-0.2,"ledLastMission":-0.024}
+    "lakeClaim": {"bias":-1.971,"eng":0.153,"truthEvil":-0.27,"targetAlly":0.284,"round":0.36,"targetPRed":-0.913,"targetFailOn":0.263,"blueWins":-0.026,"redFails":0.385,"targetFailWithMe":0.498,"targetOnLastMission":-0.251,"r3":-0.822,"targetLeader":-0.136,"targetApprovedMe":-0.307},
+    "assassinate": {"eng":1.199,"pRed":-0.391,"failOn":0.048,"succOn":-0.183,"lastProp":0.088,"lastMission":0.088,"lakeGood":-0.002,"lakeBad":0.395,"myLakeGood":0.348,"adjacent":0.014,"dist":0.038,"approvedFailed":0.026,"ledFailed":-0.221,"propRound":0.055,"approvedLast":-0.196,"ledRound":0.197,"failExp":0.018,"failOnLast":-0.219,"fail2":-0.179,"succAll":0.7,"rejSucc":-0.474,"appMine":-0.119,"rejMine":0.119,"inclMe":-3.14,"exclSelf":-0.272,"lakeHolder":0.022,"lakeAccuser":-0.29,"votedLikeMe":-0.396,"appRate":0.117,"appDirty":1.116,"pRed_R3":-0.391,"failExp_R3":0.018,"off1":-0.045,"off2":-0.108,"off3":0.074,"off4":0.056,"off5":-0.018,"off6":0.056,"off7":0.029,"off8":-0.103,"off9":0.059,"inMyLast":0.215,"failWithMe":0.137,"succWithMe":-0.543,"lastMissionSucc":0.088,"approvedLastMission":-0.196,"ledLastMission":-0.035}
   }
 }
