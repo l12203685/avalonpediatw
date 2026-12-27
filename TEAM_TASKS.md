@@ -1,5 +1,7 @@
 # 📋 團隊任務分配看板
 
+> **舊資料（2026-12-28 註記）**：這是 2026-03 的任務看板，不再更新。任務現在在 [GitHub Issues](https://github.com/l12203685/avalonpediatw/issues)。
+
 用於跟蹤 gstack 團隊成員的工作。
 
 ---

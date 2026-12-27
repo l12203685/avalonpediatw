@@ -21,9 +21,10 @@
 
 ```
 1. 查看 GitHub Issues
-2. 選擇 "需要幫助" 的 Issue
-3. 評論 "我要做這個"
-4. PM 分配給你
+2. 選一張還沒有「已認領」標籤的 Issue
+3. 留言認領：`ACK owner=<名字> issue=#N branch=... paths=... base_sha=...`
+   （格式見 docs/ai/AI_COLLABORATION_OPERATING_MODEL.md §3）
+4. 標題有 [外部AI] 的，系統會自動貼上「已認領」並回覆
 5. 建立分支並開始開發
 ```
 
@@ -285,7 +286,7 @@ export function submitVote(
 ### 資源
 
 - **問題?** → GitHub Issues
-- **文檔?** → 查看 TEAM_GUIDE.md
+- **文檔?** → 查看 PROJECT_CONTEXT.md（架構、建置順序、網址）
 - **卡住了?** → 尋求同伴幫助
 
 ### 本地開發故障排除
@@ -293,7 +294,7 @@ export function submitVote(
 ```bash
 # 依賴問題
 pnpm install
-pnpm clean
+pnpm --filter @avalon/shared build   # shared 要先編譯
 
 # 端口被佔用
 lsof -i :3001  # 查看進程
@@ -354,7 +355,7 @@ pnpm audit --fix
 
 | 指標 | 目標 | 檢查 |
 |------|------|------|
-| 首屏加載 | < 3s | `pnpm build && pnpm preview` |
+| 首屏加載 | < 3s | `pnpm build && pnpm --filter @avalon/web preview` |
 | WebSocket 延遲 | < 100ms | 瀏覽器 DevTools |
 | 遊戲邏輯 | < 10ms | Node profiler |
 | 內存使用 | < 100MB | `node --inspect` |

@@ -1,5 +1,7 @@
 # Avalon Pedia 部署指南
 
+> **已停用（2026-12-28 註記）**：這篇寫的 Vercel＋Railway 部署已經不用。現行部署見 [`.github/README.md`](.github/README.md) 和 [`docs/RENDER_FREE_DEPLOY.md`](docs/RENDER_FREE_DEPLOY.md)。
+
 完整的部署说明，包括 Vercel（前端）和 Railway（后端）配置。
 
 ## 📋 前置要求

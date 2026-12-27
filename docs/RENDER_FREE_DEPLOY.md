@@ -16,10 +16,10 @@
 
 ## B. 填機密環境變數（**最重要**）
 
-GitHub-only 架構**不需要 Firebase / Supabase**——全部留空即可。需要兩個 GitHub repo：
+GitHub-only 架構**不需要 Firebase / Supabase**——全部留空即可。資料放在兩個 GitHub repo：
 
 - **`avalonpediatw-accounts`（PRIVATE）** — 放 email/密碼帳號（含密碼雜湊，務必 private）
-- **`avalon-game-records`（public 可）** — 放完賽戰績
+- **本 repo 的 `avalon-game-records/`（public）** — 放完賽戰績（2026-07-08 起；原本是獨立的 repo）
 
 到該服務 → **Environment** → 填這些 `sync:false` 的值：
 
@@ -27,7 +27,7 @@ GitHub-only 架構**不需要 Firebase / Supabase**——全部留空即可。�
 |---|---|
 | `JWT_SECRET` | **必填**！缺了 server 拒絕啟動、一直重啟。`openssl rand -hex 32` |
 | `GITHUB_ACCOUNTS_TOKEN` | 帳號庫 token（PRIVATE repo，Contents R/W）。**目前不設**（站長 #306 裁定：等每日小觀念或帳號庫重開再補）；`render_ops.py apply` 不會刪它。缺了登入回 no_store |
-| `GITHUB_RECORDS_TOKEN` | 戰績歸檔 token（public repo 可） |
+| `GITHUB_RECORDS_TOKEN` | 戰績歸檔 token（寫本 repo 的 `avalon-game-records/`）。目前停用：`render_ops.py` 把它列在 `RETIRED_KEYS`，跑 `apply` 會從 Render 刪掉；沒設就不歸檔 |
 | `ADMIN_SECRET` | `/api/ai/selfplay` 用，隨意一組 |
 | `DISCORD_BOT_TOKEN` | Discord 同步腿。缺 → 只少這條腿 |
 | `LINE_BOT_CHANNEL_ACCESS_TOKEN` / `LINE_BOT_CHANNEL_SECRET` | LINE 同步腿。缺 → 只少這條腿 |
@@ -49,15 +49,15 @@ curl https://<你的服務>.onrender.com/health
 # 預期：{"status":"ok",...}（剛喚醒可能先回 "initializing"，也算正常）
 ```
 
-## D. 把前端指向 Render（改一個 secret 就好）
+## D. 把前端指向 Render（改一個變數就好）
 
-玩家前端在 Firebase Hosting，build 時讀 GitHub secret `VITE_SERVER_URL`：
+玩家前端在 Firebase Hosting，build 時讀 GitHub 的 repo variable `PUBLIC_SERVER_URL`（沒設就用 `deploy-firebase.yml`、`deploy-cloudflare-pages.yml` 裡寫的網址；舊的 secret `VITE_SERVER_URL` 不再使用）：
 
-1. GitHub repo → **Settings → Secrets and variables → Actions**
-2. 編輯 **`VITE_SERVER_URL`** = `https://<你的服務>.onrender.com`
-3. **Actions** 分頁 → **Deploy Firebase** → **Run workflow**（重 build 前端，連到 Render）
+1. GitHub repo → **Settings → Secrets and variables → Actions → Variables**
+2. 設 **`PUBLIC_SERVER_URL`** = `https://<你的服務>.onrender.com`
+3. **Actions** 分頁 → **Deploy to Firebase** → **Run workflow**（重 build 前端，連到 Render）
 
-> 程式碼層面所有前端服務都吃 `VITE_SERVER_URL`，不用改任何 .ts。
+> workflow 會把這個網址當成 `VITE_SERVER_URL` 交給 build，不用改任何 .ts。
 
 ## E. 停掉 Cloud Run 止血（省錢的關鍵）
 
@@ -66,7 +66,7 @@ curl https://<你的服務>.onrender.com/health
 1. `gcloud run services delete avalon-server --region asia-east1`
 2. `gcloud run services delete avalon-server-staging --region asia-east1`
    （或在 Cloud Console → Cloud Run 直接刪這兩個服務）
-3. 之後別再跑 `deploy-staging.yml` / `promote-prod.yml`（那是 Cloud Run 的）。
+3. Cloud Run 用的 workflow（`deploy-staging.yml`、`promote-prod.yml`）已經刪掉，不用再管。
 
 ---
 
@@ -86,7 +86,7 @@ Actions →「Render ops」→ `setenv`，填 `env_key`、`env_value`（或勾 `
 
 Render 的 pipeline 分鐘（build 指令、從 Dockerfile 建映像都算）用完以後，Git 來源的服務每次 push 都 build 失敗，正式機停在舊版。改成：
 
-> **生效時間**：下面寫到 workflow 的部分（`build-server-image.yml` 推映像／部署 job、Render ops 的 `deploy-image`、`autodeploy-off` 選項、`status`／`logs` 各自排隊）要等 `.github/workflows` 那個 commit 合進 main 才生效。在那之前 `scripts/render_ops.py deploy-image`／`check-image`／`autodeploy-off` 只能在本機帶 `RENDER_API_KEY` 跑。
+> **現況**：workflow 已經在 main，正式機的來源也已經換成映像（見下面〈部署為什麼慢〉的部署紀錄）。「站長要做一次的事」和「切換之前」是當時的切換步驟，留著備查。
 
 1. **GitHub Actions 建映像**：`build-server-image.yml` 在 push 到 main（改到後端）或手動觸發時，用 `Dockerfile.server` 建映像、開機測 `/health`，推到 GHCR：`ghcr.io/l12203685/avalon-server:<commit sha>` 和 `:main`。映像裡用 `--build-arg` 寫進 `BUILD_HASH`（commit sha）和 `BUILD_TIMESTAMP`。每週一的排程只 build、不推、不部署（不會無故重開正式機）。repo 是公開的，Actions 不收費。
 2. **Render 拉映像**：同一個 workflow 的部署 job 先跑 `render_ops.py check-image`：服務還是 Git 來源（或拉的不是這個映像）就只在日誌寫「服務尚未切換」、job 照樣成功；已經切換才跑 `node scripts/deployGate.mjs --wait 30`，再跑 `render_ops.py deploy-image --sha <sha>`（送 `imageUrl`、等到 live、再確認 `/api/version` 等於 sha 前 12 碼），最後看 `/api/bots/status`。部署 job 和 Render ops 共用 `render-ops` 這個排隊群組、不會被新的 push 砍在半路。
@@ -129,7 +129,7 @@ Render ops 的 `apply`、`setenv` 改完設定後的重新部署：Git 來源照
 
 ## 合併後端 PR 之前：部署閘門（2026-11-26）
 
-每次合併到 main、而且改到後端（`render.yaml` 的 `buildFilter`；換成映像來源後是 `build-server-image.yml` 的 `paths`），Render 就重新部署：先開新的一台，新的起來、流量切過去，**再等 60 秒**送 `SIGTERM` 給舊的那台，舊的那台最多再活 30 秒（`maxShutdownDelaySeconds`，預設 30、最多 300）就被強制關掉。記憶體裡的對局、練習房、刺殺等指令、LINE 待送訊息都會跟著消失。
+每次合併到 main、而且改到後端（`build-server-image.yml` 的 `paths`；`render.yaml` 的 `buildFilter` 對映像來源不生效），Render 就重新部署：先開新的一台，新的起來、流量切過去，**再等 60 秒**送 `SIGTERM` 給舊的那台，舊的那台最多再活 30 秒（`maxShutdownDelaySeconds`，預設 30、最多 300）就被強制關掉。記憶體裡的對局、練習房、刺殺等指令、LINE 待送訊息都會跟著消失。
 
 所以合併前先在 repo 根目錄跑：
 

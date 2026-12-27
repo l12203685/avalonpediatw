@@ -29,8 +29,8 @@
   再跑 `knights:generate`。擂台排行榜（點開看整張表）、練習台／房間的騎士選單（「學習樣本 299 場」）照這份顯示。每個局面幾乎都不一樣，這些數字量的是涵蓋多少種情況，不是同一個局面重複幾次。遊玩頁補位 `AI騎士_百科_00`（每晚）、
   `AI騎士_百科_21…99`（指定房間）；網站房間裡的機器人 `AI騎士_百科_01…09`；擂台參考點 `AI騎士_百科`。規則在 `@avalon/shared` 的
   `knights.ts`（Python 鏡像：`generate_cache.py` 的 `knight_*`；兩邊對 `src/__tests__/fixtures/knight_names.json` 測）。
-- **網站**：一頁「AI騎士團」（導覽列一顆，`#ai-knights`），分頁：對局（`#ai-games`，含叫 AI騎士 補位）、優化歷程（`#ai-history`）、
-  擂台（`#arena`）、我的騎士（`#my-knight`，代理騎士還在做）、練習（`#practice`）、一起改（`#collab`）。舊連結照樣打開對的分頁。
+- **網站**：一頁「AI騎士團」（從首頁「一起做AI研究」進去，`#ai-knights`；2026-12-02 起導覽列沒有它），分頁：對局（`#ai-games`，含叫 AI騎士 補位）、優化歷程（`#ai-history`）、
+  擂台（`#arena`）、我的騎士（`#my-knight`）、練習（`#practice`）、一起改（`#collab`）。舊連結照樣打開對的分頁。
 - **舊紀錄不改**：舊牌譜、DC 貼文、`player_aliases.json` 裡的 `百科AI_3` 這類名字照樣認（顯示成 `AI騎士_百科_03`）；戰績上新舊名字都併成
   `AI騎士_百科`（程式裡的別名表 `knight_aliases`，取代以前「併成 百科AI」）。牌譜紀錄頁、AI騎士 對局頁、擂台排行榜都顯示新名字。
 - **刻意沒改的**（資料或外部設定，不是顯示文字）：資料裡的分類值「百科AI」（網站篩選顯示成「AI騎士」，網址參數照舊）、
@@ -265,7 +265,7 @@ AI騎士 打的每一局打完後自動貼到 Discord #牌譜紀錄與覆盤（�
 
 伺服器（Render）每部署一次就重啟一次；免費方案閒置 15 分鐘也會休眠。重啟會清空記憶體。
 
-部署怎麼來的（2026-12-10；GitHub Actions 那一段要等 `.github/workflows` 的 commit 合進 main 才生效）：Render 的 pipeline 分鐘用完後，改成 GitHub Actions（`build-server-image.yml`）建映像推到 GHCR，再叫 Render 拉映像部署（`scripts/render_ops.py deploy-image`）；服務已經換成映像後，部署前一樣先跑部署閘門（`deployGate.mjs --wait 30`），等 30 分鐘還不安全就不部署（映像已經推上去，之後重跑那個 job 就好）。站長把服務來源換成映像之前，workflow 只推映像、日誌寫「服務尚未切換」，正式機不動。細節：`docs/RENDER_FREE_DEPLOY.md`〈部署方式：GitHub 建映像〉。重啟本身（新的一台先起來、舊的那台收 SIGTERM、存檔接回）跟以前一樣。
+部署怎麼來的（2026-12-10 起）：Render 的 pipeline 分鐘用完後，改成 GitHub Actions（`build-server-image.yml`）建映像推到 GHCR，再叫 Render 拉映像部署（`scripts/render_ops.py deploy-image`）；部署前一樣先跑部署閘門（`deployGate.mjs --wait 30`），等 30 分鐘還不安全就不部署（映像已經推上去，之後重跑那個 job 就好）。細節：`docs/RENDER_FREE_DEPLOY.md`〈部署方式：GitHub 建映像〉。重啟本身（新的一台先起來、舊的那台收 SIGTERM、存檔接回）跟以前一樣。
 
 | 東西 | 重啟後 | 存在哪 |
 |---|---|---|
@@ -313,7 +313,7 @@ AI騎士 打的每一局打完後自動貼到 Discord #牌譜紀錄與覆盤（�
 
 站長 2026-11-26：「你未來可以先確定沒有影響進行中的局或任務再合併嗎 或是會影響就會儲存進度」。同一天也說了「跑完不能就直接更新/合併嗎」——所以不再等半夜，**CI 過了、閘門說可以，就合併**。
 
-- **會讓伺服器重啟的 PR**：改到 `packages/server/**` 或 `packages/shared/**` 的執行檔案（測試 `__tests__/`、`*.test.ts` 和 `*.md` 不算），或 `Dockerfile.server`、根目錄的 `package.json`、`pnpm-lock.yaml`、`tsconfig.json` 等（完整清單是 `render.yaml` 的 `buildFilter`）。這種 PR 一合併進 main，正式機就重啟一次。注意 `packages/server/scripts/` 和 `packages/server/` 底下的資料檔（例如 `sim_bank.json`）也算。
+- **會讓伺服器重啟的 PR**：改到 `packages/server/**` 或 `packages/shared/**` 的任何檔案（換成映像來源以後，測試 `__tests__/`、`*.test.ts` 和裡面的 `*.md` 也算），或 `Dockerfile.server`、根目錄的 `package.json`、`pnpm-lock.yaml`、`tsconfig.json` 等（完整清單是 `build-server-image.yml` 的 `paths`）。這種 PR 一合併進 main，正式機就重啟一次。注意 `packages/server/scripts/` 和 `packages/server/` 底下的資料檔（例如 `sim_bank.json`）也算。
 - **合併這種 PR 之前先跑**（repo 根目錄，不用裝任何東西，Node 18 以上）：
 
   ```
@@ -322,9 +322,9 @@ AI騎士 打的每一局打完後自動貼到 Discord #牌譜紀錄與覆盤（�
   ```
 
   它讀 `/api/bots/status → live`，印出原因（代碼＋一句白話）和不是 0 的數字。回 1 就先放著，晚點再跑。
-- **不會重啟、隨時可以合併的 PR**：只改網站（`packages/web/**`）、只改文件（`*.md`、`docs/`）、只改測試、只改根目錄的 `scripts/` 或 `.github/` 的。這些不用跑閘門。
+- **不會重啟、隨時可以合併的 PR**：只改網站（`packages/web/**`）、只改文件（根目錄的 `*.md`、`docs/`）、只改根目錄的 `scripts/` 或 `.github/` 的。這些不用跑閘門。
 - 例外：正式機壞掉要馬上修的，照樣馬上合併；合併留言寫一句為什麼不能等。
-- 服務換成映像來源以後（2026-12-10，見上面〈伺服器重啟〉開頭），`build-server-image.yml` 的部署 job 在映像建好之後**自己再跑一次閘門**（`--wait 30`）才叫 Render 拉映像，所以合併前那一次是「能不打斷就不打斷」，真正擋重啟的是部署 job 那一次。哪些檔案會觸發是那個 workflow 的 `paths`（跟 `buildFilter` 同一份清單）。
+- 服務換成映像來源以後（2026-12-10，見上面〈伺服器重啟〉開頭），`build-server-image.yml` 的部署 job 在映像建好之後**自己再跑一次閘門**（`--wait 30`）才叫 Render 拉映像，所以合併前那一次是「能不打斷就不打斷」，真正擋重啟的是部署 job 那一次。哪些檔案會觸發是那個 workflow 的 `paths`（跟 `buildFilter` 的路徑一樣，但沒有排除測試檔和 `*.md`）。
 - 閘門說可以、到真的重啟之間還有幾分鐘（Render 要先建新版；映像來源是 GitHub 建映像約 6～12 分鐘），這段時間開的局會在重啟時存檔、接回來（見上面〈對局怎麼接回來〉），不會整局不見；但能不打斷就不打斷，所以閘門照樣把進行中的對局算成「擋」。
 
 `/api/bots/status → live` 的欄位（只有數字和代碼，沒有房間代號、名字）：
@@ -604,13 +604,13 @@ Discord 的指令清單從 29 個變 32 個（多 `/規則`、`/角色`、`/補�
   玩家多半是照桌上的發言決定（站長：「玩家沒有發言以外的資訊」）——引擎和牌譜都沒有發言，所以這是缺資訊，不是玩家亂選。第 1 局約占派隊決策點的三分之一，是派隊離 90% 最遠的原因。
 - **天花板**：站長 11/26：「一致性不是這樣考慮的 應該是每個spot 都不同 / 同一場牌局我重玩給出的組合幾乎一樣 / 不同場遊戲牌局組合本來就會不同」。
   每個決策點都是不同的局面，牌譜裡幾乎找不到兩個完全一樣的局面，所以**這裡不報天花板**（之前用粗略的「局面簽名」跨局比的數字不算天花板，已經拿掉）。
-  真的天花板要讓玩家把自己的舊局面再選一次（「重玩測驗」，下面提案，還沒做）。
+  真的天花板要讓玩家把自己的舊局面再選一次（「重玩測驗」，見下面；只有站長自己能做的私人頁已經有了）。
 - **擂台抽查**（`arena:local` 100 局成對對照：ED、Sin、發達）：陣營勝率和百科AI 的差都在 ±4.1pp 內、區間跨過 0；沒有違規、沒有崩掉。
 - **名冊**：30 位玩家 → 29 隻帶殘差層（v1 的 27 隻 ＋ v1 沒留下的 2 位，v2 比百科AI 像才建）；1 位（場數最少的）v2 沒有比 v1 像，維持 v1。
 - **重產**：`cd packages/server && npx tsx scripts/knightFidelity.ts --out <repo 外> --workers 2`（約 45 分鐘）然後
   `npx tsx scripts/knightFidelityFit.ts --in <同上>/extract.json --out <同上> --write-knights --summary ../../docs/ai/gap/knight_fidelity.json`（約 5 分鐘）。
   `--out` 裡的 `extract.json`、`fidelity.md`（每位玩家的逐動作表、含真人自己的比率）是私人的，不進 repo。
-- **提案：重玩測驗（還沒做，等站長決定）**：像模擬瓦那樣，把一位玩家**自己的**舊局面（完整公開紀錄＋他當時的角色視野，其他人名字換成座位、至少一個月前的局）
+- **重玩測驗（站長選 (a)，2026-11-29 做好：私人頁 `#replay-quiz`，#239；(b) 還沒開）**。原本的提案：像模擬瓦那樣，把一位玩家**自己的**舊局面（完整公開紀錄＋他當時的角色視野，其他人名字換成座位、至少一個月前的局）
   再給他選一次——派隊、投票、任務牌、湖。和他當初的選擇一樣的比例就是真的天花板，也直接告訴我們 AI騎士 還差在哪一類局面。每位玩家約 100 個局面可以量到 ±5pp。
   選項：(a) 先只給站長自己做（網頁上的私人頁，資料不公開）；(b) 開給登入的玩家、只看自己的局（接「我的騎士」）；(c) 不做。建議 (a)，有用再 (b)。
 

@@ -49,8 +49,8 @@
 | round-trip | 大廳→LINE 佇列+Discord、LINE webhook→大廳+Discord+drain、Discord→大廳+LINE 佇列、簽章、迴圈 | `pnpm test:line-sync`（本機與 `test.yml`） |
 
 CI 探測**不需要任何 LINE 憑證**：它只讀正式機公開的 `/api/bots/status`，特權動作（GET/PUT LINE）
-已經由 server 自己在開機時做完。網址取 repo Variable `PUBLIC_SERVER_URL`，沒設就沿用既有的
-secret `VITE_SERVER_URL`（玩家前端連的那個後端，探測玩家實際在用的網址）；兩者皆無則印 skipped 結束，不會假綠。
+已經由 server 自己在開機時做完。網址取 repo Variable `PUBLIC_SERVER_URL`，沒設就用 workflow
+裡寫的正式機網址（跟前端 build 同一個；手動執行可以填 `server_url` 換掉）。
 
 ## `/api/bots/status` 怎麼讀
 
@@ -167,7 +167,7 @@ secret `VITE_SERVER_URL`（玩家前端連的那個後端，探測玩家實際�
 | `SIM_SESSION_TTL_MINUTES` | 不限 | 閒置幾分鐘自動結束；沒設就不會因為閒置或時間結束（2026-11-19） |
 | `SIM_DISCORD_PUBLIC_CHANNEL_IDS` | 空 = 到處公開 | 有設 = 只有這些頻道公開回覆，其他地方只有本人看得到 |
 | `SIM_LINE_GROUP_IDS` | 空 | 鏡像群以外可以玩模擬的 LINE 群（只回模擬指令和 `/指令`、用自己的 reply_token） |
-| `SIM_MIRROR_FOLLOWUPS` | 關 | 鏡像群裡開著題目的人打的 `/派` `/區間` `/下一步` `/公布` `/結束` 要不要同步到 Discord／大廳（預設不同步；`/模擬` 開題那句照常同步） |
+| `SIM_MIRROR_FOLLOWUPS` | 關 | 鏡像群裡開著題目的人打的 `/派` `/區間` `/公布` `/結束` 要不要同步到 Discord／大廳（預設不同步；`/模擬` 開題那句照常同步） |
 | `MIRROR_BOT_REPLIES` | 開 | （20261117）機器人指令的回覆也同步到另一邊（見〈機器人指令回覆同步〉）；`false` 關掉 |
 | `SIM_BELIEF_MODEL` | `logic` | v1 只有純邏輯 |
 
@@ -225,7 +225,7 @@ LINE 第一發 webhook 逾時。server 每 10 分鐘打一次自己的公開網�
 | `/默契 名字1 名字2` | 同隊場次、一起贏／一起輸、同隊勝率（默契矩陣只收打滿 200 局的玩家；沒有「對戰」數據） | ✓ | ✓ |
 | `/意見 文字` | 固定回覆「已收到」，內容匿名轉貼到管理員頻道「大劍管理員」（`FEEDBACK_DISCORD_CHANNEL_ID` 可改；見 `docs/COMMUNITY_FEEDBACK.md`） | slash 指令，只有本人看得到回覆 | ✓ |
 | `/指令` | 指令說明（Discord 看 `/help`） | — | ✓ |
-| `/模擬 [角色] [座位]`（`/模擬 題 題號`）＋ `/派` `/區間` `/下一步` `/公布`（LINE 也收 `/解答`）`/結束` | 模擬瓦（20261014，`docs/SIMULATION.md`）：真人對局停在你派票的當下，讀前面的派票、寫區間、自己派，回饋真人怎麼派、同位置真人的派法、純邏輯的區間與全好讀法、你的派票放出的資訊；`/公布` 對答案。一人一題、30 分鐘沒動作自動結束 | 6 個 slash 指令，預設公開（`SIM_DISCORD_PUBLIC_CHANNEL_IDS` 可限定頻道） | ✓（1 對 1 有快速按鈕；鏡像群回覆引用那句指令；其他群要 `SIM_LINE_GROUP_IDS`） |
+| `/模擬 [角色] [座位]`（`/模擬 題 題號`）＋ `/派` `/區間` `/公布`（LINE 也收 `/解答`）`/結束` | 模擬瓦（20261014，`docs/SIMULATION.md`）：真人對局停在你派票的當下，讀前面的派票、寫區間、自己派，回饋真人怎麼派、同位置真人的派法、純邏輯的區間與全好讀法、你的派票放出的資訊；`/公布` 對答案。一人一題、30 分鐘沒動作自動結束 | 6 個 slash 指令，預設公開（`SIM_DISCORD_PUBLIC_CHANNEL_IDS` 可限定頻道） | ✓（1 對 1 有快速按鈕；鏡像群回覆引用那句指令；其他群要 `SIM_LINE_GROUP_IDS`） |
 
 - 2026-10-13 起沒有 `/社群週報` 了（付費週報移除；指令清單每次開機整批覆寫，部署後就從 Discord 消失）。
   機器人不回一般聊天，只回上表的指令（模擬指令只認那幾個字：`/派西 2` 不是 `/派`；`/模擬什麼時候可以玩`、`/派對 今晚` 也不回）。
@@ -248,7 +248,7 @@ LINE 第一發 webhook 逾時。server 每 10 分鐘打一次自己的公開網�
 - 開關：`LINE_STATS_COMMANDS_ENABLED`（預設開，`false` 關），與舊的 `LINE_BOT_COMMANDS_ENABLED`（遊戲指令，預設關）分開；
   狀態頁 `line.statsCommandsEnabled`、`line.stats.statsReplies`。
 - 模擬瓦（20261014）在鏡像群：開題的 `/模擬` 跟 `/戰績` 一樣同步一行、答案只回 LINE（20261117 起答案送出後也貼到 Discord，見〈機器人指令回覆同步〉；20261202 起鏡像群跟同步頻道共用題目、兩邊都回，作答 `/派` `/刺` `/湖` 不貼，見 `docs/SIMULATION.md`〈LINE ↔ Discord 雙向〉）、答案佔 reply_token 第 1 則；
-  開著題目的人之後打的 `/派` `/區間` `/下一步` `/公布` `/結束` **預設不同步**（答案本來就不同步，只剩指令行會洗版；
+  開著題目的人之後打的 `/派` `/區間` `/公布` `/結束` **預設不同步**（答案本來就不同步，只剩指令行會洗版；
   `SIM_MIRROR_FOLLOWUPS=true` 恢復同步）。答案**送出成功才算數**（回覆失敗不會跳過一步）；同一個人的模擬指令排隊處理
   （算回覆 → 送出 → 才處理下一個）；LINE 重送一個已經回過的事件不再回第二次（只照常清佇列）。
   1 對 1 裡被限流的模擬指令不會掉進舊的遊戲指令（不會回「未知指令」）。機器人從不回顯使用者打的字。開關 `SIM_COMMANDS_ENABLED`。

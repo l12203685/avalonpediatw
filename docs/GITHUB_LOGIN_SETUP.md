@@ -69,7 +69,7 @@ GitHub 登入建的帳號存在帳號庫（private repo `l12203685/avalonpediatw
 
 這三個值（OAuth 的兩個加上帳號庫 token）缺一個，網站就**不顯示** GitHub 按鈕，GitHub 路由回 503，其他功能照舊。
 
-> ⚠️ `scripts/render_ops.py` 目前把 `GITHUB_ACCOUNTS_TOKEN` 列在 `RETIRED_KEYS`（2026-10-09 網站登入停用時加的）。跑一次 Actions →「Render ops → apply」就會把它從 Render 刪掉，GitHub 登入就跟著消失。要長期開著 GitHub 登入，需要站長決定把它移出 `RETIRED_KEYS`。這個 PR 沒有改那支程式。
+> 2026-12-03 起 `scripts/render_ops.py` 把 `GITHUB_ACCOUNTS_TOKEN` 列在 `DORMANT_KEYS`（休眠，不是退役）：跑 Actions →「Render ops → apply」不會刪掉它，`status` 只回報有沒有設。
 
 ### 4. （建議）確認登入後導回哪裡
 

@@ -1,5 +1,7 @@
 # Firebase 設置指南
 
+> **選用（2026-12-28 註記）**：不設定 Firebase 也能跑；帳號現在存在私人的 GitHub 程式庫，見 [`PROJECT_CONTEXT.md`](../PROJECT_CONTEXT.md) 和 [GitHub 登入設定](GITHUB_LOGIN_SETUP.md)。要另外用 Firebase 時才照下面做。
+
 ## 📋 步驟 1: 建立 Firebase 專案
 
 1. 訪問 [Firebase Console](https://console.firebase.google.com)

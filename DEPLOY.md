@@ -1,5 +1,7 @@
 # Avalon Pedia — Production Deployment Guide
 
+> **已停用（2026-12-28 註記）**：這篇寫的 Cloud Run 後端已在 2026-06-25 改回 Render，`deploy.yml` 也不在了。現行部署見 [`.github/README.md`](.github/README.md) 和 [`docs/RENDER_FREE_DEPLOY.md`](docs/RENDER_FREE_DEPLOY.md)。
+
 ## Architecture
 
 ```

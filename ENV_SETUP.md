@@ -1,5 +1,7 @@
 # 环境变量设置指南
 
+> **已停用（2026-12-28 註記）**：這篇的 Vercel／Railway 變數已經不用（例如 `VITE_API_URL`，前端現在讀 `VITE_SERVER_URL`）。現行變數看 [`render.yaml`](render.yaml)、[環境變數對帳表](docs/BOT_SETUP.md#環境變數與部署文件對帳2026-12-02issue-282) 和兩個 `.env.example`（`packages/server/`、`packages/web/`）。
+
 本指南帮助你快速配置所有部署所需的环境变量。
 
 ## 📋 需要的信息清单

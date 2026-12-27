@@ -2,7 +2,7 @@
 
 A modern, real-time Avalon (The Resistance) game platform with encyclopedia, social bot integration, and zero-lag gameplay experience.
 
-**Status**: Phase 1 MVP - Infrastructure & Core Setup ✅
+**Status**: Live at <https://avalon-game-platform.web.app>
 
 ## 🚀 Quick Start
 
@@ -21,12 +21,21 @@ pnpm install
 cp packages/server/.env.example packages/server/.env
 cp packages/web/.env.example packages/web/.env
 
-# Edit .env files with your Firebase credentials
+# packages/server/.env: set JWT_SECRET (the server refuses to start without it)
+# packages/web/.env: set VITE_SERVER_URL=http://localhost:3001 (the example points at production)
+# Firebase values are optional; without them the site runs guest-only
 ```
 
 ### Development
 
 ```bash
+# Build the shared package first
+pnpm --filter @avalon/shared build
+
+# The server does not read .env by itself: load it into the shell first
+# (clear the placeholders you do not use, e.g. Discord / LINE tokens)
+set -a; . packages/server/.env; set +a
+
 # Start both frontend and backend in parallel
 pnpm dev
 
@@ -81,7 +90,7 @@ avalon-game/
 ## 🎮 Game Features (Phase 1)
 
 ✅ **Core Mechanics**
-- Role assignment (Merlin, Percival, Loyal, Assassin, Morgana)
+- Role assignment (Merlin, Percival, Loyal, Assassin, Morgana, Mordred, Oberon)
 - Voting phase with approval/rejection
 - Quest phase with success/fail tracking
 - Assassination phase (Merlin elimination)
@@ -105,7 +114,7 @@ avalon-game/
 | **State** | Zustand | Lightweight, no boilerplate |
 | **Styling** | Tailwind CSS | Rapid development |
 | **Backend** | Express + Socket.IO | Lightweight, real-time ready |
-| **Types** | Shared @shared package | Single source of truth |
+| **Types** | Shared `@avalon/shared` package | Single source of truth |
 | **Accounts & records** | GitHub repositories | See [PROJECT_CONTEXT.md](./PROJECT_CONTEXT.md) |
 | **Deployment** | Firebase Hosting (web) + Render (server) | Free tiers |
 
@@ -118,21 +127,21 @@ avalon-game/
 - [x] Socket.IO setup
 - [x] Game logic engine
 - [x] Frontend UI
-- [ ] Firebase integration
-- [ ] Testing & optimization
+- [x] Accounts (stored in a private GitHub repository; Firebase is optional)
+- [x] Automated tests
 
 ### Phase 2: Social Bots
-- [ ] Discord bot
-- [ ] Line bot
+- [x] Discord bot
+- [x] Line bot
 - [ ] Deep linking
 - [ ] Notifications
 
 ### Phase 3: Advanced Features
-- [ ] Rankings (ELO system)
-- [ ] Game statistics
-- [ ] Avalon encyclopedia
+- [x] Rankings (ELO system)
+- [x] Game statistics
+- [x] Avalon encyclopedia
 - [ ] Game variants
-- [ ] Replay system
+- [x] Replay system
 
 ## 🎯 Current Implementation Status
 
@@ -142,22 +151,19 @@ avalon-game/
 3. **Backend Server** - Express + Socket.IO
 4. **Game Logic Engine** - Role assignment, voting, quests
 5. **Socket.IO Handlers** - Real-time event system
-6. **Frontend React App** - Home, Lobby, Game pages
+6. **Frontend React App** - Site pages, game room, practice
 7. **State Management** - Zustand store with game state
 8. **Styling System** - Tailwind CSS with game theme
 
 ### Next Steps 🔄
-1. Firebase RTD & Auth integration
-2. Environment setup (.env files)
-3. Local testing with multiple players
-4. Zero-lag performance optimization
-5. Discord/Line bot integration
+See the open [GitHub Issues](https://github.com/l12203685/avalonpediatw/issues).
 
 ## 🚦 Running the Game
 
 ### Terminal 1 (Backend)
 ```bash
 cd packages/server
+set -a; . ./.env; set +a
 pnpm dev
 # Server runs on http://localhost:3001
 ```
@@ -178,11 +184,12 @@ pnpm dev
 
 ## 🔐 Environment Setup
 
-### Firebase Configuration
+### Firebase Configuration (optional)
 Get your Firebase credentials from [Firebase Console](https://console.firebase.google.com)
 
 **Backend (.env)**:
 ```
+JWT_SECRET=xxx   # required
 FIREBASE_API_KEY=xxx
 FIREBASE_AUTH_DOMAIN=xxx.firebaseapp.com
 FIREBASE_PROJECT_ID=xxx
@@ -199,11 +206,12 @@ VITE_FIREBASE_API_KEY=xxx
 ## 🧪 Testing
 
 ```bash
-# Unit tests (coming soon)
-pnpm test
+# Unit tests (build shared first)
+pnpm --filter @avalon/shared build
+pnpm --filter @avalon/server test
 
-# E2E tests (coming soon)
-pnpm test:e2e
+# Web tests
+node --import tsx --test packages/web/tests/*.test.mjs
 
 # Type checking
 pnpm type-check
@@ -235,7 +243,7 @@ curl http://localhost:3001/health
 ```
 
 ### Firebase Errors
-- Ensure .env files are properly set
+- Firebase is optional; if you use it, ensure .env files are properly set
 - Check Firebase Security Rules
 - Verify database is enabled in Firebase console
 

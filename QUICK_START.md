@@ -1,5 +1,7 @@
 # 🚀 快速部署指南
 
+> **已停用（2026-12-28 註記）**：這篇寫的 Vercel＋Railway 部署已經不用，照做不會更新正式網站。在自己電腦跑起來看 [README](README.md)；現行部署見 [`.github/README.md`](.github/README.md) 和 [`docs/RENDER_FREE_DEPLOY.md`](docs/RENDER_FREE_DEPLOY.md)。
+
 ## 5 分钟内完成部署
 
 ### 前置准备

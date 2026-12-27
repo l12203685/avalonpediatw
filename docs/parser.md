@@ -86,11 +86,12 @@ cd scripts
 pytest -v
 ```
 
-Current suite (14 tests):
+Current suite (`test_parse_master.py`, 15 tests; `test_parse_roles.py` has its own 8):
 
 - 11 unit tests on normalization / header dedupe / CJK filenames / YAML round-trip
 - `test_main_end_to_end` — synthesizes a 4-sheet fixture xlsx (roles / rules / career / empty), runs `main()`, asserts the 3 happy-path sheets and the empty-sheet edge case
 - `test_env_var_drives_default_input` — confirms `$AVALON_MASTER_XLSX` is the default
+- `test_profile_card_sheet_is_excluded` — the profile-card sheet is never exported
 - `test_main_missing_input_returns_2` — confirms exit code 2 when no xlsx is resolvable
 
 ## CI
