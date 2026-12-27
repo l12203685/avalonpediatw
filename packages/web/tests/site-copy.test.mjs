@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { DEFAULT_COHORT_CUTS } from '@avalon/shared/stats';
-import i18n, { changeLocale } from '../src/i18n/index.ts';
+import i18n, { changeLocale, loadEnBundles } from '../src/i18n/index.ts';
 import { convertResourceTree, getLoadedTwToCnConverter } from '../src/i18n/opencc.ts';
 import { HELP_NS, STAT_TOPIC_IDS } from '../src/i18n/help.ts';
 import { RATING_DEFAULTS } from '../src/components/analysis/radar/trendSeries.ts';
@@ -30,6 +30,7 @@ const vars = (s) => [...new Set([...s.matchAll(/\{\{\s*(\w+)/g)].map((m) => m[1]
 const bundle = (lang, ns) => flat(i18n.getResourceBundle(lang, ns));
 // 每一頁自己的文字（i18n/*.ts）也要載入，才看得到全部的 namespace
 for (const f of readdirSync(`${SRC}i18n`)) if (/\.ts$/.test(f)) await import(`../src/i18n/${f}`);
+await loadEnBundles(); // 英文的 common／game／profile 平常切到英文才載入
 const NAMESPACES = Object.keys(i18n.store.data['zh-TW']);
 
 test('中英文的 key 一樣，每一句帶的變數也一樣', () => {
