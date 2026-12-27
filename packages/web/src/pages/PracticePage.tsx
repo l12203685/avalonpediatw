@@ -52,6 +52,8 @@ export default function PracticePage(): JSX.Element {
   // 背景的訪客身分流程（App 進站時、或這頁的重新連線）失敗了
   const [failed, setFailed] = useState(sessionFailed);
   useEffect(() => subscribeSessionFailed(setFailed), []);
+  // 下一步就是進房間：先把那一頁抓好，按開始時不用等。
+  useEffect(() => { void import('./RoomPage').catch(() => undefined); }, []);
   const waited = Math.max(0, Math.floor((now - since) / 1000));
 
   useEffect(() => {

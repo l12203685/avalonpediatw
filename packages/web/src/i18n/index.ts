@@ -5,10 +5,7 @@ import LanguageDetector from 'i18next-browser-languagedetector';
 import zhTWCommon from './locales/zh-TW/common.json';
 import zhTWGame from './locales/zh-TW/game.json';
 import zhTWProfile from './locales/zh-TW/profile.json';
-import enCommon from './locales/en/common.json';
-import enGame from './locales/en/game.json';
-import enProfile from './locales/en/profile.json';
-import { convertResourceTree, getLoadedTwToCnConverter, loadTwToCnConverter } from './opencc';
+import { convertResourceTree, createRetryableLoader, getLoadedTwToCnConverter, loadTwToCnConverter } from './opencc';
 
 export const LOCALE_STORAGE_KEY = 'avalonpediatw-locale';
 export const SUPPORTED_LOCALES = ['zh-TW', 'zh-CN', 'en'] as const;
@@ -24,12 +21,19 @@ const zhTWBundles = {
 
 const resources = {
   'zh-TW': zhTWBundles,
-  en: {
-    common: enCommon,
-    game: enGame,
-    profile: enProfile,
-  },
 } as const;
+
+/** 英文的三大份文字：看英文的人才載入（多數人看中文）。每一頁自己的英文照舊跟著那一頁。 */
+export const loadEnBundles = createRetryableLoader(async (): Promise<void> => {
+  const [common, game, profile] = await Promise.all([
+    import('./locales/en/common.json'),
+    import('./locales/en/game.json'),
+    import('./locales/en/profile.json'),
+  ]);
+  for (const [ns, bundle] of Object.entries({ common, game, profile })) {
+    i18n.addResourceBundle('en', ns, bundle.default, true, true);
+  }
+});
 
 const dynamicZhTWBundles = new Map<string, Record<string, unknown>>();
 const zhCNConvertedNamespaces = new Set<string>();
@@ -106,7 +110,11 @@ export function normalizeLocale(lang: string | undefined): Locale {
   return 'zh-TW';
 }
 
+/** 最後一次選的語言：文字還在下載時又改選，先選的那個載好了也不能蓋過去。 */
+let latestChoice = 0;
+
 export async function changeLocale(locale: Locale): Promise<void> {
+  const choice = ++latestChoice;
   try {
     localStorage.setItem(LOCALE_STORAGE_KEY, locale);
   } catch {
@@ -114,7 +122,10 @@ export async function changeLocale(locale: Locale): Promise<void> {
   }
   if (locale === 'zh-CN') {
     await ensureZhCNBundles();
+  } else if (locale === 'en') {
+    await loadEnBundles();
   }
+  if (choice !== latestChoice) return;
   await i18n.changeLanguage(locale);
 }
 
@@ -126,5 +137,13 @@ export function getCurrentLocale(): Locale {
 if (typeof window !== 'undefined' && readStoredLocale() === 'zh-CN') {
   void ensureZhCNBundles().then(() => i18n.changeLanguage('zh-CN'));
 }
+
+/**
+ * 第一個畫面要用的文字好了沒（main.tsx 等它才畫，看英文的人不會先閃一下中文）。載不到就先用中文。
+ * 載好要再選一次英文：i18next 啟動時只有中文文字，resolvedLanguage 會停在 zh-TW。
+ */
+export const firstTextReady: Promise<void> = getCurrentLocale() === 'en'
+  ? loadEnBundles().then(() => i18n.changeLanguage('en')).then(() => undefined, () => undefined)
+  : Promise.resolve();
 
 export default i18n;
