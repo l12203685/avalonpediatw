@@ -5,6 +5,7 @@
  * （unhandledRejection）預設直接結束程序，Render 再把它重開——一個漏接的 await 就讓所有房間跟著不見。這裡改成：記一行
  * （錯誤名稱、訊息、堆疊前幾行；從不印 promise 帶的其他內容），程序照常跑。同步丟出的錯（uncaughtException）不動：
  * 那時狀態可能已經壞一半，照 Node 預設結束比較安全。
+ * 例外：網頁送來的事件由 socket/guardedSocketOn.ts 接住，只回那個人一則錯誤。
  *
  * /health 帶 `process`：這台什麼時候開機、開機後漏接了幾次、最近一次的時間和錯誤名稱（只有名稱），不用看 log 也看得出重開過沒有。
  */

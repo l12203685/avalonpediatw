@@ -15,6 +15,7 @@ import { verifyGuestToken } from '../middleware/guestAuth';
 import { getSupabaseIdByFirebaseUid } from '../services/supabase';
 import { GameHistoryRepository } from '../services/GameHistoryRepository';
 import { createHttpRateLimit } from '../middleware/rateLimit';
+import { textField } from './bodyText';
 
 const router: IRouter = Router();
 const JWT_SECRET = process.env.JWT_SECRET as string;
@@ -154,7 +155,7 @@ router.get('/pair-batch', limiter, async (req: Request, res: Response) => {
   const selfId = await resolveSelfId(req.headers.authorization);
   if (!selfId) return res.status(401).json({ error: 'Unauthorized' });
 
-  const raw = (req.query.ids as string) || '';
+  const raw = textField(req.query.ids);
   const ids = raw.split(',').map(x => x.trim()).filter(x => x && x !== selfId);
   if (ids.length === 0) return res.json({ pairs: [] as PairStats[] });
   if (ids.length > 50) {
