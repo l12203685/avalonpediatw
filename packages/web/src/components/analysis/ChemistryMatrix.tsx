@@ -5,7 +5,7 @@ import type { ChemistryData, ChemistryMatrix as ChemistryMatrixType } from '../.
 import { isThinPairCell } from '../../utils/analysisDisplay';
 import { useAnalysisOverview } from './useAnalysisOverview';
 import { pairOutcomeCounts } from './seatRoleBlocks';
-import { InfoTip, SectionTabs, Term, RATE_DIGITS, formatRate, useSectionTab, type MetricBlockKey, type SectionTabItem, type StatTermKey } from './ui';
+import { InfoTip, SectionTabs, Term, formatRate, useSectionTab, type MetricBlockKey, type SectionTabItem, type StatTermKey } from './ui';
 import NotFilteredNote from './filter/NotFilteredNote';
 import { LoadError, LoadingHint } from '../LoadState';
 import { loadErrorText } from '../../utils/loadError';
@@ -33,6 +33,11 @@ function colorForPairDeviation(deviation: number): string {
 /** 三結果配對：共同場次太少的格子 (isThinPairCell) 不上紅藍色，灰字虛線框。 */
 // 不用 opacity：會連滑鼠提示一起變淡。
 const THIN_PAIR_CELL = 'bg-gray-900/30 text-gray-500 border border-dashed border-gray-700';
+
+/** 格子和滑鼠提示印的整數；不用 toFixed：-0.3 會印成 -0。 */
+function cellText(value: number): string {
+  return String(Math.round(value));
+}
 
 function cellColor(value: number, key: MatrixKey): string {
   if (isNaN(value)) return 'bg-gray-900/30 text-gray-700';
@@ -190,7 +195,7 @@ export default function ChemistryMatrixPanel(): JSX.Element {
                     }
                   } else if (!isSelf && !isNaN(val)) {
                     colour = cellColor(Math.round(val), key); // 顏色跟印出來的整數一致
-                    title = `${rowName} × ${players[ci]}: ${val.toFixed(RATE_DIGITS)}`;
+                    title = `${rowName} × ${players[ci]}: ${cellText(val)}`;
                   }
                   return (
                     <td key={ci} className="p-0.5">
@@ -200,7 +205,7 @@ export default function ChemistryMatrixPanel(): JSX.Element {
                           isSelf ? 'bg-gray-800/60 text-gray-600' : colour || cellColor(NaN, key)
                         }`}
                       >
-                        {isSelf ? '-' : isNaN(val) ? '' : String(Math.round(val)) /* 不用 toFixed：-0.3 會印成 -0 */}
+                        {isSelf ? '-' : isNaN(val) ? '' : cellText(val)}
                       </div>
                     </td>
                   );
