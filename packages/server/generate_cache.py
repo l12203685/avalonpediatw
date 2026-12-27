@@ -59,6 +59,11 @@ Where each top-level section comes from:
                               merge_game_logs. Games with our bot 百科AI
                               (BOT_CATEGORY) count in none of the sections:
                               they only go into games_cache.json.
+                              game_db_corrections.json (the owner's rulings, the
+                              same file game_db.py reads) comes next: a game ruled
+                              "exclude" counts in none of the sections (it goes into
+                              games_cache.json's ruledOut), a corrected game counts
+                              with its corrected record (apply_owner_rulings).
     recomputed here           strength (from players, via
                               scripts/build_archetype_strength.py)
     carried over              archetype, playstyle and any other section this
@@ -191,6 +196,8 @@ SCRIPTS_DIR = Path(__file__).resolve().parent / "scripts"
 ALIASES_PATH = Path(__file__).resolve().parent / "player_aliases.json"
 # 牌譜總庫 (game_db.py, previous run): maps a Discord post id a split rule lists to the stats game ids.
 GAME_DB_PATH = Path(__file__).resolve().parent / "game_db.json"
+# 站長逐局的裁定（與總庫 game_db.py 同一份）：不要記的局、更正過的紀錄。
+CORRECTIONS_PATH = Path(__file__).resolve().parent / "game_db_corrections.json"
 SCOPES = ["https://www.googleapis.com/auth/spreadsheets.readonly"]
 
 ENV_CREDENTIALS_FILE = "AVALON_STATS_CREDENTIALS_FILE"
@@ -1670,10 +1677,15 @@ class GameLogMerge:
     extra_log: list[tuple[str, str, bool]] = field(default_factory=list)
     # 兩個分頁都有的局：牌譜 的局號 -> 它在 Discord匯入 的局號（split_game_id）。記進 牌譜 以前，統計裡用的是後面那個。
     import_ids: dict[str, str] = field(default_factory=dict)
+    import_posts: dict[str, str] = field(default_factory=dict)  # 同上，值是那一列的 Discord 貼文 id（裁定也可以這樣指）
     # 只供同一工作流程的暫存匯出；表頭在首列，資料列與 games 一一對應。
     raw_rows: list[list[str]] = field(default_factory=list, repr=False)
     # 百科AI 局（is_bot_game；分類改成 BOT_CATEGORY）：不在 games、raw_rows 裡，只進每局資料集。
     bot_games: list[GameRow] = field(default_factory=list)
+    # 站長裁定不要記的局（apply_owner_rulings）：同樣不在 games、raw_rows 裡，只進每局資料集的 ruledOut。
+    ruled_games: list[GameRow] = field(default_factory=list)
+    # 更正過的局在來源上的原紀錄（games 裡是更正後的）：只進每局資料集的 asRecorded，給牌譜紀錄與總庫對照。
+    recorded_games: list[GameRow] = field(default_factory=list)
 
     def rewritten_since(self, day: dt.date | None) -> tuple[int, int]:
         """(Discord匯入 rows rewritten from an edited post on or after `day` -- all of them when `day`
@@ -1736,6 +1748,7 @@ def merge_game_logs(main_rows: list[list[str]], extra_rows: list[list[str]] | No
             merged.extra_duplicates += 1
             if fp in seen_fp:
                 merged.import_ids[split_game_id(seen_fp[fp])] = split_game_id(g)
+                merged.import_posts[split_game_id(seen_fp[fp])] = str(g.id).removeprefix("D")
             continue
         seen_fp[fp] = g
         seen_id.add(g.id)
@@ -1761,6 +1774,154 @@ def split_bot_games(merged: GameLogMerge) -> GameLogMerge:
     if merged.bot_games:
         merged.games, merged.raw_rows = games, header + kept
     return merged
+
+
+# ---------------------------------------------------------------------------
+# 站長逐局的裁定（game_db_corrections.json）：總庫照它更正、排除，戰績也照同一份
+# ---------------------------------------------------------------------------
+
+RECORD_FIELDS = ("config", "rounds", "lakes", "assassination", "outcome")  # game_db.CORRECTABLE
+_KILL_FIELDS = frozenset({"assassination", "outcome"})
+
+
+@dataclass
+class OwnerRulings:
+    """game_db_corrections.json 裡戰績用得到的部分，鍵是局號（S<流水號>、D<hash>、Discord 貼文 id）。"""
+
+    ruled_out: frozenset[str] = frozenset()  # exclude：這一局不記錄
+    records: dict[str, Mapping[str, Any]] = field(default_factory=dict)  # set：更正後的欄位
+
+
+@dataclass
+class RulingResult:
+    """apply_owner_rulings 做了什麼（只有數量；局號與名字不進公開日誌）。"""
+
+    ruled_out: int = 0
+    corrected: int = 0
+    outcomes: int = 0  # 更正後結果不一樣的局
+    skipped: int = 0  # 只更正一部分牌譜、沒有整局紀錄可用的局
+
+    def summary(self) -> str:
+        text = f"{self.ruled_out} 局裁定不記錄、不算進戰績；{self.corrected} 局用更正後的紀錄（{self.outcomes} 局的結果不同）"
+        return text + (f"；{self.skipped} 局的更正不是整局，照原紀錄" if self.skipped else "")
+
+
+def parse_owner_rulings(doc: Any) -> OwnerRulings:
+    """game_db_corrections.json -> OwnerRulings；形狀不對丟 ValueError。duplicateOf（同一局貼兩次）在合併清單時處理，這裡不看。"""
+    entries = doc.get("corrections") if isinstance(doc, Mapping) else None
+    if not isinstance(entries, Mapping):
+        raise ValueError('no "corrections" object')
+    ruled: set[str] = set()
+    records: dict[str, Mapping[str, Any]] = {}
+    for gid, entry in entries.items():
+        if not isinstance(entry, Mapping):
+            raise ValueError(f"{gid}: an entry is an object")
+        fields = entry.get("set") or {}
+        if not isinstance(fields, Mapping) or set(fields) - set(RECORD_FIELDS):
+            raise ValueError(f"{gid}: \"set\" may only hold {', '.join(RECORD_FIELDS)}")
+        if entry.get("exclude"):
+            ruled.add(str(gid))
+        elif fields:
+            records[str(gid)] = fields
+    return OwnerRulings(frozenset(ruled), records)
+
+
+def load_owner_rulings(path: Path | None = None) -> OwnerRulings:
+    """裁定檔；沒有檔案 = 沒有裁定，讀不懂就停（exit 2），不要悄悄把裁定過的局算回去。"""
+    path = path or CORRECTIONS_PATH
+    try:
+        return parse_owner_rulings(json.loads(path.read_text(encoding="utf-8")))
+    except FileNotFoundError:
+        return OwnerRulings()
+    except (OSError, ValueError) as exc:
+        raise FatalError(f"{path.name} cannot be read: {_short(exc)}", EXIT_CONFIG, "Owner rulings unreadable") from None
+
+
+def _ruling_ids(g: GameRow) -> list[str]:
+    """裁定用來指這一局的局號：戰績的局號，Discord匯入 的列另有貼文 id。"""
+    return [split_game_id(g)] + ([str(g.id).removeprefix("D")] if g.source == GAME_SOURCE_DISCORD else [])
+
+
+def record_text(record: Mapping[str, Any]) -> str:
+    """整局紀錄（game_db 的 rounds / lakes）-> 文字記錄，一行一次提議、任務或湖。"""
+    lakes = {lake["after"]: lake for lake in record["lakes"]}
+    lines: list[str] = []
+    for n, rnd in enumerate(record["rounds"], 1):
+        lines += [" ".join([p["team"], *p["votes"]]) for p in rnd["proposals"]]
+        if rnd["mission"]:
+            lines.append(rnd["mission"])
+        if n in lakes:
+            lake = lakes[n]
+            lines.append(f"{lake['holder']}>{lake['target']} {lake['claim']}".rstrip())
+    return "\n".join(lines)
+
+
+def with_record(g: GameRow, record: Mapping[str, Any]) -> GameRow | None:
+    """`g` 換成更正後的紀錄（玩家、日期、分類等照舊）；不是整局、又不只改刺殺與結果時回 None。"""
+    whole = set(record) == set(RECORD_FIELDS)
+    if not whole and set(record) - _KILL_FIELDS:
+        return None
+    g = copy.copy(g)
+    if whole:
+        g.config = record["config"]
+        g.seat_roles = decode_config(g.config)
+        g.text_record = record_text(record)
+        rounds = record["rounds"]
+        g.round_results = ([r["mission"] for r in rounds] + [""] * 5)[:5]
+        g.missions = [
+            {"round": i + 1, "result": cell, "fails": count_mission_fails(cell), "total": len(cell)}
+            for i, cell in enumerate(g.round_results) if cell
+        ]
+        # 第 4 局要 2 張失敗才算紅（同 discord_records_import.round_is_red）
+        g.rounds = [("紅" if count_mission_fails(cell) >= (2 if i == 3 else 1) else "藍") if cell else ""
+                    for i, cell in enumerate(g.round_results)]
+        g.game_state = "".join(g.rounds)
+        _set_first_team(g, list(rounds[0]["proposals"][0]["team"]))
+        lakes = {lake["after"]: (lake["holder"], lake["target"]) for lake in record["lakes"]}
+        _set_lakes(g, *(lakes.get(after) for after in (2, 3, 4)))
+        g.voting_proposals = parse_voting_proposals(g.text_record)
+        g.captains = tuple(_parse_captain_per_mission(g.text_record)[:5])
+        g.lake_claims = tuple(parse_lake_claims(g.text_record)[:3])
+    if "assassination" in record:
+        g.kill = record["assassination"]
+    if "outcome" in record:
+        g.outcome = record["outcome"]
+        g.red_win = g.outcome == OUTCOME_THREE_RED
+        g.blue_win = g.outcome in (OUTCOME_BLUE_DEAD, OUTCOME_BLUE_ALIVE)
+        g.merlin_killed = g.outcome == OUTCOME_BLUE_DEAD
+    return g
+
+
+def apply_owner_rulings(merged: GameLogMerge, rulings: OwnerRulings) -> RulingResult:
+    """裁定不要記的局移到 ruled_games，更正過的局換成更正後的紀錄（就地改 `merged`，順序不變，試算表不動）。
+    去重照原紀錄做完才套用，所以更正不會讓同一局的 Discord 貼文又多算一次。"""
+    result = RulingResult()
+    header, rows = merged.raw_rows[:1], merged.raw_rows[1:]
+    games: list[GameRow] = []
+    kept: list[list[str]] = []
+    for g, row in itertools.zip_longest(merged.games, rows):
+        ids = _ruling_ids(g)
+        # 兩個來源都有的局，任何一個來源裁定不要記就不算（同 game_db.build）；更正只改被指名的那個來源。
+        twins = [ids_of[ids[0]] for ids_of in (merged.import_ids, merged.import_posts) if ids[0] in ids_of]
+        if any(i in rulings.ruled_out for i in ids + twins):
+            merged.ruled_games.append(g)
+            result.ruled_out += 1
+            continue
+        record = next((rulings.records[i] for i in ids if i in rulings.records), None)
+        if record is not None:
+            fixed = with_record(g, record)
+            if fixed is None:
+                result.skipped += 1
+            else:
+                result.corrected += 1
+                result.outcomes += fixed.outcome != g.outcome
+                merged.recorded_games.append(g)
+                g = fixed
+        games.append(g)
+        if row is not None:
+            kept.append(row)
+    merged.games, merged.raw_rows = games, header + kept
+    return result
 
 
 def _set_first_team(g: GameRow, seats: list[str]) -> None:
@@ -5926,6 +6087,9 @@ def only_the_day_changed(cache: Mapping[str, Any], previous: Mapping[str, Any] |
 #             位元 i = SEATS[i] 是暫定或沒寫名字（沒寫名字的 Elo = 新人起始值）；不評分為 []。由對局本身重放得出，解碼不需要它（守門會重算比對）。
 # Python 與 TS 以相同規則解碼；編碼與解碼後的統計若不一致，禁止寫入資料集。
 
+# 頂層另有兩份同樣格式的列（2026-12-27），都不算進任何統計：ruledOut = 站長裁定不要記的局；
+# asRecorded = 更正過的局在來源上的原紀錄（games 裡是更正後的那一份）。
+
 GAMES_DATASET_FORMAT = "avalon-games"
 GAMES_DATASET_VERSION = 3
 GAMES_DATASET_FIELDS = (
@@ -6017,13 +6181,17 @@ def encode_lineup(lineup: Mapping[str, Any] | None) -> list:
 
 def encode_games_dataset(
     games: Sequence[GameRow], aliases: Mapping[str, str] | None = None, bot_games: Sequence[GameRow] = (),
+    ruled_games: Sequence[GameRow] = (), recorded_games: Sequence[GameRow] = (),
 ) -> dict:
     """將同次合併、日期檢查與名字正規化後的對局編碼為每局資料集。
 
     aliases 沿用快取的舊名對正式名字映射；只使用可 JSON 序列化的陣列與字典。
-    bot_games（百科AI 局，分類 BOT_CATEGORY）接在人類局後面；陣容強度只在人類局上重放，百科AI 局不評分。"""
+    bot_games（百科AI 局，分類 BOT_CATEGORY）接在人類局後面；陣容強度只在人類局上重放，百科AI 局不評分。
+    ruled_games（站長裁定不要記的局）只寫進 ruledOut，recorded_games（更正過的局的原紀錄）只寫進 asRecorded，欄位相同、
+    不評分：讀 games 的統計與訓練都看不到，牌譜紀錄與總庫（dataset_rows）才照樣找得到那一局、看得到原本記了什麼。"""
     human = list(games)
-    games = human + list(bot_games)
+    counted = human + list(bot_games)
+    games = counted + list(ruled_games) + list(recorded_games)
     players: dict[str, int] = {}
     for g in games:
         for seat in SEATS:
@@ -6070,6 +6238,7 @@ def encode_games_dataset(
             [list(proposal) for proposal in g.voting_proposals],
             encode_lineup(lineup),
         ])
+    games = counted
     dated = sum(1 for g in games if g.date)
     doc: dict[str, Any] = {
         "format": GAMES_DATASET_FORMAT,
@@ -6095,10 +6264,30 @@ def encode_games_dataset(
         "players": list(players),
         "aliases": dict(aliases or {}),
         "fields": list(GAMES_DATASET_FIELDS),
-        "games": rows,
+        "games": rows[:len(counted)],
+        "ruledOut": rows[len(counted):len(counted) + len(ruled_games)],
+        "asRecorded": rows[len(counted) + len(ruled_games):],
     }
     doc["key"] = games_dataset_key(doc)
     return doc
+
+
+def dataset_rows(doc: Mapping[str, Any]) -> list[Any]:
+    """每一局在來源上的樣子，給牌譜紀錄與總庫用（它們自己套用裁定）：更正過的局換回原紀錄（asRecorded，陣容強度照舊），
+    加上裁定不要記的局（ruledOut）。統計只讀 games。"""
+    idx = {name: i for i, name in enumerate(doc["fields"])}
+    ruled = list(doc.get("ruledOut") or [])
+    if not doc.get("asRecorded"):
+        return [*doc["games"], *ruled]
+    at_id, at_src = idx["id"], idx["src"]
+    recorded = {(row[at_id], row[at_src]): row for row in doc["asRecorded"]}
+    out: list[Any] = []
+    for row in doc["games"]:
+        original = recorded.get((row[at_id], row[at_src]))
+        if original is not None and "lineup" in idx:
+            original = [*original[:idx["lineup"]], row[idx["lineup"]], *original[idx["lineup"] + 1:]]
+        out.append(original or row)
+    return out + ruled
 
 
 def decode_games_dataset(doc: Mapping[str, Any]) -> list[GameRow]:
@@ -6155,7 +6344,7 @@ def games_dataset_privacy_problems(doc: Mapping[str, Any]) -> list[str]:
     名字只能出現在 players 與 aliases；所有對局字串均須符合固定模式。"""
     problems: list[str] = []
     expected_keys = ["format", "version", "key", "cacheSchemaVersion", "config", "constants", "counts",
-                     "vocab", "players", "aliases", "fields", "games"]
+                     "vocab", "players", "aliases", "fields", "games", "ruledOut", "asRecorded"]
     if list(doc) != expected_keys:
         return [f"top-level keys are not {', '.join(expected_keys)}"]
     if doc["format"] != GAMES_DATASET_FORMAT or doc["version"] != GAMES_DATASET_VERSION:
@@ -6194,6 +6383,13 @@ def games_dataset_privacy_problems(doc: Mapping[str, Any]) -> list[str]:
     games = doc["games"] if isinstance(doc["games"], list) else []
     if not isinstance(doc["games"], list):
         problems.append("games is not a list")
+    for key in ("ruledOut", "asRecorded"):
+        if not isinstance(doc[key], list):
+            problems.append(f"{key} is not a list")
+            continue
+        if any(isinstance(row, list) and row and row[-1] for row in doc[key]):
+            problems.append(f"a game of {key} has a lineup")
+        games = games + doc[key]
     for row in games:
         if not isinstance(row, list) or len(row) != len(GAMES_DATASET_FIELDS):
             bad["row shape"] += 1
@@ -6314,7 +6510,7 @@ def games_dataset_problems(
 
 
 def dump_games_dataset(doc: Mapping[str, Any]) -> str:
-    """每個頂層鍵一行；players 每個名字一行、games 每局一行，讓每日新增對局的差異保持精簡。"""
+    """每個頂層鍵一行；players 每個名字一行、games、ruledOut、asRecorded 每局一行，讓每日新增對局的差異保持精簡。"""
     def compact(value: Any) -> str:
         return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
 
@@ -6323,7 +6519,7 @@ def dump_games_dataset(doc: Mapping[str, Any]) -> str:
     for n, key in enumerate(keys):
         comma = "," if n < len(keys) - 1 else ""
         value = doc[key]
-        if key in ("players", "games") and isinstance(value, list) and value:
+        if key in ("players", "games", "ruledOut", "asRecorded") and isinstance(value, list) and value:
             lines.append(f"  {compact(key)}: [")
             lines += [f"    {compact(v)}{',' if i < len(value) - 1 else ''}" for i, v in enumerate(value)]
             lines.append(f"  ]{comma}")
@@ -6369,7 +6565,8 @@ def games_dataset_summary(doc: Mapping[str, Any], problems: Sequence[str]) -> st
     lineups = [row[GAMES_DATASET_FIELDS.index("lineup")] for row in doc["games"]]
     scored = sum(1 for x in lineups if x)
     high = sum(1 for x in lineups if x and x[1] >= 650)
-    return (f"每局資料集：{len(doc['games'])} 局、{len(doc['players'])} 位、約 {len(text) // 1024} KB"
+    ruled = f"（另有 {len(doc['ruledOut'])} 局裁定不記錄）" if doc["ruledOut"] else ""
+    return (f"每局資料集：{len(doc['games'])} 局{ruled}、{len(doc['players'])} 位、約 {len(text) // 1024} KB"
             f"（gzip {len(gzip.compress(text, 9)) // 1024} KB）；分類 {split}；陣容強度 {scored} 局（S ≥ 65：{high}）；{verdict}")
 
 
@@ -6648,6 +6845,13 @@ def rule_moves(
     return dict(out)
 
 
+def ruled_moves(ruled_ids: Collection[str], previous: Mapping[str, Mapping[str, str]] | None) -> tuple[int, dict[str, int]]:
+    """守門的額度：這次新裁定不要記的局（split_game_id）有幾局還在現有快取裡、各拿走誰幾個座位。
+    `previous` = 現有快取的每局資料集（dataset_seats_by_game；ruledOut 不在裡面，所以每局只給一次額度）；沒得比就不給。"""
+    gone = [previous[gid] for gid in ruled_ids if gid in previous] if previous else []
+    return len(gone), dict(Counter(name for seats in gone for name in seats.values()))
+
+
 def with_renames(aliases: PlayerAliases, renames: Mapping[str, str] | None) -> PlayerAliases:
     """`aliases` (cache_aliases) where every old name of `renames` (split_renames) has the identity of
     the name that took over its seats, so the guards compare it with that player's row."""
@@ -6745,6 +6949,7 @@ def validate_new_cache(
     rewritten_duplicates: int = 0,
     split_moves: Mapping[str, int] | None = None,
     renames: Mapping[str, str] | None = None,
+    ruled_out: int = 0,
 ) -> list[str]:
     """Problems that make `cache` unfit to replace `previous` ([] = OK to write).
 
@@ -6755,6 +6960,8 @@ def validate_new_cache(
     `split_moves`: rule_moves of this run (player_aliases.json "splits" and "seatFixes": name -> games they
     took from that name since `previous`). A player may drop by up to that many games (explained_by_splits).
     An old name in `renames` gets none: its games are already counted together with the new name's.
+    `ruled_out`: games the owner ruled out since `previous` (ruled_moves; their seats are in `split_moves`):
+    overview.totalGames may drop by that many.
 
     `rewritten_rows`, `rewritten_duplicates`: GameLogMerge.rewritten_since the day of `previous`.
     A Discord匯入 row rewritten from an edited post (a corrected player id) takes a game away from
@@ -6798,7 +7005,7 @@ def validate_new_cache(
         # Games are only ever appended to 牌譜: neither the total nor any player's count may go down,
         # beyond what rewritten Discord匯入 rows explain.
         old_games = _count(previous, "overview", "totalGames")
-        if old_games is not None and games is not None and old_games - games > max(rewritten_duplicates, 0):
+        if old_games is not None and games is not None and old_games - games > max(rewritten_duplicates, 0) + ruled_out:
             problems.append(
                 f"overview.totalGames would drop from {old_games} to {games} ({old_games - games} fewer){rewrites}; "
                 "games are only ever appended to 牌譜, so rows were deleted or became unreadable "
@@ -7103,8 +7310,11 @@ def run(
     if any(r.post_ids for r in aliases.splits):
         with contextlib.suppress(OSError, ValueError):
             aliases = resolve_split_post_ids(aliases, json.loads(GAME_DB_PATH.read_text(encoding="utf-8")))
+    rulings = load_owner_rulings()
     previous = load_previous_cache(output_path, allow_shrink)
     merged, chemistry = fetch_sheet_data(source, sheet_id)
+    ruling = apply_owner_rulings(merged, rulings)
+    print(f"  Owner rulings ({CORRECTIONS_PATH.name}): {ruling.summary()}")
     # Discord匯入 rows rewritten from an edited post (a corrected player id) since the existing cache.
     rewritten, rewritten_dups = merged.rewritten_since(previous_as_of(previous)) if previous else (0, 0)
     games, future_dated = drop_dates_after(merged.games, as_of)  # build_cache does this too; here for the log line
@@ -7115,15 +7325,16 @@ def run(
     recorded = games  # as the Sheet has them, before the owner's rules (rule_moves)
     games, names = canonicalize_player_names(games, aliases)
     print(f"  Player names: {names.summary()}")
+    ruling_line = f"- {CORRECTIONS_PATH.name} 的裁定：{ruling.summary()}"
     name_lines = ([f"- 只差大小寫／全半形的名字：{names.merged_spellings} 個寫法併入 {names.merged_players} 位玩家"]
-                  if names.merged_spellings else [])
+                  if names.merged_spellings else []) + [ruling_line]
     if names.aliased:  # counts only: the names stay out of the public log
         name_lines.append(f"- {ALIASES_PATH.name} 的別名：{names.aliased_names} 個舊名字改顯示為正式名字"
                           f"（{names.aliased_players} 位玩家）")
     if names.doubled_games:
         name_lines.append(f"- 同一位玩家同時坐兩個座位的局：{names.doubled_games}（請檢查那幾局的 玩1～玩0）")
     # A seat fix that names a game the stats do not have (or an empty seat) stops here: exit 2.
-    check_seat_fixes(names.seat_fixes, {split_game_id(g) for g in merged.bot_games})
+    check_seat_fixes(names.seat_fixes, {split_game_id(g) for g in merged.bot_games + merged.ruled_games})
     if names.seat_fixes and names.seat_fixes.rules:  # counts only
         sf = names.seat_fixes
         name_lines.append(f"- {ALIASES_PATH.name} 的座位更正（座位打錯）：{sf.rules} 筆，{sf.games_changed} 局的 {sf.seats} 個座位"
@@ -7141,7 +7352,9 @@ def run(
     games = assign_timeline_dates(games)
     # 百科AI 局（Edward 2026-11-03「有百科AI的另外算」）只附在資料集最後面，分析快取完全不看。
     bot_games = canonicalize_bot_games(drop_dates_after(merged.bot_games, as_of)[0], names, aliases)
-    dataset = encode_games_dataset(games, names.aliases, bot_games)
+    ruled_games = canonicalize_bot_games(drop_dates_after(merged.ruled_games, as_of)[0], names, aliases)
+    recorded_games = canonicalize_bot_games(drop_dates_after(merged.recorded_games, as_of)[0], names, aliases)
+    dataset = encode_games_dataset(games, names.aliases, bot_games, ruled_games, recorded_games)
 
     print("Computing endpoint responses...")
     cache, carried = assemble_cache(
@@ -7164,13 +7377,15 @@ def run(
         # 這次才記進 牌譜 的 Discord匯入 局換了局號，還是同一局：跟它原本那個局號的座位比。
         previous_seats = {new: previous_seats[old] for new, old in merged.import_ids.items() if old in previous_seats} | previous_seats
     split_moves = rule_moves(recorded, games, aliases, previous_seats)
+    ruled_out, ruled_seats = ruled_moves([split_game_id(g) for g in merged.ruled_games], previous_seats)
+    split_moves = dict(Counter(split_moves) + Counter(ruled_seats))
     if previous_key and not previous_seats and (aliases.seat_fixes or aliases.splits):
         name_lines.append("- 現有的每局資料集不見或跟快取對不上：座位更正與拆分這次不給減少的額度（守門比平常嚴）")
     if renames:  # counts only
         name_lines.append(f"- {ALIASES_PATH.name} 的拆分改名：{len(renames)} 個舊名字的每個座位都改由新名字承接"
                           "（守門比對新名字的局數）")
     problems = validate_new_cache(cache, previous, allow_shrink, allow_field_loss, rewritten, show_names, rewritten_dups,
-                                  split_moves=split_moves, renames=renames)
+                                  split_moves=split_moves, renames=renames, ruled_out=ruled_out)
     refusal = f"Refusing to overwrite {output_path.name}:\n- " + "\n- ".join(problems)
     # 不論本機或 CI，資料集檢查均只回報計數與欄位路徑。
     dataset_problems = [] if problems else games_dataset_problems(dataset, cache, games, as_of)

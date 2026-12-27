@@ -164,7 +164,7 @@ def sheet_entries(doc: Mapping[str, Any] | None,
     if not doc:
         return out, counts
     idx = {name: i for i, name in enumerate(doc["fields"])}
-    for row in doc["games"]:
+    for row in gc.dataset_rows(doc):  # 裁定不要記的局不算戰績，清單照樣有它
         if row[idx["src"]] != gc.GAME_SOURCE_SHEET or not str(row[idx["id"]]).isdigit():
             continue
         if doc["vocab"]["category"][row[idx["cat"]]] == gc.BOT_CATEGORY:

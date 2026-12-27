@@ -268,7 +268,7 @@ def dataset_sources(doc: Mapping[str, Any] | None, raw_text: Mapping[str, str] |
         return out
     idx = {name: i for i, name in enumerate(doc["fields"])}
     note_vocab = doc["vocab"].get("noteTags", [])
-    for row in doc["games"]:
+    for row in gc.dataset_rows(doc):
         src = SRC_IMPORT if row[idx["src"]] == gc.GAME_SOURCE_DISCORD else SRC_SHEET
         category = doc["vocab"]["category"][row[idx["cat"]]]
         game, reason = rm.sheet_game(row, doc)

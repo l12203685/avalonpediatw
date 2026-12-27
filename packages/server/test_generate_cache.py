@@ -1552,6 +1552,8 @@ class EndToEndTest(unittest.TestCase):
             mock.patch.object(gc, "gspread", GSPREAD_STUB),
             # No aliases unless a test writes this file (the repo's own: PlayerAliasTest).
             mock.patch.object(gc, "ALIASES_PATH", Path(self.tmp.name) / "aliases" / "player_aliases.json"),
+            # 裁定同樣只在測試自己寫檔時才有（repo 的那份指的是真的局號）。
+            mock.patch.object(gc, "CORRECTIONS_PATH", Path(self.tmp.name) / "aliases" / "game_db_corrections.json"),
         ]
         for p in self.patches:
             p.start()
@@ -4941,7 +4943,8 @@ class GamesDatasetTest(unittest.TestCase):
     def test_shape(self) -> None:
         ds = self.dataset
         self.assertEqual(list(ds), ["format", "version", "key", "cacheSchemaVersion", "config", "constants", "counts",
-                                    "vocab", "players", "aliases", "fields", "games"])
+                                    "vocab", "players", "aliases", "fields", "games", "ruledOut", "asRecorded"])
+        self.assertEqual((ds["ruledOut"], ds["asRecorded"]), ([], []))
         self.assertEqual((ds["format"], ds["version"], ds["cacheSchemaVersion"]), ("avalon-games", 3, 4))
         self.assertEqual(ds["counts"], {"games": 235, "fromSheet": 235, "fromDiscord": 0, "players": 21, "dated": 233, "undated": 2})
         self.assertEqual(ds["config"]["leaderboard"], gc.LEADERBOARD_CONFIG)
@@ -5163,6 +5166,147 @@ class SnapshotDatasetTest(unittest.TestCase):
         cats = Counter(r[gc.GAMES_DATASET_FIELDS.index("cat")] for r in dataset["games"])
         self.assertEqual([cats[i] for i in range(5)], [1373, 627, 146, 0, 0])
         self.assertLess(len(gc.dump_games_dataset(dataset).encode("utf-8")), 2_000_000)
+
+
+def ruled_record(outcome: str = "三藍死", kill: str = "6") -> dict:
+    """配置 123456（1–4 號紅、6 號梅林）的一局：第 1 局紅，後面三局藍。"""
+    def rnd(team: str, mission: str, *votes: str) -> dict:
+        return {"proposals": [{"team": "789", "votes": []}, {"team": team, "votes": list(votes)}], "mission": mission}
+    rounds = [rnd("157", "oox"), rnd("5678", "oooo", "8-", "12+"), rnd("5679", "oooo"), rnd("56780", "ooooo")]
+    for r, size in zip(rounds, (3, 4, 4, 5)):
+        r["proposals"][0]["team"] = "567890"[:size]
+    return {"config": "123456", "rounds": rounds, "assassination": kill, "outcome": outcome,
+            "lakes": [{"after": 2, "holder": "0", "target": "1", "claim": "x"}, {"after": 3, "holder": "1", "target": "7", "claim": ""}]}
+
+
+class OwnerRulingTest(unittest.TestCase):
+    """game_db_corrections.json：裁定不要記的局不算戰績，更正過的局照更正後的紀錄算；試算表與牌譜紀錄都不動。"""
+
+    setUp = EndToEndTest.setUp
+    tearDown = EndToEndTest.tearDown
+    run_main = EndToEndTest.run_main
+
+    def start(self) -> None:
+        for i, row in enumerate(self.tabs["牌譜"][1:], 1):
+            row[0] = str(i)
+        self.assertEqual(self.run_main()[0], 0)
+
+    def rule(self, **entries: object) -> None:
+        gc.CORRECTIONS_PATH.parent.mkdir(parents=True, exist_ok=True)
+        gc.CORRECTIONS_PATH.write_text(json.dumps({"corrections": entries}), encoding="utf-8")
+
+    def read(self) -> tuple[dict, dict]:
+        return (json.loads(self.out.read_text(encoding="utf-8")),
+                json.loads(self.out.with_name(gc.GAMES_OUTPUT_NAME).read_text(encoding="utf-8")))
+
+    def test_a_game_ruled_out_counts_nowhere_but_can_still_be_found(self) -> None:
+        self.start()
+        before, dataset = self.read()
+        self.rule(S2={"exclude": ["OWNER_EXCLUDE"]})
+        rc, log = self.run_main()
+        self.assertEqual(rc, 0, log)  # 守門知道少的那一局是裁定拿掉的
+        self.assertIn("1 局裁定不記錄", log)
+        after, ruled = self.read()
+        self.assertEqual((before["overview"]["totalGames"], after["overview"]["totalGames"]), (4, 3))
+        self.assertEqual({p["totalGames"] for p in after["players"]["players"]}, {3.0})
+        self.assertEqual([r[0] for r in ruled["games"]], ["1", "3", "4"])
+        self.assertEqual([r[0] for r in ruled["ruledOut"]], ["2"])
+        self.assertEqual(ruled["counts"]["games"], 3)
+        self.assertEqual([r[0] for r in gc.dataset_rows(ruled)], ["1", "3", "4", "2"])
+        self.assertEqual(gc.dataset_rows(ruled)[3][5:-1], dataset["games"][1][5:-1])  # 原紀錄一字不差
+
+        self.rule()  # 收回裁定：算回來
+        self.assertEqual(self.run_main()[0], 0)
+        self.assertEqual(self.read()[0]["overview"], {**before["overview"], "gamesKey": self.read()[1]["key"]})
+
+    def test_the_guard_allows_only_the_ruled_games(self) -> None:
+        self.start()
+        self.rule(S2={"exclude": ["OWNER_EXCLUDE"]})
+        lost = self.tabs["牌譜"].pop()  # 同時真的少了一列：照樣擋下
+        self.assertEqual(self.run_main()[0], gc.EXIT_DATA)
+        self.tabs["牌譜"].append(lost)
+        self.assertEqual(self.run_main()[0], 0)
+        self.tabs["牌譜"].pop()  # 額度只有一次
+        self.assertEqual(self.run_main()[0], gc.EXIT_DATA)
+
+    def test_a_corrected_game_counts_with_its_corrected_record(self) -> None:
+        self.start()
+        before, dataset = self.read()
+        self.assertEqual(before["overview"]["outcomeBreakdown"]["threeRed"], 1)
+        self.rule(S1={"set": ruled_record()})
+        rc, log = self.run_main()
+        self.assertEqual(rc, 0, log)
+        self.assertIn("1 局用更正後的紀錄（1 局的結果不同）", log)
+        after, fixed = self.read()
+        self.assertEqual(after["overview"]["totalGames"], 4)
+        self.assertEqual(after["overview"]["outcomeBreakdown"]["threeRed"], 0)
+        row = dict(zip(fixed["fields"], fixed["games"][0]))
+        self.assertEqual((row["missions"], row["rounds"], row["kill"], row["lakes"], row["claims"], row["captains"]),
+                         ("oox|oooo|oooo|ooooo|", "RBBB-", "6", "0117--", "01x17-", "1555"))
+        self.assertEqual(row["votes"][3], [2, 2, "5678", "12567"])
+        self.assertEqual(row["seats"], dataset["games"][0][dataset["fields"].index("seats")])  # 玩家照舊
+        original = gc.dataset_rows(fixed)[0]  # 總庫看到的還是原紀錄（局勢字串表多了一種，索引會往後移）
+        state = fixed["fields"].index("state")
+        self.assertEqual(original[:state] + original[state + 1:-1],
+                         dataset["games"][0][:state] + dataset["games"][0][state + 1:-1])
+        self.assertEqual(fixed["vocab"]["state"][original[state]], dataset["vocab"]["state"][dataset["games"][0][state]])
+        self.assertEqual(self.run_main()[0], 0)
+        self.assertEqual(self.read(), (after, fixed))
+
+    def test_only_the_kill_and_the_outcome(self) -> None:
+        self.start()
+        self.rule(S3={"set": {"assassination": "4", "outcome": "三藍活"}}, S4={"set": {"rounds": []}})
+        rc, log = self.run_main()
+        self.assertEqual(rc, 0, log)
+        self.assertIn("1 局的更正不是整局，照原紀錄", log)
+        dataset = self.read()[1]
+        row = dict(zip(dataset["fields"], dataset["games"][2]))
+        self.assertEqual((row["kill"], dataset["vocab"]["outcome"][row["outcome"]]), ("4", "三藍活"))
+
+    def test_an_unreadable_file_stops_the_run(self) -> None:
+        self.start()
+        for text in ("{", "[]", '{"corrections": {"S1": []}}', '{"corrections": {"S1": {"set": {"names": []}}}}'):
+            gc.CORRECTIONS_PATH.parent.mkdir(parents=True, exist_ok=True)
+            gc.CORRECTIONS_PATH.write_text(text, encoding="utf-8")
+            self.assertEqual(self.run_main()[0], gc.EXIT_CONFIG, text)
+
+    def test_a_discord_import_row_is_found_by_its_post_id(self) -> None:
+        post = "1234567890123456789"
+        tabs = fake_tabs(1)["牌譜"]
+        extra = [tabs[0], ["D" + post, *tabs[1][1:]]]
+        merged = gc.merge_game_logs(tabs[:1], extra)
+        result = gc.apply_owner_rulings(merged, gc.OwnerRulings(ruled_out=frozenset({post})))
+        self.assertEqual((result.ruled_out, len(merged.games), len(merged.ruled_games)), (1, 0, 1))
+        self.assertEqual(len(merged.raw_rows), 1)
+        # 這一局後來也記進 牌譜：用貼文 id 下的裁定照樣有效；更正則只改被指名的來源
+        both = gc.merge_game_logs(tabs, extra)
+        self.assertEqual(gc.apply_owner_rulings(both, gc.OwnerRulings(ruled_out=frozenset({post}))).ruled_out, 1)
+        both = gc.merge_game_logs(tabs, extra)
+        self.assertEqual(gc.apply_owner_rulings(both, gc.OwnerRulings(records={post: ruled_record()})).corrected, 0)
+
+    def test_a_record_gives_the_same_fields_as_the_sheet(self) -> None:
+        # 快照內的每一局（之後新增的列可能還沒拉公式）：從紀錄推出來的欄位，跟試算表公式算好的那幾欄一樣（讀不懂的湖除外）。
+        import records_merge as rm
+        doc = json.loads(gc.GAMES_OUTPUT_PATH.read_text(encoding="utf-8"))
+        checked = 0
+        for row, g in zip(doc["games"], gc.decode_games_dataset(doc)):
+            record, _ = rm.sheet_game(row, doc)
+            if not (row[0].isdigit() and int(row[0]) <= 2146):
+                continue
+            if record is None or len(record["lakes"]) != sum(lake is not None for lake in (g.lake1, g.lake2, g.lake3)):
+                continue
+            fixed = gc.with_record(g, {f: record[f] for f in gc.RECORD_FIELDS})
+            for name in ("r11_seats", "rounds", "game_state", "lake1", "lake2", "lake3", "kill", "outcome", "red_win", "blue_win"):
+                self.assertEqual(getattr(fixed, name), getattr(g, name), f"row {row[0]} {name}")
+            self.assertEqual(fixed.round_results, [cell.lower() for cell in g.round_results])
+            checked += 1
+        self.assertGreater(checked, 2000)
+
+    def test_the_committed_rulings(self) -> None:
+        with mock.patch.object(gc, "CORRECTIONS_PATH", Path(gc.__file__).with_name("game_db_corrections.json")):
+            rulings = gc.load_owner_rulings()
+        self.assertLessEqual({"S20", "S58", "S270", "S386", "S673", "S1357", "S2005"}, rulings.ruled_out)
+        self.assertFalse(rulings.ruled_out & set(rulings.records))
 
 
 class DatasetEndToEndTest(unittest.TestCase):

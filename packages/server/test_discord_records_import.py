@@ -1257,6 +1257,7 @@ class GenerateCacheUnionTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, quiet_env(**{gc.ENV_CREDENTIALS_JSON: json.dumps(FAKE_KEY)}), \
                 mock.patch.object(gc, "open_spreadsheet", lambda source, sheet_id: FakeSheet(tabs)), \
                 mock.patch.object(gc, "gspread", mock.Mock(exceptions=mock.Mock(WorksheetNotFound=WorksheetNotFound))), \
+                mock.patch.object(gc, "load_owner_rulings", gc.OwnerRulings), \
                 mock.patch.object(gc, "default_strength_builder", lambda: (lambda players: {"perPlayer": {}})), \
                 mock.patch.object(gc, "default_placeholder_builders", lambda: {}), \
                 redirect_stdout(out), redirect_stderr(out):
@@ -1281,6 +1282,7 @@ class GenerateCacheUnionTest(unittest.TestCase):
             with tempfile.TemporaryDirectory() as tmp, quiet_env(**{gc.ENV_CREDENTIALS_JSON: json.dumps(FAKE_KEY)}), \
                     mock.patch.object(gc, "open_spreadsheet", lambda source, sheet_id: FakeSheet(tabs)), \
                     mock.patch.object(gc, "gspread", mock.Mock(exceptions=mock.Mock(WorksheetNotFound=WorksheetNotFound))), \
+                mock.patch.object(gc, "load_owner_rulings", gc.OwnerRulings), \
                     mock.patch.object(gc, "default_strength_builder", lambda: (lambda players: {"perPlayer": {}})), \
                     mock.patch.object(gc, "default_placeholder_builders", lambda: {}), \
                     redirect_stdout(out), redirect_stderr(out):
@@ -2931,6 +2933,7 @@ class EndToEndTest(unittest.TestCase):
                 mock.patch.object(gc, "ALIASES_PATH", Path(self.tmp.name) / "aliases" / "player_aliases.json"), \
                 mock.patch.object(gc, "open_spreadsheet", lambda source, sheet_id: FakeSheet(tabs)), \
                 mock.patch.object(gc, "gspread", mock.Mock(exceptions=mock.Mock(WorksheetNotFound=WorksheetNotFound))), \
+                mock.patch.object(gc, "load_owner_rulings", gc.OwnerRulings), \
                 mock.patch.object(gc, "default_strength_builder", lambda: (lambda players: {"perPlayer": {}})), \
                 mock.patch.object(gc, "default_placeholder_builders", lambda: {}), \
                 redirect_stdout(out), redirect_stderr(out):

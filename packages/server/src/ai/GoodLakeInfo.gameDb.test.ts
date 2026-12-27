@@ -31,8 +31,8 @@ const FIXED_MAX_SHEET_ID = 2146;
 const FIXED_MAX_SNOWFLAKE_ID = '1578801971505397951';
 const DIGEST_GAMEDB_FIXED = 'dbb77ce101638628a4df5630b50846098df5805f2f52052deb14a948c3572d7f';
 
-// 站長更正 2026-12-27：原本被當成錯誤局排除，更正後才進總庫。
-const JOINED_AFTER_SNAPSHOT = new Set(['S1786', 'S1794']);
+// 站長更正 2026-12-27：原本是錯誤局或「這局不要記」，更正後才進總庫。
+const JOINED_AFTER_SNAPSHOT = new Set(['S1786', 'S1794', 'S1970', 'S2013', 'S2015', 'S2035']);
 
 function isFixedSnapshotGame(id: string): boolean {
   if (JOINED_AFTER_SNAPSHOT.has(id)) return false;

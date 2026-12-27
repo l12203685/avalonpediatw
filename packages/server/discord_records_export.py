@@ -458,7 +458,9 @@ def annotate_records(doc: dict[str, Any], games_doc: Mapping[str, Any] | None,
                 counts[tag] += 1
         if not games:
             continue
-        i = by_id.get(post_dataset_id(p["id"]))
+        # 試算表的局用流水號對：更正過的局，資料集是更正後的紀錄、清單是原紀錄，指紋對不起來
+        sheet_id = p["id"].removeprefix(rm.SHEET_PREFIX) if p["id"].startswith(rm.SHEET_PREFIX) else None
+        i = by_id.get(sheet_id or post_dataset_id(p["id"]))
         if i is None:
             i = by_fp.get(entry_fingerprint(game))
         if i is not None:
