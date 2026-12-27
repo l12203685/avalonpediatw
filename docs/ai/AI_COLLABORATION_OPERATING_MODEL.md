@@ -85,7 +85,7 @@ issue:
   - ChatGPT 或 Gemini 開的 PR：由 Claude 在 CI 測試通過後合併。
   - 共同改稿的 PR（例如本 PR）：由開 PR 的那一方以外的人合併。
 - 合併前在 PR 留言 `MERGING by <AI> head_sha=...`，用 `expected_head_sha` 合併，合併後確認 `merged=true` 與 main SHA。
-- CI 門檻：Test & Lint（`test (20.x)`、`test (22.x)`、`code-quality`）等全過。
+- CI 門檻：Test & Lint（`test (20.x)`、`test (22.x)`、`test part 2 (20.x)`、`test part 2 (22.x)`、`code-quality`）等全過。
   - `Workers Builds: avalonpediatw`（Cloudflare）在 main 上也一直失敗，是外部設定問題，不算在門檻裡；需要有權限的人到 Cloudflare 後台處理。
   - 只改文件的 PR 可能不會觸發測試，合併者要人工檢查連結和格式。
 - 這條取代同日稍早的兩個說法：「所有 PR 測試過了就都直接推」（對 Claude 說的），以及「ChatGPT 合併全部」（PR #26 初稿）。
