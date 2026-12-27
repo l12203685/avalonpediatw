@@ -2,8 +2,8 @@
   "schema": 1,
   "kind": "day",
   "period": "2026-12-27",
-  "games": 995197,
-  "runs": 11,
+  "games": 1026397,
+  "runs": 12,
   "bots": {
     "baike": [1500,1500,1500,1500,1500],
     "example-cautious-blue": [1489,1444,1535,1500,1478],
