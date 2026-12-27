@@ -153,10 +153,22 @@ describe('guardedSocketOn', () => {
     const on = guardedSocketOn(socket as unknown as Parameters<typeof guardedSocketOn>[0], (l) => lines.push(l));
     on('x', (v: string) => { seen.push(v.trim()); });
     expect(() => socket.receive('x', { secret: '玩家打的字' })).not.toThrow();
-    expect(lines).toEqual(['[socket] x failed: TypeError']);
+    expect(lines[0]).toBe('[socket] x failed: TypeError');
+    expect(lines[1]).toMatch(/^\s+at /);
+    expect(lines.join('\n')).not.toContain('玩家打的字');
     expect(socket.errors()).toHaveLength(1);
     socket.receive('x', ' ok ');
     expect(seen).toEqual(['ok']);
+  });
+
+  it('送的那邊在等回應：直接回失敗，不再另外跳一則錯誤', () => {
+    const socket = new FakeSocket('s', 'u');
+    const on = guardedSocketOn(socket as unknown as Parameters<typeof guardedSocketOn>[0], () => undefined);
+    on('x', () => { throw new Error('壞了'); });
+    const ack = vi.fn();
+    socket.receive('x', {}, ack);
+    expect(ack).toHaveBeenCalledWith({ ok: false, error: '操作失敗，請再試一次' });
+    expect(socket.errors()).toHaveLength(0);
   });
 });
 
