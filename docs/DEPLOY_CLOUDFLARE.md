@@ -1,5 +1,7 @@
 # M0.4 Deploy — Cloudflare Pages (avalonpediatw.com)
 
+> **現況（2026-12-28 註記）**：下面寫的是把 `apps/wiki` 放上 Cloudflare Pages 的舊計畫。`apps/wiki` 沒有做出網站；`deploy-cloudflare-pages.yml` 現在部署的是 `packages/web`（和 Firebase 同一個網站，當備援），只在 `packages/**` 或該 workflow 改動並進 `main` 時跑，沒有 PR 預覽。現行部署見 [`.github/README.md`](../.github/README.md)。
+
 > Due: 2026-04-20. This doc covers the wiki site ONLY (apps/wiki → CF Pages).
 > The game platform deploy (packages/web → Firebase/GH Pages) is separate and unaffected.
 

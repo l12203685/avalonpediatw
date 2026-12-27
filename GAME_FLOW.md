@@ -11,11 +11,11 @@ This document describes the complete game flow implemented in Phase 2.1, includi
 **Flow**:
 1. Backend assigns roles and initializes game
 2. Leader is determined by `room.leaderIndex` (starts at 0)
-3. Frontend shows `TeamSelectionPanel` to current leader
+3. Frontend shows `QuestTeamToolbar` to current leader
 4. Other players see `VotePanel` where they vote to approve/reject the team
 
 **Frontend Components**:
-- `TeamSelectionPanel.tsx` - Leader selects quest team members
+- `QuestTeamToolbar.tsx` - Leader selects quest team members
 - `VotePanel.tsx` - Players vote approve/reject
 
 **Socket.IO Events**:
@@ -27,8 +27,9 @@ This document describes the complete game flow implemented in Phase 2.1, includi
 - More approve votes than reject votes → Advance to Quest Phase
 - Move to next voting round with rotated leader
 
-**Failure Condition** (3 failed votes):
-- Evil wins immediately
+**Failure Condition** (more rejects, or a tie):
+- The proposal is rejected and the next leader proposes
+- The 5th proposal of a round is forced: it goes on the mission without a vote
 
 ---
 
@@ -53,7 +54,7 @@ This document describes the complete game flow implemented in Phase 2.1, includi
 - Server broadcasts: `game:state-updated`
 
 **Resolution Logic** (`resolveQuestPhase`):
-- Count fail votes: 1 fail = quest fails (standard Avalon rules)
+- Count fail votes: 1 fail = quest fails; round 4 with 7+ players needs 2 fails
 - Add result to `room.questResults`
 - Check win conditions:
   - Good wins 3 quests → Advance to Discussion Phase
@@ -92,7 +93,7 @@ This document describes the complete game flow implemented in Phase 2.1, includi
 **Resolution Logic** (`resolveAssassination`):
 - If target is Merlin → Evil wins
 - If target is not Merlin → Good wins
-- If timeout (30s) with no assassination → Good wins
+- If timeout (180s) with no assassination → Good wins
 
 ---
 
@@ -146,7 +147,7 @@ const isCurrentPlayerLeader = currentPlayer.id === leaderId
 
 ### Voting Phase
 - **Duration**: 30 seconds
-- **On Timeout**: Auto-vote as reject for all unvoted players
+- **On Timeout**: unvoted players on the proposed team approve, the others reject
 - **Cleaned Up**: Yes, explicitly set to null
 
 ### Quest Phase
@@ -155,7 +156,7 @@ const isCurrentPlayerLeader = currentPlayer.id === leaderId
 - **Cleaned Up**: Yes, explicitly set to null
 
 ### Assassination Phase
-- **Duration**: 30 seconds
+- **Duration**: 180 seconds
 - **On Timeout**: Good wins (assassin failed to choose)
 - **Cleaned Up**: Yes, explicitly set to null
 
@@ -220,12 +221,10 @@ The `useGameStore` hook provides:
 8. Quest phase: Team votes Success
 9. Discussion: Assassin guesses wrong → Good wins
 
-### Scenario 2: 3 Failed Votes
+### Scenario 2: 4 Failed Votes
 1. Start game
-2. Voting round 1: Reject (leader rotates)
-3. Voting round 2: Reject (leader rotates)
-4. Voting round 3: Reject (leader rotates)
-5. Voting round 4 (failCount = 3): Game ends → Evil wins
+2. Proposals 1–4: Reject (leader rotates each time)
+3. Proposal 5 (failCount = 4): forced, goes on the mission without a vote
 
 ### Scenario 3: Evil Wins by Quests
 1. Start game

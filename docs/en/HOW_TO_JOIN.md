@@ -32,7 +32,7 @@ Project URL: <https://github.com/l12203685/avalonpediatw>
 ## Step 2: Leave Feedback or Report Issues (Most Common)
 
 ### On the website
-On the Avalon Pedia website, every item in the **Site Console** (百科主控台) and **Game Records → Problematic Games** (牌譜紀錄 → 有問題的局) has a **Submit Feedback / Fix** (送意見／修正) button next to it. Clicking it opens GitHub. Once you **sign in**, follow "Open a new Issue" or "Comment on someone else's Issue" below. For game-record fixes, a pre-written message is prepared for you—just copy and paste it.
+On the Avalon Pedia website, every game under **Game Records → Problematic Games** (牌譜紀錄 → 有問題的局) has fix buttons, and every concept card in the wiki has a **suggest an edit** (提修改意見) link. Clicking one opens GitHub. Once you **sign in**, follow "Open a new Issue" or "Comment on someone else's Issue" below. For game-record fixes, a pre-written message is prepared for you—just copy and paste it.
 
 ### Directly on GitHub
 

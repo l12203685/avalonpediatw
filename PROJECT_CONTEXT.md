@@ -8,8 +8,8 @@ Real-time Avalon/The Resistance social deduction game platform.
 - **Accounts**: email/密碼帳號存 private GitHub repo（GitHub-only，`services/githubAuthAccounts.ts`）；Firebase / Supabase 選用，未設定 = guest-only
 - **Game records**: 本 repo `avalon-game-records/`（一場一檔 JSON，`services/GitHubGameArchive.ts`）
 - **Monorepo**: Turborepo + pnpm workspaces
-- **Deployment**: Firebase Hosting（frontend）+ Render Free（backend `avalon-server`，Singapore，Docker，`render.yaml`，push `main` 自動部署）— 2026-06-25 起；Cloud Run 已停用
-  - 2026-12-10 起（Render pipeline 分鐘用完）（workflow 部分要等 `.github/workflows` 那個 commit 合進 main 才生效；在那之前 `render_ops.py` 只能本機跑）：GitHub Actions `build-server-image.yml` 建映像推到 GHCR `ghcr.io/l12203685/avalon-server:<sha>`／`:main`，部署 job 跑 `scripts/render_ops.py check-image` →（已切換才）deployGate → `deploy-image --sha`（比對 `/api/version`）。站長在 Render Settings → Update Source 換成映像之前只推映像、日誌寫「服務尚未切換」。回滾＝`deploy-image` 填上一個好的 sha。見 `docs/RENDER_FREE_DEPLOY.md`〈部署方式：GitHub 建映像〉
+- **Deployment**: Firebase Hosting（frontend）+ Render Free（backend `avalon-server`，Singapore，Docker，`render.yaml`，push `main` 後由 GitHub Actions 建映像、部署）— 2026-06-25 起；Cloud Run 已停用
+  - 2026-12-10 起（Render pipeline 分鐘用完）：GitHub Actions `build-server-image.yml` 建映像推到 GHCR `ghcr.io/l12203685/avalon-server:<sha>`／`:main`，部署 job 跑 `scripts/render_ops.py check-image` → deployGate → `deploy-image --sha`（比對 `/api/version`）。服務來源已經換成映像。回滾＝`deploy-image` 填上一個好的 sha。見 `docs/RENDER_FREE_DEPLOY.md`〈部署方式：GitHub 建映像〉
 - **LINE / Discord 三向同步**：`docs/LINE_DISCORD_SYNC.md`
 
 ## Build Order (always build shared first)

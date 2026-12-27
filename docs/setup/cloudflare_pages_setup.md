@@ -1,5 +1,7 @@
 # Cloudflare Pages Setup — avalonpediatw
 
+> **已停用（2026-12-28 註記）**：不用照下面手動連 Git、也沒有 Astro 網站。現在由 [`deploy-cloudflare-pages.yml`](../../.github/workflows/deploy-cloudflare-pages.yml) 建置 `packages/web` 並上傳，建置與部署見 [`.github/README.md`](../../.github/README.md)。
+
 > Status: 2026-04-14 — **manual setup required**. No Cloudflare API token in
 > `~/.claude/credentials/`, and per operational rule "minimize new services", Claude
 > will not apply for a new token automatically. Edward: follow steps below, or drop an

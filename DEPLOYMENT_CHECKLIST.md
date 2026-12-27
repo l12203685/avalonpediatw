@@ -1,5 +1,7 @@
 # 📋 部署检查清单
 
+> **已停用（2026-12-28 註記）**：這份清單是 Vercel＋Railway 時期的，`deploy.yml` 也不在了。現行部署見 [`.github/README.md`](.github/README.md) 和 [`docs/RENDER_FREE_DEPLOY.md`](docs/RENDER_FREE_DEPLOY.md)。
+
 完整的部署检查清单，按顺序完成每一项。
 
 ## 🔐 前置准备 (开始前)

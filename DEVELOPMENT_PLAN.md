@@ -1,5 +1,7 @@
 # Avalon Pedia (avalonpediatw) Development Continuation Plan
 
+> **舊資料（2026-12-28 註記）**：這是 2026-03 的計畫，路徑和現況都不是現在的樣子。架構見 [`PROJECT_CONTEXT.md`](PROJECT_CONTEXT.md)。
+
 > Last updated: 2026-03-30
 > Priority: Edward's #2 project (after DNA agent system)
 

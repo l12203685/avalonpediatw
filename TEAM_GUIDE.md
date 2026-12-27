@@ -1,5 +1,7 @@
 # 🤝 Avalon 遊戲平台 - 團隊開發指南
 
+> **舊資料（2026-12-28 註記）**：這是 2026-03 開專案時寫的，裡面的 clone 網址、開發分支、頁面檔名和部署方式都不對了，不要照做。現在的分工、分支與合併方式見 [`docs/ai/AI_COLLABORATION_OPERATING_MODEL.md`](docs/ai/AI_COLLABORATION_OPERATING_MODEL.md)，架構見 [`PROJECT_CONTEXT.md`](PROJECT_CONTEXT.md)。
+
 歡迎加入 **gstack 團隊**！本指南說明如何有效地協作開發這個專案。
 
 ---
