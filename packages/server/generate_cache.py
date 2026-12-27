@@ -1677,6 +1677,7 @@ class GameLogMerge:
     extra_log: list[tuple[str, str, bool]] = field(default_factory=list)
     # 兩個分頁都有的局：牌譜 的局號 -> 它在 Discord匯入 的局號（split_game_id）。記進 牌譜 以前，統計裡用的是後面那個。
     import_ids: dict[str, str] = field(default_factory=dict)
+    import_posts: dict[str, str] = field(default_factory=dict)  # 同上，值是那一列的 Discord 貼文 id（裁定也可以這樣指）
     # 只供同一工作流程的暫存匯出；表頭在首列，資料列與 games 一一對應。
     raw_rows: list[list[str]] = field(default_factory=list, repr=False)
     # 百科AI 局（is_bot_game；分類改成 BOT_CATEGORY）：不在 games、raw_rows 裡，只進每局資料集。
@@ -1747,6 +1748,7 @@ def merge_game_logs(main_rows: list[list[str]], extra_rows: list[list[str]] | No
             merged.extra_duplicates += 1
             if fp in seen_fp:
                 merged.import_ids[split_game_id(seen_fp[fp])] = split_game_id(g)
+                merged.import_posts[split_game_id(seen_fp[fp])] = str(g.id).removeprefix("D")
             continue
         seen_fp[fp] = g
         seen_id.add(g.id)
@@ -1835,15 +1837,9 @@ def load_owner_rulings(path: Path | None = None) -> OwnerRulings:
         raise FatalError(f"{path.name} cannot be read: {_short(exc)}", EXIT_CONFIG, "Owner rulings unreadable") from None
 
 
-def _ruling_ids(g: GameRow, import_ids: Mapping[str, str]) -> list[str]:
-    """裁定可能用來指這一局的局號：戰績的局號、Discord匯入列的貼文 id、記進 牌譜 以前的局號。"""
-    gid = split_game_id(g)
-    ids = [gid]
-    if g.source == GAME_SOURCE_DISCORD and _SPLIT_POST_ID_RE.match(str(g.id).removeprefix("D")):
-        ids.append(str(g.id).removeprefix("D"))
-    if gid in import_ids:
-        ids.append(import_ids[gid])
-    return ids
+def _ruling_ids(g: GameRow) -> list[str]:
+    """裁定用來指這一局的局號：戰績的局號，Discord匯入 的列另有貼文 id。"""
+    return [split_game_id(g)] + ([str(g.id).removeprefix("D")] if g.source == GAME_SOURCE_DISCORD else [])
 
 
 def record_text(record: Mapping[str, Any]) -> str:
@@ -1904,12 +1900,14 @@ def apply_owner_rulings(merged: GameLogMerge, rulings: OwnerRulings) -> RulingRe
     games: list[GameRow] = []
     kept: list[list[str]] = []
     for g, row in itertools.zip_longest(merged.games, rows):
-        ids = _ruling_ids(g, merged.import_ids)
-        if any(i in rulings.ruled_out for i in ids):
+        ids = _ruling_ids(g)
+        # 兩個來源都有的局，任何一個來源裁定不要記就不算（同 game_db.build）；更正只改被指名的那個來源。
+        twins = [ids_of[ids[0]] for ids_of in (merged.import_ids, merged.import_posts) if ids[0] in ids_of]
+        if any(i in rulings.ruled_out for i in ids + twins):
             merged.ruled_games.append(g)
             result.ruled_out += 1
             continue
-        record = next((rulings.records[i] for i in ids[:2 if g.source == GAME_SOURCE_DISCORD else 1] if i in rulings.records), None)
+        record = next((rulings.records[i] for i in ids if i in rulings.records), None)
         if record is not None:
             fixed = with_record(g, record)
             if fixed is None:

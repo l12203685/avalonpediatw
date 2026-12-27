@@ -8,6 +8,7 @@ posts with made-up names (玩家A … 玩家J).
 
 from __future__ import annotations
 
+import copy
 import datetime as dt
 from collections import Counter
 import io
@@ -344,6 +345,17 @@ class AnnotateTest(unittest.TestCase):
         dpe.annotate_records(plain, dataset, SMALL)
         dpe.annotate_records(mixed, with_bots, SMALL)
         self.assertEqual(mixed, plain)
+
+    def test_a_sheet_game_is_matched_by_its_number(self) -> None:
+        # 站長更正過的局：資料集是更正後的紀錄，清單還是原紀錄，指紋不同，流水號相同
+        _, games = games_doc()
+        games[-2].id = "77"
+        doc = self.doc()
+        sheet = copy.deepcopy(next(p for p in doc["posts"] if p["id"] == MISTAKE_POST.id))
+        doc["posts"].append({**sheet, "id": "S77"})
+        dpe.annotate_records(doc, gc.encode_games_dataset(games), SMALL)
+        lineups, _ = gc.compute_lineups(games, SMALL)
+        self.assertEqual(doc["posts"][-1]["lineup"], dpe.lineup_entry(lineups[-2]))
 
     def test_lineups_matched_and_by_names(self) -> None:
         doc = self.doc()

@@ -5278,14 +5278,21 @@ class OwnerRulingTest(unittest.TestCase):
         result = gc.apply_owner_rulings(merged, gc.OwnerRulings(ruled_out=frozenset({post})))
         self.assertEqual((result.ruled_out, len(merged.games), len(merged.ruled_games)), (1, 0, 1))
         self.assertEqual(len(merged.raw_rows), 1)
+        # 這一局後來也記進 牌譜：用貼文 id 下的裁定照樣有效；更正則只改被指名的來源
+        both = gc.merge_game_logs(tabs, extra)
+        self.assertEqual(gc.apply_owner_rulings(both, gc.OwnerRulings(ruled_out=frozenset({post}))).ruled_out, 1)
+        both = gc.merge_game_logs(tabs, extra)
+        self.assertEqual(gc.apply_owner_rulings(both, gc.OwnerRulings(records={post: ruled_record()})).corrected, 0)
 
     def test_a_record_gives_the_same_fields_as_the_sheet(self) -> None:
-        # 現有的每一局：從紀錄推出來的欄位，跟試算表公式算好的那幾欄一樣（讀不懂的湖除外）。
+        # 快照內的每一局（之後新增的列可能還沒拉公式）：從紀錄推出來的欄位，跟試算表公式算好的那幾欄一樣（讀不懂的湖除外）。
         import records_merge as rm
         doc = json.loads(gc.GAMES_OUTPUT_PATH.read_text(encoding="utf-8"))
         checked = 0
         for row, g in zip(doc["games"], gc.decode_games_dataset(doc)):
             record, _ = rm.sheet_game(row, doc)
+            if not (row[0].isdigit() and int(row[0]) <= 2146):
+                continue
             if record is None or len(record["lakes"]) != sum(lake is not None for lake in (g.lake1, g.lake2, g.lake3)):
                 continue
             fixed = gc.with_record(g, {f: record[f] for f in gc.RECORD_FIELDS})
