@@ -61,7 +61,15 @@ URL 使用 `#stats?f=1.<base64url>`，亦可保存預設組名稱。解碼會檢
 
 兩種勝率均以 `sameFactionGames` 為分母，分母零則為 `null`。這裡「同隊」指同陣營，不是某次任務一起上隊。
 
-`outcomePair` 沿用試算表 `coWin` 的橫軸與 `rowLabels` 順序，數字完全由對局計算，與 Python 快取逐欄相同。試算表四張舊矩陣 `coWin`、`coLose`、`winCorr`、`coWinMinusLose` 的完整公式不在牌譜內，不能聲稱由新配對數字重現。無篩選保留既有顯示；改變對局後隱藏四張舊矩陣，顯示重算的三結果與同陣營勝負。
+`outcomePair` 沿用快取 `coWin` 的橫軸與 `rowLabels` 順序，數字完全由對局計算，與 Python 快取逐欄相同。`coWin`、`coLose`、`winCorr`、`coWinMinusLose` 四張自 2026-12-27 起也由 `generate_cache.py` 的 `compute_pair_matrices` 從同一批對局計算（最終勝負），不再抄試算表的公式分頁：那四個分頁只算到流水號 1959（2025-08-13）。收錄生涯滿 `CHEMISTRY_MIN_GAMES`（200）局的玩家，局數多的在前。
+
+| 矩陣 | 算法 |
+|---|---|
+| `coWin`／`coLose` | 兩人在同一局都贏／都輸的局數；對角線是自己的勝場／敗場 |
+| `winCorr` | `coWin` ÷ 列那位玩家的勝場 |
+| `coWinMinusLose` | `winCorr` − （`coLose` ÷ 列那位玩家的敗場） |
+
+拿同一批對局（流水號 1～1959）算，跟試算表逐格相同；例外是 1629（同一個名字寫在兩邊，這裡不算那個人）與 1838（試算表的公式欄是錯誤值，它沒算到這局）。篩選引擎沒有這四張：改變對局後隱藏，顯示重算的三結果與同陣營勝負。
 
 ## 端點與一致性門檻
 

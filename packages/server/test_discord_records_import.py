@@ -1224,7 +1224,7 @@ class GenerateCacheUnionTest(unittest.TestCase):
         cls.import_rows = [cls.header, *report.rows]
 
     def build(self, games: list[gc.GameRow]) -> dict:
-        cache, _ = gc.assemble_cache(gc.build_cache(games, {}), None, strength_builder=lambda players: {"perPlayer": {}},
+        cache, _ = gc.assemble_cache(gc.build_cache(games), None, strength_builder=lambda players: {"perPlayer": {}},
                                      placeholder_builders={})
         return cache
 
@@ -1250,9 +1250,7 @@ class GenerateCacheUnionTest(unittest.TestCase):
         self.assertTrue(all(after[n] >= g for n, g in before.items()))
 
     def test_end_to_end_reads_the_optional_tab(self) -> None:
-        chem = [["", "A"], ["A", ""]]
-        tabs = {"牌譜": self.rows, "Discord匯入": self.import_rows,
-                **{t: chem for t in ("同贏", "同輸", "贏相關", "同贏-同輸")}}
+        tabs = {"牌譜": self.rows, "Discord匯入": self.import_rows}
         out = io.StringIO()
         with tempfile.TemporaryDirectory() as tmp, quiet_env(**{gc.ENV_CREDENTIALS_JSON: json.dumps(FAKE_KEY)}), \
                 mock.patch.object(gc, "open_spreadsheet", lambda source, sheet_id: FakeSheet(tabs)), \
@@ -1274,10 +1272,9 @@ class GenerateCacheUnionTest(unittest.TestCase):
         body = BOT_BODY.replace("\n936758\n", "\n936058\n")  # 奧伯倫改坐 10 號：和已匯入的那局不同局
         report = dri.plan_import([bot], lambda p: body, [self.rows[0]], self.import_rows, self.header)
         self.assertEqual((len(report.rows), report.bot_games), (1, 1))
-        chem = [["", "A"], ["A", ""]]
         caches = []
         for import_rows in (self.import_rows, self.import_rows + report.rows):
-            tabs = {"牌譜": self.rows, "Discord匯入": import_rows, **{t: chem for t in ("同贏", "同輸", "贏相關", "同贏-同輸")}}
+            tabs = {"牌譜": self.rows, "Discord匯入": import_rows}
             out = io.StringIO()
             with tempfile.TemporaryDirectory() as tmp, quiet_env(**{gc.ENV_CREDENTIALS_JSON: json.dumps(FAKE_KEY)}), \
                     mock.patch.object(gc, "open_spreadsheet", lambda source, sheet_id: FakeSheet(tabs)), \
@@ -2919,8 +2916,7 @@ class EndToEndTest(unittest.TestCase):
 
     def refresh_cache(self, path: Path, as_of: str) -> tuple[int, str]:
         """The 03:47 workflow: generate_cache.py (in GitHub Actions) on this run's Sheet."""
-        chem = [["", "甲"], ["甲", ""]]
-        tabs = {**self.tabs, **{t: chem for t in ("同贏", "同輸", "贏相關", "同贏-同輸")}}
+        tabs = dict(self.tabs)
         summary = Path(self.tmp.name) / "cache_summary.md"
         summary.unlink(missing_ok=True)  # this run's job summary only
         env = {gc.ENV_CREDENTIALS_JSON: json.dumps(FAKE_KEY), gc.ENV_AS_OF: as_of, "GITHUB_ACTIONS": "true",

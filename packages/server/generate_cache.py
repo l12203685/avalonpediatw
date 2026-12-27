@@ -47,10 +47,11 @@ Where each top-level section comes from:
                               over every complete game in timeline order,
                               compute_rating / RATING_CONFIG; theoryTrend = each
                               player's 角色／位置／整體理論 after each day played,
-                              compute_theory_trend) and chemistry (同贏 / 同輸 /
-                              贏相關 / 同贏-同輸 tabs, labels renamed to the
-                              players' spellings: canonicalize_chemistry).
-                              生涯報表 is not read.
+                              compute_theory_trend) and chemistry (the pairs of
+                              players with CHEMISTRY_MIN_GAMES games, counted
+                              from the same games: compute_chemistry). The
+                              formula tabs 同贏 / 同輸 / 贏相關 / 同贏-同輸 and
+                              生涯報表 are not read.
                               The game log is 牌譜 plus, when that tab exists,
                               Discord匯入 (games discord_records_import.py
                               copied from the Discord forum, same columns);
@@ -247,6 +248,8 @@ DERIVED_SECTIONS = ("strength",)
 # then refreshed: see refresh_feature_studies.
 OWNER_PC_SECTIONS = ("archetype", "playstyle", "featureStudies")
 CHEMISTRY_MATRICES = ("coWin", "coLose", "winCorr", "coWinMinusLose")
+# 默契矩陣收錄生涯滿這麼多局的玩家（chemistry_roster）。試算表原本那 28 位全在裡面。
+CHEMISTRY_MIN_GAMES = 200
 
 # Where players[].seatOutcomes and chemistry.outcomePair come from. Caches written before
 # 2026-10-13 (round 5) carry the overall 三紅/三藍死/三藍活 split projected onto every player /
@@ -2665,7 +2668,7 @@ def date_summary(games: list[GameRow]) -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------
-# Load chemistry matrices
+# Chemistry matrices (counted from the games)
 # ---------------------------------------------------------------------------
 
 def compute_outcome_pair_matrix(chemistry: Mapping[str, Any], games: list[GameRow]) -> dict:
@@ -2741,99 +2744,62 @@ def compute_outcome_pair_matrix(chemistry: Mapping[str, Any], games: list[GameRo
     }
 
 
-def load_chemistry(sh: gspread.Spreadsheet) -> dict:
-    sheet_names = ["同贏", "同輸", "贏相關", "同贏-同輸"]
-    keys = ["coWin", "coLose", "winCorr", "coWinMinusLose"]
-
-    result: dict = {}
-    for sheet_name, key in zip(sheet_names, keys):
-        try:
-            ws = sh.worksheet(sheet_name)
-            rows = ws.get_all_values()
-        except gspread.exceptions.WorksheetNotFound:
-            result[key] = {"players": [], "values": []}
-            continue
-
-        if len(rows) < 2:
-            result[key] = {"players": [], "values": []}
-            continue
-
-        players = [p for p in rows[0][1:] if p]
-        # Track row labels separately — earlier versions assumed sheet row order
-        # matched column order which caused visible ID mismatches when the
-        # Google Sheets template reordered rows. Keep both arrays so the
-        # frontend can label axes independently.
-        row_labels: list[str] = []
-        values: list[list[float | None]] = []
-        for r in range(1, len(rows)):
-            if not rows[r][0]:
-                continue
-            row_labels.append(rows[r][0])
-            row_vals: list[float | None] = []
-            for v in rows[r][1:]:
-                cleaned = v.replace("%", "").strip() if v else ""
-                try:
-                    row_vals.append(float(cleaned))
-                except (ValueError, TypeError):
-                    row_vals.append(None)
-            values.append(row_vals)
-
-        result[key] = {"players": players, "rowLabels": row_labels, "values": values}
-
-    return result
+def chemistry_roster(games: list[GameRow]) -> list[str]:
+    """Row and column players of the chemistry matrices: everyone with CHEMISTRY_MIN_GAMES games, most games first."""
+    played = Counter(name for g in games if g.outcome in OUTCOMES for name in {n for n in g.seat_players.values() if n})
+    return sorted((n for n, count in played.items() if count >= CHEMISTRY_MIN_GAMES), key=lambda n: (-played[n], n))
 
 
-def canonicalize_chemistry(chemistry: dict, display: Mapping[str, str]) -> tuple[int, int]:
-    """Rename, in place, every chemistry label to its player's display spelling (NameMerge.display).
+def compute_pair_matrices(roster: Sequence[str], games: list[GameRow]) -> dict[str, dict]:
+    """同贏 / 同輸 / 贏相關 / 同贏-同輸, by the final result (is_final_win), the formulas of the Sheet's tabs:
 
-    The 同贏 / 同輸 / 贏相關 / 同贏-同輸 tabs spell names their own way (often upper-cased), so a
-    label used to match no players row. A label whose player_name_key is nobody's stays as it is.
-    The cells are percentages / counts per pair that cannot be added up, so if two labels of one
-    matrix turn out to be the same player, only the first row / column is kept (the current Sheet
-    has no such pair). Returns (labels renamed, rows + columns dropped); counts only.
+    * coWin / coLose[i][j]: games i and j won / lost together (on the diagonal: i's own wins / losses);
+    * winCorr[i][j]: % of i's wins that j shared = coWin[i][j] / coWin[i][i];
+    * coWinMinusLose[i][j]: winCorr[i][j] minus the same % of i's losses.
+
+    Until 2026-12-27 these were copied from the Sheet's own formula tabs, which stop at 流水號 1959
+    (2025-08-13), so they missed every later game, the Discord ones and the owner's rulings. Over those
+    same games the formulas agree cell by cell. A name on both sides of one game (typed twice) says
+    nothing about who won with whom: that game is left out for that name.
     """
-    renamed = dropped = 0
-
-    def fold(labels: Sequence[Any]) -> tuple[list[Any], list[int]]:
-        nonlocal renamed, dropped
-        out: list[Any] = []
-        keep: list[int] = []
-        seen: set[str] = set()
-        for i, label in enumerate(labels):
-            if not isinstance(label, str):
-                out.append(label)
-                keep.append(i)
-                continue
-            name = display.get(player_name_key(label), label)
-            key = player_name_key(name)
-            if key in seen:
-                dropped += 1
-                continue
-            seen.add(key)
-            renamed += name != label
-            out.append(name)
-            keep.append(i)
-        return out, keep
-
-    for matrix in chemistry.values():
-        if not isinstance(matrix, dict) or not isinstance(matrix.get("players"), list):
+    keys = [player_name_key(n) for n in roster]
+    wanted = set(keys)
+    won: Counter = Counter()
+    lost: Counter = Counter()
+    for g in games:
+        if g.outcome not in OUTCOMES:
             continue
-        has_rows = isinstance(matrix.get("rowLabels"), list)
-        old_cols = len(matrix["players"])
-        old_rows = len(matrix["rowLabels"]) if has_rows else old_cols  # values rows follow these labels
-        players, keep_cols = fold(matrix["players"])
-        rows, keep_rows = fold(matrix["rowLabels"]) if has_rows else (None, keep_cols)
-        values = matrix.get("values")
-        if isinstance(values, list) and (len(keep_cols) < old_cols or len(keep_rows) < old_rows):
-            kept_rows = set(keep_rows)
-            matrix["values"] = [
-                [row[i] for i in keep_cols if i < len(row)] if isinstance(row, list) else row
-                for r, row in enumerate(values) if r in kept_rows or r >= old_rows
-            ]
-        matrix["players"] = players
-        if has_rows:
-            matrix["rowLabels"] = rows
-    return renamed, dropped
+        sides: dict[bool, set[str]] = {True: set(), False: set()}
+        for seat, name in g.seat_players.items():
+            key = player_name_key(name) if name else ""
+            if key in wanted:
+                sides[is_final_win(g.seat_roles.get(seat, ""), g.outcome)].add(key)
+        both = sides[True] & sides[False]
+        for counts, side in ((won, sides[True] - both), (lost, sides[False] - both)):
+            counts.update((a, b) for a in side for b in side)
+
+    def share(counts: Counter, a: str, b: str) -> float:
+        return counts[a, b] / counts[a, a] * 100 if counts[a, a] else 0.0
+
+    cells: dict[str, Callable[[str, str], float]] = {
+        "coWin": lambda a, b: float(won[a, b]),
+        "coLose": lambda a, b: float(lost[a, b]),
+        "winCorr": lambda a, b: rnd1(share(won, a, b)),
+        "coWinMinusLose": lambda a, b: rnd1(share(won, a, b) - share(lost, a, b)),
+    }
+    return {
+        key: {"players": list(roster), "rowLabels": list(roster),
+              "values": [[cells[key](a, b) for b in keys] for a in keys], "source": OUTCOME_SOURCE_GAMES}
+        for key in CHEMISTRY_MATRICES
+    }
+
+
+def compute_chemistry(games: list[GameRow]) -> dict:
+    """The chemistry section: the four pair matrices and outcomePair, all for chemistry_roster(games)."""
+    chemistry = compute_pair_matrices(chemistry_roster(games), games)
+    # Edward 2026-04-27: 5th matrix outcomePair.
+    chemistry["outcomePair"] = compute_outcome_pair_matrix(chemistry, games)
+    return chemistry
 
 
 # ---------------------------------------------------------------------------
@@ -5849,7 +5815,7 @@ def refresh_feature_studies(previous: Mapping[str, Any] | None, games: list[Game
 # ---------------------------------------------------------------------------
 
 def build_cache(
-    games: list[GameRow], chemistry: dict, as_of: dt.date | None = None, aliases: PlayerAliases = NO_ALIASES,
+    games: list[GameRow], as_of: dt.date | None = None, aliases: PlayerAliases = NO_ALIASES,
     games_key: str | None = None,
 ) -> dict:
     """The sections computed from the Sheet (SHEET_SECTIONS); players come from the 牌譜 game log.
@@ -5858,23 +5824,18 @@ def build_cache(
     a game dated after it counts as undated (drop_dates_after). Player names that differ only by
     letter case / width are one player, and so are an alias source of `aliases` (player_aliases.json;
     run() passes load_player_aliases()) and its official name (canonicalize_player_names; run() has
-    done it already, it is idempotent); the chemistry labels get the same spellings
-    (canonicalize_chemistry) and players.aliases lists the aliases whose official name is a player.
+    done it already, it is idempotent); players.aliases lists the aliases whose official name is a player.
     games_key 將快取與同批每局資料集綁定，供伺服器檢查。
     """
     as_of = as_of or resolve_as_of()
     games, _ = drop_dates_after(games, as_of)
     games, names = canonicalize_player_names(games, aliases)
-    canonicalize_chemistry(chemistry, names.display)
     players = compute_player_stats(games)
     overview = compute_overview(games, players)
     if games_key is not None:
         overview["gamesKey"] = games_key
 
-    # Edward 2026-04-27: 5th chemistry matrix outcomePair and players[].seatOutcomes. Both are
-    # counted from the game log since 2026-10-13 (round 5); before, they were the overall split.
-    chemistry["outcomePair"] = compute_outcome_pair_matrix(chemistry, games)
-
+    # Edward 2026-04-27: players[].seatOutcomes, counted from the game log since 2026-10-13 (round 5).
     seat_outcomes_per_player = compute_seat_outcomes_per_player(games, players)
     for p in players:
         p["seatOutcomes"] = seat_outcomes_per_player.get(p["name"], {})
@@ -5883,7 +5844,7 @@ def build_cache(
         "overview": overview,
         "players": compute_players_endpoint(players, names.aliases),
         "playerDetails": compute_player_details(players),
-        "chemistry": chemistry,
+        "chemistry": compute_chemistry(games),
         "missions": compute_missions(games),
         "lake": compute_lake(games),
         "rounds": compute_rounds(games),
@@ -6455,9 +6416,9 @@ def _diff_paths(a: Any, b: Any, path: str, out: list[str], limit: int = 20) -> N
         out.append(path)
 
 
-# 每局資料集必須重現以下區塊，另檢查 chemistry.outcomePair 與 L141。
-GAMES_DATASET_SECTIONS = ("overview", "players", "playerDetails", "missions", "lake", "rounds", "seatOrder",
-                          "captainAnalysis", "leaderboard")
+# 每局資料集必須重現以下區塊，另檢查 L141。
+GAMES_DATASET_SECTIONS = ("overview", "players", "playerDetails", "chemistry", "missions", "lake", "rounds",
+                          "seatOrder", "captainAnalysis", "leaderboard")
 
 
 def games_dataset_problems(
@@ -6465,7 +6426,7 @@ def games_dataset_problems(
 ) -> list[str]:
     """資料集寫檔守門；空清單表示通過，錯誤僅有計數與欄位路徑。
 
-    除隱私形狀外，還驗證解碼後重算的全部區塊、三結果默契矩陣與 L141 都與原快取完全相同。
+    除隱私形狀外，還驗證解碼後重算的全部區塊（含默契五張矩陣）與 L141 都與原快取完全相同。
     百科AI 局（分類 BOT_CATEGORY）先拿掉再重算：必須都在人類局後面，且不評陣容強度。"""
     problems = games_dataset_privacy_problems(doc)
     if problems:
@@ -6488,15 +6449,12 @@ def games_dataset_problems(
     if overview.get("gamesKey") != doc["key"]:
         problems.append("overview.gamesKey is not the dataset's key")
     decoded = [g for g in decode_games_dataset(doc) if g.category != BOT_CATEGORY]
-    rebuilt = build_cache(decoded, copy.deepcopy(cache.get("chemistry") or {}), as_of,
+    rebuilt = build_cache(decoded, as_of,
                           cache_aliases({"players": {"aliases": doc["aliases"]}}), games_key=doc["key"])
     paths: list[str] = []
     for key in GAMES_DATASET_SECTIONS:
         if _canonical({"v": rebuilt.get(key)}) != _canonical({"v": cache.get(key)}):
             _diff_paths(rebuilt.get(key), cache.get(key), key, paths)
-    pair = (cache.get("chemistry") or {}).get("outcomePair")
-    if _canonical({"v": rebuilt["chemistry"].get("outcomePair")}) != _canonical({"v": pair}):
-        paths.append("chemistry.outcomePair")
     l141 = next((f for f in ((cache.get("featureStudies") or {}).get("features") or [])
                  if isinstance(f, Mapping) and f.get("loopId") == "L141"), None)
     if l141 is not None and _canonical(compute_lake_claim_feature(decoded, as_of)) != _canonical(l141):
@@ -7228,7 +7186,7 @@ def export_raw_sheets(merged: GameLogMerge, path: Path) -> None:
 # Main
 # ---------------------------------------------------------------------------
 
-def fetch_sheet_data(source: CredentialSource, sheet_id: str) -> tuple[GameLogMerge, dict]:
+def fetch_sheet_data(source: CredentialSource, sheet_id: str) -> GameLogMerge:
     try:
         print("Connecting to Google Sheets...")
         sh = open_spreadsheet(source, sheet_id)
@@ -7237,10 +7195,6 @@ def fetch_sheet_data(source: CredentialSource, sheet_id: str) -> tuple[GameLogMe
         merged = load_game_logs(sh)
         games = merged.games
         print(f"  Loaded {len(games)} games ({merged.summary()}): {game_log_summary(games)}")
-
-        print("Loading chemistry matrices...")
-        chemistry = load_chemistry(sh)
-        print(f"  Loaded {len(chemistry)} matrices")
     except FatalError:
         raise
     except Exception as exc:
@@ -7257,7 +7211,7 @@ def fetch_sheet_data(source: CredentialSource, sheet_id: str) -> tuple[GameLogMe
         raise FatalError(
             google_access_error_message(kind, exc, sheet_id, source.client_email()), code, titles[kind]
         ) from None
-    return merged, chemistry
+    return merged
 
 
 def _append_step_summary(lines: list[str]) -> None:
@@ -7312,7 +7266,7 @@ def run(
             aliases = resolve_split_post_ids(aliases, json.loads(GAME_DB_PATH.read_text(encoding="utf-8")))
     rulings = load_owner_rulings()
     previous = load_previous_cache(output_path, allow_shrink)
-    merged, chemistry = fetch_sheet_data(source, sheet_id)
+    merged = fetch_sheet_data(source, sheet_id)
     ruling = apply_owner_rulings(merged, rulings)
     print(f"  Owner rulings ({CORRECTIONS_PATH.name}): {ruling.summary()}")
     # Discord匯入 rows rewritten from an edited post (a corrected player id) since the existing cache.
@@ -7358,7 +7312,7 @@ def run(
 
     print("Computing endpoint responses...")
     cache, carried = assemble_cache(
-        build_cache(games, chemistry, as_of, aliases, games_key=dataset["key"]), previous, games=games, as_of=as_of,
+        build_cache(games, as_of, aliases, games_key=dataset["key"]), previous, games=games, as_of=as_of,
     )
 
     show_names = not _in_github_actions()  # the Actions log and job summary are public

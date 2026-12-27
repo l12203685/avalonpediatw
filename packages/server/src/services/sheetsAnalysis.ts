@@ -227,10 +227,9 @@ export interface TheoryConfig {
 export interface ChemistryMatrix {
   players: string[];
   /**
-   * Optional row labels (from the spreadsheet's first column of each row).
-   * When present, the UI should use this for row headers instead of
-   * `players` — the two arrays only align when the sheet is symmetric.
-   * Older caches without this field fall back to `players`.
+   * Optional row labels; the same as `players` since 2026-12-27 (all five matrices
+   * are counted from the games). Caches written before that copied the spreadsheet's
+   * tabs; when present, the UI should use this for row headers.
    */
   rowLabels?: string[];
   values: (number | null)[][];
@@ -244,7 +243,7 @@ export interface ChemistryMatrix {
   threeBlueAlivePct?: (number | null)[][];
   /** outcomePair only: games the pair played together (null = none / self). */
   games?: (number | null)[][];
-  /** outcomePair only: "games" = counted from the game log (OUTCOME_SOURCE_GAMES). */
+  /** "games" = counted from the game log (OUTCOME_SOURCE_GAMES). */
   source?: string;
 }
 

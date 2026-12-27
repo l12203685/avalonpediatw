@@ -192,7 +192,7 @@ router.get('/players/:name', limiter, async (req: Request, res: Response) => {
 
 // ---------------------------------------------------------------------------
 // GET /api/analysis/chemistry
-// Chemistry matrices (28 players)
+// Chemistry matrices (players with CHEMISTRY_MIN_GAMES games, generate_cache.py)
 // ---------------------------------------------------------------------------
 router.get('/chemistry', limiter, async (_req: Request, res: Response) => {
   if (!sheetsGuard(res)) return;

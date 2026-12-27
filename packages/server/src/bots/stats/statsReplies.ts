@@ -874,7 +874,7 @@ export function formatLeaderboard(
 
 // ─── Pair chemistry ──────────────────────────────────────────────────────
 
-/** Names in the chemistry matrix (column labels), in sheet order. */
+/** Names in the chemistry matrix (column labels), most games first. */
 export function chemistryRoster(chemistry: Pick<ChemistryData, 'coWin'> | null | undefined): string[] {
   return chemistry?.coWin?.players ? [...chemistry.coWin.players] : [];
 }
@@ -893,7 +893,7 @@ function cell(matrix: ChemistryMatrix | undefined, a: string, b: string): number
 }
 
 /**
- * Same-team record of two roster labels. In the sheet, coWin = games the two
+ * Same-team record of two roster labels. coWin = games the two
  * won together and coLose = games they lost together; both only happen when
  * they are on the same team, so together = coWin + coLose. The cache has no
  * opposite-team (對戰) matrix.
