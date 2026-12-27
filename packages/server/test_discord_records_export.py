@@ -485,6 +485,7 @@ class MergeTest(unittest.TestCase):
         self.assertEqual({f: by_id["S103"]["game"][f] for f in rm.RETYPED_FIELDS}, whole)
         self.assertEqual((by_id["S103"]["game"]["names"], by_id["S103"]["game"]["category"]), (NAMES, good["category"]))
         self.assertNotIn("problem", by_id["S103"])
+        self.assertEqual(by_id["S103"][rm.FP_KEY], rm.game_fingerprint(good))  # merges with a post of the corrected record
         self.assertNotEqual(by_id["S101"]["game"]["rounds"], whole["rounds"])
         self.assertEqual(counts["sheet retyped by 站長"], 1)
         doc, _ = build()

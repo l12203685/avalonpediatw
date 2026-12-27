@@ -191,7 +191,7 @@ def sheet_entries(doc: Mapping[str, Any] | None,
         else:
             counts["sheet"] += 1
         entry["src"] = SRC_SHEET
-        entry[FP_KEY] = row_fingerprint(row, idx)
+        entry[FP_KEY] = game_fingerprint(game) if whole is not None else row_fingerprint(row, idx)  # 同 apply_corrections
         out.append(entry)
     return out, counts
 
