@@ -1,5 +1,5 @@
 {
-  "about": "站長更正：對照原始紀錄後，覆寫某個來源記錯的欄位（建庫時先套用再檢查，來源檔不動）。鍵是來源的編號（S<流水號>、D<hash>、Discord 貼文 id、M<流水號>、P<_id>）；set 只能改 config、rounds、lakes、assassination、outcome；exclude 列站長裁定這局違反的錯誤局規則（ASSASSIN_TEAMMATE、FORCED_NOT_RUN），這一局不記錄。",
+  "about": "站長更正：對照原始紀錄後，覆寫某個來源記錯的欄位（建庫時先套用再檢查，來源檔不動）。鍵是來源的編號（S<流水號>、D<hash>、Discord 貼文 id、M<流水號>、P<_id>）；set 只能改 config、rounds、lakes、assassination、outcome；exclude 列站長裁定這局違反的錯誤局規則（ASSASSIN_TEAMMATE、FORCED_NOT_RUN），這一局不記錄。戰績（generate_cache.py）讀同一份：exclude 的局不算，set 的局照更正後的紀錄算；所以更正寫好就留著，不要因為算過了就刪。",
   "corrections": {
     "S572": {
       "set": {
@@ -437,10 +437,16 @@
       "note": "GitHub #304 站長裁定 C 組「是同一局，以試算表為準」：這篇 Discord 貼文跟試算表 S1979 是同一局（派隊或任務記得不一樣），以 S1979 為準"
     },
     "S1970": {
-      "exclude": ["OWNER_EXCLUDE"],
+      "set": {
+        "config": "567032",
+        "rounds": [{"proposals":[{"team":"156","votes":[]},{"team":"278","votes":[]},{"team":"379","votes":[]},{"team":"139","votes":["4+"]},{"team":"359","votes":[]}],"mission":"oox"},{"proposals":[{"team":"3670","votes":[]},{"team":"6790","votes":[]},{"team":"3480","votes":[]},{"team":"1467","votes":["6-","9+"]},{"team":"3680","votes":[]}],"mission":"oooo"},{"proposals":[{"team":"3680","votes":[]}],"mission":"ooxx"},{"proposals":[{"team":"12347","votes":[]},{"team":"12478","votes":["3+"]}],"mission":"ooooo"},{"proposals":[{"team":"12348","votes":["69+"]}],"mission":"ooooo"}],
+        "lakes": [{"after":2,"holder":"0","target":"8","claim":"o"},{"after":3,"holder":"8","target":"4","claim":"o"},{"after":4,"holder":"4","target":"6","claim":"x"}],
+        "assassination": "3",
+        "outcome": "三藍活"
+      },
       "by": "站長",
-      "date": "2026-12-03",
-      "note": "GitHub #304 站長裁定 D 組「這局不要記」：第 1、2 局紀錄黏在一起（第 1 個任務前 7～10 次提議、任務 4 張），不進統計，日後補正可從網站提報"
+      "date": "2026-12-27",
+      "note": "站長更正（2026-12-27，取代 2026-12-03「這局不要記」的裁定）：第 1 局任務結果漏記、和第 2 局黏在一起：前 5 次派 3 人是第 1 局，尾派 359 只有 5家是紅方；藍方若贏第 1 局，第 4 局就會結束，所以第 1 局是 1 張失敗"
     },
     "S2005": {
       "exclude": ["OWNER_EXCLUDE"],
@@ -449,22 +455,40 @@
       "note": "GitHub #304 站長裁定 D 組「這局不要記」：第 1、2 局紀錄黏在一起（第 1 個任務前 7～10 次提議、任務 4 張），不進統計，日後補正可從網站提報"
     },
     "S2013": {
-      "exclude": ["OWNER_EXCLUDE"],
+      "set": {
+        "config": "024751",
+        "rounds": [{"proposals":[{"team":"368","votes":["17+"]},{"team":"260","votes":[]},{"team":"168","votes":["37+"]},{"team":"490","votes":[]},{"team":"156","votes":[]}],"mission":"ooo"},{"proposals":[{"team":"1569","votes":[]},{"team":"1560","votes":["60-","7+"]},{"team":"1680","votes":["1-","3+"]},{"team":"1569","votes":[]},{"team":"1560","votes":[]}],"mission":"ooox"},{"proposals":[{"team":"1469","votes":[]},{"team":"2456","votes":[]},{"team":"3490","votes":["0-"]},{"team":"4689","votes":["30+"]}],"mission":"ooox"},{"proposals":[{"team":"14589","votes":[]},{"team":"15689","votes":["9-"]},{"team":"14589","votes":["149-","27+"]},{"team":"14589","votes":["59-","27+"]},{"team":"15689","votes":[]}],"mission":"ooooo"},{"proposals":[{"team":"15689","votes":["270+"]}],"mission":"ooooo"}],
+        "lakes": [{"after":2,"holder":"0","target":"4","claim":"o"},{"after":3,"holder":"4","target":"8","claim":"o"},{"after":4,"holder":"8","target":"5","claim":"o"}],
+        "assassination": "1",
+        "outcome": "三藍死"
+      },
       "by": "站長",
-      "date": "2026-12-03",
-      "note": "GitHub #304 站長裁定 D 組「這局不要記」：第 1、2 局紀錄黏在一起（第 1 個任務前 7～10 次提議、任務 4 張），不進統計，日後補正可從網站提報"
+      "date": "2026-12-27",
+      "note": "站長更正（2026-12-27，取代 2026-12-03「這局不要記」的裁定）：第 1 局任務結果漏記、和第 2 局黏在一起：前 5 次派 3 人是第 1 局，尾派 156 沒有紅方，所以第 1 局全部成功"
     },
     "S2015": {
-      "exclude": ["OWNER_EXCLUDE"],
+      "set": {
+        "config": "839701",
+        "rounds": [{"proposals":[{"team":"569","votes":["1+"]},{"team":"268","votes":[]},{"team":"238","votes":[]},{"team":"456","votes":[]},{"team":"156","votes":[]}],"mission":"ooo"},{"proposals":[{"team":"1459","votes":["6+"]},{"team":"1456","votes":["27+"]}],"mission":"oooo"},{"proposals":[{"team":"1456","votes":[]}],"mission":"oooo"}],
+        "lakes": [{"after":2,"holder":"0","target":"1","claim":"o"}],
+        "assassination": "1",
+        "outcome": "三藍死"
+      },
       "by": "站長",
-      "date": "2026-12-03",
-      "note": "GitHub #304 站長裁定 D 組「這局不要記」：第 1、2 局紀錄黏在一起（第 1 個任務前 7～10 次提議、任務 4 張），不進統計，日後補正可從網站提報"
+      "date": "2026-12-27",
+      "note": "站長更正（2026-12-27，取代 2026-12-03「這局不要記」的裁定）：第 1 局任務結果漏記、和第 2 局黏在一起：前 5 次派 3 人是第 1 局，尾派 156 沒有紅方，所以第 1 局全部成功"
     },
     "S2035": {
-      "exclude": ["OWNER_EXCLUDE"],
+      "set": {
+        "config": "234891",
+        "rounds": [{"proposals":[{"team":"147","votes":[]},{"team":"268","votes":[]},{"team":"370","votes":[]},{"team":"149","votes":[]},{"team":"579","votes":[]}],"mission":"ooo"},{"proposals":[{"team":"5679","votes":[]},{"team":"3579","votes":[]},{"team":"5789","votes":[]},{"team":"1579","votes":["6+"]},{"team":"5790","votes":[]}],"mission":"oooo"},{"proposals":[{"team":"5790","votes":[]}],"mission":"oooo"}],
+        "lakes": [{"after":2,"holder":"0","target":"5","claim":"o"}],
+        "assassination": "1",
+        "outcome": "三藍死"
+      },
       "by": "站長",
-      "date": "2026-12-03",
-      "note": "GitHub #304 站長裁定 D 組「這局不要記」：第 1、2 局紀錄黏在一起（第 1 個任務前 7～10 次提議、任務 4 張），不進統計，日後補正可從網站提報"
+      "date": "2026-12-27",
+      "note": "站長更正（2026-12-27，取代 2026-12-03「這局不要記」的裁定）：第 1 局任務結果漏記、和第 2 局黏在一起：前 5 次派 3 人是第 1 局，尾派 579 沒有紅方，所以第 1 局全部成功"
     },
     "S1786": {
       "set": {

@@ -517,10 +517,20 @@ class CorrectionTest(unittest.TestCase):
             self.assertEqual((set(entry["set"]), entry["by"], entry["date"]), (set(gd.CORRECTABLE), "站長", "2026-12-27"))
             self.assertEqual(gd.validate(entry["set"]), [], gid)
             self.assertEqual(len(entry["set"]["rounds"][0]["proposals"]), 5)
+        # 站長更正 2026-12-27（取代 12-03 的「這局不要記」）：第 1 局的任務結果漏記，尾派與後面的局數只容得下一種結果
+        for gid, first in {"S1970": "oox", "S2013": "ooo", "S2015": "ooo", "S2035": "ooo"}.items():
+            entry = doc["corrections"][gid]
+            self.assertEqual((set(entry["set"]), entry["by"], entry["date"], "exclude" in entry),
+                             (set(gd.CORRECTABLE), "站長", "2026-12-27", False))
+            self.assertEqual([c["rule"] for c in gd.validate(entry["set"]) if c["level"] != gd.INFO], [], gid)
+            rounds = entry["set"]["rounds"]
+            self.assertEqual((rounds[0]["mission"], len(rounds[0]["proposals"])), (first, 5), gid)
+            red = set(entry["set"]["config"][:4]) & set(rounds[0]["proposals"][4]["team"])
+            self.assertEqual(len(red), first.count("x"), gid)
         for gid in ("S270", "S386"):  # 「這局不要記」
             self.assertEqual(doc["corrections"][gid]["exclude"], ["OWNER_EXCLUDE"])
         # GitHub #304 站長裁定 2026-12-03：A、D 組「這局不要記」、B 組「試算表對」、C 組「是同一局，以試算表為準」
-        for gid in ("S20", "S58", "S1357", "M536", "S1970", "S2005", "S2013", "S2015", "S2035"):
+        for gid in ("S20", "S58", "S1357", "M536", "S2005"):
             entry = doc["corrections"][gid]
             self.assertEqual((entry["exclude"], entry["by"], entry["date"], "set" in entry), (["OWNER_EXCLUDE"], "站長", "2026-12-03", False))
         for gid in ("1183787757504577597", "1237793766425886770", "1266804885480013905", "1292381654874062919", "1373373485736398948"):

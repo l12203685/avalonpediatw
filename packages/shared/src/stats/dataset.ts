@@ -113,6 +113,10 @@ export interface GamesDataset {
   aliases: Record<string, string>;
   fields: string[];
   games: GameTuple[];
+  /** 站長裁定不要記的局（列的格式同 games）：不算進任何統計，這裡只用來認出名單上只有它們有的名字。 */
+  ruledOut?: GameTuple[];
+  /** 更正過的局在來源上的原紀錄（games 裡是更正後的）：同上，只給總庫與牌譜紀錄對照。 */
+  asRecorded?: GameTuple[];
 }
 
 /** 湖：持湖與目標的座位字元（"?" = 不是單一數字）、角色、陣營（generate_cache._lake_factions）。 */
@@ -208,7 +212,7 @@ export interface Game {
 }
 
 export interface DecodedDataset {
-  /** 有百科AI 局時，dataset.players 只留人類局裡有的名字（= 沒有百科AI 局時的名單）。 */
+  /** 有百科AI 局或裁定不要記的局時，dataset.players 只留算進來的人類局裡有的名字。 */
   dataset: GamesDataset;
   /** 預設計算的局（不含百科AI 局）。 */
   games: Game[];
@@ -346,14 +350,14 @@ export function decodeGamesDataset(raw: unknown, expectedKey?: string | null): D
   const all = dataset.games.map((row, i) => decodeGame(row, i, dataset, idx));
   assignTimelineDates(all);
   const games = all.filter((g) => !isBotGame(g));
-  if (games.length === all.length) return { dataset, games, config: dataset.config };
+  if (games.length === all.length && !dataset.ruledOut?.length) return { dataset, games, config: dataset.config };
   const seated = new Set<string>();
   for (const g of games) for (const n of g.seatPlayers) if (n !== null) seated.add(n);
   return {
     dataset: { ...dataset, players: dataset.players.filter((p) => seated.has(p)) },
     games,
     config: dataset.config,
-    botGames: all.filter(isBotGame),
+    ...(games.length < all.length ? { botGames: all.filter(isBotGame) } : {}),
   };
 }
 

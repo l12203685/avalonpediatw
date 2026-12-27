@@ -1,7 +1,7 @@
 {
  "format": "public-problem-games",
  "version": 1,
- "dbVersion": "fed294ea6faeeebaef39246dbde99c0ce58e5338",
+ "dbVersion": "7e19d45dfec7ac8ad701220c621a1416a750ba06",
  "note": "公開版問題牌譜（scripts/public_problem_games.py）：只有局號、座位號碼與牌譜記號，沒有玩家名字。修正請用網站「牌譜紀錄」→「有問題的局」的按鈕送出意見，站長裁定後由例行同步寫進 game_db_corrections.json。",
  "groups": {
   "excluded": "錯誤局（不記錄）",
@@ -131,23 +131,6 @@
    "sourceLabel": "M536"
   },
   {
-   "id": "S1970",
-   "group": "excluded",
-   "kind": "real",
-   "date": "2024-11-17",
-   "venue": "",
-   "problem": "站長裁定這局不要記",
-   "detail": "",
-   "rules": [
-    "OWNER_EXCLUDE"
-   ],
-   "options": [
-    "確認排除",
-    "其實沒錯（我寫在下面）"
-   ],
-   "sourceLabel": "S1970"
-  },
-  {
    "id": "S2005",
    "group": "excluded",
    "kind": "real",
@@ -163,57 +146,6 @@
     "其實沒錯（我寫在下面）"
    ],
    "sourceLabel": "S2005"
-  },
-  {
-   "id": "S2013",
-   "group": "excluded",
-   "kind": "real",
-   "date": "2025-02-02",
-   "venue": "",
-   "problem": "站長裁定這局不要記",
-   "detail": "",
-   "rules": [
-    "OWNER_EXCLUDE"
-   ],
-   "options": [
-    "確認排除",
-    "其實沒錯（我寫在下面）"
-   ],
-   "sourceLabel": "S2013"
-  },
-  {
-   "id": "S2015",
-   "group": "excluded",
-   "kind": "real",
-   "date": "2025-02-02",
-   "venue": "",
-   "problem": "站長裁定這局不要記",
-   "detail": "",
-   "rules": [
-    "OWNER_EXCLUDE"
-   ],
-   "options": [
-    "確認排除",
-    "其實沒錯（我寫在下面）"
-   ],
-   "sourceLabel": "S2015"
-  },
-  {
-   "id": "S2035",
-   "group": "excluded",
-   "kind": "real",
-   "date": "2025-03-30",
-   "venue": "",
-   "problem": "站長裁定這局不要記",
-   "detail": "",
-   "rules": [
-    "OWNER_EXCLUDE"
-   ],
-   "options": [
-    "確認排除",
-    "其實沒錯（我寫在下面）"
-   ],
-   "sourceLabel": "S2035"
   }
  ],
  "records": {
@@ -238,18 +170,6 @@
     }
    ]
   },
-  "S1970": {
-   "sources": [
-    {
-     "id": "S1970",
-     "label": "試算表 S1970",
-     "date": "2024-11-17",
-     "venue": "面瓦",
-     "problem": "試算表這局的紀錄讀不懂（missions）",
-     "raw": "156\n278\n379\n139 4+\n359\n3670\n6790\n3480\n1467 6- 9+\n3680\noooo\n0>8 o\n3680\nooxx\n8>4 o\n12347\n12478 3+\nooooo\n4>6 x\n12348 69+\nooooo\n567032\n刺客刺殺:3\n結果:三藍活"
-    }
-   ]
-  },
   "S20": {
    "sources": [
     {
@@ -269,42 +189,6 @@
      "venue": "面瓦",
      "problem": "試算表這局的紀錄讀不懂（missions）",
      "raw": "369 1+\n238\n367\n470 8+\n569\n3569\n5679\n4780\n5690\n4780\nooox\n0>8 x\n1560 0- 8+\n2569\n3569\n4590\n5690\nooox\n8>2 o\n56790 590- 8+\n13790 0- 8+\n12479 12479- 8+\n13590\n13790\noooxx\n2>3 o\n13450 40-\n23459 459-\n23450 2- 1+\n23450 2- 1+\n23459\noooox\n196874\n刺客刺殺:\n結果:三紅"
-    }
-   ]
-  },
-  "S2013": {
-   "sources": [
-    {
-     "id": "S2013",
-     "label": "試算表 S2013",
-     "date": "2025-02-02",
-     "venue": "面瓦",
-     "problem": "試算表這局的紀錄讀不懂（missions）",
-     "raw": "368 17+\n260\n168 37+\n490\n156\n1569\n1560 60- 7+\n1680 1- 3+\n1569\n1560\nooox\n0>4 o\n1469\n2456\n3490 0-\n4689 30+\nooox\n4>8 o\n14589\n15689 9-\n14589 149- 27+\n14589 59- 27+\n15689\nooooo\n8>5 o\n15689 270+\nooooo\n024751\n刺客刺殺:1\n結果:三藍死"
-    }
-   ]
-  },
-  "S2015": {
-   "sources": [
-    {
-     "id": "S2015",
-     "label": "試算表 S2015",
-     "date": "2025-02-02",
-     "venue": "面瓦",
-     "problem": "試算表這局的紀錄讀不懂（missions）",
-     "raw": "569 1+\n268\n238\n456\n156\n1459 6+\n1456 27+\noooo\n0>1 o\n1456\noooo\n839701\n刺客刺殺:1\n結果:三藍死"
-    }
-   ]
-  },
-  "S2035": {
-   "sources": [
-    {
-     "id": "S2035",
-     "label": "試算表 S2035",
-     "date": "2025-03-30",
-     "venue": "面瓦",
-     "problem": "試算表這局的紀錄讀不懂（missions）",
-     "raw": "147\n268\n370\n149\n579\n5679\n3579\n5789\n1579 6+\n5970\noooo\n0>5 o\n5790\noooo\n234891\n刺客刺殺:1\n結果:三藍死"
     }
    ]
   },
@@ -354,6 +238,26 @@
  },
  "handled": [
   {
+   "id": "S2035",
+   "kind": "set",
+   "date": "2026-12-27"
+  },
+  {
+   "id": "S2015",
+   "kind": "set",
+   "date": "2026-12-27"
+  },
+  {
+   "id": "S2013",
+   "kind": "set",
+   "date": "2026-12-27"
+  },
+  {
+   "id": "S1970",
+   "kind": "set",
+   "date": "2026-12-27"
+  },
+  {
    "id": "S1794",
    "kind": "set",
    "date": "2026-12-27"
@@ -369,32 +273,12 @@
    "date": "2026-12-03"
   },
   {
-   "id": "S2035",
-   "kind": "exclude",
-   "date": "2026-12-03"
-  },
-  {
-   "id": "S2015",
-   "kind": "exclude",
-   "date": "2026-12-03"
-  },
-  {
-   "id": "S2013",
-   "kind": "exclude",
-   "date": "2026-12-03"
-  },
-  {
    "id": "S2005",
    "kind": "exclude",
    "date": "2026-12-03"
   },
   {
    "id": "S20",
-   "kind": "exclude",
-   "date": "2026-12-03"
-  },
-  {
-   "id": "S1970",
    "kind": "exclude",
    "date": "2026-12-03"
   },
