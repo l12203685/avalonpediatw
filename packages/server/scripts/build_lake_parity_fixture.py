@@ -52,7 +52,7 @@ def lake_references(source: str) -> tuple[dict, int, str]:
     bodies: dict[str, dict] = {}
     for preset in presets:
         g2, _hidden, _dropped, preset_as_of, _n1 = ref.apply_reference_filter(decoded, preset["filter"], as_of)
-        cache = gc.build_cache(list(g2), {}, preset_as_of, games_key=dataset["key"])
+        cache = gc.build_cache(list(g2), preset_as_of, games_key=dataset["key"])
         studies = gc.refresh_feature_studies(None, list(g2), preset_as_of)
         merged = gc.refresh_feature_studies(PREVIOUS_STUDIES, list(g2), preset_as_of)
         bodies[preset["id"]] = {

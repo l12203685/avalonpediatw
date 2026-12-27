@@ -82,7 +82,7 @@ def odd_log() -> list[list[str]]:
 
 def mission_sections(games: list[gc.GameRow], as_of: dt.date) -> dict:
     """產生器對指定對局寫出的任務、回合與隊長區塊。"""
-    cache = gc.build_cache(list(games), {}, as_of)
+    cache = gc.build_cache(list(games), as_of)
     return {key: cache[key] for key in MISSION_SECTIONS}
 
 

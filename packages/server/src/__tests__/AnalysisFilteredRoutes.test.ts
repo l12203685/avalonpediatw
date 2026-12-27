@@ -63,7 +63,7 @@ describe.skipIf(!oneBatch)('filtered analysis routes = the server routes when no
     expect(json((mine as { data: unknown }).data)).toEqual(res.body.data);
   });
 
-  it('/chemistry: only the recomputed three-outcome pairs (the sheet matrices cannot be recomputed)', async () => {
+  it('/chemistry: only the recomputed three-outcome pairs (the other four are not computed for a filter)', async () => {
     const res = await request(app).get('/api/analysis/chemistry');
     const mine = filteredRoute('/chemistry', result) as { data: Record<string, unknown> };
     expect(Object.keys(mine.data)).toEqual(['outcomePair']);

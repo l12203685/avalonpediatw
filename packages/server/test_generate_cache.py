@@ -800,7 +800,7 @@ TEST_AS_OF = dt.date(2026, 10, 12)
 def build_fresh(log: list[list[str]], as_of: dt.date = TEST_AS_OF) -> dict:
     """build_cache + a stub strength section (what validate_new_cache expects), no carry-over."""
     cache, _ = gc.assemble_cache(
-        gc.build_cache(gc.parse_game_log(log), {}, as_of=as_of), None,
+        gc.build_cache(gc.parse_game_log(log), as_of=as_of), None,
         strength_builder=lambda players: {"perPlayer": {}}, placeholder_builders={}, as_of=as_of,
     )
     return cache
@@ -1061,9 +1061,7 @@ class OwnOutcomesTest(unittest.TestCase):
 
     def setUp(self) -> None:
         self.games = gc.parse_game_log(aggregation_log())
-        chemistry = {"coWin": {"players": ["甲", "乙", "新人"], "rowLabels": ["甲", "乙", "新人"],
-                               "values": [[None, 50.0, 100.0], [50.0, None, 100.0], [100.0, 100.0, None]]}}
-        self.cache = gc.build_cache(self.games, chemistry, as_of=TEST_AS_OF)
+        self.cache = gc.build_cache(self.games, as_of=TEST_AS_OF)
         self.rows = {p["name"]: p for p in self.cache["players"]["players"]}
 
     def test_seat_outcomes_are_each_players_own_games(self) -> None:
@@ -1084,7 +1082,8 @@ class OwnOutcomesTest(unittest.TestCase):
         self.assertNotIn("seatOutcomes", self.cache["playerDetails"]["甲"]["player"])
 
     def test_outcome_pair_matrix_counts_the_games_played_together(self) -> None:
-        m = self.cache["chemistry"]["outcomePair"]
+        roster = ["甲", "乙", "新人"]
+        m = gc.compute_outcome_pair_matrix({"coWin": {"players": roster, "rowLabels": roster}}, self.games)
         self.assertEqual(m["source"], gc.OUTCOME_SOURCE_GAMES)
         self.assertEqual((m["players"], m["rowLabels"]), (["甲", "乙", "新人"], ["甲", "乙", "新人"]))
         # 甲 + 乙: G1 三紅, G2 三藍活, G3 三藍死, G5 三藍活 -> 1 / 1 / 2 of 4. 甲 or 乙 + 新人: G5 only.
@@ -1112,6 +1111,46 @@ class OwnOutcomesTest(unittest.TestCase):
     def test_no_chemistry_no_matrix(self) -> None:
         m = gc.compute_outcome_pair_matrix({}, self.games)
         self.assertEqual((m["players"], m["rowLabels"], m["values"]), ([], [], []))
+
+    def test_pair_matrices_follow_the_final_result(self) -> None:
+        """Seat 1 = 刺客 etc. by the configuration: together only when both won or both lost."""
+        log = [
+            LOG_HEADERS,
+            # 123456: seats 1 2 3 4 are red, 5 6 7 8 9 0 blue
+            log_row("P1", "123456", "三紅", ["甲", "乙", "", "", "丙", "", "", "", "", ""]),  # 甲乙 win, 丙 loses
+            log_row("P2", "123456", "三藍死", ["甲", "", "", "", "乙", "丙", "", "", "", ""]),  # 甲 wins, 乙丙 lose
+            log_row("P3", "123456", "三藍活", ["甲", "", "", "", "乙", "丙", "", "", "", ""]),  # 甲 loses, 乙丙 win
+            log_row("P4", "123456", "", ["甲", "乙", "", "", "", "", "", "", "", ""]),  # no result: not a game
+        ]
+        games = gc.parse_game_log(log)
+        self.assertEqual({games[0].seat_roles[s] in gc.RED_ROLES for s in "1234"}, {True})
+        m = gc.compute_pair_matrices(["甲", "乙", "丙"], games)
+        self.assertEqual(m["coWin"]["values"], [[2.0, 1.0, 0.0], [1.0, 2.0, 1.0], [0.0, 1.0, 1.0]])
+        self.assertEqual(m["coLose"]["values"], [[1.0, 0.0, 0.0], [0.0, 1.0, 1.0], [0.0, 1.0, 2.0]])
+        # of the row player's own wins (losses), so not symmetric
+        self.assertEqual(m["winCorr"]["values"], [[100.0, 50.0, 0.0], [50.0, 100.0, 50.0], [0.0, 100.0, 100.0]])
+        self.assertEqual(m["coWinMinusLose"]["values"], [[0.0, 50.0, 0.0], [50.0, 0.0, -50.0], [0.0, 50.0, 0.0]])
+        for matrix in m.values():
+            self.assertEqual((matrix["players"], matrix["rowLabels"]), (["甲", "乙", "丙"], ["甲", "乙", "丙"]))
+            self.assertEqual(matrix["source"], gc.OUTCOME_SOURCE_GAMES)
+
+    def test_pair_matrices_skip_a_name_on_both_sides(self) -> None:
+        log = [LOG_HEADERS, log_row("P1", "123456", "三紅", ["甲", "乙", "", "", "甲", "丙", "", "", "", ""])]
+        m = gc.compute_pair_matrices(["甲", "乙", "丙"], gc.parse_game_log(log))
+        self.assertEqual(m["coWin"]["values"], [[0.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 0.0]])
+        self.assertEqual(m["coLose"]["values"], [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 1.0]])
+
+    def test_chemistry_roster_is_who_played_enough(self) -> None:
+        self.assertEqual(self.cache["chemistry"]["coWin"]["players"], [])  # nobody has CHEMISTRY_MIN_GAMES here
+        with mock.patch.object(gc, "CHEMISTRY_MIN_GAMES", 4):
+            chemistry = gc.build_cache(self.games, as_of=TEST_AS_OF)["chemistry"]
+        roster = chemistry["coWin"]["players"]
+        self.assertEqual(set(roster), {n for n, p in self.rows.items() if p["totalGames"] >= 4})
+        self.assertTrue({"甲", "乙"} <= set(roster))
+        self.assertNotIn("新人", roster)
+        self.assertEqual(sorted(chemistry), sorted((*gc.CHEMISTRY_MATRICES, "outcomePair")))
+        for matrix in chemistry.values():
+            self.assertEqual((matrix["players"], matrix["rowLabels"]), (roster, roster))
 
     def test_legacy_projection_is_the_same_for_everyone(self) -> None:
         """What older caches hold (and the server now drops): one split for every played seat."""
@@ -1461,11 +1500,10 @@ class RebuildReplayTest(unittest.TestCase):
         if len(gc.parse_game_log(cls.log)) != 2146:
             raise unittest.SkipTest("sheets_cache.json is not the 2146-game snapshot")
         cls.idx = {h: i for i, h in enumerate(cls.log[0])}
-        cls.chemistry = {k: v for k, v in cls.committed["chemistry"].items() if k != "outcomePair"}
 
     def build(self, log: list[list[str]]) -> dict:
         cache, _ = gc.assemble_cache(
-            gc.build_cache(gc.parse_game_log(log), json.loads(json.dumps(self.chemistry))), None,
+            gc.build_cache(gc.parse_game_log(log)), None,
             strength_builder=lambda players: {"perPlayer": {}}, placeholder_builders={},
         )
         return cache
@@ -1521,8 +1559,7 @@ def fake_tabs(n_games: int = 4) -> dict[str, list[list[str]]]:
     outcomes = ["三紅", "三藍活", "三藍死", "三藍活"]
     seats = E2E_PLAYERS + [""] * 7
     games = [LOG_HEADERS] + [log_row(f"T{i}", configs[i % 4], outcomes[i % 4], seats) for i in range(n_games)]
-    chem = [[""] + E2E_PLAYERS] + [[p] + ["" if p == q else "55%" for q in E2E_PLAYERS] for p in E2E_PLAYERS]
-    return {"牌譜": games, **{tab: chem for tab in ("同贏", "同輸", "贏相關", "同贏-同輸")}}
+    return {"牌譜": games}
 
 
 class FakeSheet:
@@ -1956,7 +1993,6 @@ class EndToEndTest(unittest.TestCase):
                     [spellings[i % 4], "玩家乙"] + [""] * 8, date=f"2026/10/{i + 1:02d}")
             for i in range(12)
         ]
-        self.tabs["同贏"] = [["", "ECHO", "玩家乙"], ["ECHO", "", "40%"], ["玩家乙", "40%", ""]]
         no_merge = mock.patch.object(gc, "canonicalize_player_names",
                                      lambda games, aliases=gc.NO_ALIASES: (games, gc.NameMerge()))
         with no_merge:
@@ -1969,7 +2005,6 @@ class EndToEndTest(unittest.TestCase):
         new = json.loads(self.out.read_text(encoding="utf-8"))
         self.assertEqual(sorted(new["playerDetails"]), ["Echo", "玩家乙"])
         self.assertEqual(new["players"]["players"][0]["totalGames"], 12.0)
-        self.assertEqual(new["chemistry"]["coWin"]["players"], ["Echo", "玩家乙"])
         newcomers = next(b for b in new["leaderboard"]["boards"] if b["id"] == "newcomers")
         self.assertEqual([r["name"] for r in newcomers["rows"]], ["Echo", "玩家乙"])  # 12 games: over the 10 needed
         self.assertIn("Player names: 2 spelling(s) that differ only by letter case / full- or half-width folded "
@@ -2126,7 +2161,7 @@ class DateParseTest(unittest.TestCase):
         self.assertEqual(kept[3].seat_players, games[3].seat_players)
         self.assertEqual(gc.drop_dates_after(games, dt.date(2026, 3, 1)), (games, 0))
         # build_cache applies it: a game dated after as_of is undated for players and leaderboard alike
-        cache = gc.build_cache(games, {}, dt.date(2026, 2, 1))
+        cache = gc.build_cache(games, dt.date(2026, 2, 1))
         self.assertEqual(cache["leaderboard"]["dates"], {"parsed": 3, "unparsed": 2, "earliest": "2026-01-05", "latest": "2026-02-01"})
         self.assertEqual([g.date for g in games][3], "2026-03-01")
 
@@ -2839,15 +2874,9 @@ def name_log(names_of: Callable[[int], list[str]]) -> list[list[str]]:
     return rows
 
 
-def name_chemistry(labels: list[str]) -> dict:
-    values = [[None if a == b else float(10 * a + b) for b in range(len(labels))] for a in range(len(labels))]
-    matrix = {"players": list(labels), "rowLabels": list(labels), "values": values}
-    return {k: copy.deepcopy(matrix) for k in ("coWin", "coLose", "winCorr", "coWinMinusLose")}
-
-
-def build_named(log: list[list[str]], chemistry: dict, aliases: gc.PlayerAliases = gc.NO_ALIASES) -> dict:
+def build_named(log: list[list[str]], aliases: gc.PlayerAliases = gc.NO_ALIASES) -> dict:
     cache, _ = gc.assemble_cache(
-        gc.build_cache(gc.parse_game_log(log), chemistry, as_of=TEST_AS_OF, aliases=aliases), None,
+        gc.build_cache(gc.parse_game_log(log), as_of=TEST_AS_OF, aliases=aliases), None,
         strength_builder=lambda players: {"perPlayer": {}}, placeholder_builders={}, as_of=TEST_AS_OF,
     )
     return cache
@@ -2913,11 +2942,14 @@ class PlayerNameMergeTest(unittest.TestCase):
     def test_every_per_player_structure_merges(self) -> None:
         """Typed with variants or typed the same way every time: the same cache, byte for byte
         (players, playerDetails, seat / role stats, theory, leaderboard boards and thresholds,
-        overview rankings, chemistry labels)."""
+        overview rankings, chemistry matrices)."""
         def canonical(i: int) -> list[str]:
             return ["Nova", "kite"] + variant_names(i)[2:]
-        typed = build_named(name_log(variant_names), name_chemistry(["NOVA", "KITE", "丙"]))
-        clean = build_named(name_log(canonical), name_chemistry(["Nova", "kite", "丙"]))
+        threshold = mock.patch.object(gc, "CHEMISTRY_MIN_GAMES", 50)
+        threshold.start()
+        self.addCleanup(threshold.stop)
+        typed = build_named(name_log(variant_names))
+        clean = build_named(name_log(canonical))
         self.assertEqual(json.dumps(typed, ensure_ascii=False, sort_keys=True),
                          json.dumps(clean, ensure_ascii=False, sort_keys=True))
         rows = {p["name"]: p for p in typed["players"]["players"]}
@@ -2929,32 +2961,21 @@ class PlayerNameMergeTest(unittest.TestCase):
         self.assertEqual(set(typed["playerDetails"]), set(rows))
         position = next(b for b in typed["leaderboard"]["boards"] if b["id"] == "position")
         self.assertIn("Nova", {r["name"] for r in position["rows"]})  # 110 career games: over the 100-game threshold
-        self.assertEqual(typed["chemistry"]["coWin"]["players"], ["Nova", "kite", "丙"])
-        self.assertEqual(typed["chemistry"]["outcomePair"]["rowLabels"], ["Nova", "kite", "丙"])
+        roster = typed["chemistry"]["coWin"]["players"]
+        self.assertTrue({"Nova", "kite"} <= set(roster))
+        self.assertEqual(typed["chemistry"]["outcomePair"]["rowLabels"], roster)
         # seatOutcomes / outcomePair are counted after the merge: every spelling's games are Nova's.
         seat1 = rows["Nova"]["seatOutcomes"]["1"]
         self.assertEqual(seat1["threeRed"] + seat1["threeBlueDead"] + seat1["threeBlueAlive"], 110)
-        self.assertEqual(typed["chemistry"]["outcomePair"]["games"][0][1], 110)  # Nova + kite, all 110 games
+        self.assertEqual(typed["chemistry"]["outcomePair"]["games"][roster.index("Nova")][roster.index("kite")], 110)  # Nova + kite, all 110 games
         self.assertEqual(gc.validate_new_cache(typed, None), [])
 
     def test_split_names_never_reach_a_threshold_alone(self) -> None:
         """Nova's 110 games typed three ways used to be three players under the 100-game board."""
-        typed = build_named(name_log(variant_names), name_chemistry(["丙"]))
+        typed = build_named(name_log(variant_names))
         position = next(b for b in typed["leaderboard"]["boards"] if b["id"] == "position")
         self.assertEqual(position["minGames"], 100)
         self.assertEqual(len([r for r in position["rows"] if gc.player_name_key(r["name"]) == "nova"]), 1)
-
-    def test_chemistry_labels(self) -> None:
-        chemistry = name_chemistry(["NOVA", "nova", "丙", "Stranger"])
-        renamed, dropped = gc.canonicalize_chemistry(chemistry, {"nova": "Nova", "丙": "丙"})
-        m = chemistry["coWin"]
-        self.assertEqual(m["players"], ["Nova", "丙", "Stranger"])  # a second spelling: first one kept
-        self.assertEqual(m["rowLabels"], ["Nova", "丙", "Stranger"])
-        self.assertEqual(m["values"], [[None, 2.0, 3.0], [20.0, None, 23.0], [30.0, 32.0, None]])
-        self.assertEqual((renamed, dropped), (8, 8))  # NOVA as column and row label of 4 matrices; nova too
-        untouched = name_chemistry(["Nova", "丙"])
-        self.assertEqual(gc.canonicalize_chemistry(untouched, {"nova": "Nova"}), (0, 0))
-        self.assertEqual(untouched, name_chemistry(["Nova", "丙"]))
 
     def test_old_cache_with_split_names_passes_the_guards(self) -> None:
         """The first refresh after the merge: the existing file still has Nova / NOVA / nova rows."""
@@ -3121,9 +3142,8 @@ class PlayerAliasTest(unittest.TestCase):
     def test_two_old_names_merge_into_the_official_name(self) -> None:
         """Typed under two old names (and the official one in lower case) or always as the official
         name: the same cache, byte for byte, except players.aliases."""
-        chemistry = name_chemistry(["QUILL FEN", "KITE", "丙"])
-        typed = build_named(name_log(alias_names), chemistry, sample_aliases())
-        clean = build_named(name_log(official_names), name_chemistry(["Ilse Marr", "kite", "丙"]))
+        typed = build_named(name_log(alias_names), sample_aliases())
+        clean = build_named(name_log(official_names))
         self.assertEqual(typed["players"].pop("aliases"), {"Tovo Wren": "Ilse Marr", "Quill Fen": "Ilse Marr"})
         self.assertNotIn("aliases", clean["players"])
         self.assertEqual(json.dumps(typed, ensure_ascii=False, sort_keys=True),
@@ -3131,7 +3151,6 @@ class PlayerAliasTest(unittest.TestCase):
         rows = {p["name"]: p for p in typed["players"]["players"]}
         self.assertEqual(rows["Ilse Marr"]["totalGames"], 110.0)  # the official spelling, not the most-written
         self.assertFalse({"Tovo Wren", "Quill Fen", "ilse marr", "TOVO WREN"} & set(rows))
-        self.assertEqual(typed["chemistry"]["coWin"]["players"], ["Ilse Marr", "kite", "丙"])
 
         games = gc.parse_game_log(name_log(alias_names))
         merged, names = gc.canonicalize_player_names(games, sample_aliases())
@@ -3155,12 +3174,12 @@ class PlayerAliasTest(unittest.TestCase):
         """Only an old name in the games: the player is shown under the official one. An alias whose
         player has no game stays out of players.aliases."""
         aliases = gc.parse_player_aliases({"aliases": {"Tovo Wren": "Ilse Marr", "Zed Ash": "Orla Pike"}})
-        cache = build_named(name_log(lambda i: ["Tovo Wren"] + variant_names(i)[1:]), name_chemistry(["丙"]), aliases)
+        cache = build_named(name_log(lambda i: ["Tovo Wren"] + variant_names(i)[1:]), aliases)
         names = [p["name"] for p in cache["players"]["players"]]
         self.assertIn("Ilse Marr", names)
         self.assertNotIn("Tovo Wren", names)
         self.assertEqual(cache["players"]["aliases"], {"Tovo Wren": "Ilse Marr"})
-        nobody = build_named(name_log(variant_names), name_chemistry(["丙"]), aliases)
+        nobody = build_named(name_log(variant_names), aliases)
         self.assertNotIn("aliases", nobody["players"])
 
     def test_old_and_official_name_in_one_game_is_one_player_twice(self) -> None:
@@ -3396,7 +3415,7 @@ class PlayerSplitTest(unittest.TestCase):
 
     def test_cache_counts_the_split_games_for_the_other_person(self) -> None:
         aliases = gc.parse_player_aliases(SPLIT_DOC)
-        cache = build_named(split_log(), name_chemistry(["丙"]), aliases)
+        cache = build_named(split_log(), aliases)
         rows = {p["name"]: p for p in cache["players"]["players"]}
         self.assertEqual(rows["Ilse Marr"]["totalGames"], 37.0)
         self.assertEqual(rows["Orla Pike"]["totalGames"], 3.0)
@@ -3782,9 +3801,9 @@ class SeatFixTest(unittest.TestCase):
         log = split_log()
         aliases = gc.parse_player_aliases(self.doc({"game": "S2", "seats": dict(zip(SEAT_ORDER, self.SHIFTED))},
                                                    aliases={"Tovo Wren": "Ilse Marr"}))
-        plain = {p["name"]: p["totalGames"] for p in build_named(log, name_chemistry(["丙"]),
+        plain = {p["name"]: p["totalGames"] for p in build_named(log,
                  gc.parse_player_aliases({"aliases": {"Tovo Wren": "Ilse Marr"}}))["players"]["players"]}
-        rows = {p["name"]: p["totalGames"] for p in build_named(log, name_chemistry(["丙"]), aliases)["players"]["players"]}
+        rows = {p["name"]: p["totalGames"] for p in build_named(log, aliases)["players"]["players"]}
         self.assertEqual(rows["Orla Pike"], 1.0)
         self.assertEqual((rows["Ilse Marr"], rows["癸"]), (plain["Ilse Marr"] - 1, plain["癸"] - 1))
         self.assertEqual(rows["乙"], plain["乙"])  # moved one seat in S2, still one game
@@ -4178,7 +4197,7 @@ class OnlyTheDayChangedTest(unittest.TestCase):
     def build(log: list[list[str]], as_of: dt.date, previous: dict | None) -> tuple[dict, list]:
         games = gc.parse_game_log(log)
         cache, _ = gc.assemble_cache(
-            gc.build_cache(games, {}, as_of), previous,
+            gc.build_cache(games, as_of), previous,
             strength_builder=lambda players: {"perPlayer": {}}, placeholder_builders={}, games=games, as_of=as_of,
         )
         return json.loads(json.dumps(cache, ensure_ascii=False)), games  # as the file is read back
@@ -4640,11 +4659,34 @@ class SnapshotShapeTest(unittest.TestCase):
             raise unittest.SkipTest("sheets_cache.json is not the 2146-game snapshot")
         previous = json.loads(COMMITTED_CACHE.read_text(encoding="utf-8"))
         cls.committed_loop_ids = {f["loopId"] for f in (previous.get("featureStudies") or {}).get("features") or []}
-        chemistry = {k: v for k, v in previous["chemistry"].items() if k != "outcomePair"}
         cls.cache, _ = gc.assemble_cache(
-            gc.build_cache(cls.games, chemistry, cls.AS_OF), previous,
+            gc.build_cache(cls.games, cls.AS_OF), previous,
             strength_builder=lambda players: {"perPlayer": {}}, placeholder_builders={}, games=cls.games, as_of=cls.AS_OF,
         )
+
+    def test_pair_matrices_reproduce_the_sheet_tabs(self) -> None:
+        """The four formula tabs of the snapshot stop at 流水號 1959. Over those games every cell agrees, but
+        for one player's row / column in a game where their name is typed on both sides (1629). 1838 is
+        an error value in the tabs' source columns: they leave it out."""
+        tabs = json.loads(SNAPSHOT.read_text(encoding="utf-8"))
+        labels = [n for n in tabs["同贏"][0][1:] if n]
+        games = [g for g in self.games if int(g.id) <= 1959 and g.id != "1838"]
+        twice = {gc.player_name_key(n) for g in games if g.id == "1629" for n in g.seat_players.values()
+                 if [gc.player_name_key(x) for x in g.seat_players.values()].count(gc.player_name_key(n)) > 1}
+        self.assertEqual(len(twice), 1)
+        ours = gc.compute_pair_matrices(labels, games)
+        checked = 0
+        for tab, key in zip(("同贏", "同輸", "贏相關", "同贏-同輸"), gc.CHEMISTRY_MATRICES):
+            for i, row in enumerate(tabs[tab][1:]):
+                self.assertEqual(row[0], labels[i])
+                for j, cell in enumerate(row[1:]):
+                    if {gc.player_name_key(labels[i]), gc.player_name_key(labels[j])} & twice:
+                        continue
+                    # counts exactly; the percentages are whole numbers in the tabs
+                    self.assertAlmostEqual(ours[key]["values"][i][j], float(cell.replace("%", "")),
+                                           delta=0.0 if key in ("coWin", "coLose") else 0.5)
+                    checked += 1
+        self.assertEqual(checked, 4 * 27 * 27)
 
     def test_overview_stages(self) -> None:
         ov = self.cache["overview"]
@@ -4799,7 +4841,7 @@ class PlayerVotingTest(unittest.TestCase):
         self.assertEqual(once, gc.compute_player_voting(games))
         self.assertEqual([g.voting_proposals for g in games], [g.voting_proposals for g in before])
         games[1].seat_players["7"] = "ｔｏｖｏ　ｗｒｅｎ"
-        cache = gc.build_cache(games, {}, as_of=AS_OF)
+        cache = gc.build_cache(games, as_of=AS_OF)
         rows = {p["name"]: p for p in cache["players"]["players"]}
         self.assertEqual(rows["Tovo Wren"]["voting"]["r3Reject"]["loyal"]["votes"], 12)
         self.assertEqual(rows["Tovo Wren"]["winRate"], 100)
@@ -4905,7 +4947,7 @@ def run_like_games(log: list[list[str]], as_of: dt.date = TEST_AS_OF, extra: lis
 def dataset_and_cache(games: list, as_of: dt.date = TEST_AS_OF) -> tuple[dict, dict]:
     dataset = gc.encode_games_dataset(games)
     cache, _ = gc.assemble_cache(
-        gc.build_cache(games, {}, as_of, games_key=dataset["key"]), None,
+        gc.build_cache(games, as_of, games_key=dataset["key"]), None,
         strength_builder=lambda players: {"perPlayer": {}}, placeholder_builders={}, games=games, as_of=as_of,
     )
     return dataset, json.loads(json.dumps(cache, ensure_ascii=False))
@@ -4987,7 +5029,7 @@ class GamesDatasetTest(unittest.TestCase):
     def test_round_trip_reproduces_every_section(self) -> None:
         self.assertEqual(gc.games_dataset_problems(self.dataset, self.cache, self.games, TEST_AS_OF), [])
         decoded = gc.decode_games_dataset(json.loads(self.text))
-        rebuilt = gc.build_cache(decoded, {}, TEST_AS_OF, games_key=self.dataset["key"])
+        rebuilt = gc.build_cache(decoded, TEST_AS_OF, games_key=self.dataset["key"])
         for key in gc.GAMES_DATASET_SECTIONS:
             self.assertEqual(gc._canonical({"v": rebuilt[key]}), gc._canonical({"v": self.cache[key]}), key)
         self.assertEqual([g.timeline_date for g in decoded], [g.timeline_date for g in self.games])
@@ -5128,8 +5170,8 @@ class GamesDatasetTest(unittest.TestCase):
         for g in raw:
             self.assertEqual(g.captains, tuple(gc._parse_captain_per_mission(g.text_record)[:5]))
             self.assertEqual(g.lake_claims, tuple(gc.parse_lake_claims(g.text_record)[:3]))
-        plain = gc.build_cache(raw, {}, TEST_AS_OF)
-        fixed = gc.build_cache(gc.assign_timeline_dates(raw), {}, TEST_AS_OF)
+        plain = gc.build_cache(raw, TEST_AS_OF)
+        fixed = gc.build_cache(gc.assign_timeline_dates(raw), TEST_AS_OF)
         self.assertEqual(gc._canonical(plain), gc._canonical(fixed))
         if sys.version_info < (3, 12):  # 3.12 compensates; _sum_ltr is the 3.11 behaviour CI runs
             values = [0.1 * i for i in range(1, 30)]

@@ -1189,7 +1189,7 @@
       "unavailable": "Filtering is temporarily unavailable (the daily dataset is not ready); the numbers below are for all games.",
       "retry": "Retry",
       "notFiltered": "This block does not follow the filter (all games).",
-      "chemistryFiltered": "With a filter, only the recomputed three-ending pairs are shown; the four older tables are hidden.",
+      "chemistryFiltered": "With a filter, only the three-ending pairs are shown; the other four tables cover all games, so they are hidden.",
       "pending": "Changes not applied yet",
       "remove": "Remove",
       "invert": "Invert",

@@ -122,7 +122,7 @@ export function filteredRoute(path: string, result: StatsResult): FilteredRoute 
       return { kind: 'data', data: { players, total: players.length, aliases: result.players.aliases ?? {} } };
     }
     case '/chemistry':
-      // 試算表的四張舊矩陣 (coWin / coLose / winCorr / coWinMinusLose) 沒有完整公式，不能重算：改變對局時不顯示
+      // 另外四張矩陣 (coWin / coLose / winCorr / coWinMinusLose) 只由每晚的 generate_cache.py 從全部對局算，篩選引擎沒有算：改變對局時不顯示
       // (docs/stats/filter_engine.md「默契分母與試算表的關係」)，只給重算的三結果配對。
       return { kind: 'data', data: { outcomePair: result.pairs.outcomePair } };
     case '/missions':

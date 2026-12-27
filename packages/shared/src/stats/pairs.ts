@@ -1,4 +1,4 @@
-/** 默契：共同出賽的三結果矩陣，以及同陣營的任務／最終勝負；不沿用試算表四張矩陣的值。 */
+/** 默契：共同出賽的三結果矩陣，以及同陣營的任務／最終勝負；同贏／同輸等四張矩陣由 generate_cache.py 的 compute_pair_matrices 算。 */
 import { playerNameKey } from '../playerNameMatch';
 import { isFinalWin, isOutcome, roleFactionName, SEATS } from './constants';
 import type { Game } from './dataset';

@@ -59,7 +59,7 @@ describe('servedChemistry', () => {
     expect(servedChemistry(c).outcomePair).toBe(pair);
   });
 
-  it('drops a projected outcomePair (no source) and keeps the four sheet matrices', () => {
+  it('drops a projected outcomePair (no source) and keeps the other four matrices', () => {
     const c = chemistry({ ...matrix([[null, 45.5], [45.5, null]]), threeBlueDeadPct: [[null, 23.9], [23.9, null]] });
     const served = servedChemistry(c);
     expect(served.outcomePair).toBeUndefined();

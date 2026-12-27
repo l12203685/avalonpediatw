@@ -217,7 +217,7 @@ def reference_sections(
     overrides = (flt.get("options") or {}).get("leaderboard") or {}
     cfg = {**gc.LEADERBOARD_CONFIG, **overrides}
     if not hidden:
-        cache = gc.build_cache(list(g2), {}, as_of, gc.cache_aliases({"players": {"aliases": aliases or {}}}),
+        cache = gc.build_cache(list(g2), as_of, gc.cache_aliases({"players": {"aliases": aliases or {}}}),
                                games_key=games_key)
         if overrides:
             games2, _ = gc.drop_dates_after(list(g2), as_of)
