@@ -7012,7 +7012,7 @@ def validate_new_cache(
             if old_size and not _matrix_size(cache.get("chemistry"), key):
                 problems.append(
                     f"chemistry.{key} is empty but the existing cache has {old_size} players "
-                    "(worksheet renamed or emptied?); re-run with --allow-shrink if intended"
+                    f"(nobody with {CHEMISTRY_MIN_GAMES} games?); re-run with --allow-shrink if intended"
                 )
 
     lost = [] if allow_field_loss else dropped_player_fields(cache, previous)

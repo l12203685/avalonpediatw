@@ -921,7 +921,7 @@ export function fmtSignedPoints(v: number | null | undefined, digits = RATE_DIGI
 
 export interface ChemistryMatrix {
   players: string[];
-  /** Row labels (from sheet first column). Falls back to `players` if missing. */
+  /** Row labels. Falls back to `players` if missing. */
   rowLabels?: string[];
   values: (number | null)[][];
   /**
@@ -935,7 +935,7 @@ export interface ChemistryMatrix {
   /** `outcomePair` only: games the pair played together (null = none / self). */
   games?: (number | null)[][];
   /**
-   * `outcomePair` only: "games" = counted from the game log. Older caches (no source) held the
+   * "games" = counted from the game log. In older caches an outcomePair without it held the
    * overall split in every cell (三紅 45.5 % everywhere); the server drops those, and the UI
    * hides an outcomePair without this marker too.
    */

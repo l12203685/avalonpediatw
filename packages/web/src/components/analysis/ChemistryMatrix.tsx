@@ -66,8 +66,8 @@ function cellColor(value: number, key: MatrixKey): string {
 /**
  * 默契矩陣 — Edward 2026-04-26 + 2026-04-27
  *
- * The original 4 matrices (coWin / coLose / winCorr / coWinMinusLose) stay
- * unchanged. Edward 2026-04-27: a 5th matrix ``outcomePair`` from each pair's
+ * The original 4 matrices (coWin / coLose / winCorr / coWinMinusLose) are
+ * counted from the games since 2026-12-27 (they were a copy of the spreadsheet's tabs). Edward 2026-04-27: a 5th matrix ``outcomePair`` from each pair's
  * co-played games. Hidden when the cache predates the field.
  *
  * (2026-10-14 Edward：「用條件機率」「每個數字附 n」「一頁一屏」)
@@ -189,7 +189,7 @@ export default function ChemistryMatrixPanel(): JSX.Element {
                       });
                     }
                   } else if (!isSelf && !isNaN(val)) {
-                    colour = cellColor(val, key);
+                    colour = cellColor(Math.round(val), key); // 顏色跟印出來的整數一致
                     title = `${rowName} × ${players[ci]}: ${val.toFixed(RATE_DIGITS)}`;
                   }
                   return (
@@ -200,7 +200,7 @@ export default function ChemistryMatrixPanel(): JSX.Element {
                           isSelf ? 'bg-gray-800/60 text-gray-600' : colour || cellColor(NaN, key)
                         }`}
                       >
-                        {isSelf ? '-' : isNaN(val) ? '' : val.toFixed(0)}
+                        {isSelf ? '-' : isNaN(val) ? '' : String(Math.round(val)) /* 不用 toFixed：-0.3 會印成 -0 */}
                       </div>
                     </td>
                   );
