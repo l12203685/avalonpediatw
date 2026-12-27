@@ -1,8 +1,8 @@
 # Redirect — single source of truth
 
-See `C:\Users\admin\CLAUDE.md`.
+See `C:\Users\user\.claude\CLAUDE.md`（站長的桌機，使用者 `user`；Claude Code 開場自動讀）。還在用 `C:\Users\admin\` 的機器：see `C:\Users\admin\CLAUDE.md`。
 
-整台電腦啟動協議統一在根 CLAUDE.md。cwd 固定 `C:/Users/admin/`，此子專案不作為 cwd。
+整台電腦啟動協議統一在上面那份 CLAUDE.md。桌機直接以 `D:/avalonpediatw` 為 cwd；只有用 `C:\Users\admin\` 的機器，cwd 固定 `C:/Users/admin/`、此子專案不作為 cwd。
 
 專案 local 配置見 `PROJECT_CONTEXT.md`（本目錄）。
 
