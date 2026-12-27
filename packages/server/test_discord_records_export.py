@@ -473,6 +473,25 @@ class MergeTest(unittest.TestCase):
         self.assertEqual(s103["problem"], rm.SHEET_PROBLEM)
         self.assertEqual(counts["sheet"], 2)
 
+    def test_a_row_that_does_not_convert_shows_the_retyped_record(self) -> None:
+        """站長更正過整局的試算表局：清單顯示更正後的紀錄；讀得懂的列、只改一欄的更正不受影響。"""
+        good = next(e for e in rm.sheet_entries(sheet_doc())[0] if e["id"] == "S102")["game"]
+        whole = {f: good[f] for f in rm.RETYPED_FIELDS}
+        retyped = rm.retyped_records({"corrections": {"S103": {"set": whole}, "S101": {"set": whole}, "S9": {"set": {"outcome": "三紅"}},
+                                                      "S8": {"exclude": ["OWNER_EXCLUDE"]}}})
+        self.assertEqual(set(retyped), {"S103", "S101"})
+        entries, counts = rm.sheet_entries(sheet_doc(), retyped)
+        by_id = {e["id"]: e for e in entries}
+        self.assertEqual({f: by_id["S103"]["game"][f] for f in rm.RETYPED_FIELDS}, whole)
+        self.assertEqual((by_id["S103"]["game"]["names"], by_id["S103"]["game"]["category"]), (NAMES, good["category"]))
+        self.assertNotIn("problem", by_id["S103"])
+        self.assertEqual(by_id["S103"][rm.FP_KEY], rm.game_fingerprint(good))  # merges with a post of the corrected record
+        self.assertNotEqual(by_id["S101"]["game"]["rounds"], whole["rounds"])
+        self.assertEqual(counts["sheet retyped by 站長"], 1)
+        doc, _ = build()
+        dpe.merge_sheet(doc, sheet_doc(), SIM_ROWS, None, None, retyped)
+        self.assertEqual(dpe.records_problems(doc), [])
+
     def test_same_game_is_listed_once_and_ids_are_stable(self) -> None:
         doc, counts = self.merged()
         ids = [p["id"] for p in doc["posts"]]
@@ -507,7 +526,7 @@ class MergeTest(unittest.TestCase):
         self.assertEqual(dpe.records_problems(doc), [])
         self.assertEqual(rm.duplicate_ids({"corrections": {"1": {"duplicateOf": "S2"}, "S3": {"set": {}}}}), {"1": "S2"})
         with tempfile.TemporaryDirectory() as tmp:
-            self.assertEqual(dpe.load_duplicates(Path(tmp) / "none.json"), {})
+            self.assertEqual(dpe.load_corrections(Path(tmp) / "none.json"), {})
 
     def test_sheet_date_on_a_merged_post(self) -> None:
         doc, _ = self.merged()

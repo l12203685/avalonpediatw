@@ -13,7 +13,8 @@
  *   `nothumb`, 12 null analyses).
  * - Future additions to `game_db.json` with newer IDs fall outside the fixed
  *   snapshot so they are still audited by the full-DB invariants without
- *   breaking the pinned SHA-256 digest.
+ *   breaking the pinned SHA-256 digest. So do older sheet games that a 站長
+ *   correction made readable after the snapshot (`JOINED_AFTER_SNAPSHOT`).
  */
 import { describe, expect, it } from 'vitest';
 import * as crypto from 'crypto';
@@ -30,7 +31,11 @@ const FIXED_MAX_SHEET_ID = 2146;
 const FIXED_MAX_SNOWFLAKE_ID = '1578801971505397951';
 const DIGEST_GAMEDB_FIXED = 'dbb77ce101638628a4df5630b50846098df5805f2f52052deb14a948c3572d7f';
 
+// 站長更正 2026-12-27：原本被當成錯誤局排除，更正後才進總庫。
+const JOINED_AFTER_SNAPSHOT = new Set(['S1786', 'S1794']);
+
 function isFixedSnapshotGame(id: string): boolean {
+  if (JOINED_AFTER_SNAPSHOT.has(id)) return false;
   if (/^S[0-9]+$/.test(id)) {
     return Number(id.slice(1)) <= FIXED_MAX_SHEET_ID;
   }
