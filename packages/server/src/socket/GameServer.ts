@@ -27,6 +27,7 @@ import {
   redViewMessage, seatLabel,
 } from '../ai/redAssassinTalk';
 import { SocketRateLimiter } from '../middleware/rateLimit';
+import { guardedSocketOn } from './guardedSocketOn';
 import { LobbyChatBuffer, LobbyChatMessage } from './LobbyChatBuffer';
 import {
   saveRoom,
@@ -990,6 +991,7 @@ export class GameServer implements LiveSnapshotHost {
     inGameSweep.unref?.();
 
     this.io.on('connection', (socket: Socket) => {
+      const on = guardedSocketOn(socket);
       const user = socket.data.user as User;
       console.log(`✓ Player connected: ${user.displayName} (${socket.id})`);
 
@@ -1003,38 +1005,38 @@ export class GameServer implements LiveSnapshotHost {
         next();
       });
 
-      socket.on('practice:create', (rawOptions: unknown, ack?: unknown) => {
+      on('practice:create', (rawOptions: unknown, ack?: unknown) => {
         this.handlePracticeCreate(socket, user, rawOptions, typeof ack === 'function' ? ack as (res: unknown) => void : undefined);
       });
 
-      socket.on('practice:get-trace', (roomId: unknown, ack?: unknown) => {
+      on('practice:get-trace', (roomId: unknown, ack?: unknown) => {
         void this.handlePracticeGetTrace(socket, roomId, typeof ack === 'function' ? ack as (res: unknown) => void : undefined);
       });
 
-      socket.on('practice:flag', (payload: unknown, ack?: unknown) => {
+      on('practice:flag', (payload: unknown, ack?: unknown) => {
         void this.handlePracticeFlag(socket, payload, typeof ack === 'function' ? ack as (res: PracticeFlagResult) => void : undefined);
       });
 
       // 練習局「被針對」：局後一題（顯示／略過／回答）
       // 「我的練習局」（站長 2026-11-30）：自己打過的練習局列表、打開一局（房間清掉之後也看得到、也還能回饋）。
-      socket.on('practice:history-list', (payload: unknown, ack?: unknown) => {
+      on('practice:history-list', (payload: unknown, ack?: unknown) => {
         if (typeof ack === 'function') void this.handlePracticeHistoryList(socket, payload, ack as (res: unknown) => void);
       });
-      socket.on('practice:history-get', (payload: unknown, ack?: unknown) => {
+      on('practice:history-get', (payload: unknown, ack?: unknown) => {
         if (typeof ack === 'function') void this.handlePracticeHistoryGet(socket, payload, ack as (res: unknown) => void);
       });
 
       // 雙人瓦（站長 2026-12-03）：邀請碼、加入、換騎士、開始／再來一局、離開；對局中有人離開 → 讓百科代打或結束。
       const duoAck = (ack: unknown): ((res: unknown) => void) => (typeof ack === 'function' ? ack as (res: unknown) => void : () => undefined);
-      socket.on('duo:create', (payload: unknown, ack?: unknown) => { void this.handleDuoCreate(socket, user, payload, duoAck(ack)); });
-      socket.on('duo:join', (payload: unknown, ack?: unknown) => { void this.handleDuoJoin(socket, user, payload, duoAck(ack)); });
-      socket.on('duo:pick', (payload: unknown, ack?: unknown) => { this.handleDuoPick(socket, payload, duoAck(ack)); });
-      socket.on('duo:start', (payload: unknown, ack?: unknown) => { this.handleDuoStart(socket, payload, duoAck(ack)); });
-      socket.on('duo:leave', (payload: unknown, ack?: unknown) => { this.handleDuoLeave(socket, payload, duoAck(ack)); });
-      socket.on('duo:takeover', (payload: unknown, ack?: unknown) => { this.handleDuoTakeover(socket, payload, duoAck(ack)); });
-      socket.on('duo:abandon', (payload: unknown, ack?: unknown) => { this.handleDuoAbandon(socket, payload, duoAck(ack)); });
+      on('duo:create', (payload: unknown, ack?: unknown) => { void this.handleDuoCreate(socket, user, payload, duoAck(ack)); });
+      on('duo:join', (payload: unknown, ack?: unknown) => { void this.handleDuoJoin(socket, user, payload, duoAck(ack)); });
+      on('duo:pick', (payload: unknown, ack?: unknown) => { this.handleDuoPick(socket, payload, duoAck(ack)); });
+      on('duo:start', (payload: unknown, ack?: unknown) => { this.handleDuoStart(socket, payload, duoAck(ack)); });
+      on('duo:leave', (payload: unknown, ack?: unknown) => { this.handleDuoLeave(socket, payload, duoAck(ack)); });
+      on('duo:takeover', (payload: unknown, ack?: unknown) => { this.handleDuoTakeover(socket, payload, duoAck(ack)); });
+      on('duo:abandon', (payload: unknown, ack?: unknown) => { this.handleDuoAbandon(socket, payload, duoAck(ack)); });
 
-      socket.on('practice:exploit-ask', (payload: unknown, ack?: unknown) => {
+      on('practice:exploit-ask', (payload: unknown, ack?: unknown) => {
         void this.handlePracticeExploitAsk(socket, payload, typeof ack === 'function' ? ack as (res: PracticeExploitAskResult) => void : undefined);
       });
 
@@ -1045,7 +1047,7 @@ export class GameServer implements LiveSnapshotHost {
       });
 
       // Game events
-      socket.on(
+      on(
         'game:create-room',
         (
           playerName: string,
@@ -1064,7 +1066,7 @@ export class GameServer implements LiveSnapshotHost {
         },
       );
 
-      socket.on('game:join-room', (roomId: string, password?: string) => {
+      on('game:join-room', (roomId: string, password?: string) => {
         // 剛開機：舊的那台可能剛把這間存檔，先看一次存檔再進（伺服器更新時保存進度）。
         if (typeof roomId === 'string' && !this.roomManager.getRoom(roomId) && this.liveRestore?.inHandover()) {
           void this.liveRestore.ensureRoom(roomId).finally(() => this.handleJoinRoom(socket, roomId, user, password));
@@ -1073,61 +1075,61 @@ export class GameServer implements LiveSnapshotHost {
         this.handleJoinRoom(socket, roomId, user, password);
       });
 
-      socket.on('game:set-room-password', (roomId: string, password: string | null) => {
+      on('game:set-room-password', (roomId: string, password: string | null) => {
         this.handleSetRoomPassword(socket, roomId, password);
       });
 
-      socket.on('game:start-game', (roomId: string) => {
+      on('game:start-game', (roomId: string) => {
         this.handleStartGameRequest(socket, roomId);
       });
 
-      socket.on('game:vote', (roomId: string, playerId: string, vote: boolean) => {
+      on('game:vote', (roomId: string, playerId: string, vote: boolean) => {
         this.handleVote(socket, roomId, playerId, vote);
       });
 
-      socket.on('game:select-quest-team', (roomId: string, teamMemberIds: string[]) => {
+      on('game:select-quest-team', (roomId: string, teamMemberIds: string[]) => {
         this.handleSelectQuestTeam(socket, roomId, teamMemberIds);
       });
 
-      socket.on('game:submit-quest-vote', (roomId: string, playerId: string, vote: 'success' | 'fail') => {
+      on('game:submit-quest-vote', (roomId: string, playerId: string, vote: 'success' | 'fail') => {
         this.handleSubmitQuestVote(socket, roomId, playerId, vote);
       });
 
-      socket.on('game:assassinate', (roomId: string, assassinId: string, targetId: string) => {
+      on('game:assassinate', (roomId: string, assassinId: string, targetId: string) => {
         this.handleAssassinate(socket, roomId, assassinId, targetId);
       });
 
-      socket.on('game:lady-of-the-lake', (roomId: string, holderId: string, targetId: string) => {
+      on('game:lady-of-the-lake', (roomId: string, holderId: string, targetId: string) => {
         this.handleLadyOfTheLake(socket, roomId, holderId, targetId);
       });
 
-      socket.on('game:declare-lake-result', (roomId: string, claim: 'good' | 'evil') => {
+      on('game:declare-lake-result', (roomId: string, claim: 'good' | 'evil') => {
         this.handleDeclareLakeResult(socket, roomId, claim);
       });
 
-      socket.on('game:skip-lake-declaration', (roomId: string) => {
+      on('game:skip-lake-declaration', (roomId: string) => {
         this.handleSkipLakeDeclaration(socket, roomId);
       });
 
-      socket.on('chat:send-message', (roomId: string, message: string) => {
+      on('chat:send-message', (roomId: string, message: string) => {
         this.handleChatMessage(socket, roomId, message);
       });
 
       // #63 — Public lobby chat (main page). Anyone (including guests) can
       // read; only non-guest (authenticated) users can send messages.
-      socket.on('lobby:join', () => {
+      on('lobby:join', () => {
         this.handleLobbyJoin(socket);
       });
 
-      socket.on('lobby:send-message', (message: string) => {
+      on('lobby:send-message', (message: string) => {
         this.handleLobbySendMessage(socket, message);
       });
 
-      socket.on('game:kick-player', (roomId: string, targetPlayerId: string) => {
+      on('game:kick-player', (roomId: string, targetPlayerId: string) => {
         this.handleKickPlayer(socket, roomId, targetPlayerId);
       });
 
-      socket.on('game:add-bot', (roomId: string, opts?: unknown) => {
+      on('game:add-bot', (roomId: string, opts?: unknown) => {
         // Edward 2026-04-29 — AI no longer split into easy/normal/hard.
         // A legacy difficulty string in the 2nd argument is ignored; every bot
         // uses the unified strongest strategy (see HeuristicAgent docs).
@@ -1137,49 +1139,49 @@ export class GameServer implements LiveSnapshotHost {
       });
 
       // AI騎士 名冊（練習台、房間的「指定 AI騎士」選單用）。
-      socket.on('knights:list', (ack?: unknown) => {
+      on('knights:list', (ack?: unknown) => {
         if (typeof ack === 'function') (ack as (res: unknown) => void)({ ok: true, knights: listKnightSummaries() });
       });
 
-      socket.on('game:remove-bot', (roomId: string, botId: string) => {
+      on('game:remove-bot', (roomId: string, botId: string) => {
         this.handleRemoveBot(socket, roomId, botId);
       });
 
-      socket.on('game:rematch', (roomId: string) => {
+      on('game:rematch', (roomId: string) => {
         this.handleRematch(socket, roomId);
       });
 
-      socket.on('game:leave-room', (roomId: string) => {
+      on('game:leave-room', (roomId: string) => {
         this.handleLeaveRoom(socket, roomId);
       });
 
-      socket.on('game:set-max-players', (roomId: string, count: number) => {
+      on('game:set-max-players', (roomId: string, count: number) => {
         this.handleSetMaxPlayers(socket, roomId, count);
       });
 
-      socket.on('game:set-role-options', (roomId: string, options: Record<string, unknown>) => {
+      on('game:set-role-options', (roomId: string, options: Record<string, unknown>) => {
         this.handleSetRoleOptions(socket, roomId, options);
       });
 
-      socket.on('game:toggle-ready', (roomId: string, playerId: string) => {
+      on('game:toggle-ready', (roomId: string, playerId: string) => {
         this.handleToggleReady(socket, roomId, playerId);
       });
 
       // Edward 2026-04-25:「思考時間在遊戲開始前可以調整」— host-only
       // mid-lobby update of room.timerConfig. Locked once state !== 'lobby'.
-      socket.on('game:set-timer-multiplier', (roomId: string, multiplier: unknown) => {
+      on('game:set-timer-multiplier', (roomId: string, multiplier: unknown) => {
         this.handleSetTimerMultiplier(socket, roomId, multiplier);
       });
 
-      socket.on('game:spectate-room', (roomId: string) => {
+      on('game:spectate-room', (roomId: string) => {
         this.handleSpectateRoom(socket, roomId);
       });
 
-      socket.on('game:leave-spectate', (roomId: string) => {
+      on('game:leave-spectate', (roomId: string) => {
         this.handleLeaveSpectate(socket, roomId);
       });
 
-      socket.on('game:list-rooms', () => {
+      on('game:list-rooms', () => {
         const openRooms = this.roomManager.getAllRooms()
           .filter(r => r.state !== 'ended' && !r.id.startsWith('AI-') && !this.isPracticeRoom(r.id))
           .map(r => ({
@@ -1196,7 +1198,7 @@ export class GameServer implements LiveSnapshotHost {
         socket.emit('game:rooms-list', openRooms);
       });
 
-      socket.on('disconnect', () => {
+      on('disconnect', () => {
         this.handleDisconnect(socket);
       });
     });
@@ -1419,10 +1421,15 @@ export class GameServer implements LiveSnapshotHost {
     };
   }
 
-  private handleSetRoomPassword(socket: Socket, roomId: string, password: string | null): void {
+  private handleSetRoomPassword(socket: Socket, roomId: string, password: unknown): void {
     const room = this.roomManager.getRoom(roomId);
     if (!room) { socket.emit('error', 'Room not found'); return; }
     if (room.host !== socket.data.playerId) { socket.emit('error', 'Only the host can set a password'); return; }
+    // null／空字串 = 拿掉密碼；其他型別是壞資料，不能當成「拿掉」把上鎖的房間打開。
+    if (password !== null && password !== undefined && typeof password !== 'string') {
+      socket.emit('error', 'Invalid password');
+      return;
+    }
     const pw = password?.trim() || null;
     this.roomManager.setRoomPassword(roomId, pw);
     this.broadcastRoomState(roomId, this.roomManager.getRoom(roomId)!);
@@ -1437,6 +1444,11 @@ export class GameServer implements LiveSnapshotHost {
     casual?: boolean,
   ): void {
     try {
+      // 先看密碼的型別再開房：開到一半才丟錯，會留下一間沒有引擎的空房。
+      if (password !== null && password !== undefined && typeof password !== 'string') {
+        socket.emit('error', 'Invalid password');
+        return;
+      }
       const roomId = this.generateRoomCode();
       const playerId = user.uid;
 
@@ -1448,7 +1460,7 @@ export class GameServer implements LiveSnapshotHost {
         : undefined;
       const room = this.roomManager.createRoom(
         roomId,
-        playerName || user.displayName,
+        (typeof playerName === 'string' && playerName) || user.displayName,
         playerId,
         timerConfig,
         Boolean(casual),
@@ -1804,6 +1816,14 @@ export class GameServer implements LiveSnapshotHost {
       const requestingPlayerId = socket.data.playerId;
       if (requestingPlayerId !== currentLeader) {
         socket.emit('error', 'Only the leader can select the quest team');
+        return;
+      }
+
+      // 同一個人選兩次，任務牌永遠收不齊；不在房裡的名字也不收。
+      if (!Array.isArray(teamMemberIds)
+        || new Set(teamMemberIds).size !== teamMemberIds.length
+        || !teamMemberIds.every((id) => typeof id === 'string' && Object.prototype.hasOwnProperty.call(room.players, id))) {
+        socket.emit('error', 'Invalid quest team');
         return;
       }
 
@@ -3951,6 +3971,7 @@ export class GameServer implements LiveSnapshotHost {
       const room = this.roomManager.getRoom(roomId);
       if (!room) { socket.emit('error', 'Room not found'); return; }
       if (room.state !== 'lobby') return; // only in lobby
+      if (typeof playerId !== 'string' || !Object.prototype.hasOwnProperty.call(room.players, playerId)) return;
 
       // Ensure readyPlayerIds exists (backward compat)
       if (!room.readyPlayerIds) room.readyPlayerIds = [];
@@ -3983,6 +4004,10 @@ export class GameServer implements LiveSnapshotHost {
         return;
       }
 
+      if (typeof count !== 'number' || !Number.isFinite(count)) {
+        socket.emit('error', 'Invalid player count');
+        return;
+      }
       const clamped = Math.max(5, Math.min(10, Math.round(count)));
       if (clamped < Object.keys(room.players).length) {
         socket.emit('error', `目前已有 ${Object.keys(room.players).length} 名玩家，無法設為 ${clamped} 人`);

@@ -22,6 +22,7 @@
 
 import { Router, Request, Response, IRouter } from 'express';
 import { createHttpRateLimit } from '../middleware/rateLimit';
+import { textField } from './bodyText';
 import { requireClaimAuth, requireAdminAuth } from '../middleware/claimAuth';
 import {
   createClaim,
@@ -90,7 +91,7 @@ router.post('/claims', userLimiter, requireClaimAuth, async (req: Request, res: 
   const auth = req.claimAuth!;
   const body = req.body as {
     targetRecordIds?: string[];
-    evidenceNote?: string;
+    evidenceNote?: unknown;
     autoMatched?: boolean;
   };
 
@@ -108,7 +109,7 @@ router.post('/claims', userLimiter, requireClaimAuth, async (req: Request, res: 
       email: auth.email,
       displayName: auth.displayName,
       targetRecordIds,
-      evidenceNote: body.evidenceNote ?? '',
+      evidenceNote: textField(body.evidenceNote),
       autoMatched: !!body.autoMatched,
     });
     return ok(res, { claim });
@@ -138,8 +139,8 @@ router.get('/claims/auto-match', userLimiter, requireClaimAuth, async (req: Requ
 // POST /api/claims/search-manual
 // body: { oldNickname: string, since?: number, until?: number }
 router.post('/claims/search-manual', userLimiter, requireClaimAuth, async (req: Request, res: Response) => {
-  const body = req.body as { oldNickname?: string; since?: number; until?: number };
-  const query = (body.oldNickname ?? '').trim();
+  const body = (req.body ?? {}) as { oldNickname?: unknown; since?: number; until?: number };
+  const query = textField(body.oldNickname);
   if (!query) return fail(res, 400, '請輸入舊暱稱');
 
   try {
@@ -228,8 +229,8 @@ router.post('/admin/claims/:id/approve', adminLimiter, requireAdminAuth, async (
 router.post('/admin/claims/:id/reject', adminLimiter, requireAdminAuth, async (req: Request, res: Response) => {
   const auth = req.claimAuth!;
   const { id } = req.params;
-  const body = req.body as { reason?: string };
-  const reason = (body.reason ?? '').trim();
+  const body = (req.body ?? {}) as { reason?: unknown };
+  const reason = textField(body.reason);
   if (!reason) return fail(res, 400, '請填寫否決理由');
   try {
     const claim = await rejectClaim(id, auth.email ?? 'unknown', reason);
@@ -256,8 +257,8 @@ router.get('/admin/admins', adminLimiter, requireAdminAuth, async (_req: Request
 // body: { email: string }
 router.post('/admin/admins', adminLimiter, requireAdminAuth, async (req: Request, res: Response) => {
   const auth = req.claimAuth!;
-  const body = req.body as { email?: string };
-  const email = (body.email ?? '').trim().toLowerCase();
+  const body = (req.body ?? {}) as { email?: unknown };
+  const email = textField(body.email).toLowerCase();
   if (!email || !email.includes('@')) {
     return fail(res, 400, '請輸入合法 email');
   }
