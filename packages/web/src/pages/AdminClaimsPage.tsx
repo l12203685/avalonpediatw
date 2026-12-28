@@ -12,6 +12,7 @@ import {
 import { getStoredToken } from '../services/socket';
 import { LoadingHint, LoadError } from '../components/LoadState';
 import { actionErrorText, loadErrorText } from '../utils/loadError';
+import { formatFullDate } from '../utils/displayFormat';
 import { tx, txLocale } from '../i18n/tx';
 import { txNode } from '../hooks/txNode';
 
@@ -25,11 +26,6 @@ const ROLE_LABELS: Record<string, string> = {
   get oberon() { return tx('奧伯倫'); },
   get minion() { return tx('爪牙'); },
 };
-
-function formatDate(ts: number): string {
-  if (!ts) return '—';
-  return new Date(ts).toLocaleDateString(txLocale() === 'en' ? 'en' : 'zh-TW', { year: 'numeric', month: 'short', day: 'numeric' });
-}
 
 function formatDateTime(ts: number): string {
   if (!ts) return '—';
@@ -83,7 +79,7 @@ function AdminRecordRow({ record, checked, onToggle }: AdminRecordRowProps): JSX
           {txNode`當時暱稱：${<span className="text-gray-300">{record.displayName}</span>}`}
         </div>
       </div>
-      <div className="text-xs text-gray-500 w-20 text-right flex-shrink-0">{formatDate(record.createdAt)}</div>
+      <div className="text-xs text-gray-500 w-20 text-right flex-shrink-0">{formatFullDate(record.createdAt)}</div>
     </label>
   );
 }

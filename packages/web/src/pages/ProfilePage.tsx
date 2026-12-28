@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { useTranslation, Trans } from 'react-i18next';
 import { ArrowLeft, Shield, Swords, TrendingUp, Clock, Loader, Trophy, ExternalLink, UserPlus, UserMinus, Link2, Sparkles, Pencil, Check, X as XIcon, Mail, Copy, Camera, Lock, Eye, EyeOff, RefreshCcw } from 'lucide-react';
 import { getGamesTier } from '../utils/gamesTier';
+import { formatMonthDay } from '../utils/displayFormat';
 import { CampDisc } from '../components/CampDisc';
 import GameReplayModal from '../components/GameReplayModal';
 import { useLoginProviders } from '../hooks/useLoginProviders';
@@ -26,10 +27,6 @@ const ROLE_COLORS: Record<string, string> = {
   oberon: 'text-slate-400', minion: 'text-red-300',
 };
 
-function formatDate(iso: string, locale: string): string {
-  return new Date(iso).toLocaleDateString(locale, { month: 'short', day: 'numeric' });
-}
-
 type TranslateFn = (key: string, values?: Record<string, unknown>) => string;
 
 interface GameRowProps {
@@ -53,7 +50,7 @@ function GameRow({ game, onReplay, roleNames, t, locale }: GameRowProps): JSX.El
         </span>
         <span className="text-xs text-gray-500 ml-2">{t('profile:record.playerCount', { count: game.player_count })}</span>
       </div>
-      <div className="text-xs text-gray-600 w-14 text-right">{formatDate(game.created_at, locale)}</div>
+      <div className="text-xs text-gray-600 w-14 text-right">{formatMonthDay(game.created_at, locale)}</div>
       <button
         onClick={() => onReplay(game.room_id, game)}
         className="p-1 text-gray-600 hover:text-blue-400 transition-colors"

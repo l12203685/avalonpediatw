@@ -30,20 +30,14 @@ import {
 } from '../../services/spotQuiz';
 import { LoadingHint, LoadError } from '../LoadState';
 import { actionErrorText, loadErrorText } from '../../utils/loadError';
-import { tx, txLocale } from '../../i18n/tx';
+import { fmtRatePct } from '../../utils/displayFormat';
+import { listSep } from '../../utils/seatDisplay';
+import { tx } from '../../i18n/tx';
 import { txNode } from '../../hooks/txNode';
 
 const cardCls = 'space-y-3 rounded-xl border border-zinc-800 bg-zinc-900/80 p-3 sm:p-4';
 const inputCls =
   'w-full rounded-lg border border-zinc-700 bg-zinc-950/80 px-3 py-2 text-sm text-white placeholder-zinc-500 focus:border-amber-400 focus:outline-none';
-
-function fmtPct(v: number | null | undefined): string {
-  if (typeof v !== 'number' || !Number.isFinite(v)) return '—';
-  return `${(v * 100).toFixed(1)}%`;
-}
-
-/** 列舉時中間的符號。 */
-const listSep = (): string => (txLocale() === 'en' ? ', ' : '、');
 
 function roleLabel(role: string): string {
   return ROLE_LABELS[role] ?? role;
@@ -267,7 +261,7 @@ export default function SpotQuizPanel({ knightDisplayName }: SpotQuizPanelProps)
             </div>
             <div className="rounded-lg border border-zinc-800 bg-zinc-950/60 p-2.5 text-center">
               <div className="text-[11px] text-zinc-300">{tx('與我的騎士一致')}</div>
-              <div className="mt-0.5 text-lg font-bold text-white">{fmtPct(stats.knightAgreementRate)}</div>
+              <div className="mt-0.5 text-lg font-bold text-white">{fmtRatePct(stats.knightAgreementRate)}</div>
               <div className="text-[11px] text-zinc-400">
                 {stats.knightAgreed} / {stats.knightCompared}
               </div>
