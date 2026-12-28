@@ -21,6 +21,7 @@ import { parseRecordText } from '../../utils/recordParse';
 import { copyTextToClipboard } from '../../utils/clipboard';
 import { LoadingHint } from '../LoadState';
 import { punct } from '../../i18n/tx';
+import { useZhText } from '../../hooks/useZhText';
 
 /**
  * 首頁「每日一題」（站長 2026-12-14：「那邊就純粹放真正的每日一題（跟 threads & IG 一致）」「直接給回覆區塊」）。
@@ -28,7 +29,7 @@ import { punct } from '../../i18n/tx';
  * 同 Threads 題目圖，只到出題那一刻）、貼文連結；下面直接作答（要登入，一個帳號一天一次，POST /api/daily-quiz/answer）。
  * 答過寫「已作答」，可以按「現在看答案」先看真人那一步和任務結果（站長 2026-12-24；角色和整局牌譜照舊隔天）；隔天在「昨天的答案」裡看答案，跟自己的答案並排。
  * 每題一顆「複製到群組」：複製 /模擬 題號，貼到群組大家一起做。聊天室的每日思考題不在首頁。
- * 題目內容是伺服器產生的繁體中文，英文介面也照原樣顯示。每分鐘更新一次（伺服器還在讀題目時，過幾秒先補讀一次）；
+ * 題目內容是伺服器產生的繁體中文：簡體介面轉成簡體，英文介面照原樣顯示。每分鐘更新一次（伺服器還在讀題目時，過幾秒先補讀一次）；
  * 讀不到時只寫一行，不影響首頁其他部分。今天的題目沒換，重讀就在背景做：畫面留著，讀到新的才換，填到一半的不會被打斷（#674）。
  */
 const REFRESH_MS = 60_000;
@@ -89,6 +90,7 @@ function CopyToGroup({ exerciseId }: { exerciseId: string }): JSX.Element {
 /** 答過的人：「現在看答案」（按了才跟伺服器拿；伺服器確認這個帳號今天答過才給）。 */
 function EarlyAnswerBox({ exerciseId, assassin, onStale }: { exerciseId: string; assassin: boolean; onStale: () => void }): JSX.Element {
   const { t } = useTranslation(START_NS);
+  const zh = useZhText();
   const setGameState = useGameStore((s) => s.setGameState);
   const [answer, setAnswer] = useState<EarlyAnswer | null>(null);
   const [busy, setBusy] = useState(false);
@@ -99,7 +101,7 @@ function EarlyAnswerBox({ exerciseId, assassin, onStale }: { exerciseId: string;
       <div className="space-y-0.5 text-sm" data-testid="daily-quiz-early">
         <p className="font-semibold text-amber-200">
           {answer.real.length > 0 ? t(assassin ? 'dqEarlyStab' : 'dqEarlyTeam', { seats: seatsText(answer.real) }) : t('dqEarlyNone')}
-          {answer.result && `${punct('｜')}${answer.result}`}
+          {answer.result && `${punct('｜')}${zh(answer.result)}`}
         </p>
         <p className="text-xs text-zinc-400">{t(assassin ? 'dqEarlyRestStab' : 'dqEarlyRest')}</p>
       </div>
@@ -218,6 +220,7 @@ function AnswerBox({ q, account, mine, onAnswered, onStale }: {
 
 function TodayCard({ q, children }: { q: ThreadsQuizToday; children?: JSX.Element | null }): JSX.Element {
   const { t } = useTranslation(START_NS);
+  const zh = useZhText();
   const d = q.detail;
   // 精簡牌譜 → 全站共用的牌譜圖（同 Threads 題目圖、牌譜紀錄）
   const text = d ? d.events.join('\n') : '';
@@ -226,17 +229,17 @@ function TodayCard({ q, children }: { q: ThreadsQuizToday; children?: JSX.Elemen
   const linkText = { record: t('dqRecord'), threads: 'Threads', ig: 'IG' };
   return (
     <article className="min-w-0 space-y-2" data-testid="daily-quiz-today">
-      {q.question && <p className="text-sm font-bold text-amber-200" data-testid="daily-quiz-question">{q.question}</p>}
+      {q.question && <p className="text-sm font-bold text-amber-200" data-testid="daily-quiz-question">{zh(q.question)}</p>}
       <p className="text-xs font-semibold text-rose-100">
-        {d ? d.identity : t('dqYou', { seat: q.seatLabel, role: q.roleLabel, id: q.exerciseId })}
+        {d ? zh(d.identity) : t('dqYou', { seat: q.seatLabel, role: zh(q.roleLabel), id: q.exerciseId })}
         {d && <span className="font-normal text-zinc-500">{punct('｜')}{q.exerciseId}</span>}
       </p>
-      {d?.redLine && <p className="text-xs text-rose-200">{d.redLine}</p>}
+      {d?.redLine && <p className="text-xs text-rose-200">{zh(d.redLine)}</p>}
       {parsed?.complete ? (
         <div data-testid="daily-quiz-sheet">
           <RecordSheet game={parsed.game} highlightSeat={q.seatLabel.replace(/* 不翻：拿掉伺服器給的座位的「家」，只留數字 */ '家', '')} text={text} />
           {parsed.notes.length > 0 && (
-            <ul className="mt-1 space-y-0.5 font-mono text-[11px] text-amber-200/90">{parsed.notes.map((n, i) => <li key={`${i}-${n}`}>{n}</li>)}</ul>
+            <ul className="mt-1 space-y-0.5 font-mono text-[11px] text-amber-200/90">{parsed.notes.map((n, i) => <li key={`${i}-${n}`}>{zh(n)}</li>)}</ul>
           )}
         </div>
       ) : d && d.events.length > 0 ? (
@@ -261,17 +264,18 @@ function TodayCard({ q, children }: { q: ThreadsQuizToday; children?: JSX.Elemen
 
 function YesterdayCard({ y, mine }: { y: ThreadsQuizYesterday; mine: MyAnswer | null | undefined }): JSX.Element {
   const { t } = useTranslation(START_NS);
+  const zh = useZhText();
   return (
     <details className="rounded-lg border border-zinc-700 bg-zinc-950/60 p-3 text-xs leading-relaxed text-zinc-300" data-testid="daily-quiz-yesterday">
       <summary className="cursor-pointer font-bold text-zinc-100">{t('dqYesterday', { date: y.date })}</summary>
-      <p className="mt-1.5 font-semibold text-zinc-100">{y.question}</p>
-      <p>{t('dqYou', { seat: y.seatLabel, role: y.roleLabel, id: y.exerciseId })}</p>
+      <p className="mt-1.5 font-semibold text-zinc-100">{zh(y.question)}</p>
+      <p>{t('dqYou', { seat: y.seatLabel, role: zh(y.roleLabel), id: y.exerciseId })}</p>
       {mine?.answer && (
         <p className="font-semibold text-amber-200" data-testid="daily-quiz-mine">
           {t('dqMine', { seats: seatsText(mine.answer.seats) })}{!!mine.real?.length && `${punct('｜')}${t('dqReal', { seats: seatsText(mine.real) })}`}
         </p>
       )}
-      {y.lines.map((line, i) => <p key={`${i}-${line}`} className="break-words">{line}</p>)}
+      {y.lines.map((line, i) => <p key={`${i}-${line}`} className="break-words">{zh(line)}</p>)}
       <div className="mt-1.5"><CopyToGroup key={y.exerciseId} exerciseId={y.exerciseId} /></div>
     </details>
   );

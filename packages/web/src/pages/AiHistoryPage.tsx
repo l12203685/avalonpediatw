@@ -11,6 +11,7 @@ import { loadErrorText } from '../utils/loadError';
 import { LoadError, LoadingHint } from '../components/LoadState';
 import { txNode } from '../hooks/txNode';
 import { useTx } from '../hooks/useTx';
+import { useZhText } from '../hooks/useZhText';
 import { tx } from '../i18n/tx';
 
 /**
@@ -83,6 +84,7 @@ export default function AiHistoryPage(): JSX.Element {
 // ── 1. 頂端數字 ─────────────────────────────────────────────────────────────────────
 
 function Headline({ human }: { human: HumanState }): JSX.Element {
+  const zh = useZhText();
   const start = DATA.headline.find((h) => h.key === 'start');
   const now = DATA.headline.find((h) => h.key === 'now');
   return (
@@ -111,12 +113,12 @@ function Headline({ human }: { human: HumanState }): JSX.Element {
           <tbody>
             {[...(start ? [start] : []), ...(now ? [now] : [])].map((h) => (
               <tr key={h.key} className={`border-b border-zinc-800/60 last:border-0 ${h.key === 'now' ? 'bg-zinc-800/40' : ''}`}>
-                <td className="px-3 py-2 text-zinc-100">{h.label}</td>
+                <td className="px-3 py-2 text-zinc-100">{zh(h.label)}</td>
                 <td className="px-2 py-2 text-right font-mono tabular-nums">{pct(h.task)}</td>
                 <td className="px-2 py-2 text-right font-mono tabular-nums">{pct(h.win)}</td>
                 <td className="px-2 py-2 text-right font-mono tabular-nums">{pct(100 - h.win)}</td>
                 <td className="px-2 py-2 text-right font-mono tabular-nums">{pct(h.hit)}</td>
-                <td className="px-3 py-2 text-zinc-400">{h.sample}</td>
+                <td className="px-3 py-2 text-zinc-400">{zh(h.sample)}</td>
               </tr>
             ))}
             {human.status === 'ok' && human.rows.map((h) => (
@@ -137,7 +139,7 @@ function Headline({ human }: { human: HumanState }): JSX.Element {
           </tbody>
         </table>
       </div>
-      {now?.note && <p className="text-[11px] text-zinc-500">{now.note}。</p>}
+      {now?.note && <p className="text-[11px] text-zinc-500">{zh(now.note)}。</p>}
       <p className="text-[11px] leading-relaxed text-zinc-500">
         {tx('機器人兩列是機器人互打。真人列和數據分析「陣容強度」同一份資料、同一個算法（AI騎士 局不算；只算有陣容強度 S 的局）： S = 桌上 10 人開打前 PR 的平均；高端桌的切點跟著數據分析「分組」的 S 上切點，高強度 = S ≥ 65。只當參考目標。')}
       </p>
@@ -281,6 +283,7 @@ function signedSum(n: number): string {
 }
 
 function RoleSummary(): JSX.Element {
+  const zh = useZhText();
   const rows = useMemo(() => roleSummary(DATA.milestones), []);
   return (
     <section aria-labelledby="ai-history-roles" className="space-y-2">
@@ -305,7 +308,7 @@ function RoleSummary(): JSX.Element {
             )}
             {r.items.length > 0 && (
               <ul className="mt-1 space-y-0.5 text-[11px] leading-snug text-zinc-400">
-                {r.items.slice(0, 4).map((m) => <li key={m.id}>· {tx`第 ${m.round} 回合：${m.what}`}</li>)}
+                {r.items.slice(0, 4).map((m) => <li key={m.id}>· {tx`第 ${m.round} 回合：${zh(m.what)}`}</li>)}
                 {r.items.length > 4 && <li>· {tx`還有 ${r.items.length - 4} 項（見下方歷程）`}</li>}
               </ul>
             )}
@@ -386,6 +389,7 @@ function DeltaChip({ label, d }: { label: string; d: AiDelta | null }): JSX.Elem
 }
 
 function MilestoneCard({ m }: { m: AiMilestone }): JSX.Element {
+  const zh = useZhText();
   return (
     <li className={`rounded-lg border-l-2 bg-zinc-900/70 px-3 py-2 ${m.side === 'blue' ? 'border-sky-500' : 'border-rose-500'}`}>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-zinc-400">
@@ -397,14 +401,14 @@ function MilestoneCard({ m }: { m: AiMilestone }): JSX.Element {
         ))}
         <span className="rounded bg-zinc-800 px-1.5 leading-4 text-zinc-300">{KIND_LABEL[m.kind]}</span>
       </div>
-      <p className="mt-1 text-sm leading-snug text-white">{m.what}</p>
-      <p className="mt-0.5 text-xs leading-snug text-zinc-400">{tx`為什麼：${m.why}`}</p>
+      <p className="mt-1 text-sm leading-snug text-white">{zh(m.what)}</p>
+      <p className="mt-0.5 text-xs leading-snug text-zinc-400">{tx`為什麼：${zh(m.why)}`}</p>
       <div className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-[11px]">
         <DeltaChip label={m.side === 'blue' ? tx('藍方最終勝率') : tx('紅方最終勝率')} d={m.win} />
         <DeltaChip label={tx('任務三藍')} d={m.task} />
-        <span className="text-zinc-500">{m.sample}</span>
+        <span className="text-zinc-500">{zh(m.sample)}</span>
       </div>
-      {m.note && <p className="mt-0.5 text-[11px] leading-snug text-zinc-500">{m.note}</p>}
+      {m.note && <p className="mt-0.5 text-[11px] leading-snug text-zinc-500">{zh(m.note)}</p>}
     </li>
   );
 }

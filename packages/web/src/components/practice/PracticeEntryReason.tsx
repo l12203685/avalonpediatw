@@ -10,27 +10,30 @@ import { PRACTICE_NS } from '../../i18n/practice';
 import { seatText } from '../../utils/seatDisplay';
 import { practiceReasonView, type ReasonDetail, type ReasonFields } from '../../utils/practiceReasonView';
 import { punct } from '../../i18n/tx';
+import { useZhText } from '../../hooks/useZhText';
 
 function DetailLine({ d }: { d: ReasonDetail }): JSX.Element {
   const { t } = useTranslation(PRACTICE_NS);
-  const label = d.key === 'suspects' ? d.label ?? '' : t(d.key === 'reason' ? 'reasonRaw' : d.key);
+  const zh = useZhText();
+  const label = d.key === 'suspects' ? zh(d.label ?? '') : t(d.key === 'reason' ? 'reasonRaw' : d.key);
   return (
     <p>
       {label && <span className="text-zinc-400">{label}{punct('：')}</span>}
-      {d.text}
+      {zh(d.text)}
     </p>
   );
 }
 
 export default function PracticeEntryReason({ entry }: { entry: ReasonFields }): JSX.Element {
   const { t } = useTranslation(PRACTICE_NS);
+  const zh = useZhText();
   const [open, setOpen] = useState(false);
   const view = practiceReasonView(entry, seatText);
 
   if (!view.plain) {
     return (
       <>
-        {view.main && <p className="text-[12px] leading-relaxed text-zinc-100">{view.main}</p>}
+        {view.main && <p className="text-[12px] leading-relaxed text-zinc-100">{zh(view.main)}</p>}
         {view.details.length > 0 && (
           <div className="space-y-0.5 text-[11px] leading-relaxed text-zinc-300/90">
             {view.details.map((d) => <DetailLine key={d.key} d={d} />)}
@@ -51,7 +54,7 @@ export default function PracticeEntryReason({ entry }: { entry: ReasonFields }):
         {rows.map(([label, text]) => (
           <div key={label}>
             <dt className="inline font-semibold text-amber-200/90">{label}{punct('：')}</dt>
-            <dd className="inline text-zinc-100">{text}</dd>
+            <dd className="inline text-zinc-100">{zh(text)}</dd>
           </div>
         ))}
       </dl>
