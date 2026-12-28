@@ -7,7 +7,8 @@ import { sign } from 'jsonwebtoken';
 import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
 import { createKnightsRouter } from '../routes/knights';
-import { AvatarStore, AVATAR_MAX_BYTES, canonicalizeAvatarJpeg, decodeAvatarBase64, MemoryAvatarBackend } from '../services/knightAvatar';
+import { GitHubJsonFile } from '../bots/conceptDaily/store';
+import { AvatarStore, AVATAR_MAX_BYTES, canonicalizeAvatarJpeg, decodeAvatarBase64, GitHubAvatarBackend, MemoryAvatarBackend, type AvatarBackend } from '../services/knightAvatar';
 import { MemoryPlayerKnightsBackend, PlayerKnightsStore } from '../services/playerKnightsStore';
 import type { AccountRecord } from '../services/githubAuthAccounts';
 
@@ -27,7 +28,7 @@ function account(uid: string, email: string): AccountRecord {
   return { userId: uid, accountName: uid, primaryEmail: email, emails: [email], emailsVerified: [email], displayName: uid, photoUrl: null };
 }
 
-function setup(avatarBackend = new MemoryAvatarBackend()) {
+function setup(avatarBackend: AvatarBackend = new MemoryAvatarBackend()) {
   const store = new PlayerKnightsStore(new MemoryPlayerKnightsBackend(), undefined, { autoApprove: false });
   const avatarStore = new AvatarStore(avatarBackend);
   const accounts: Record<string, AccountRecord> = {
@@ -252,6 +253,67 @@ describe('avatar routes: store, serve, remove', () => {
     expect(reloaded.get('ED')).toBeNull();
   });
 
+  it('頭貼檔超過 1 MB（#679）：GitHub 不給內容時改讀原始內容，舊頭貼都在；撤銷照常、寫回去的檔案沒有少別人的', async () => {
+    const gh = fakeGitHub();
+    const backend = new GitHubAvatarBackend(GH_CFG, gh.fetch);
+    // 40 張各 30 KB 的頭貼（base64 後約 40 KB）：整份約 1.6 MB。
+    const big = Buffer.alloc(AVATAR_MAX_BYTES, 7);
+    const now = '2026-12-01T00:00:00.000Z';
+    const avatars: Record<string, unknown> = {};
+    for (let i = 0; i < 40; i += 1) avatars[`p${i}`] = { playerId: `P${i}`, ownerUid: `uid-${i}`, updatedAt: now, jpegBase64: big.toString('base64') };
+    avatars.ed = { playerId: 'ED', ownerUid: 'uid-alice', updatedAt: now, jpegBase64: canonicalizeOk().toString('base64') };
+    gh.put(`${JSON.stringify({ version: 1, updatedAt: now, avatars })}\n`);
+    expect(gh.size()).toBeGreaterThan(GH_INLINE_LIMIT);
+
+    const { app, store, avatarStore } = setup(backend);
+    await claim(app, 'uid-alice', 'ED', true);
+    // 公開清單只列現在有主人的騎士（這裡只有 ED）；檔案裡的 41 張都讀進來了。
+    expect((await request(app).get('/api/knights/avatars')).body.avatars.map((a: { playerId: string }) => a.playerId)).toEqual(['ED']);
+    expect(avatarStore.list()).toHaveLength(41);
+    expect(avatarStore.get('P39')?.jpegBase64).toBe(big.toString('base64'));
+    expect(gh.rawReads).toBe(1);
+
+    const claimId = store.getClaimsByUid('uid-alice')[0].id;
+    const revoke = await request(app).post(`/api/knights/admin/claims/${claimId}/revoke`).set(...auth('uid-admin')).send({});
+    expect(revoke.status).toBe(200);
+    expect(avatarStore.get('ED')).toBeNull();
+
+    // 重啟後再讀：ED 的頭貼拿掉了，其他 40 張一張沒少，檔案還是超過 1 MB。
+    expect(gh.size()).toBeGreaterThan(GH_INLINE_LIMIT);
+    const reloaded = new AvatarStore(new GitHubAvatarBackend(GH_CFG, gh.fetch));
+    expect(await reloaded.ready()).toBe(true);
+    expect(reloaded.get('ED')).toBeNull();
+    expect(reloaded.list()).toHaveLength(40);
+    expect(reloaded.get('P0')?.ownerUid).toBe('uid-0');
+  });
+
+  it('GitHubJsonFile：小檔只讀一次；大檔多讀一次原始內容、sha 用第一次的；原始內容讀不到是讀取失敗，不是空檔', async () => {
+    const gh = fakeGitHub();
+    const file = new GitHubJsonFile(GH_CFG, gh.fetch);
+    expect(await file.read()).toBeNull();
+    gh.put('{"a":1}');
+    expect(await file.read()).toEqual({ json: { a: 1 }, sha: 'sha-1' });
+    expect([gh.reads, gh.rawReads]).toEqual([1, 0]);
+
+    const pad = '好'.repeat(400_000); // 中文 3 bytes：1.2 MB，順便確認不會亂碼
+    gh.put(JSON.stringify({ pad }));
+    const got = await file.read();
+    expect(got?.sha).toBe('sha-2');
+    expect((got?.json as { pad: string }).pad).toBe(pad);
+    expect(gh.rawReads).toBe(1);
+    expect(gh.rawAccept).toBe('application/vnd.github.raw+json');
+
+    // 帶第一次讀到的 sha 寫得回去；檔案在兩次讀之間被改過（sha 舊了）→ conflict，由上層重讀合併。
+    expect(await file.write(JSON.stringify({ pad, b: 2 }), 'test', 'sha-2')).toEqual({ ok: true, sha: 'sha-3' });
+    expect(await file.write('{}', 'test', 'sha-2')).toEqual({ ok: false, conflict: true });
+    expect(gh.size()).toBeGreaterThan(GH_INLINE_LIMIT);
+
+    gh.rawStatus = 502;
+    await expect(file.read()).rejects.toThrow('state GET raw 502');
+    const store = new AvatarStore(new GitHubAvatarBackend(GH_CFG, gh.fetch), { warn: () => undefined });
+    expect(await store.ready()).toBe(false);
+  });
+
   it('the avatar file is private-repo JSON and merges concurrent writes (newer wins, removal sticks)', async () => {
     const backend = new MemoryAvatarBackend();
     const a = new AvatarStore(backend);
@@ -287,4 +349,41 @@ function canonicalizeOk(): Buffer {
   const r = canonicalizeAvatarJpeg(buf('A'));
   if (!r.ok) throw new Error('fixture');
   return r.jpeg;
+}
+
+const GH_CFG = { token: 'tok', repo: 'owner/private-repo', branch: 'main', path: 'bot-state/knight-avatars.json', api: 'https://api.github.test' };
+const GH_INLINE_LIMIT = 1024 * 1024;
+
+/** 假的 GitHub Contents API（一個檔案）：超過 1 MB 不給內容（encoding = none），帶 raw 的 Accept 才給原文；寫入要帶對的 sha。 */
+function fakeGitHub() {
+  let text: string | null = null;
+  let n = 0;
+  const gh = {
+    reads: 0,
+    rawReads: 0,
+    rawAccept: '',
+    rawStatus: 200,
+    put(t: string): void { text = t; n += 1; },
+    size: (): number => Buffer.byteLength(text ?? '', 'utf8'),
+    fetch: (async (_url: string | URL | Request, init?: RequestInit) => {
+      const headers = (init?.headers ?? {}) as Record<string, string>;
+      if (init?.method === 'PUT') {
+        const body = JSON.parse(String(init.body)) as { content: string; sha?: string };
+        if (text !== null && body.sha !== `sha-${n}`) return new Response('{}', { status: 409 });
+        gh.put(Buffer.from(body.content, 'base64').toString('utf8'));
+        return new Response(JSON.stringify({ content: { sha: `sha-${n}` } }), { status: 200 });
+      }
+      if (text === null) return new Response('{}', { status: 404 });
+      if (headers.Accept.includes('raw')) {
+        gh.rawReads += 1;
+        gh.rawAccept = headers.Accept;
+        return gh.rawStatus === 200 ? new Response(text, { status: 200 }) : new Response('{}', { status: gh.rawStatus });
+      }
+      gh.reads += 1;
+      const sha = `sha-${n}`;
+      if (gh.size() > GH_INLINE_LIMIT) return new Response(JSON.stringify({ sha, size: gh.size(), content: '', encoding: 'none' }), { status: 200 });
+      return new Response(JSON.stringify({ sha, size: gh.size(), content: Buffer.from(text, 'utf8').toString('base64'), encoding: 'base64' }), { status: 200 });
+    }) as unknown as typeof fetch,
+  };
+  return gh;
 }
