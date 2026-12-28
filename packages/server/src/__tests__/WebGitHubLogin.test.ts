@@ -5,7 +5,7 @@
  *     用自己的 GitHub 帳號開 Issue 的預填網址（repo 的 feedback.yml 表單，自動帶「網站意見」標籤）
  */
 import { describe, expect, it } from 'vitest';
-import { gitHubLoginVisible, parseLoginProviders, NO_OAUTH_PROVIDERS } from '../../../web/src/utils/loginProviders';
+import { gitHubLoginVisible, guestGitHubLoginSlot, parseLoginProviders, NO_OAUTH_PROVIDERS } from '../../../web/src/utils/loginProviders';
 import {
   claimedPlayerId,
   describeGitHubLinkError,
@@ -26,6 +26,25 @@ describe('web: GitHub login button visibility', () => {
     for (const body of [null, {}, { discord: true, line: false, google: false }, { github: 'true' }, { github: 1 }]) {
       expect(gitHubLoginVisible(parseLoginProviders(body, true))).toBe(false);
     }
+  });
+
+  it('guest slot reserves space while /auth/providers is loading, and stays hidden for members (#696)', () => {
+    const ghOn = { ...NO_OAUTH_PROVIDERS, github: true };
+    const ghOff = { ...NO_OAUTH_PROVIDERS, github: false };
+    // 已登入的正式帳號：不論 providers 狀態都隱藏
+    for (const p of ['github', 'discord', 'email', 'google']) {
+      for (const prov of [null, ghOn, ghOff]) expect(guestGitHubLoginSlot(p, prov, false)).toBe('hidden');
+    }
+    // 正式帳號還在連線：保留 #663 不閃按鈕的行為
+    expect(guestGitHubLoginSlot(undefined, null, true)).toBe('hidden');
+    expect(guestGitHubLoginSlot(undefined, ghOn, true)).toBe('hidden');
+    // 訪客／第一次來的訪客：問 /auth/providers 時先佔位，回來有開才畫按鈕，沒開或問不到收起
+    expect(guestGitHubLoginSlot(undefined, null, false)).toBe('loading');
+    expect(guestGitHubLoginSlot('guest', null, false)).toBe('loading');
+    expect(guestGitHubLoginSlot(undefined, ghOn, false)).toBe('button');
+    expect(guestGitHubLoginSlot('guest', ghOn, false)).toBe('button');
+    expect(guestGitHubLoginSlot(undefined, ghOff, false)).toBe('hidden');
+    expect(guestGitHubLoginSlot('guest', NO_OAUTH_PROVIDERS, false)).toBe('hidden');
   });
 });
 

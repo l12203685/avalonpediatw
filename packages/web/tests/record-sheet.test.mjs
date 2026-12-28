@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { parseRecordGames, parseRecordText, recordTextGame, seatsFromRecord } from '../src/utils/recordParse.ts';
-import { isMissionTextLine, proposalLine, proposalVotes, recordLineParts, recordsText, seatRole } from '../src/utils/records.ts';
+import { gameLeaders, isMissionTextLine, proposalLine, proposalVotes, recordLineParts, recordsText, seatRole } from '../src/utils/records.ts';
 import {
   buildRecordGame,
   configOf,
@@ -212,6 +212,11 @@ test('標題寫了幾人局就照標題；跟任務人數、座位對不上就�
   assert.equal(seatsFromRecord(one, 7), 10); // 7 人局第 1 輪派 2 個人
   assert.equal(seatsFromRecord(parseRecordText('149\noox').game, 8), 10); // 有 9 家
   assert.equal(seatsFromRecord(parseRecordText('12\noo\n345\nooo').game, 6), 6); // 5～7 人都可能
+  // 8 人局也推得出隊長（#696）
+  assert.deepEqual(gameLeaders({ ...one, seats: 8 }), [['1', '2', '3', '4', '5']]);
+  const twoRounds = parseRecordText(['145', '257', '368', '456', '358', 'oox', '1567', '1278', '1278', '1456', '1267', 'ooox', '8>7 o'].join('\n')).game;
+  assert.equal(seatsFromRecord(twoRounds), 8);
+  assert.deepEqual(gameLeaders({ ...twoRounds, seats: 8 }), [['1', '2', '3', '4', '5'], ['6', '7', '8', '1', '2']]);
 });
 
 test('看任務人數判斷幾人局；中途有說明行就不算讀完', () => {

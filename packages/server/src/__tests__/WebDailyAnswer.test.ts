@@ -700,6 +700,9 @@ describe('web: parsers and the answer box helpers', () => {
     expect(c).toContain('setBoard((cur) => keepShownQuiz(cur, b))');
     expect(c).toContain('setBook((cur) => addMyAnswers(cur, account, [todayId, yesterdayId], read))');
     expect(c.match(/set(?:Board|Book)\(/g)).toHaveLength(2); // 沒有別的地方會清掉
+    // 作答區 key 只能是題號：改成每次重讀都會變的值，背景重讀就會把打到一半的字清掉（#696）
+    expect(c).toMatch(/<AnswerBox\s+key=\{today\.exerciseId\}\s/);
+    expect(c.match(/<AnswerBox\b/g)).toHaveLength(1);
   });
 
   it('dailyQuizLinks: no record link once the cut record is drawn on the page; no link without an address (#572, #569)', () => {

@@ -48,6 +48,11 @@ export function myKnightTokenLikely(token: string | null | undefined, now: numbe
   return typeof exp !== 'number' || exp * 1000 > now;
 }
 
+/** 手上的 token 看起來是不是直接用 GitHub 登入的正式帳號（手機版載入中先留一行位置用，#696）。 */
+export function gitHubTokenLikely(token: string | null | undefined, now: number): boolean {
+  return myKnightTokenLikely(token, now) && decodeJwtPayload(token ?? '')?.provider === 'github';
+}
+
 /**
  * 小卡現在畫哪一種（#568）。
  *   account：正式帳號的讀取鍵（myKnightAccountKey）；known：已經知道目前是誰（訪客也算），或等太久不等了；
