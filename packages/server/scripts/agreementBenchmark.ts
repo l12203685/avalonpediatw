@@ -9,14 +9,20 @@
  * Options:
  *   --player NAME        named player(s) to score (repeat or comma-separate;
  *                        default "ED,Sin"; the first one is the primary)
- *   --limit N            only the first N replayable games (sheet order)
+ *   --limit N            only the first N replayable games (source order)
  *   --json PATH          write the full aggregated result as JSON
  *   --no-population      skip the all-seats population replay (faster)
  *   --min-role-games N   top-performer eligibility (default 30)
  *   --top N              top performers kept per role (default 10)
  *   --prior K|auto       shrinkage pseudo-games for the adjusted win rate
  *                        (default auto = empirical Bayes per role, clamped 20..300)
- *   --cache PATH         sheets cache (default ./sheets_cache.json)
+ *   --source sheets|canonical
+ *                        sheets (default): historical benchmark.
+ *                        canonical: separate baseline, ordered as in game_db.
+ *   --cache PATH         sheets source only (default ./sheets_cache.json)
+ *   --game-db PATH       canonical source game_db.json (optional paired override)
+ *   --names-cache PATH   canonical source games_cache.json (optional paired override)
+ *                        Pass both overrides or neither; named JSON remains private.
  *   --flag NAME[=V]      AgentTuning switch for the agents (repeatable; see
  *                        src/ai/AgentTuning.ts; default = production default
  *                        + AVALON_TUNING_* env)
@@ -33,6 +39,7 @@
  * holder claim: overall / per role).
  */
 
+import { createHash } from 'node:crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 import { HeuristicAgent } from '../src/ai/HeuristicAgent';
@@ -54,6 +61,7 @@ import { goodVouchOptionsFromEnv, setGoodVouchOptions } from '../src/ai/GoodLake
 import { DEFAULT_TEAM_REUSE_OPTIONS, setTeamReuseOptions, teamReuseOptionsFromEnv } from '../src/ai/TeamReuse';
 import { redR1TeammateOptionsFromEnv, setRedR1TeammateOptions } from '../src/ai/RedR1Teammate';
 import { rowsFromSheet, parseReplayGame, type ReplayGame } from '../src/ai/benchmark/sheetsReplay';
+import { loadGameDbReplays } from '../src/ai/benchmark/gameDbReplay';
 import { replayGame, type DecisionOutcome } from '../src/ai/benchmark/agreement';
 import { computeTopPerformers, cohortKey, BENCHMARK_ROLES } from '../src/ai/benchmark/cohorts';
 import {
@@ -77,6 +85,9 @@ interface Args {
   cache: string;
   flags: Partial<AgentTuning>;
   legacy: boolean;
+  source?: 'sheets' | 'canonical';
+  gameDb?: string;
+  namesCache?: string;
 }
 
 function parseArgs(argv: string[]): Args {
@@ -90,6 +101,7 @@ function parseArgs(argv: string[]): Args {
     flags: {},
     legacy: false,
   };
+  let customSheetCache = false;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const next = (): string => {
@@ -109,7 +121,15 @@ function parseArgs(argv: string[]): Args {
         args.prior = v === 'auto' ? 'auto' : Number.parseFloat(v);
         break;
       }
-      case '--cache': args.cache = path.resolve(next()); break;
+      case '--source': {
+        const source = next();
+        if (source !== 'sheets' && source !== 'canonical') throw new Error('--source must be sheets or canonical');
+        args.source = source;
+        break;
+      }
+      case '--cache': args.cache = path.resolve(next()); customSheetCache = true; break;
+      case '--game-db': args.gameDb = path.resolve(next()); break;
+      case '--names-cache': args.namesCache = path.resolve(next()); break;
       case '--flag': Object.assign(args.flags, parseTuningFlag(next())); break;
       case '--legacy': args.legacy = true; break;
       case '--help': case '-h':
@@ -119,8 +139,73 @@ function parseArgs(argv: string[]): Args {
       default: throw new Error(`unknown argument ${a}`);
     }
   }
+  if (args.source === 'canonical') {
+    if (customSheetCache) throw new Error('--cache is only for the sheets source');
+    if (Boolean(args.gameDb) !== Boolean(args.namesCache)) {
+      throw new Error('--game-db and --names-cache must be supplied together');
+    }
+  } else if (args.gameDb || args.namesCache) {
+    throw new Error('--game-db and --names-cache require --source canonical');
+  }
   if (args.players.length === 0) args.players = ['ED', 'Sin'];
   return args;
+}
+
+interface InputEvidence { file: string; sha256: string }
+interface CanonicalEvidence {
+  baseline: 'canonical-v1';
+  order: 'game-db';
+  named: number;
+  gameDb: InputEvidence;
+  namesCache: InputEvidence;
+}
+
+function readCanonicalInput(file: string): { data: unknown; evidence: InputEvidence } {
+  const bytes = fs.readFileSync(file);
+  return {
+    data: JSON.parse(bytes.toString('utf8')) as unknown,
+    evidence: { file: path.basename(file), sha256: createHash('sha256').update(bytes).digest('hex') },
+  };
+}
+
+function loadBenchmarkSource(args: Args): {
+  games: ReplayGame[];
+  recorded: number;
+  parseFailures: Map<string, number>;
+  canonical?: CanonicalEvidence;
+} {
+  if (args.source === 'canonical') {
+    const db = readCanonicalInput(args.gameDb ?? path.resolve(__dirname, '..', 'game_db.json'));
+    const names = readCanonicalInput(args.namesCache ?? path.resolve(__dirname, '..', 'games_cache.json'));
+    const loaded = loadGameDbReplays(db.data, names.data);
+    if (loaded.games.length === 0) throw new Error('No eligible canonical game_db replays');
+    if (loaded.named === 0) throw new Error('No canonical replays joined to names; check the paired caches');
+    // Keep this independent baseline's source order and canonical IDs. The
+    // historical sheet order and numeric-ID seeds still belong to sheets.
+    return {
+      games: loaded.games,
+      recorded: (db.data as { games: unknown[] }).games.length,
+      parseFailures: new Map(Object.entries(loaded.rejected)),
+      canonical: {
+        baseline: 'canonical-v1', order: 'game-db', named: loaded.named,
+        gameDb: db.evidence, namesCache: names.evidence,
+      },
+    };
+  }
+
+  const data = JSON.parse(fs.readFileSync(args.cache, 'utf8')) as Record<string, string[][]>;
+  const rows = rowsFromSheet(data['牌譜'] ?? []);
+  const parseFailures = new Map<string, number>();
+  let recorded = 0;
+  const games: ReplayGame[] = [];
+  for (const row of rows) {
+    if (!(row['文字記錄'] ?? '').trim()) continue;
+    recorded += 1;
+    const res = parseReplayGame(row);
+    if (res.ok) games.push(res.game);
+    else parseFailures.set(res.reason, (parseFailures.get(res.reason) ?? 0) + 1);
+  }
+  return { games, recorded, parseFailures };
 }
 
 const ROLE_COLUMNS: Array<{ label: string; key: (role: string) => string }> = [
@@ -206,19 +291,7 @@ function main(): void {
     process.stderr.write(`evilLakeHumanStrategy tactic mix: ${JSON.stringify(evilLakeOptions)}\n`);
   }
   const started = Date.now();
-  const data = JSON.parse(fs.readFileSync(args.cache, 'utf8')) as Record<string, string[][]>;
-  const rows = rowsFromSheet(data['牌譜'] ?? []);
-
-  const parseFailures = new Map<string, number>();
-  let recorded = 0;
-  const allGames: ReplayGame[] = [];
-  for (const row of rows) {
-    if (!(row['文字記錄'] ?? '').trim()) continue;
-    recorded += 1;
-    const res = parseReplayGame(row);
-    if (res.ok) allGames.push(res.game);
-    else parseFailures.set(res.reason, (parseFailures.get(res.reason) ?? 0) + 1);
-  }
+  const { games: allGames, recorded, parseFailures, canonical } = loadBenchmarkSource(args);
   const games = args.limit !== undefined ? allGames.slice(0, args.limit) : allGames;
 
   const top = computeTopPerformers(allGames, {
@@ -257,7 +330,13 @@ function main(): void {
   const cohorts = [...playerCohorts.values(), topCohort, ...(args.population ? [population] : [])];
   const primary = cohorts[0];
 
-  console.log(`牌譜 rows with a record: ${recorded}; replayable 10p games: ${allGames.length}; evaluated: ${games.length}`);
+  if (canonical) {
+    console.log(`independent benchmark baseline: ${canonical.baseline} (order: ${canonical.order}; not comparable to historical sheets results)`);
+    console.log(`game_db rows: ${recorded}; replayable 10p games: ${allGames.length}; joined to names: ${canonical.named}; evaluated: ${games.length}`);
+    for (const input of [canonical.gameDb, canonical.namesCache]) console.log(`input: ${input.file} SHA-256 ${input.sha256}`);
+  } else {
+    console.log(`牌譜 rows with a record: ${recorded}; replayable 10p games: ${allGames.length}; evaluated: ${games.length}`);
+  }
   console.log(`skipped: ${[...parseFailures].sort((a, b) => b[1] - a[1]).map(([r, n]) => `${r} ${n}`).join('; ')}`);
   console.log(`games per named player: ${[...playerGames].map(([p, n]) => `${p}=${n}`).join(', ')}`);
   console.log(`agent tuning: ${describeAgentTuning(tuning)}`);
@@ -294,9 +373,12 @@ function main(): void {
     }
     const out = {
       generatedBy: 'packages/server/scripts/agreementBenchmark.ts',
-      options: { ...args, cache: path.basename(args.cache) },
+      options: canonical
+        ? { ...args, cache: undefined, gameDb: canonical.gameDb.file, namesCache: canonical.namesCache.file }
+        : { ...args, cache: path.basename(args.cache) },
       tuning,
       dataset: {
+        ...(canonical ? { canonical } : {}),
         recorded,
         replayable: allGames.length,
         evaluated: games.length,
