@@ -61,6 +61,9 @@ export function wikiLayerOf(href: string | undefined): WikiLayer | null {
   return key === 'logic' || key === 'exp' ? key : null;
 }
 
+/** 文章內文裡的標記名稱。不翻：內文一律是原文，換語言由 WikiContent 整篇轉。 */
+const LAYER_WORD: Readonly<Record<WikiLayer, string>> = { logic: '邏輯', exp: '經驗' };
+
 /** `【邏輯】` → `[](wiki-tag:logic)`，`【時效】` → 拿掉（不在程式碼區塊裡時）。標記前後的空白原樣保留，清單縮排不受影響。 */
 function layerTags(line: string): string {
   return line.replace(LAYER_MARK_RE, (mark: string, label: string, at: number) => {
@@ -68,7 +71,7 @@ function layerTags(line: string): string {
     if (!layer) return '';
     // 句子裡把標記當名詞講（「見標記說明的【經驗】」「表格：【經驗】」「屬於【經驗】。」）：字要留著，不然畫面只剩「（表格：）」
     const noun = /[（(：:的於為]$/.test(line.slice(0, at)) && /^[）)。]/.test(line.slice(at + mark.length));
-    return `${noun ? WIKI_TAGS[layer].label : ''}[](${WIKI_TAG_SCHEME}${layer})`;
+    return `${noun ? LAYER_WORD[layer] : ''}[](${WIKI_TAG_SCHEME}${layer})`;
   });
 }
 
@@ -92,7 +95,7 @@ export function wikiShortTitle(title: string): string {
 export function canonicalLayerMarks(line: string): string {
   return line.replace(LAYER_MARK_RE, (_m, label: string) => {
     const layer = LAYER_OF_LABEL[label];
-    return layer ? `【${WIKI_TAGS[layer].label}】` : '';
+    return layer ? `【${LAYER_WORD[layer]}】` : '';
   });
 }
 

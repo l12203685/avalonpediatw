@@ -63,7 +63,7 @@ export default function StateTreeSummary({ f, desktop, excluded }: { f: StateTre
   // 一句話講的是第一組對照；其餘的放「還看得出什麼」
   const others = f.contrasts.filter((c) => c.high.seq !== glance.high?.seq || c.low.seq !== glance.low?.seq).slice(0, 2);
   const hasMore = others.length > 0 || Boolean(lake.pooled) || Boolean(reuse && reuse.reuse.of > 0);
-  const chips = (seq: string): JSX.Element => <PathChips path={seq} label={seqText(seq)} />;
+  const chips = (seq: string): JSX.Element => <PathChips path={seq} label={seqText(seq)} title={seqText(seq)} />;
   return (
     <div className="space-y-2" data-testid="state-tree-summary">
       <Takeaway>

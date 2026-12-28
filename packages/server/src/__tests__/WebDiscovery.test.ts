@@ -153,7 +153,7 @@ describe('統計程式回來的中文在英文頁都有英文（strength/statTex
 
   it('繁體照原字，拿來搜尋的英文也找得到', () => {
     expect(statText('前 1/3（≥ 62）')).toBe('前 1/3（≥ 62）');
-    expect(english(['前 1/3（≥ 62）', '藍紅｜湖宣告紅?', '0 家'])).toEqual(['top 1/3 (≥ 62)', 'BR, lake claims R?', 'Seat 0']);
+    expect(english(['前 1/3（≥ 62）', '藍紅｜湖宣告紅?', '0 家'])).toEqual(['top 1/3 (≥ 62)', 'BR, Lake claims R?', 'Seat 0']);
     expect(queryFindings([finding({})], { ...EMPTY_DISCOVERY_QUERY, text: 'merlin' })).toHaveLength(1);
     expect(queryFindings([finding({})], { ...EMPTY_DISCOVERY_QUERY, text: '梅林' })).toHaveLength(1);
   });

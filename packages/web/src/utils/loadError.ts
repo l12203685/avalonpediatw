@@ -18,9 +18,9 @@ const STATUS_TAIL = /\s*[（(]\d{3}[）)]\s*$/;
 /** 例外裡寫給人看的句子；沒有（英文例外、空字串、狀態碼）就回 null。 */
 export function humanText(err: unknown): string | null {
   const raw = typeof err === 'string' ? err : err instanceof Error ? err.message : '';
-  if (isTxText(raw)) return raw;
-  if (!HAS_CHINESE.test(raw)) return null;
-  const text = raw.replace(RAW_TAIL, '').replace(STATUS_TAIL, '').trim();
+  const own = isTxText(raw);
+  if (!own && !HAS_CHINESE.test(raw)) return null;
+  const text = (own ? raw : raw.replace(RAW_TAIL, '')).replace(STATUS_TAIL, '').trim();
   return text || null;
 }
 

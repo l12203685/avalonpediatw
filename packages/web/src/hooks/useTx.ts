@@ -10,5 +10,9 @@ import { tx } from '../i18n/tx';
 export function useTx(): typeof tx {
   const { i18n } = useTranslation();
   // 語言或簡體轉換表一變，就換一個新的函式
-  return useMemo(() => ((...args: Parameters<typeof tx>) => tx(...args)) as typeof tx, [i18n.language, isTwToCnLoaded()]);
+  const version = `${i18n.language}:${isTwToCnLoaded()}`;
+  return useMemo(() => {
+    void version;
+    return ((...args: Parameters<typeof tx>) => tx(...args)) as typeof tx;
+  }, [version]);
 }

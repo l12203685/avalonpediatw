@@ -15,6 +15,7 @@ import {
   fetchGameReplay,
   GameEvent,
 } from '../services/api';
+import i18n from '../i18n';
 import { tx } from '../i18n/tx';
 import { CampDisc } from '../components/CampDisc';
 import { RecordSheet } from '../components/records/RecordSheet';
@@ -165,13 +166,13 @@ function RoundCard({ slot, visible }: { slot: RoundScoresheet; visible: boolean 
                     : 'bg-red-900/20 border-red-700/40 text-red-200'
                 }`}
               >
-                <span className="text-gray-500 w-12">{tx`第 ${i + 1} 次`}</span>
+                <span className="text-gray-500 min-w-12 whitespace-nowrap">{tx`第 ${i + 1} 次`}</span>
                 {v.approved ? (
                   <ThumbsUp size={12} className="text-blue-400" />
                 ) : (
                   <ThumbsDown size={12} className="text-red-400" />
                 )}
-                <span>{v.approved ? tx('通過') : tx('否決')}</span>
+                <span>{v.approved ? tx('通過') : i18n.t('profile:replayEvent.rejected')}</span>
                 <span className="text-blue-400 ml-auto">{tx`贊成 ${v.approvals}`}</span>
                 <span className="text-red-400">{tx`反對 ${v.rejections}`}</span>
               </div>

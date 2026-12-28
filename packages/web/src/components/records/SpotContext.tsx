@@ -10,12 +10,13 @@ import { RecordSheet } from './RecordSheet';
  */
 export default function SpotContext({ question: q, badges }: { question: ReplayQuizQuestion; badges?: ReactNode }): JSX.Element {
   const role = (r: string): string => ROLE_LABELS[r] ?? r;
-  const seats = (list: readonly number[]): string => list.map(seatLabel).join(' ');
+  const gap = txLocale() === 'en' ? ', ' : ' ';
+  const seats = (list: readonly number[]): string => list.map(seatLabel).join(gap);
   const v = q.vision;
   const sight: string[] = [];
   if (v.knownEvils.length) sight.push(tx`看到的紅 ${seats(v.knownEvils)}`);
   if (v.knownWizards?.length) sight.push(tx`拇指 ${seats(v.knownWizards)}`);
-  if (v.allEvilSeats?.length) sight.push(tx`紅方 ${v.allEvilSeats.map((s) => `${seatLabel(s)}${txLocale() === 'en' ? ' ' : ''}${role(v.allEvilRoles?.[s] ?? '')}`).join(' ')}`);
+  if (v.allEvilSeats?.length) sight.push(tx`紅方 ${v.allEvilSeats.map((s) => `${seatLabel(s)}${txLocale() === 'en' ? ' ' : ''}${role(v.allEvilRoles?.[s] ?? '')}`).join(gap)}`);
   // 座位用號碼自己寫（伺服器給的 label 只有中文，寫法一樣）
   const me = seatLabel(q.mySeat);
   const seen = sight.join(txLocale() === 'en' ? '; ' : '，');

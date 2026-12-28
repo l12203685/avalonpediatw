@@ -290,7 +290,7 @@ const en: typeof zhTW = {
   filterAll: 'All',
   filterBots: 'Only one bot',
   filterKinds: 'Decision type',
-  round: 'Round {{round}}',
+  round: 'Mission {{round}}',
   attempt: 'Proposal {{attempt}}',
   questCards: 'Mission cards',
   lake: 'Lady of the Lake',
@@ -343,7 +343,7 @@ const en: typeof zhTW = {
     followUpPlaceholder: 'Optional; press "That\'s all" to skip',
     followUpSkip: "That's all",
     followUpQ: {
-      when: 'From which round did it start to feel off?',
+      when: 'From which mission did it start to feel off?',
       how_should: 'How do you think it should have played?',
       merlin_tell: 'How did you tell who Merlin was? Teams, votes, or the overall feel?',
       assassin: 'How did you get the assassin to pick the wrong person?',
