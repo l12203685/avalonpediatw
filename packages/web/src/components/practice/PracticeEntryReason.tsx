@@ -9,13 +9,14 @@ import '../../i18n/practice';
 import { PRACTICE_NS } from '../../i18n/practice';
 import { seatText } from '../../utils/seatDisplay';
 import { practiceReasonView, type ReasonDetail, type ReasonFields } from '../../utils/practiceReasonView';
+import { punct } from '../../i18n/tx';
 
 function DetailLine({ d }: { d: ReasonDetail }): JSX.Element {
   const { t } = useTranslation(PRACTICE_NS);
   const label = d.key === 'suspects' ? d.label ?? '' : t(d.key === 'reason' ? 'reasonRaw' : d.key);
   return (
     <p>
-      {label && <span className="text-zinc-400">{label}：</span>}
+      {label && <span className="text-zinc-400">{label}{punct('：')}</span>}
       {d.text}
     </p>
   );
@@ -49,7 +50,7 @@ export default function PracticeEntryReason({ entry }: { entry: ReasonFields }):
       <dl className="space-y-1 text-[12px] leading-relaxed">
         {rows.map(([label, text]) => (
           <div key={label}>
-            <dt className="inline font-semibold text-amber-200/90">{label}：</dt>
+            <dt className="inline font-semibold text-amber-200/90">{label}{punct('：')}</dt>
             <dd className="inline text-zinc-100">{text}</dd>
           </div>
         ))}

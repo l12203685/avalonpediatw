@@ -78,3 +78,7 @@ export function tx(text: string | TemplateStringsArray, ...params: TxParam[]): s
 
 /** 這句英文是不是網站自己寫的（tx 給的），不是瀏覽器或程式庫的原始例外。 */
 export const isTxText = (text: string): boolean => enShown.has(text) || enValues().has(text);
+
+const EN_MARK = { '：': ': ', '（': ' (', '）': ')', '、': ', ', '，': ', ', '；': '; ', '｜': ' | ' } as const;
+/** 接在兩段翻好的字中間的標點：中文全形、英文半形。整句話請直接用 `tx`。 */
+export const punct = (mark: keyof typeof EN_MARK): string => (locale === 'en' ? EN_MARK[mark] : mark);

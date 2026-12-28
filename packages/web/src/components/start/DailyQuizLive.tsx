@@ -20,6 +20,7 @@ import { RecordSheet } from '../records/RecordSheet';
 import { parseRecordText } from '../../utils/recordParse';
 import { copyTextToClipboard } from '../../utils/clipboard';
 import { LoadingHint } from '../LoadState';
+import { punct } from '../../i18n/tx';
 
 /**
  * 首頁「每日一題」（站長 2026-12-14：「那邊就純粹放真正的每日一題（跟 threads & IG 一致）」「直接給回覆區塊」）。
@@ -98,7 +99,7 @@ function EarlyAnswerBox({ exerciseId, assassin, onStale }: { exerciseId: string;
       <div className="space-y-0.5 text-sm" data-testid="daily-quiz-early">
         <p className="font-semibold text-amber-200">
           {answer.real.length > 0 ? t(assassin ? 'dqEarlyStab' : 'dqEarlyTeam', { seats: seatsText(answer.real) }) : t('dqEarlyNone')}
-          {answer.result && `｜${answer.result}`}
+          {answer.result && `${punct('｜')}${answer.result}`}
         </p>
         <p className="text-xs text-zinc-400">{t(assassin ? 'dqEarlyRestStab' : 'dqEarlyRest')}</p>
       </div>
@@ -228,7 +229,7 @@ function TodayCard({ q, children }: { q: ThreadsQuizToday; children?: JSX.Elemen
       {q.question && <p className="text-sm font-bold text-amber-200" data-testid="daily-quiz-question">{q.question}</p>}
       <p className="text-xs font-semibold text-rose-100">
         {d ? d.identity : t('dqYou', { seat: q.seatLabel, role: q.roleLabel, id: q.exerciseId })}
-        {d && <span className="font-normal text-zinc-500">｜{q.exerciseId}</span>}
+        {d && <span className="font-normal text-zinc-500">{punct('｜')}{q.exerciseId}</span>}
       </p>
       {d?.redLine && <p className="text-xs text-rose-200">{d.redLine}</p>}
       {parsed?.complete ? (
@@ -267,7 +268,7 @@ function YesterdayCard({ y, mine }: { y: ThreadsQuizYesterday; mine: MyAnswer | 
       <p>{t('dqYou', { seat: y.seatLabel, role: y.roleLabel, id: y.exerciseId })}</p>
       {mine?.answer && (
         <p className="font-semibold text-amber-200" data-testid="daily-quiz-mine">
-          {t('dqMine', { seats: seatsText(mine.answer.seats) })}{!!mine.real?.length && `｜${t('dqReal', { seats: seatsText(mine.real) })}`}
+          {t('dqMine', { seats: seatsText(mine.answer.seats) })}{!!mine.real?.length && `${punct('｜')}${t('dqReal', { seats: seatsText(mine.real) })}`}
         </p>
       )}
       {y.lines.map((line, i) => <p key={`${i}-${line}`} className="break-words">{line}</p>)}

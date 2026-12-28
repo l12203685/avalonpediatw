@@ -5,6 +5,7 @@ import { Advanced, GlanceLegend, KeyNumber, MeterBar, RankRow, Takeaway, formatI
 import { retryStats } from '../../stats/statsFilter';
 import { lakeClaimGlance, pctText, type ClaimPair, type Share } from './core/glance';
 import { sampleText, sentenceText } from './core/glanceView';
+import { punct } from '../../i18n/tx';
 
 /**
  * 湖中女神 › 宣告可信度（站長 2026-11-25：「希望能更直觀讓看到的人一目瞭然」，第二批）。
@@ -38,7 +39,7 @@ export default function LakeClaimGlance(): JSX.Element {
     const sample = sampleText(t, share.n, 'times');
     return (
       <RankRow key={key} label={label} dot={side} sample={sample} thin={share.n < min ? t('analytics.glance.thin') : undefined}>
-        <MeterBar pct={share.pct} text={pctText(share.pct)} tone={side} label={`${label} ${pctText(share.pct)}（${sample}）`} />
+        <MeterBar pct={share.pct} text={pctText(share.pct)} tone={side} label={`${label} ${pctText(share.pct)}${punct('（')}${sample}${punct('）')}`} />
       </RankRow>
     );
   };

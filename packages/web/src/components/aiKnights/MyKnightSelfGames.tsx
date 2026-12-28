@@ -61,7 +61,7 @@ import {
 } from '../../utils/myKnightSelf';
 import { LoadingHint, LoadError } from '../LoadState';
 import { actionErrorText, loadErrorText } from '../../utils/loadError';
-import { tx } from '../../i18n/tx';
+import { punct, tx } from '../../i18n/tx';
 import { txNode } from '../../hooks/txNode';
 
 /**
@@ -648,7 +648,7 @@ function SelfGameDetail({ gameId, refresh, onChanged }: { gameId: string; refres
           </div>
           {focusKeys.size > 0 && (
             <p className="flex flex-wrap items-center gap-1 text-[11px] text-amber-200" data-testid="my-knight-self-focus">
-              <Star size={12} aria-hidden="true" />{t('self.focus')}：
+              <Star size={12} aria-hidden="true" />{t('self.focus')}{punct('：')}
               {focusSpots.filter((s) => focusKeys.has(focusRowKey(s))).map((s) => (
                 <button
                   key={focusRowKey(s)}

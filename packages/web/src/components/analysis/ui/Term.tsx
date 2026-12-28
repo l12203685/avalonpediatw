@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import type { StatTermKey } from './statTerms';
 import { POPOVER_CLASS, usePopover } from './usePopover';
+import { punct } from '../../../i18n/tx';
 
 /**
  * Term — 統計名詞的說明 (Edward 2026-10-28：「超額勝率是什麼意思 你有辦法做成 滑鼠移過去 會顯示那個名詞的
@@ -32,7 +33,7 @@ export function TermRows({ term }: { term: StatTermKey }): JSX.Element {
     <dl className="space-y-1">
       {rows.map(([label, text]) => (
         <div key={label}>
-          <dt className="inline font-semibold text-amber-300">{label}：</dt>
+          <dt className="inline font-semibold text-amber-300">{label}{punct('：')}</dt>
           <dd className="inline">{text}</dd>
         </div>
       ))}

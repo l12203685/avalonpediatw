@@ -8,7 +8,7 @@ import type { DuoGameSummary, DuoSideSummary } from '../../services/duo';
 import { recordLine } from '../../services/duo';
 import { useDuoStore } from '../../store/duoStore';
 import { txNode } from '../../hooks/txNode';
-import { tx } from '../../i18n/tx';
+import { punct, tx } from '../../i18n/tx';
 import { listSep } from '../../utils/seatDisplay';
 
 function SideRow({ label, side }: { label: string; side: DuoSideSummary }): JSX.Element {
@@ -17,7 +17,7 @@ function SideRow({ label, side }: { label: string; side: DuoSideSummary }): JSX.
     <div className="rounded-md border border-zinc-700 bg-black/40 p-2 text-xs text-zinc-200 space-y-0.5">
       <p className="font-bold text-white">
         {label}
-        <span className="ml-1.5 font-normal text-zinc-400">（{side.knightName}）</span>
+        <span className="ml-1.5 font-normal text-zinc-400">{punct('（')}{side.knightName}{punct('）')}</span>
       </p>
       <p>
         {side.replaced

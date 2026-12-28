@@ -16,6 +16,7 @@ import {
 } from './playerOutcomeShares';
 import { LoadingHint, LoadError } from '../../LoadState';
 import { retryStats } from '../../../stats/statsFilter';
+import { punct } from '../../../i18n/tx';
 
 /**
  * 三種結果與場次排行 (Edward 2026-10-28：「我希望能用比例的方式呈現 那三種結果下 再切分贏的跟輸的…
@@ -162,7 +163,7 @@ function OutcomeMixBar({ row }: { row: ShareRow }): JSX.Element {
           );
         })}
       </div>
-      <div role="img" aria-label={tips.join('；')} className="mt-0.5 flex h-2.5 w-full gap-px overflow-hidden rounded-sm bg-zinc-950">
+      <div role="img" aria-label={tips.join(punct('；'))} className="mt-0.5 flex h-2.5 w-full gap-px overflow-hidden rounded-sm bg-zinc-950">
         {segments}
       </div>
     </div>
@@ -185,7 +186,7 @@ function WinBar({ row, part, kind }: { row: ShareRow; part: WinPart | undefined;
           <span className="hidden text-[9px] text-zinc-500 sm:inline">{t('analytics.ui.table.n', { n: formatInt(part.n) })}</span>
         )}
       </div>
-      <div role="img" aria-label={`${winTip}；${loseTip}`} className="mt-0.5 flex h-2.5 w-full gap-px overflow-hidden rounded-sm bg-zinc-950">
+      <div role="img" aria-label={`${winTip}${punct('；')}${loseTip}`} className="mt-0.5 flex h-2.5 w-full gap-px overflow-hidden rounded-sm bg-zinc-950">
         {part.win > 0 && <span data-tip={winTip} className="h-full cursor-help" style={{ flexGrow: part.win, flexBasis: 0, backgroundColor: WIN_COLOR }} />}
         {lose > 0 && <span data-tip={loseTip} className="h-full cursor-help" style={{ flexGrow: lose, flexBasis: 0, ...lostStyle(WIN_COLOR) }} />}
       </div>

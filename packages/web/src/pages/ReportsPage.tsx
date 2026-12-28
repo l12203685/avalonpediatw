@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ClipboardList, ExternalLink, Loader2, MessageCircle, RefreshCw, Send } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { BOARD_NS } from '../i18n/board';
-import { tx } from '../i18n/tx';
+import { punct, tx } from '../i18n/tx';
 import { useGameStore } from '../store/gameStore';
 import { getStoredToken } from '../services/socket';
 import BoardLoginPrompt, { useBoardEnabled } from '../components/BoardLoginPrompt';
@@ -203,7 +203,7 @@ function ReportItem({ report: r, mine, board }: { report: PublicReport; mine: bo
               {reportLinkText(r.link)} <ExternalLink size={10} />
             </a>
           )}
-          {updated && <span className="ml-1 text-emerald-300/60">（{updated}）</span>}
+          {updated && <span className="ml-1 text-emerald-300/60">{punct('（')}{updated}{punct('）')}</span>}
         </div>
       )}
       {board && <Replies report={r} />}

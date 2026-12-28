@@ -37,6 +37,7 @@ import { takeBoardReturn } from './utils/reports';
 import { applySharedFilter } from './stats/sharedFilter';
 import { isLegacyRecordsHash, recordsHash } from './utils/records';
 import { tx } from './i18n/tx';
+import { usePageLanguage } from './hooks/usePageLanguage';
 
 // 首頁和登入頁跟著主程式；其他頁打開才載入。這裡不要改回靜態 import（tests/entry-size.test.mjs 會擋）。
 const StreamsPage = lazyPage(() => import('./pages/StreamsPage'));
@@ -132,6 +133,7 @@ function App(): JSX.Element {
   // #stats?f=…&c=… link before it is applied.
   const [initialHash] = useState<string>(() => window.location.hash);
 
+  usePageLanguage();
   useEffect(() => {
     // 換頁記進瀏覽器歷史；要在打開連結之前掛上，連結那一頁才記得到（utils/pageHistory.ts）
     let linked = stateOfLink(parseStatsHash(initialHash));

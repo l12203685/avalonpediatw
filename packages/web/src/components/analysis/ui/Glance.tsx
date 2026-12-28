@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
+import { punct } from '../../../i18n/tx';
 
 /**
  * 「一眼看懂」用的小零件（站長 2026-11-25：數據分析要更直觀、一目瞭然）。跟資料無關，數字由呼叫端從 core/glance.ts 拿：
@@ -64,14 +65,14 @@ export function SplitBar({ segments, size = 'md', showNames = false, sample }: {
   const shown = segments.filter(s => s.pct > 0);
   // 放不進色塊的數字（太窄或 0%）：寫在長條下面
   const outside = segments.filter(s => s.pct < TEXT_MIN_PCT);
-  const label = `${segments.map(s => `${s.name} ${s.text}`).join('，')}${sample ? `（${sample}）` : ''}`;
+  const label = `${segments.map(s => `${s.name} ${s.text}`).join(punct('，'))}${sample ? `${punct('（')}${sample}${punct('）')}` : ''}`;
   return (
     <div role="img" aria-label={label} data-testid="split-bar-wrap">
       <div className={`flex w-full gap-0.5 ${size === 'lg' ? 'h-8 text-sm sm:text-base' : 'h-6 text-xs'}`} data-testid="split-bar">
         {shown.map((s, i) => (
           <div
             key={s.name}
-            title={`${s.name} ${s.text}${sample ? `（${sample}）` : ''}`}
+            title={`${s.name} ${s.text}${sample ? `${punct('（')}${sample}${punct('）')}` : ''}`}
             style={{ flexGrow: s.pct, flexBasis: 0 }}
             className={`flex min-w-0 items-center whitespace-nowrap font-bold tabular-nums ${s.pct >= TEXT_MIN_PCT ? 'px-2' : ''} ${SEGMENT_CLASS[s.tone]} ${i === 0 ? 'rounded-l' : ''} ${i === shown.length - 1 ? 'justify-end rounded-r' : ''}`}
           >

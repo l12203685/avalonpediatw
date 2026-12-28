@@ -5,6 +5,7 @@
  * 原本的 reason／規則原文／私有資訊／分數收進「細節」。舊紀錄沒有 `plain`（或欄位壞掉）：照舊顯示 reason 與其他欄位。
  * 純函式，元件在 components/practice/PracticeEntryReason.tsx。
  */
+import { punct } from '../i18n/tx';
 
 export interface PracticePlainReason {
   know: string;
@@ -64,8 +65,8 @@ export function suspectsText(entry: ReasonFields, seatText: (seat: number) => st
     : [];
   const note = str(entry.suspectsNote);
   if (list.length > 0) {
-    const body = list.map((s) => `${seatText(s.seat)} ${s.score.toFixed(2)}`).join('、');
-    return note ? `${body}（${note}）` : body;
+    const body = list.map((s) => `${seatText(s.seat)} ${s.score.toFixed(2)}`).join(punct('、'));
+    return note ? `${body}${punct('（')}${note}${punct('）')}` : body;
   }
   return note;
 }

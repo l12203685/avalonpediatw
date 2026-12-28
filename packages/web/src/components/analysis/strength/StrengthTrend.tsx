@@ -5,7 +5,7 @@ import {
 } from 'recharts';
 import { RIVER_HALF, riverSeries, type RiverPoint, type StrengthReport } from '@avalon/shared/stats';
 import { txNode } from '../../../hooks/txNode';
-import { tx } from '../../../i18n/tx';
+import { punct, tx } from '../../../i18n/tx';
 import { OUTCOME_COLORS, InfoTip, Takeaway } from '../ui';
 import { useMediaQuery } from '../overview/useMediaQuery';
 import { strengthTrendGlance } from '../core/glance';
@@ -107,7 +107,7 @@ export default function StrengthTrend({ report }: { report: StrengthReport }): J
               mode === m ? 'border-blue-500 bg-blue-600 text-white' : 'border-zinc-700 text-zinc-300 hover:border-zinc-500'
             }`}
           >
-            {m === 'elo' ? tx('賽前 Elo') : 'PR（S）'}
+            {m === 'elo' ? tx('賽前 Elo') : `PR${punct('（')}S${punct('）')}`}
           </button>
         ))}
         <InfoTip title={tx('陣容強度的走勢圖')} help="help-strength-river">
