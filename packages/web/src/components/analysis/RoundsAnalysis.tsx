@@ -14,6 +14,7 @@ import OutcomeBlocksTable, {
   BlockHeader, OutcomeBlocksNote, lacksOutcomes,
   type OutcomeGroupRow, type OutcomeGroupRowWithBlocks,
 } from './teams/OutcomeBlocksTable';
+import { punct } from '../../i18n/tx';
 
 /**
  * 回合分析 — 派隊分頁的「1-1 派票」與「任務進程」兩個小分頁 (同一份 /rounds 資料)
@@ -278,7 +279,7 @@ function PathsSection({ data, lowSample }: { data: RoundsAnalysisData; lowSample
                   sample={sampleText(t, p.games)}
                   thin={thin(p.games)}
                 >
-                  <MeterBar pct={p.ofAll} max={maxShare} text={shareText(p.ofAll)} tone="red" label={`${p.path} ${shareText(p.ofAll)}（${sampleText(t, p.games)}）`} />
+                  <MeterBar pct={p.ofAll} max={maxShare} text={shareText(p.ofAll)} tone="red" label={`${p.path} ${shareText(p.ofAll)}${punct('（')}${sampleText(t, p.games)}${punct('）')}`} />
                 </RankRow>
               ))}
             </div>

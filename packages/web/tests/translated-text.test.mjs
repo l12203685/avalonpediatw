@@ -69,3 +69,9 @@ test('檢查本身：漏翻、放在最外層、寫錯樣板都抓得到；比�
   assert.deepEqual(messages("if (role === '梅林' || names.includes('忠臣')) { /* 不翻：存檔用的值 */ save('紅方'); }"), []);
   assert.deepEqual(scanSource('a.ts', 'const f = () => tx`第 ${n} 局，${a ? tx(\'贏\') : \'輸\'}`;').sentences.map((s) => s.text), ['第 {0} 局，{1}', '贏']);
 });
+
+test('分頁標題：繁體那句跟 index.html 一樣', () => {
+  const html = readFileSync(`${SRC}../index.html`, 'utf8');
+  const title = /<title>([^<]+)<\/title>/.exec(html)?.[1];
+  assert.ok(readFileSync(`${SRC}hooks/usePageLanguage.ts`, 'utf8').includes(`tx('${title}')`));
+});

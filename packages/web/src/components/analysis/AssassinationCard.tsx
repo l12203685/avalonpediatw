@@ -15,6 +15,7 @@ import { useMinCellGames } from './OutcomeBlocksTable';
 import { seatDisplay } from './seatRoleBlocks';
 import { LoadError, LoadingHint } from '../LoadState';
 import { retryStats } from '../../stats/statsFilter';
+import { punct } from '../../i18n/tx';
 
 /**
  * 刺殺結算卡 (docs/stats/two_stage_outcome.md)：只算三藍局 —
@@ -272,7 +273,7 @@ export function AssassinationSeatTable(): JSX.Element {
         text={pctText(share.pct)}
         tone="red"
         refPct={overall?.rate ?? null}
-        label={`${label} ${pctText(share.pct)}（${sampleText(t, share.n, 'plain')}）`}
+        label={`${label} ${pctText(share.pct)}${punct('（')}${sampleText(t, share.n, 'plain')}${punct('）')}`}
       />
     </RankRow>
   ) : null);

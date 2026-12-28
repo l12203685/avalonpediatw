@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ArrowLeft, Bot, Brain, HelpCircle, Shield, ChevronDown, User, Gamepad2, RefreshCcw } from 'lucide-react';
 import { txNode } from '../hooks/txNode';
-import { tx } from '../i18n/tx';
+import { tx, txLocale } from '../i18n/tx';
 import { useGameStore } from '../store/gameStore';
 import { forceRefresh } from '../utils/forceRefresh';
 import { PLAY_PLATFORM_URL } from '@avalon/shared';
@@ -384,7 +384,7 @@ export default function HelpPage(): JSX.Element {
               <button
                 type="button"
                 onClick={() => { useGameStore.getState().setGameState('reports'); window.scrollTo({ top: 0 }); }}
-                className="mx-1 text-white font-semibold underline underline-offset-2"
+                className={`${txLocale() === 'en' ? '' : 'mx-1 '}text-white font-semibold underline underline-offset-2`}
               >
                 {tx('問題回報')}
               </button>
@@ -392,7 +392,7 @@ export default function HelpPage(): JSX.Element {
               <button
                 type="button"
                 onClick={() => { useGameStore.getState().setGameState('collab'); window.scrollTo({ top: 0 }); }}
-                className="mx-1 text-white font-semibold underline underline-offset-2"
+                className={`${txLocale() === 'en' ? '' : 'mx-1 '}text-white font-semibold underline underline-offset-2`}
               >
                 {tx('用你的 AI 一起改百科')}
               </button>

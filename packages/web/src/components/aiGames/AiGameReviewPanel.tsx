@@ -18,6 +18,7 @@ import {
 import { aiGamesErrorText, flagAiDecision } from '../../services/aiGames';
 import { displayRoleName } from '../../utils/roleSlang';
 import { useTx } from '../../hooks/useTx';
+import { useZhText } from '../../hooks/useZhText';
 import { tx } from '../../i18n/tx';
 
 const NAME_KEY = 'avalon.aiGames.name';
@@ -38,6 +39,7 @@ interface Props {
 
 export default function AiGameReviewPanel({ threadId, trace, discordUrl }: Props): JSX.Element {
   const tx = useTx();
+  const zh = useZhText();
   const [aiSeat, setAiSeat] = useState<number | null>(null);
   const [kind, setKind] = useState<AiDecisionKind | null>(null);
   const [name, setName] = useState(readName);
@@ -64,12 +66,12 @@ export default function AiGameReviewPanel({ threadId, trace, discordUrl }: Props
         </div>
         {knowledge.length > 0 && (
           <div className="space-y-0.5 text-[11px] text-zinc-300">
-            {knowledge.map((k) => <p key={k.seat.seat}><span className="text-zinc-400">{tx`${seatText(k.seat.seat)} 夜晚資訊：`}</span>{k.text}</p>)}
+            {knowledge.map((k) => <p key={k.seat.seat}><span className="text-zinc-400">{tx`${seatText(k.seat.seat)} 夜晚資訊：`}</span>{zh(k.text ?? '')}</p>)}
           </div>
         )}
         <p className="text-[11px] text-zinc-400">
           {tx`AI騎士 決定 ${trace.decisions.length} 個 · 理由和網站「與機器人練習」的賽後回顧是同一套說明`}
-          {trace.notes.map((n) => <span key={n} className="block text-amber-300/90">{tx`註：${n}`}</span>)}
+          {trace.notes.map((n) => <span key={n} className="block text-amber-300/90">{tx`註：${zh(n)}`}</span>)}
         </p>
         <div className="flex flex-wrap items-center gap-2 text-[11px] text-zinc-300">
           <label htmlFor="ai-game-name" className="text-zinc-400">{tx('回饋暱稱（選填）')}</label>

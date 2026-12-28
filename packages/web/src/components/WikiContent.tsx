@@ -4,7 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Search, X, Calendar, ChevronDown, PencilLine, LayoutGrid, Network, Lightbulb } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { normalizeLocale } from '../i18n';
-import { tx } from '../i18n/tx';
+import { punct, tx } from '../i18n/tx';
 import { txNode } from '../hooks/txNode';
 import { loadTwToCnConverter, type TextConverter } from '../i18n/opencc';
 import ReactMarkdown, { defaultUrlTransform } from 'react-markdown';
@@ -140,7 +140,7 @@ function WikiLayerLegend({ display }: { display: (text: string) => string }): JS
     <div className="wiki-legend" aria-label={tx('文字顏色說明')}>
       {(Object.keys(WIKI_TAGS) as (keyof typeof WIKI_TAGS)[]).map((layer) => (
         <span key={layer}>
-          <b className={`wiki-layer-${layer}`}>{display(`${WIKI_TAGS[layer].color}＝${WIKI_TAGS[layer].label}`)}</b>：{display(WIKI_TAGS[layer].hint)}
+          <b className={`wiki-layer-${layer}`}>{display(`${WIKI_TAGS[layer].color}＝${WIKI_TAGS[layer].label}`)}</b>{punct('：')}{display(WIKI_TAGS[layer].hint)}
         </span>
       ))}
     </div>

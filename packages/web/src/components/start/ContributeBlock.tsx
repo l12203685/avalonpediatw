@@ -10,6 +10,7 @@ import { cardCls } from './PlayBlock';
 import { goSitePage } from './siteGo';
 import { GitHubSignedInNote, GuestGitHubLogin } from '../GitHubLogin';
 import MyKnightEntry from './MyKnightEntry';
+import { punct } from '../../i18n/tx';
 
 /**
  * 首頁「一起做AI研究」（站長 2026-12-02 目標 2：用 AI 協助這個系統發展）：docs/JOIN_PROMPT.md 的三步驟＋那段話（即時讀、可複製）、
@@ -113,7 +114,7 @@ export default function ContributeBlock(): JSX.Element {
       </div>
 
       <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-400">
-        <span>{t('moreWays')}：</span>
+        <span>{t('moreWays')}{punct('：')}</span>
         <a href={DECISIONS_URL} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center gap-1 text-amber-300 underline underline-offset-2 sm:min-h-0">
           {t('moreConsole')}<ExternalLink size={11} aria-hidden="true" />
         </a>

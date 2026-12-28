@@ -24,6 +24,7 @@ import {
 import { useDecisiveReport } from './useDecisiveReport';
 import DecisiveCohortView from '../cohort/DecisiveCohortView';
 import { LoadError, LoadingHint } from '../../LoadState';
+import { punct } from '../../../i18n/tx';
 
 /**
  * 數據排行「關鍵外白／內黑」（社群點子「最佳第六人」，Edward 2026-11-11 擴大成「關鍵 場外／場內 × 白／黑 × 對／錯」）：
@@ -325,7 +326,7 @@ function DecisiveGroupBars({ glance }: { glance: DecisiveGlance }): JSX.Element 
               tag={DECISIVE_ABNORMAL.has(group as DecisiveGroup) ? t(`${GD}.unusual`) : undefined}
               sample={t(`${GD}.votes`, { n: s.n.toLocaleString('en-US') })}
             >
-              <MeterBar pct={s.pct} text={pctText(s.pct)} tone="plain" refPct={ref} label={`${label} ${pctText(s.pct)}（${t(`${GD}.votes`, { n: s.n })}）`} />
+              <MeterBar pct={s.pct} text={pctText(s.pct)} tone="plain" refPct={ref} label={`${label} ${pctText(s.pct)}${punct('（')}${t(`${GD}.votes`, { n: s.n })}${punct('）')}`} />
             </GlanceRow>
           );
         })}
@@ -570,7 +571,7 @@ export default function DecisiveBoard(): JSX.Element {
                   t(`${GD}.count`, { n: r.n }),
                   ...(r.raw === null ? [] : [t(`${GD}.raw`, { rate: pctText(r.raw * 100) })]),
                 ],
-                label: `${r.name} ${t(`${GD}.metric`)} ${r.score === null ? '—' : pctText(r.score * 100)}（${t(`${GD}.count`, { n: r.n })}）`,
+                label: `${r.name} ${t(`${GD}.metric`)} ${r.score === null ? '—' : pctText(r.score * 100)}${punct('（')}${t(`${GD}.count`, { n: r.n })}${punct('）')}`,
                 onClick: () => openPlayerStats(r.name),
               }))}
               refValue={glance.overall?.pct ?? null}

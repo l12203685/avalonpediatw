@@ -40,7 +40,7 @@ import {
 import { ownPendingClaim, pendingClaimText } from '../utils/knightClaimView';
 import { LoadingHint, LoadError } from '../components/LoadState';
 import { actionErrorText, loadErrorText } from '../utils/loadError';
-import { tx, txLocale } from '../i18n/tx';
+import { punct, tx, txLocale } from '../i18n/tx';
 import { txNode } from '../hooks/txNode';
 
 function fmtTime(iso: string | undefined): string {
@@ -324,7 +324,7 @@ export default function MyKnightPage(): JSX.Element {
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-700/50 bg-emerald-950/30 px-3 py-2 text-xs">
                 <div>
                   {txNode`已綁定玩家 ID：${<strong className="text-emerald-200">{data.knight.playerId}</strong>}`}
-                  <span className="ml-2 text-zinc-400">（{data.knight.displayName}）</span>
+                  <span className="ml-2 text-zinc-400">{punct('（')}{data.knight.displayName}{punct('）')}</span>
                 </div>
                 <StatusBadge status="approved" />
               </div>

@@ -29,6 +29,7 @@ import {
 } from '../../services/practice';
 import { actionErrorText, loadErrorText } from '../../utils/loadError';
 import { LoadError } from '../LoadState';
+import { punct } from '../../i18n/tx';
 
 interface Props {
   roomId: string;
@@ -207,7 +208,7 @@ function ReviewBody({ trace, room, currentPlayerId, hideHistoryNote, botSeat, se
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="text-base sm:text-lg font-bold text-white">{t('reviewTitle')}</h2>
           <span className={`text-sm font-semibold ${trace.winner === 'evil' ? 'text-rose-300' : 'text-sky-300'}`}>
-            {winnerText}{reasonText ? `（${reasonText}）` : ''}
+            {winnerText}{reasonText ? `${punct('（')}${reasonText}${punct('）')}` : ''}
           </span>
         </div>
         <div className="flex flex-wrap gap-1.5">
@@ -217,7 +218,7 @@ function ReviewBody({ trace, room, currentPlayerId, hideHistoryNote, botSeat, se
         </div>
         <p className="text-[11px] text-zinc-400">
           {t('decisions', { count: trace.entries.length })}
-          {me ? ` · ${t('you')}：${seatText(me.seat)} ${me.role ? t(`role.${me.role}`) : ''}` : ''}
+          {me ? ` · ${t('you')}${punct('：')}${seatText(me.seat)} ${me.role ? t(`role.${me.role}`) : ''}` : ''}
           {trace.canFlag ? ` · ${t('flagsLeft', { count: trace.flagsLeft })}` : ''}
         </p>
         {knightLine && <p className="text-[11px] text-emerald-200/90" data-testid="practice-review-knights">{knightLine}</p>}
@@ -298,8 +299,8 @@ function ReviewBody({ trace, room, currentPlayerId, hideHistoryNote, botSeat, se
                     <span>
                       <span className="font-semibold text-zinc-200">{block.title}</span>{' · '}
                       {t('votesSummary', {
-                        yes: yes.length ? yes.sort((a, b) => a - b).map(seatText).join('、') : '—',
-                        no: no.length ? no.sort((a, b) => a - b).map(seatText).join('、') : '—',
+                        yes: yes.length ? yes.sort((a, b) => a - b).map(seatText).join(punct('、')) : '—',
+                        no: no.length ? no.sort((a, b) => a - b).map(seatText).join(punct('、')) : '—',
                       })}
                     </span>
                     {botSeat === null && (collapsed

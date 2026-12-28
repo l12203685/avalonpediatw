@@ -4,6 +4,7 @@ import { CampDisc } from './CampDisc';
 import { RecordSheet } from './records/RecordSheet';
 import { replayRecordGame } from '../utils/recordAdapters';
 import { LoadingHint } from './LoadState';
+import { punct } from '../i18n/tx';
 
 /**
  * 近期對局的牌譜視窗（個人戰績頁、個人檔案頁共用；原本兩頁各複製一份）。
@@ -58,11 +59,11 @@ function formatReplayEvent(ev: GameEvent, t: TranslateFn): string {
     }
     case 'quest_team_selected':
       return t('profile:replayEvent.questTeamSelected', {
-        team: (d.team as string[])?.join('、'),
+        team: (d.team as string[])?.join(punct('、')),
       });
     case 'team_auto_selected':
       return t('profile:replayEvent.teamAutoSelected', {
-        team: (d.team as string[])?.join('、'),
+        team: (d.team as string[])?.join(punct('、')),
       });
     case 'voting_resolved': {
       const approved = (d.result === 'approved' || d.approved)

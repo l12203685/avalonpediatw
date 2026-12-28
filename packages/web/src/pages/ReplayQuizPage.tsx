@@ -36,7 +36,7 @@ import { LoadingHint, LoadError } from '../components/LoadState';
 import AuthGateModal from '../components/AuthGateModal';
 import { actionErrorText, loadErrorText } from '../utils/loadError';
 import { listSep } from '../utils/seatDisplay';
-import { tx, txLocale } from '../i18n/tx';
+import { punct, tx, txLocale } from '../i18n/tx';
 import { txNode } from '../hooks/txNode';
 
 const cardCls = 'space-y-3 rounded-xl border border-zinc-800 bg-zinc-900/80 p-3 sm:p-4';
@@ -633,7 +633,7 @@ export default function ReplayQuizPage(): JSX.Element {
                         </span>
                         <span className="font-semibold text-white">{ACTION_LABELS[r.action]}</span>
                         <span className="text-zinc-400">
-                          {seatLabel(r.seat)}・{roleLabel(r.role)}（{r.gameDate}）
+                          {seatLabel(r.seat)}・{roleLabel(r.role)}{punct('（')}{r.gameDate}{punct('）')}
                         </span>
                       </div>
                       <span className="text-[11px] text-zinc-500">{fmtTime(r.answeredAt)}</span>
