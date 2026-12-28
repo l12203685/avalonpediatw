@@ -104,7 +104,7 @@ function RoleBar({ byRole, t }: { byRole: Record<DecisiveRole, DecisiveGrid>; t:
   const counts = DECISIVE_ROLES.map((role) => [role, nonNeutral(sumDecisive(byRole[role]))] as const);
   const total = counts.reduce((s, [, n]) => s + n, 0);
   const byName = Object.fromEntries(counts) as Record<DecisiveRole, number>;
-  const order: DecisiveRole[] = ['忠臣', '派西維爾', '梅林'];
+  const order: DecisiveRole[] = /* 不翻：資料裡的角色名當鍵 */ ['忠臣', '派西維爾', '梅林'];
   return (
     <span
       className="inline-flex items-center gap-1.5"
@@ -148,7 +148,7 @@ function RoleBreakdown({ report }: { report: DecisiveReport }): JSX.Element {
   const { all } = report;
   const roleLabel = (key: RoleRow['key']): string => t(`${K}.roles.role.${key}`);
   const rows: RoleRow[] = [
-    ...(['忠臣', '派西維爾', '梅林'] as DecisiveRole[]).map((role) => ({ key: role, grid: all.byRole[role].grid, opportunities: all.byRole[role].opportunities })),
+    ...(/* 不翻：資料裡的角色名當鍵 */ ['忠臣', '派西維爾', '梅林'] as DecisiveRole[]).map((role) => ({ key: role, grid: all.byRole[role].grid, opportunities: all.byRole[role].opportunities })),
     { key: 'all', grid: all.grid, opportunities: all.opportunities },
   ];
   const nameCol: StatColumn<RoleRow> = {
@@ -196,7 +196,7 @@ function RoleBreakdown({ report }: { report: DecisiveReport }): JSX.Element {
         label: t(`${K}.roles.colCell`),
         format: (_v, r) => <span className={r.id === 'chances' ? 'text-zinc-400' : r.abnormal ? 'text-amber-200' : ''}>{r.label}</span>,
       },
-      ...(['忠臣', '派西維爾', '梅林'] as DecisiveRole[]).map((role): StatColumn<ShareRow> => ({
+      ...(/* 不翻：資料裡的角色名當鍵 */ ['忠臣', '派西維爾', '梅林'] as DecisiveRole[]).map((role): StatColumn<ShareRow> => ({
         key: role,
         label: <span style={{ color: DECISIVE_ROLE_COLORS[role] }}>{roleLabel(role)}</span>,
         align: 'right',

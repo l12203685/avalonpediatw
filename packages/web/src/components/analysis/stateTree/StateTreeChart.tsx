@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { tx } from '../../../i18n/tx';
 import { OUTCOME_COLORS } from '../ui';
+import { lakeKeyLabel, nodeLabel } from './labels';
 import { layoutTree, visibleDepth, type PlacedNode } from './layout';
 import { pct } from './NodeDetail';
 import {
-  divergingColor, lakeKeyLabel, metricRate, type ColorMetric, type StateNode,
+  divergingColor, metricRate, type ColorMetric, type StateNode,
 } from './stateTree';
 
 const BOX_W = 98;
@@ -16,10 +18,9 @@ const PAD_RIGHT = 40; // 「→三紅」的位置
 
 /** 節點在圖上的字：任務 = 順序；湖 = 宣告（欄標題寫第幾次湖）；其他 = 其他（幾支）。 */
 export function chartLabel(node: StateNode): string {
-  if (node.kind === 'root') return '全部';
-  if (node.kind === 'other') return `其他（${node.folded ?? 0}）`;
+  if (node.kind === 'other') return tx`其他（${node.folded ?? 0}）`;
   if (node.kind === 'lake') return lakeKeyLabel(node.path[node.path.length - 1].key);
-  return node.seq;
+  return nodeLabel(node);
 }
 
 /** 每一層的欄標題。 */
@@ -27,9 +28,9 @@ function columnTitles(nodes: PlacedNode[]): Map<number, string> {
   const out = new Map<number, string>();
   for (const { node } of nodes) {
     if (out.has(node.depth) || node.kind === 'other') continue;
-    if (node.kind === 'root') out.set(0, '起點');
-    else if (node.kind === 'mission') out.set(node.depth, `第 ${node.round} 局`);
-    else out.set(node.depth, `湖 ${node.round - 1}`);
+    if (node.kind === 'root') out.set(0, tx('起點'));
+    else if (node.kind === 'mission') out.set(node.depth, tx`第 ${node.round} 局`);
+    else out.set(node.depth, tx`湖 ${node.round - 1}`);
   }
   return out;
 }
@@ -82,7 +83,7 @@ export default function StateTreeChart({
 
   return (
     <div ref={wrapRef} className="w-full overflow-x-auto">
-      <svg width={width} height={height} role="img" aria-label="局勢樹" className="block select-none">
+      <svg width={width} height={height} role="img" aria-label={tx('局勢樹')} className="block select-none">
         {[...titles.entries()].map(([d, title]) => (
           <text key={d} x={d * colWidth + BOX_W / 2} y={14} textAnchor="middle" fontSize={11} fill="#a1a1aa">{title}</text>
         ))}
@@ -127,7 +128,7 @@ export default function StateTreeChart({
                   if (p.collapsed) onToggle(node.id);
                 }}
               >
-                <title>{`${chartLabel(node)}：${node.n} 局（${share}）・藍方最終勝率 ${pct(metricRate(node.outcomes, 'blueWin'))}・三紅 ${pct(metricRate(node.outcomes, 'threeRed'))}`}</title>
+                <title>{tx`${chartLabel(node)}：${node.n} 局（${share}）・藍方最終勝率 ${pct(metricRate(node.outcomes, 'blueWin'))}・三紅 ${pct(metricRate(node.outcomes, 'threeRed'))}`}</title>
                 <rect
                   width={BOX_W}
                   height={BOX_H}
@@ -138,15 +139,15 @@ export default function StateTreeChart({
                   strokeDasharray={other ? '3 2' : undefined}
                 />
                 <text x={7} y={15} fontSize={12} fontWeight={700} fill={other ? '#a1a1aa' : '#fafafa'}>{chartLabel(node)}</text>
-                <text x={7} y={28} fontSize={10} fill={other ? '#a1a1aa' : '#e4e4e7'}>{`${node.n} 局 · ${share}`}</text>
-                {total > 0 && (['三紅', '三藍死', '三藍活'] as const).map((k) => {
+                <text x={7} y={28} fontSize={10} fill={other ? '#a1a1aa' : '#e4e4e7'}>{tx`${node.n} 局 · ${share}`}</text>
+                {total > 0 && (/* 不翻：結果的 key */ ['三紅', '三藍死', '三藍活'] as const).map((k) => {
                   const w = ((BOX_W - 10) * node.outcomes[k]) / total;
                   const rect = w > 0 ? <rect key={k} x={5 + sx} y={BOX_H - 6} width={Math.max(0, w - 1)} height={3} rx={1} fill={OUTCOME_COLORS[k]} /> : null;
                   sx += w;
                   return rect;
                 })}
                 {node.decided && (
-                  <text x={BOX_W + 5} y={BOX_H / 2 + 4} fontSize={10} fill="#a1a1aa">{node.decided === '三紅' ? '→三紅' : '→刺殺'}</text>
+                  <text x={BOX_W + 5} y={BOX_H / 2 + 4} fontSize={10} fill="#a1a1aa">{node.decided === '三紅' ? tx('→三紅') : tx('→刺殺')}</text>
                 )}
                 {canToggle && (
                   <g

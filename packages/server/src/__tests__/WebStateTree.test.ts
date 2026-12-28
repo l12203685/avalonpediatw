@@ -7,9 +7,10 @@ import {
   applyFilter, decodeGamesDataset, missionSequence, sanitizeFilter, type Game, type GameFilter, type VotingProposal,
 } from '@avalon/shared/stats';
 import {
-  buildStateTree, defaultExpanded, foldSmall, hitRate, lakeKey, lakeKeyLabel, mergeNodeClauses, nextRoundFacts, nodeClauses,
+  buildStateTree, defaultExpanded, foldSmall, hitRate, lakeKey, mergeNodeClauses, nextRoundFacts, nodeClauses,
   outcomeRate, stateTreeFindings, toStateGame, toStateGames, divergingColor, metricRate, NO_DATA_COLOR, type StateGame, type StateNode,
 } from '../../../web/src/components/analysis/stateTree/stateTree';
+import { lakeKeyLabel, nodeLabel } from '../../../web/src/components/analysis/stateTree/labels';
 import { allExpandable, ancestry, findNode, layoutTree, visibleDepth } from '../../../web/src/components/analysis/stateTree/layout';
 import {
   branchLabel, branchOfNode, recordLakeObs, recordMatchesBranch, recordSequence, sanitizeBranch,
@@ -137,7 +138,7 @@ describe('樹', () => {
   it('lake layers after missions 2, 3, 4 when the game goes on', () => {
     const root = buildStateTree(games, 'claim');
     const bb = find(root, '藍藍') as StateNode;
-    expect(bb.children.map((c) => [c.label, c.n])).toEqual([['湖1 說好', 2], ['湖1 說壞', 1]]);
+    expect(bb.children.map((c) => [nodeLabel(c), c.n])).toEqual([['湖1 說好', 2], ['湖1 說壞', 1]]);
     // 第 3 個任務打完 3 藍 → 沒有第 2 次湖
     expect(find(root, '藍藍~o藍')?.children).toEqual([]);
     // 藍藍~x紅 → 湖2 說好 → 藍

@@ -11,10 +11,15 @@
  * 派隊（team.*）與「全部」只算第 3 局起的每一次派隊，加上第 1、2 局的第 5 次。欄位名稱不變；走勢只接同一種算法的日子。
  */
 
-/** 網站上的一行說明（有 `teamScope` 的檔才顯示）。 */
-export const TEAM_SCOPE_NOTE = '派隊只算第 3 局起，前兩局只算第 5 次派隊';
-/** 刺殺本來就只有三藍的局才有（站長 2026-12-01：「刺殺對象也可以只評估三藍局」）；新舊檔都成立。 */
-export const ASSASSIN_SCOPE_NOTE = '刺殺只算三藍局';
+import { tx } from '../i18n/tx';
+
+/**
+ * 網站上的一行說明：派隊那句只有有 `teamScope` 的檔才寫。
+ * 刺殺本來就只有三藍的局才有（站長 2026-12-01：「刺殺對象也可以只評估三藍局」）；新舊檔都成立。
+ */
+export function fidelityScopeNote(teamScope: string | undefined): string {
+  return teamScope ? tx('派隊只算第 3 局起，前兩局只算第 5 次派隊；刺殺只算三藍局。') : tx('刺殺只算三藍局。');
+}
 
 export const FIDELITY_URL = 'https://raw.githubusercontent.com/l12203685/avalonpediatw/main/arena/fidelity.json';
 

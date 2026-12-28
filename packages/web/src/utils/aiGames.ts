@@ -1,4 +1,5 @@
 import type { AiDecisionKind } from '@avalon/shared';
+import { tx } from '../i18n/tx';
 import { seatText } from './seatDisplay';
 import { seatChar, seatDigits, voteMarks } from './recordAdapters';
 /**
@@ -32,9 +33,35 @@ export interface AiGameTrace {
 export interface AiGameListItem { id: string; name: string; createdAt: string; archived: boolean }
 
 const ROLE_ZH: Readonly<Record<string, string>> = {
-  merlin: '梅林', percival: '派西維爾', loyal: '忠臣', assassin: '刺客', morgana: '莫甘娜', mordred: '莫德雷德', oberon: '奧伯倫', minion: '爪牙',
+  get merlin() { return tx('梅林'); },
+  get percival() { return tx('派西維爾'); },
+  get loyal() { return tx('忠臣'); },
+  get assassin() { return tx('刺客'); },
+  get morgana() { return tx('莫甘娜'); },
+  get mordred() { return tx('莫德雷德'); },
+  get oberon() { return tx('奧伯倫'); },
+  get minion() { return tx('爪牙'); },
 };
 export const roleZh = (role: string): string => ROLE_ZH[role] ?? role;
+
+const KIND_LABEL: Readonly<Record<AiDecisionKind, string>> = {
+  get team() { return tx('派隊'); },
+  get vote() { return tx('投票'); },
+  get mission() { return tx('任務'); },
+  get lake() { return tx('湖'); },
+  get declare() { return tx('湖的宣告'); },
+  get assassinate() { return tx('刺殺'); },
+};
+/** 決定的種類，照網站語言（中文同 @avalon/shared 的 AI_DECISION_KIND_LABEL；那一份伺服器也用，不翻）。 */
+export const decisionKindText = (kind: AiDecisionKind): string => KIND_LABEL[kind];
+
+/** 決定在哪一段，照網站語言（中文同 @avalon/shared 的 decisionWhere）。 */
+export function decisionWhereText(d: { kind: AiDecisionKind; round: number; attempt: number }): string {
+  if (d.kind === 'assassinate') return '';
+  if (d.kind === 'lake' || d.kind === 'declare') return tx`第 ${d.round} 局任務後`;
+  if (d.kind === 'mission') return d.attempt ? tx`第 ${d.round} 局第 ${d.attempt} 次任務` : tx`第 ${d.round} 局任務`;
+  return tx`第 ${d.round} 局第 ${d.attempt} 次`;
+}
 
 // ── 網址 ──────────────────────────────────────────────────────────────────────────────
 
@@ -58,7 +85,7 @@ export function aiGamesHash(id?: string | null): string {
  */
 export function parseAiGameName(name: string): { when: string; where: string } {
   const m = /^(?:AI騎士|百科AI)對局\s+(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})\s*(.*)$/.exec(name.trim());
-  if (!m) return { when: '', where: name.replace(/^(?:AI騎士|百科AI)對局\s*/, '').replace('含百科機器人', '含AI騎士') };
+  if (!m) return { when: '', where: /* 不翻：DC 討論串的標題，換掉舊記號而已 */ name.replace(/^(?:AI騎士|百科AI)對局\s*/, '').replace('含百科機器人', '含AI騎士') };
   return { when: `${m[1]}-${m[2]}-${m[3]} ${m[4]}:${m[5]}`, where: m[6] || '' };
 }
 
@@ -79,7 +106,8 @@ export interface ReviewBlock {
 export interface ReviewSection { key: string; title: string; blocks: ReviewBlock[] }
 
 function proposalFact(p: AiGameProposal, seats: number): ReviewFact {
-  const lead = `隊長 ${seatChar(p.leader)}${p.forced ? ' 強制' : p.approved ? ' 過' : ''}`;
+  const leader = seatChar(p.leader);
+  const lead = p.forced ? tx`隊長 ${leader} 強制` : p.approved ? tx`隊長 ${leader} 過` : tx`隊長 ${leader}`;
   const line = p.forced ? seatDigits(p.team) : [seatDigits(p.team), ...voteMarks(p.team, p.approve, seats)].join(' ');
   return { lead, line };
 }
@@ -106,32 +134,33 @@ export function reviewSections(t: AiGameTrace, filter: (d: AiDecision) => boolea
     for (const a of [...attempts].sort((x, y) => x - y)) {
       const p = t.proposals.find((x) => x.round === r && x.attempt === a);
       blocks.push({
-        key: `r${r}a${a}`, title: `第 ${a} 次提議`, facts: p ? [proposalFact(p, seatCount)] : [],
+        key: `r${r}a${a}`, title: tx`第 ${a} 次提議`, facts: p ? [proposalFact(p, seatCount)] : [],
         decisions: ds.filter((d) => d.round === r && d.attempt === a && (d.kind === 'team' || d.kind === 'vote')),
       });
     }
     const m = t.missions.find((x) => x.round === r);
     blocks.push({
-      key: `r${r}m`, title: '任務',
+      key: `r${r}m`, title: tx('任務'),
       facts: m ? [{ lead: seatDigits(m.team), line: 'o'.repeat(Math.max(0, m.team.length - m.fails)) + 'x'.repeat(m.fails), roundIndex: r - 1 }] : [],
       decisions: ds.filter((d) => d.round === r && d.kind === 'mission'),
     });
     const l = t.lakes.find((x) => x.round === r);
     blocks.push({
-      key: `r${r}l`, title: '湖',
+      key: `r${r}l`, title: tx('湖'),
       facts: l ? [{ lead: '', line: `${seatChar(l.holder)}>${seatChar(l.target)} ${l.claim === 'good' ? 'o' : l.claim === 'evil' ? 'x' : '?'}` }] : [],
       decisions: ds.filter((d) => d.round === r && (d.kind === 'lake' || d.kind === 'declare')),
     });
     const kept = blocks.filter(keep);
-    if (kept.length) out.push({ key: `r${r}`, title: `第 ${r} 局`, blocks: kept });
+    if (kept.length) out.push({ key: `r${r}`, title: tx`第 ${r} 局`, blocks: kept });
   }
   const a = t.assassination;
+  const target = a?.target ? seatText(a.target) : '';
   const kill: ReviewBlock = {
-    key: 'kill', title: '刺殺',
-    facts: a?.target ? [{ lead: `刺客刺 ${seatText(a.target)}${a.hit === true ? '，刺中梅林' : a.hit === false ? '，沒中' : ''}`, line: '' }] : [],
+    key: 'kill', title: tx('刺殺'),
+    facts: a?.target ? [{ lead: a.hit === true ? tx`刺客刺 ${target}，刺中梅林` : a.hit === false ? tx`刺客刺 ${target}，沒中` : tx`刺客刺 ${target}`, line: '' }] : [],
     decisions: ds.filter((d) => d.kind === 'assassinate'),
   };
-  if (keep(kill)) out.push({ key: 'kill', title: '刺殺', blocks: [kill] });
+  if (keep(kill)) out.push({ key: 'kill', title: tx('刺殺'), blocks: [kill] });
   return out;
 }
 
@@ -139,12 +168,16 @@ export function reviewSections(t: AiGameTrace, filter: (d: AiDecision) => boolea
 export function resultText(t: Pick<AiGameTrace, 'winner' | 'missions' | 'assassination'>): string {
   const blue = t.missions.filter((m) => m.result === 'success').length;
   const red = t.missions.filter((m) => m.result === 'fail').length;
-  const score = `任務 藍 ${blue}：紅 ${red}`;
+  const score = tx`任務 藍 ${blue}：紅 ${red}`;
   const a = t.assassination;
-  const stab = a && a.target ? `刺客刺 ${seatText(a.target)}${a.hit === true ? ' 刺中梅林' : a.hit === false ? ' 沒中' : ''}` : '';
-  if (t.winner === 'good') return `藍方勝（${[score, stab].filter(Boolean).join('，')}）`;
-  if (t.winner === 'evil') return `紅方勝（${[score, red >= 3 ? '三紅' : stab].filter(Boolean).join('，')}）`;
-  return `勝負不明（${score}）`;
+  const target = a?.target ? seatText(a.target) : '';
+  const stab = !target ? '' : a?.hit === true ? tx`刺客刺 ${target} 刺中梅林` : a?.hit === false ? tx`刺客刺 ${target} 沒中` : tx`刺客刺 ${target}`;
+  if (t.winner === 'good') return stab ? tx`藍方勝（${score}，${stab}）` : tx`藍方勝（${score}）`;
+  if (t.winner === 'evil') {
+    const how = red >= 3 ? tx('三紅') : stab;
+    return how ? tx`紅方勝（${score}，${how}）` : tx`紅方勝（${score}）`;
+  }
+  return tx`勝負不明（${score}）`;
 }
 
 export { seatText };

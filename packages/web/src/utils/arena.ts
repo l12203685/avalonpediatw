@@ -262,7 +262,7 @@ export function knobLines(catalog: readonly KnobCatalogEntry[] | undefined, lang
     const range = k.kind === 'boolean' ? 'true/false' : `${k.min}–${k.max}`;
     return lang === 'en'
       ? `- ${k.key} (${range}, default ${String(k.default)}): ${k.en}`
-      : `- ${k.key}（${range}，預設 ${String(k.default)}）：${k.zh}`;
+      : /* 不翻：貼給 AI 的提示詞，中英文各一份，照 lang 挑 */ `- ${k.key}（${range}，預設 ${String(k.default)}）：${k.zh}`;
   }).join('\n');
 }
 

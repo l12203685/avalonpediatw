@@ -9,14 +9,15 @@ import { useDiscoveryNav } from '../discovery/discoveryNav';
 import { SectionTabs, useSectionTab } from '../ui';
 import { LoadError, LoadingHint } from '../../LoadState';
 import { retryStats } from '../../../stats/statsFilter';
+import { tx } from '../../../i18n/tx';
 
 type StrengthView = 'trend' | 'outcome' | 'tiers' | 'compare';
 
 const ITEMS: { id: StrengthView; label: string }[] = [
-  { id: 'trend', label: '走勢' },
-  { id: 'outcome', label: '強度與結果' },
-  { id: 'tiers', label: '分層結果' },
-  { id: 'compare', label: '組成比較' },
+  { id: 'trend', get label() { return tx('走勢'); } },
+  { id: 'outcome', get label() { return tx('強度與結果'); } },
+  { id: 'tiers', get label() { return tx('分層結果'); } },
+  { id: 'compare', get label() { return tx('組成比較'); } },
   // 兩紅派隊分組、自動發現：2026-11-16 搬到「發現與策略」分頁（FindingsTab）
 ];
 
@@ -56,7 +57,7 @@ export default function StrengthTab(): JSX.Element {
   const clearCustom = <T,>(f: (v: T) => void) => (v: T): void => { setCustom(null); f(v); };
   const body = (v: StrengthView): JSX.Element => {
     if (state.status === 'loading') {
-      return <LoadingHint label="載入陣容強度…" className="flex items-center justify-center gap-3 py-12 text-gray-400" />;
+      return <LoadingHint label={tx('載入陣容強度…')} className="flex items-center justify-center gap-3 py-12 text-gray-400" />;
     }
     if (state.status === 'error') {
       return (
@@ -81,7 +82,7 @@ export default function StrengthTab(): JSX.Element {
     return <StrengthTrend report={report} />;
   };
   return (
-    <SectionTabs items={ITEMS} value={view} onChange={setView} ariaLabel="陣容強度">
+    <SectionTabs items={ITEMS} value={view} onChange={setView} ariaLabel={tx('陣容強度')}>
       {body}
     </SectionTabs>
   );

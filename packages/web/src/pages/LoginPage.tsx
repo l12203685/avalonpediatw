@@ -7,6 +7,7 @@ import BrandHeader from '../components/BrandHeader';
 import StatsNoLoginNote from '../components/StatsNoLoginNote';
 import { GitHubLoginButton } from '../components/GitHubLogin';
 import { actionErrorText } from '../utils/loadError';
+import { tx } from '../i18n/tx';
 
 /**
  * 純帳密登入頁（2026-06-25 Edward「外部協作部份全部拿掉，只保留 github；
@@ -30,7 +31,7 @@ export default function LoginPage(): JSX.Element {
   const handleSubmit = async (): Promise<void> => {
     const trimmed = email.trim();
     if (!trimmed || !password) {
-      setError('信箱與密碼必填');
+      setError(tx('信箱與密碼必填'));
       return;
     }
     setLoading(true);
@@ -40,7 +41,7 @@ export default function LoginPage(): JSX.Element {
       await initializeSocket(result.token);
       setGameState('home');
     } catch (err) {
-      setError(actionErrorText(err, '登入失敗'));
+      setError(actionErrorText(err, tx('登入失敗')));
     } finally {
       setLoading(false);
     }
@@ -70,9 +71,9 @@ export default function LoginPage(): JSX.Element {
 
         <div className="bg-zinc-900/70 border border-zinc-800 rounded-2xl p-4 sm:p-6 space-y-4">
           <div>
-            <h1 className="text-white text-lg font-bold">登入 / 註冊</h1>
+            <h1 className="text-white text-lg font-bold">{tx('登入 / 註冊')}</h1>
             <p className="text-xs text-zinc-400 leading-relaxed mt-1">
-              帳號就是信箱；新信箱會自動註冊。
+              {tx('帳號就是信箱；新信箱會自動註冊。')}
             </p>
           </div>
 
@@ -81,7 +82,7 @@ export default function LoginPage(): JSX.Element {
           {/* Email */}
           <div className="space-y-1.5">
             <label htmlFor="login-email" className="text-xs text-zinc-400 font-semibold">
-              信箱
+              {tx('信箱')}
             </label>
             <div className="relative">
               <Mail size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500" />
@@ -102,7 +103,7 @@ export default function LoginPage(): JSX.Element {
           {/* Password */}
           <div className="space-y-1.5">
             <label htmlFor="login-password" className="text-xs text-zinc-400 font-semibold">
-              密碼（8 字以上，含英文字母與數字）
+              {tx('密碼（8 字以上，含英文字母與數字）')}
             </label>
             <div className="relative">
               <Lock size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500" />
@@ -111,7 +112,7 @@ export default function LoginPage(): JSX.Element {
                 data-testid="login-input-password"
                 type={showPw ? 'text' : 'password'}
                 autoComplete="current-password"
-                placeholder="輸入密碼"
+                placeholder={tx('輸入密碼')}
                 value={password}
                 onChange={e => setPassword(e.target.value)}
                 onKeyDown={e => e.key === 'Enter' && handleSubmit()}
@@ -120,7 +121,7 @@ export default function LoginPage(): JSX.Element {
               <button
                 type="button"
                 onClick={() => setShowPw(v => !v)}
-                aria-label={showPw ? '隱藏密碼' : '顯示密碼'}
+                aria-label={showPw ? tx('隱藏密碼') : tx('顯示密碼')}
                 className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-300"
               >
                 {showPw ? <EyeOff size={16} /> : <Eye size={16} />}
@@ -135,7 +136,7 @@ export default function LoginPage(): JSX.Element {
             className="w-full bg-zinc-200 hover:bg-white disabled:opacity-50 text-black font-bold py-2.5 rounded-xl transition-all flex items-center justify-center gap-2"
           >
             {loading && <Loader size={18} className="animate-spin" />}
-            登入 / 註冊
+            {tx('登入 / 註冊')}
           </button>
 
           <div className="flex items-center justify-center text-xs">
@@ -145,7 +146,7 @@ export default function LoginPage(): JSX.Element {
               data-testid="login-link-forgot"
               className="text-zinc-400 hover:text-white underline underline-offset-2"
             >
-              忘記密碼？
+              {tx('忘記密碼？')}
             </button>
           </div>
         </div>

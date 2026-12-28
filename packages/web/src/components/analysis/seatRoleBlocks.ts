@@ -29,6 +29,7 @@ import { loadErrorText } from '../../utils/loadError';
  */
 
 /** 角色固定順序：紅方四個 → 藍方三個 (與 RoleFinalWinRates 舊版相同)。 */
+// 不翻：資料裡的角色名，拿來排序和查表
 export const ROLE_ORDER: readonly string[] = ['刺客', '莫甘娜', '莫德雷德', '奧伯倫', '派西維爾', '梅林', '忠臣'];
 
 /** players[] 的座位鍵 ('0' = 0 家，第十個座位)，顯示順序 1..9、0。 */

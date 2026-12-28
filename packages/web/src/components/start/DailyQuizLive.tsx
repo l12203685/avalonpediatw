@@ -233,7 +233,7 @@ function TodayCard({ q, children }: { q: ThreadsQuizToday; children?: JSX.Elemen
       {d?.redLine && <p className="text-xs text-rose-200">{d.redLine}</p>}
       {parsed?.complete ? (
         <div data-testid="daily-quiz-sheet">
-          <RecordSheet game={parsed.game} highlightSeat={q.seatLabel.replace('家', '')} text={text} />
+          <RecordSheet game={parsed.game} highlightSeat={q.seatLabel.replace(/* 不翻：拿掉伺服器給的座位的「家」，只留數字 */ '家', '')} text={text} />
           {parsed.notes.length > 0 && (
             <ul className="mt-1 space-y-0.5 font-mono text-[11px] text-amber-200/90">{parsed.notes.map((n, i) => <li key={`${i}-${n}`}>{n}</li>)}</ul>
           )}

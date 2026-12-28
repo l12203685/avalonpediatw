@@ -13,11 +13,11 @@ export function knightDisplayName(name: string): string {
   const t = name.normalize('NFKC').replace(/[\u200b-\u200f\u2060-\u2064\ufeff]/g, '').trim();
   const legacy = LEGACY_NAME_RE.exec(t);
   if (legacy) {
-    if (legacy[1] === undefined) return 'AI騎士_百科';
+    if (legacy[1] === undefined) return /* 不翻：騎士的名字 */ 'AI騎士_百科';
     const n = Number(legacy[1]);
-    return `AI騎士_百科_${n < 10 ? `0${n}` : n}`;
+    return /* 不翻：騎士的名字 */ `AI騎士_百科_${n < 10 ? `0${n}` : n}`;
   }
   const watch = LEGACY_WATCH_RE.exec(t);
-  if (watch) return `AI騎士看房${watch[1]}`;
+  if (watch) return /* 不翻：騎士的名字 */ `AI騎士看房${watch[1]}`;
   return name;
 }

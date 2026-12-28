@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { Play, Video, ExternalLink } from 'lucide-react';
 import { type RoleVideo, videoUrl } from '../data/roleVideos';
+import { tx } from '../i18n/tx';
 
 interface RoleVideoCardProps {
   video: RoleVideo;
@@ -35,7 +36,7 @@ export default function RoleVideoCard({ video }: RoleVideoCardProps): JSX.Elemen
         <span className="text-sm font-bold text-white flex-1 truncate">
           {video.title_zh}
         </span>
-        <span className="text-[10px] text-gray-500 shrink-0">短影音 Shorts</span>
+        <span className="text-[10px] text-gray-500 shrink-0">{tx('短影音 Shorts')}</span>
       </div>
 
       {/* Player or placeholder */}
@@ -46,7 +47,7 @@ export default function RoleVideoCard({ video }: RoleVideoCardProps): JSX.Elemen
             <button
               onClick={() => setPlaying(true)}
               className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/70 hover:bg-black/50 transition-colors"
-              aria-label={`播放 ${video.title_zh}`}
+              aria-label={tx`播放 ${video.title_zh}`}
             >
               <div className="w-14 h-14 rounded-full bg-yellow-500/90 flex items-center justify-center shadow-lg">
                 <Play size={28} className="text-black ml-1" fill="currentColor" />
@@ -61,7 +62,7 @@ export default function RoleVideoCard({ video }: RoleVideoCardProps): JSX.Elemen
               playsInline
               className="w-full h-full object-contain"
             >
-              你的瀏覽器不能播放這段影片。
+              {tx('你的瀏覽器不能播放這段影片。')}
             </video>
           )}
         </div>
@@ -71,9 +72,9 @@ export default function RoleVideoCard({ video }: RoleVideoCardProps): JSX.Elemen
           <div className="w-12 h-12 rounded-full bg-gray-700 flex items-center justify-center">
             <Play size={22} className="text-gray-500 ml-0.5" />
           </div>
-          <p className="text-gray-400 text-sm">影片即將上線</p>
+          <p className="text-gray-400 text-sm">{tx('影片即將上線')}</p>
           <p className="text-gray-600 text-xs max-w-[200px]">
-            短影音還在準備，先到 YouTube 頻道看。
+            {tx('短影音還在準備，先到 YouTube 頻道看。')}
           </p>
           <a
             href={`https://www.youtube.com/@AvalonPediaTW`}
@@ -82,7 +83,7 @@ export default function RoleVideoCard({ video }: RoleVideoCardProps): JSX.Elemen
             className="flex items-center gap-1.5 text-yellow-400 hover:text-yellow-300 text-xs transition-colors"
           >
             <ExternalLink size={12} />
-            前往 YouTube 頻道
+            {tx('前往 YouTube 頻道')}
           </a>
         </div>
       )}

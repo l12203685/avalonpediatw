@@ -783,7 +783,7 @@
             "method": [
               "Recomputed every day from all game logs: currently {{games}} games, {{links}} lake checks and {{leaderEvents}} teams picked by a holder who had announced a lake result.",
               "The conclusion is written from the day's numbers; cells with fewer than {{min}} samples are flagged as small. When good holders' consistency is at least 5 points above evil holders' (both with {{min}}+ samples), it reads \"a team that contradicts the holder's own claim is worth suspecting as evil\".",
-              "One event = one team picked by a holder who announced lake 1 / 2 / 3 (after mission 2 / 3 / 4) when they lead in a later round (leaders follow from the seat rotation); a team that has the target after a good call, or lacks the target after an evil call, is \"consistent\", otherwise \"inconsistent\" (the typical inconsistency is calling someone evil and then putting them on the team). Unannounced lake checks and games whose leaders cannot be derived (including games with a round of votes not recorded properly) are left out.",
+              "One event = one team picked by a holder who announced lake 1 / 2 / 3 (after mission 2 / 3 / 4) when they lead in a later mission (leaders follow from the seat rotation); a team that has the target after a good call, or lacks the target after an evil call, is \"consistent\", otherwise \"inconsistent\" (the typical inconsistency is calling someone evil and then putting them on the team). Unannounced lake checks and games whose leaders cannot be derived (including games with a round of votes not recorded properly) are left out.",
               "Consistency = consistent ÷ (consistent + inconsistent), n = events for the role; the role is the holder's own role.",
               "Largest gaps: among the combinations role × announced evil / good × consistent or not with {{min}}+ samples, the {{cellCount}} whose games ended 3-red furthest from the baseline (3-red rate over all games, {{baseline}}%); 3-red gap = the group's 3-red rate − baseline.",
               "95% intervals are worked out by the site from the sample and the rate (Wilson method)."
@@ -824,7 +824,7 @@
             "question": "After the team changes, do players change their vote (approve to reject or back)? Do good, evil and each role flip at different rates?",
             "method": [
               "Recomputed every day from all game logs: currently {{games}} games, {{chances}} vote chances.",
-              "A chance = one player's two votes on two proposals in a row of the same round whose members differ; a flip = the two votes differ (about {{perPlayerGame}} chances per player per game). The fifth proposal has no vote and is not counted; rounds whose votes are incomplete in the log are not counted.",
+              "A chance = one player's two votes on two proposals in a row of the same mission whose members differ; a flip = the two votes differ (about {{perPlayerGame}} chances per player per game). The fifth proposal has no vote and is not counted; rounds whose votes are incomplete in the log are not counted.",
               "Overall flip rate by side: good {{blue}}%, evil {{red}}%, {{delta}} points apart.",
               "Each role also has two flip columns: \"red\" = the role's flip rate in games that ended 3-red, \"blue\" = in games that ended 3-blue (alive + dead).",
               "Flip gap = flip % (blue) − flip % (red), in points.",
@@ -1146,11 +1146,11 @@
           "forced": "Last (5th, forced)",
           "total": "Total",
           "round35Note": "All good = no Red; thumb = a Red Merlin can see (Assassin, Morgana, Oberon). Counts under {{min}} are dimmed.",
-          "round4Note": "Round 4 needs two fails, so \"exactly one thumb\" and \"two or more Reds\" are separate. Counts under {{min}} are dimmed.",
+          "round4Note": "Mission 4 needs two fails, so \"exactly one thumb\" and \"two or more Reds\" are separate. Counts under {{min}} are dimmed.",
           "cellTitleRef": "This player {{k}} / {{n}}; {{label}} {{allK}} / {{allN}}",
           "refShort": "{{label}} {{pct}}",
           "refN": "{{label}} {{n}}",
-          "r4SafeRef": "Round 4 with at most one red (all good + Mordred only + exactly one thumb; the mission cannot fail): {{pct}} ({{k}}/{{n}}), {{label}} {{all}}",
+          "r4SafeRef": "Mission 4 with at most one red (all good + Mordred only + exactly one thumb; the mission cannot fail): {{pct}} ({{k}}/{{n}}), {{label}} {{all}}",
           "compare": {
             "label": "Compare with",
             "group": "My group ({{tier}})",
@@ -1627,7 +1627,7 @@
       "scopeLabel": "Scope",
       "scope": {
         "twoRed": "After red's 2 wins",
-        "r35": "Rounds 3–5"
+        "r35": "Missions 3–5"
       },
       "minN": "Min decisive votes",
       "minNOption": "{{count}} votes",
@@ -1650,7 +1650,7 @@
       "rightWrong": "{{right}}✓ {{wrong}}✗",
       "roleSplitTitle": "Non-neutral decisive votes: Loyal {{loyal}}, Percival {{percival}}, Merlin {{merlin}}",
       "scoreTitle": "{{right}} / {{n}} = {{raw}}; pulled toward the overall {{p0}}, giving {{score}}",
-      "nTitle": "{{n}} non-neutral decisive votes (plus {{neutral}} neutral round-4 one-red votes); in {{games}} games",
+      "nTitle": "{{n}} non-neutral decisive votes (plus {{neutral}} neutral mission-4 one-red votes); in {{games}} games",
       "onShareTitle": "{{on}} cast on the team, {{off}} off the team",
       "summary": "{{votes}} decisive votes; {{neutral}} are neutral, and {{p0}} of the rest were right.",
       "tableTitle": "Players",
@@ -1789,14 +1789,14 @@
         "colN": "Count",
         "unit": "",
         "r4Safe": "At most one red",
-        "r4SafeHint": "All good + Mordred only + exactly one thumb: round 4 needs two fails, so this team cannot fail",
+        "r4SafeHint": "All good + Mordred only + exactly one thumb: mission 4 needs two fails, so this team cannot fail",
         "tableCellTitle": "{{k}} / {{n}} ({{pct}}) · {{players}} players",
         "tierSummary": "{{tier}} {{players}} players, {{n}} proposals",
         "scope": "{{games}} games in the filter reached two reds ({{skipped}} skipped: leader not derivable or record gap); {{n}} proposals by blue leaders",
         "slot": "Proposal",
         "round": "Grid round",
-        "roundN": "Round {{round}}",
-        "gridCaption": "Grid: round {{round}} · {{role}} leader · {{slot}}",
+        "roundN": "Mission {{round}}",
+        "gridCaption": "Grid: mission {{round}} · {{role}} leader · {{slot}}",
         "tip": "Teams blue leaders proposed once Red had won two missions, pooled by how strong the leader was at the time."
       },
       "decisive": {
@@ -1811,7 +1811,7 @@
         "colPlayers": "Players",
         "colVotes": "Votes",
         "colAcc": "Accuracy",
-        "votesTitle": "{{n}} non-neutral, {{neutral}} neutral (round-4 single-red teams) · {{games}} games",
+        "votesTitle": "{{n}} non-neutral, {{neutral}} neutral (mission-4 single-red teams) · {{games}} games",
         "reliableNote": "Read the group numbers: groups have large samples and are stable; the individual ranks below are mostly luck.",
         "gridCaption": "Grid: {{kind}} · {{role}}",
         "view": {
@@ -1837,10 +1837,10 @@
           "no": "Reject rate",
           "yesGood": "Approve rate (all-good teams)",
           "yesBad": "Approve rate (failing teams)",
-          "yesNeutral": "Approve rate (round 4, one red)",
+          "yesNeutral": "Approve rate (mission 4, one red)",
           "noGood": "Reject rate (all-good teams)",
           "noBad": "Reject rate (failing teams)",
-          "noNeutral": "Reject rate (round 4, one red)",
+          "noNeutral": "Reject rate (mission 4, one red)",
           "yesRight": "Approve accuracy",
           "noRight": "Reject accuracy"
         },
@@ -1858,10 +1858,10 @@
         "modeLabel": "All or key",
         "situation": {
           "twoRed": "After red's 2 wins",
-          "r3TwoRed": "Round 3, red 2 (0:2)",
-          "r3Even": "Round 3, 1:1",
-          "r4TwoRed": "Round 4, red 2 (1:2)",
-          "r5": "Round 5 (2:2)"
+          "r3TwoRed": "Mission 3, red 2 (0:2)",
+          "r3Even": "Mission 3, 1:1",
+          "r4TwoRed": "Mission 4, red 2 (1:2)",
+          "r5": "Mission 5 (2:2)"
         },
         "colSituation": "Situation",
         "colProposals": "Proposals",
@@ -2566,13 +2566,13 @@
     "decisiveAccuracy": {
       "name": "Decisive accuracy",
       "def": "Share of decisive votes that were right: approving an all-good team or rejecting a failing team.",
-      "calc": "(approve right + reject right) ÷ (right + wrong); neutral round-4 one-red votes excluded.",
+      "calc": "(approve right + reject right) ÷ (right + wrong); neutral mission-4 one-red votes excluded.",
       "meaning": "Higher = votes right when it matters. Noisy with few votes; the ranking uses the adjusted value."
     },
     "allVoteAccuracy": {
       "name": "All-vote accuracy",
       "def": "Share of all blue votes (not only decisive ones) that were right: approving an all-good team or rejecting a failing team.",
-      "calc": "(approve right + reject right) ÷ (right + wrong); neutral round-4 one-red votes excluded. Same rule as decisive accuracy, applied to every vote.",
+      "calc": "(approve right + reject right) ÷ (right + wrong); neutral mission-4 one-red votes excluded. Same rule as decisive accuracy, applied to every vote.",
       "meaning": "Higher = votes right in general. Far more votes, so much steadier than decisive accuracy."
     },
     "decisiveShrunk": {
@@ -2606,8 +2606,8 @@
       "meaning": "The most common decisive vote; high = does not block good teams."
     },
     "decisiveNeutral": {
-      "name": "Neutral (round-4 one red)",
-      "def": "Round-4 teams with exactly one red cannot fail (two fails needed); neither approve nor reject is right or wrong.",
+      "name": "Neutral (mission-4 one red)",
+      "def": "Mission-4 teams with exactly one red cannot fail (two fails needed); neither approve nor reject is right or wrong.",
       "calc": "Counted separately, excluded from every rate.",
       "meaning": "The +number next to the decisive-vote count."
     },

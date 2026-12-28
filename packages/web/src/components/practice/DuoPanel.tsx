@@ -16,6 +16,8 @@ import HelpLink from '../HelpLink';
 import { createDuo, duoInviteLink, joinDuo, leaveDuo, pickDuoKnight, recordLine, startDuo, type DuoStateView } from '../../services/duo';
 import { actionErrorText } from '../../utils/loadError';
 import { pageOnlyState } from '../../utils/pageHistory';
+import { txNode } from '../../hooks/txNode';
+import { tx } from '../../i18n/tx';
 
 interface Props {
   connected: boolean;
@@ -41,7 +43,7 @@ export default function DuoPanel({ connected, status, isGuest }: Props): JSX.Ele
   const [busy, setBusy] = useState<string | null>(null);
   const nameOf = useMemo(() => {
     const m = new Map(knights.map((k) => [k.id, k.name]));
-    return (id: string): string => m.get(id) ?? (id === DEFAULT_KNIGHT_ID ? 'AI騎士_百科' : id);
+    return (id: string): string => m.get(id) ?? (id === DEFAULT_KNIGHT_ID ? /* 不翻：騎士的名字 */ 'AI騎士_百科' : id);
   }, [knights]);
 
   const run = async (key: string, fn: () => Promise<unknown>): Promise<void> => {
@@ -70,6 +72,10 @@ export default function DuoPanel({ connected, status, isGuest }: Props): JSX.Ele
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [connected, pendingCode]);
 
+  const optionText = (label: string, claimed: boolean, taken: boolean): string => {
+    const mine = claimed ? tx`${label}（我的騎士）` : label;
+    return taken ? tx`${mine}（對方帶了）` : mine;
+  };
   const knightSelect = (value: string, onChange: (v: string) => void, opts: { allowAuto?: boolean; disabled?: boolean; testId: string; claimed?: string | null; taken?: string | null }): JSX.Element => (
     <select
       data-testid={opts.testId}
@@ -78,10 +84,10 @@ export default function DuoPanel({ connected, status, isGuest }: Props): JSX.Ele
       onChange={(e) => onChange(e.target.value)}
       className="w-full min-w-0 rounded-lg border border-zinc-700 bg-black px-3 py-2 text-sm text-white focus:border-white focus:outline-none disabled:opacity-60"
     >
-      {opts.allowAuto && <option value="">{isGuest ? 'AI騎士_百科（加入後可換）' : '我的騎士（沒有就百科）'}</option>}
+      {opts.allowAuto && <option value="">{isGuest ? tx('AI騎士_百科（加入後可換）') : tx('我的騎士（沒有就百科）')}</option>}
       {knights.map((k) => (
         <option key={k.id} value={k.id} disabled={opts.taken === k.id}>
-          {knightOptionLabel(k)}{opts.claimed === k.id ? '（我的騎士）' : ''}{opts.taken === k.id ? '（對方帶了）' : ''}
+          {optionText(knightOptionLabel(k), opts.claimed === k.id, opts.taken === k.id)}
         </option>
       ))}
     </select>
@@ -89,7 +95,7 @@ export default function DuoPanel({ connected, status, isGuest }: Props): JSX.Ele
 
   const intro = (
     <div className="space-y-1.5 text-xs leading-relaxed text-zinc-300 sm:text-sm">
-      <p><span className="text-white">你＋4 位 AI騎士</span> 對上 <span className="text-white">對方＋4 位 AI騎士</span>；<span className="text-amber-200/90">不計戰績</span>。 <HelpLink anchor="help-duo" /></p>
+      <p>{txNode`${<span className="text-white">{tx('你＋4 位 AI騎士')}</span>} 對上 ${<span className="text-white">{tx('對方＋4 位 AI騎士')}</span>}；${<span className="text-amber-200/90">{tx('不計戰績')}</span>}。`} <HelpLink anchor="help-duo" /></p>
     </div>
   );
 
@@ -97,11 +103,11 @@ export default function DuoPanel({ connected, status, isGuest }: Props): JSX.Ele
     return (
       <div data-testid="duo-panel" className="space-y-4 rounded-lg border border-violet-700/60 bg-zinc-900/80 p-4 text-left sm:p-6">
         <h2 className="flex items-center justify-center gap-2 text-xl font-bold text-white sm:text-2xl">
-          <Swords size={22} className="text-violet-300" />雙人瓦
+          <Swords size={22} className="text-violet-300" />{tx('雙人瓦')}
         </h2>
         {intro}
         <label className="block space-y-1">
-          <span className="text-xs font-semibold text-zinc-400">你要帶哪一位 AI騎士（坐 4 個座位）</span>
+          <span className="text-xs font-semibold text-zinc-400">{tx('你要帶哪一位 AI騎士（坐 4 個座位）')}</span>
           {knightSelect(knight, setKnight, { allowAuto: true, testId: 'duo-knight-new' })}
         </label>
         {status}
@@ -112,16 +118,16 @@ export default function DuoPanel({ connected, status, isGuest }: Props): JSX.Ele
           onClick={() => { void run('create', () => createDuo(knight || undefined)); }}
           className={`${btn} w-full bg-violet-500 text-black hover:bg-violet-400`}
         >
-          {busy === 'create' ? <Loader2 size={16} className="animate-spin" /> : <Play size={16} />}開一個雙人瓦（拿邀請碼）
+          {busy === 'create' ? <Loader2 size={16} className="animate-spin" /> : <Play size={16} />}{tx('開一個雙人瓦（拿邀請碼）')}
         </button>
         <div className="space-y-1.5 border-t border-zinc-800 pt-3">
-          <span className="text-xs font-semibold text-zinc-400">對方傳了邀請碼給你？</span>
+          <span className="text-xs font-semibold text-zinc-400">{tx('對方傳了邀請碼給你？')}</span>
           <div className="flex gap-2">
             <input
               data-testid="duo-code-input"
               value={code}
               onChange={(e) => setCode(cleanCode(e.target.value))}
-              placeholder="6 個字的邀請碼"
+              placeholder={tx('6 個字的邀請碼')}
               inputMode="text"
               autoCapitalize="characters"
               className="min-w-0 flex-1 rounded-lg border border-zinc-700 bg-black px-3 py-2 font-mono text-sm uppercase tracking-widest text-white focus:border-white focus:outline-none"
@@ -133,7 +139,7 @@ export default function DuoPanel({ connected, status, isGuest }: Props): JSX.Ele
               onClick={() => { void run('join', () => joinDuo(code, knight || undefined)); }}
               className={`${btn} border border-zinc-600 bg-zinc-800 text-white hover:bg-zinc-700`}
             >
-              {busy === 'join' ? <Loader2 size={15} className="animate-spin" /> : <LogIn size={15} />}加入
+              {busy === 'join' ? <Loader2 size={15} className="animate-spin" /> : <LogIn size={15} />}{tx('加入')}
             </button>
           </div>
         </div>
@@ -162,28 +168,28 @@ function DuoLobby({ state, connected, busy, run, nameOf, knightSelect, inRoom }:
   const copy = async (): Promise<void> => {
     try {
       await navigator.clipboard.writeText(link);
-      addToast('邀請連結已複製，傳給對方', 'success');
+      addToast(tx('邀請連結已複製，傳給對方'), 'success');
     } catch {
-      addToast(`複製失敗，請手動複製：${link}`, 'info');
+      addToast(tx`複製失敗，請手動複製：${link}`, 'info');
     }
   };
   const dot = (on: boolean): JSX.Element => (
-    <span className={`inline-block h-2 w-2 flex-shrink-0 rounded-full ${on ? 'bg-emerald-400' : 'bg-zinc-600'}`} aria-label={on ? '在線上' : '不在線上'} />
+    <span className={`inline-block h-2 w-2 flex-shrink-0 rounded-full ${on ? 'bg-emerald-400' : 'bg-zinc-600'}`} aria-label={on ? tx('在線上') : tx('不在線上')} />
   );
 
   return (
     <div data-testid="duo-lobby" className="space-y-4 rounded-lg border border-violet-700/60 bg-zinc-900/80 p-4 text-left sm:p-6">
       <h2 className="flex items-center justify-center gap-2 text-xl font-bold text-white sm:text-2xl">
-        <Swords size={22} className="text-violet-300" />雙人瓦
+        <Swords size={22} className="text-violet-300" />{tx('雙人瓦')}
       </h2>
 
       {state.you === 'host' && (
         <div className="space-y-1.5 rounded-lg border border-zinc-700 bg-black/40 p-3">
-          <p className="text-xs text-zinc-400">邀請碼（傳給對方）</p>
+          <p className="text-xs text-zinc-400">{tx('邀請碼（傳給對方）')}</p>
           <div className="flex flex-wrap items-center gap-2">
             <span data-testid="duo-code" className="font-mono text-2xl font-bold tracking-[0.3em] text-white">{state.code}</span>
             <button type="button" data-testid="duo-copy" onClick={() => { void copy(); }} className={`${btn} border border-zinc-600 bg-zinc-800 py-1.5 text-xs text-white hover:bg-zinc-700`}>
-              <Copy size={13} />複製邀請連結
+              <Copy size={13} />{tx('複製邀請連結')}
             </button>
           </div>
           <p className="break-all text-[11px] text-zinc-500">{link}</p>
@@ -192,28 +198,29 @@ function DuoLobby({ state, connected, busy, run, nameOf, knightSelect, inRoom }:
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div data-testid="duo-side-me" className="space-y-2 rounded-lg border border-violet-500/60 bg-violet-950/30 p-3">
-          <p className="flex items-center gap-1.5 text-sm font-bold text-white">{dot(true)}<UserRound size={14} />你{state.you === 'host' ? '（開邀請的人）' : ''}</p>
+          <p className="flex items-center gap-1.5 text-sm font-bold text-white">{dot(true)}<UserRound size={14} />{state.you === 'host' ? tx('你（開邀請的人）') : tx('你')}</p>
           {mine && knightSelect(mine.knightId, (v) => { void run('pick', () => pickDuoKnight(state.code, v)); }, {
             testId: 'duo-knight-mine', disabled: state.playing || busy !== null, claimed: mine.claimedKnightId, taken: theirs?.knightId ?? null,
           })}
-          <p className="text-[11px] text-zinc-400">你的 4 個座位：{mine ? nameOf(mine.knightId) : ''}_01～_04</p>
+          <p className="text-[11px] text-zinc-400">{tx`你的 4 個座位：${mine ? nameOf(mine.knightId) : ''}_01～_04`}</p>
         </div>
         <div data-testid="duo-side-them" className="space-y-2 rounded-lg border border-zinc-700 bg-black/40 p-3">
           {theirs ? (
             <>
-              <p className="flex items-center gap-1.5 text-sm font-bold text-white">{dot(theirs.online)}<UserRound size={14} />{theirs.name}{theirs.online ? '' : '（不在線上）'}</p>
-              <p className="text-sm text-zinc-200">{nameOf(theirs.knightId)}{theirs.claimedKnightId === theirs.knightId ? '（他的騎士）' : ''}</p>
-              <p className="text-[11px] text-zinc-400">他的 4 個座位：{nameOf(theirs.knightId)}_01～_04</p>
+              <p className="flex items-center gap-1.5 text-sm font-bold text-white">{dot(theirs.online)}<UserRound size={14} />{theirs.online ? theirs.name : tx`${theirs.name}（不在線上）`}</p>
+              <p className="text-sm text-zinc-200">{theirs.claimedKnightId === theirs.knightId ? tx`${nameOf(theirs.knightId)}（他的騎士）` : nameOf(theirs.knightId)}</p>
+              <p className="text-[11px] text-zinc-400">{tx`他的 4 個座位：${nameOf(theirs.knightId)}_01～_04`}</p>
             </>
           ) : (
-            <p className="flex items-center gap-1.5 text-sm text-zinc-400"><Loader2 size={14} className="animate-spin" />等對方用邀請連結加入…</p>
+            <p className="flex items-center gap-1.5 text-sm text-zinc-400"><Loader2 size={14} className="animate-spin" />{tx('等對方用邀請連結加入…')}</p>
           )}
         </div>
       </div>
 
       <p data-testid="duo-record" className="text-xs text-zinc-300">
-        你們的對戰紀錄：{recordLine(state.record)}
-        {state.record && state.record.games > 0 ? `（站贏座位 ${state.record.meSeatWins} : ${state.record.themSeatWins}）` : ''}
+        {state.record && state.record.games > 0
+          ? tx`你們的對戰紀錄：${recordLine(state.record)}（站贏座位 ${state.record.meSeatWins} : ${state.record.themSeatWins}）`
+          : tx`你們的對戰紀錄：${recordLine(state.record)}`}
       </p>
 
       <div className="space-y-2">
@@ -221,10 +228,10 @@ function DuoLobby({ state, connected, busy, run, nameOf, knightSelect, inRoom }:
           <button
             type="button"
             data-testid="duo-back-to-game"
-            onClick={() => { try { getSocket().emit('game:join-room', state.roomId); } catch { addToast('還沒連上伺服器', 'error'); } }}
+            onClick={() => { try { getSocket().emit('game:join-room', state.roomId); } catch { addToast(tx('還沒連上伺服器'), 'error'); } }}
             className={`${btn} w-full bg-emerald-500 text-black hover:bg-emerald-400`}
           >
-            <Play size={16} />回到對局
+            <Play size={16} />{tx('回到對局')}
           </button>
         )}
         {state.you === 'host' ? (
@@ -236,10 +243,10 @@ function DuoLobby({ state, connected, busy, run, nameOf, knightSelect, inRoom }:
             className={`${btn} w-full bg-violet-500 text-black hover:bg-violet-400`}
           >
             {busy === 'start' ? <Loader2 size={16} className="animate-spin" /> : <Play size={16} />}
-            {state.record && state.record.games > 0 ? '再來一局（同樣的陣容）' : '開始'}
+            {state.record && state.record.games > 0 ? tx('再來一局（同樣的陣容）') : tx('開始')}
           </button>
         ) : (
-          !state.playing && <p className="text-center text-xs text-zinc-400">等開邀請的人按開始</p>
+          !state.playing && <p className="text-center text-xs text-zinc-400">{tx('等開邀請的人按開始')}</p>
         )}
         {!state.canStart && state.blocker && state.you === 'host' && <p data-testid="duo-blocker" className="text-center text-xs text-amber-200/90">{state.blocker}</p>}
         <button
@@ -247,12 +254,12 @@ function DuoLobby({ state, connected, busy, run, nameOf, knightSelect, inRoom }:
           data-testid="duo-leave"
           disabled={busy !== null}
           onClick={() => {
-            if (state.playing && !window.confirm('這一局還在打，確定離開？（對方可以讓百科代打你的座位）')) return;
+            if (state.playing && !window.confirm(tx('這一局還在打，確定離開？（對方可以讓百科代打你的座位）'))) return;
             void run('leave', () => leaveDuo(state.code));
           }}
           className={`${btn} w-full border border-zinc-700 bg-zinc-800 text-zinc-200 hover:bg-zinc-700`}
         >
-          <LogOut size={15} />{state.you === 'host' ? '關掉這個雙人瓦' : '離開這個雙人瓦'}
+          <LogOut size={15} />{state.you === 'host' ? tx('關掉這個雙人瓦') : tx('離開這個雙人瓦')}
         </button>
       </div>
     </div>

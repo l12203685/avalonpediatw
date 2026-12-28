@@ -4,6 +4,8 @@ import { QuestFailMark, QuestSuccessMark, ShieldIcon } from '../ScoresheetIcons'
 import { RecordTextBlock, RecordTextLine } from './RecordTextLine';
 import { useGameStore } from '../../store/gameStore';
 import { useRecordsPrefs } from './recordsPrefs';
+import { tx } from '../../i18n/tx';
+import { txNode } from '../../hooks/txNode';
 import {
   RECORDS_SEATS,
   approveCount,
@@ -22,7 +24,8 @@ import {
   type RecordDisplayPrefs,
   type RecordGame,
   type RecordLineup,
-  RESULT_TAGS,
+  RESULT_TEXT,
+  ROLE_TEXT,
 } from '../../utils/records';
 
 /**
@@ -87,8 +90,8 @@ export function Toggles({ prefs, onChange, names = true, roles = true }: {
   prefs: RecordDisplayPrefs; onChange: (key: keyof RecordDisplayPrefs, on: boolean) => void; names?: boolean; roles?: boolean;
 }): JSX.Element {
   const items: { key: keyof RecordDisplayPrefs; label: string }[] = [
-    ...(roles ? [{ key: 'roles' as const, label: '顯示角色' }] : []),
-    ...(names ? [{ key: 'names' as const, label: '顯示名稱' }] : []),
+    ...(roles ? [{ key: 'roles' as const, label: tx('顯示角色') }] : []),
+    ...(names ? [{ key: 'names' as const, label: tx('顯示名稱') }] : []),
   ];
   return (
     <div className="flex flex-wrap items-center gap-1.5" data-testid="records-toggles">
@@ -117,7 +120,7 @@ export function Toggles({ prefs, onChange, names = true, roles = true }: {
 export function MissionTrack({ game }: { game: RecordGame }): JSX.Element {
   const seats = game.seats ?? 10;
   return (
-    <div className="grid grid-cols-5 gap-1" aria-label="任務結果" data-testid="records-mission-track">
+    <div className="grid grid-cols-5 gap-1" aria-label={tx('任務結果')} data-testid="records-mission-track">
       {[0, 1, 2, 3, 4].map((i) => {
         const round = game.rounds[i];
         const red = round?.mission ? missionIsRed(round.mission, i, seats) : null;
@@ -128,7 +131,7 @@ export function MissionTrack({ game }: { game: RecordGame }): JSX.Element {
               red === null ? 'border-zinc-700 text-zinc-500' : red ? 'border-red-500/60 bg-red-500/15 text-red-200' : 'border-blue-500/60 bg-blue-500/15 text-blue-200'
             }`}
           >
-            <span className="text-[10px] text-zinc-400">第 {i + 1} 局</span>
+            <span className="text-[10px] text-zinc-400">{tx`第 ${i + 1} 局`}</span>
             <span className="font-mono text-sm font-bold tracking-wider">{round?.mission || '—'}</span>
           </div>
         );
@@ -212,7 +215,7 @@ export function Scoresheet({ game, prefs = HIDDEN_PREFS, fit = false, lineup, hi
       rows.push(
         <tr key={`p-${r}-${a}`} style={rowStyle} className={`border-b border-zinc-800/60${focusCls(px)}`} data-row={pKey} data-focus={px?.focus ? '1' : undefined}>
           <td
-            title={`第 ${r + 1} 局第 ${a + 1} 次提議`}
+            title={tx`第 ${r + 1} 局第 ${a + 1} 次提議`}
             className={`bg-zinc-950 p-0 text-center font-mono leading-none ${leader ? 'font-bold text-yellow-400' : 'text-zinc-400'}`}
           >
             {leader ?? `${r + 1}-${a + 1}`}
@@ -233,7 +236,7 @@ export function Scoresheet({ game, prefs = HIDDEN_PREFS, fit = false, lineup, hi
           })}
           {wide && (
             <td className={`whitespace-nowrap px-1 py-0 text-center leading-none ${forced ? 'text-amber-300' : passed ? 'text-emerald-300' : 'text-zinc-500'}`}>
-              {forced ? '強制' : `${approves ?? '?'}票${passed ? '過' : ''}`}
+              {forced ? tx('強制') : passed ? tx`${approves ?? '?'}票過` : tx`${approves ?? '?'}票`}
             </td>
           )}
           {lead2 && <td className="p-0 text-center font-mono font-bold leading-none text-yellow-400">{leader}</td>}
@@ -251,17 +254,17 @@ export function Scoresheet({ game, prefs = HIDDEN_PREFS, fit = false, lineup, hi
     const mx = round.mission ? extraOf(mKey) : null;
     if (round.mission) rows.push(
       <tr key={`m-${r}`} style={rowStyle} className={`border-b border-yellow-900/50 bg-yellow-800/25${focusCls(mx)}`} data-row={mKey} data-focus={mx?.focus ? '1' : undefined}>
-        <td title={`第 ${r + 1} 局任務`} className="bg-yellow-900/60 p-0 text-center font-bold leading-none text-yellow-200">任務</td>
+        <td title={tx`第 ${r + 1} 局任務`} className="bg-yellow-900/60 p-0 text-center font-bold leading-none text-yellow-200">{tx('任務')}</td>
         <td colSpan={seats.length} className="px-1 py-0">
           <div className="flex items-center justify-center gap-1.5 whitespace-nowrap leading-none text-yellow-100">
-            <span className="font-bold">第 {r + 1} 局任務</span>
+            <span className="font-bold">{tx`第 ${r + 1} 局任務`}</span>
             <span className="flex items-center gap-[2px]">
               {[...round.mission].map((c, i) => (c === 'x'
                 ? <QuestFailMark key={i} className="h-2 w-2 text-red-500 sm:h-2.5 sm:w-2.5" />
                 : <QuestSuccessMark key={i} className="h-2 w-2 text-blue-500 sm:h-2.5 sm:w-2.5" />))}
             </span>
             <span className={`font-bold ${red ? 'text-red-300' : 'text-blue-300'}`}>
-              {red ? `失敗（${fails} 張）` : fails ? `成功（${fails} 張失敗）` : '成功'}
+              {red ? tx`失敗（${fails} 張）` : fails ? tx`成功（${fails} 張失敗）` : tx('成功')}
             </span>
           </div>
         </td>
@@ -283,13 +286,14 @@ export function Scoresheet({ game, prefs = HIDDEN_PREFS, fit = false, lineup, hi
       const lx = extraOf(lKey);
       rows.push(
         <tr key={`l-${r}`} style={rowStyle} className={`border-b border-cyan-900/50 bg-cyan-800/25${focusCls(lx)}`} data-row={lKey} data-focus={lx?.focus ? '1' : undefined}>
-          <td className="bg-cyan-900/60 p-0 text-center font-bold leading-none text-cyan-200">湖中</td>
+          <td className="bg-cyan-900/60 p-0 text-center font-bold leading-none text-cyan-200">{tx('湖中')}</td>
           <td colSpan={seats.length} className="max-w-0 px-1 py-0">
             <div className="truncate text-center leading-none text-cyan-50" data-testid="records-lake">
-              {seatLabel(game, lake.holder, prefs)} 驗 {seatLabel(game, lake.target, prefs)} →{' '}
-              <span className={lake.claim === 'o' ? 'font-bold text-blue-200' : lake.claim === 'x' ? 'font-bold text-red-300' : 'text-zinc-300'}>
-                {lakeClaimLabel(lake.claim)}
-              </span>
+              {txNode`${seatLabel(game, lake.holder, prefs)} 驗 ${seatLabel(game, lake.target, prefs)} → ${(
+                <span className={lake.claim === 'o' ? 'font-bold text-blue-200' : lake.claim === 'x' ? 'font-bold text-red-300' : 'text-zinc-300'}>
+                  {lakeClaimLabel(lake.claim)}
+                </span>
+              )}`}
             </div>
           </td>
           {wide && <td className="bg-cyan-600/70 p-0 text-center font-mono font-bold leading-none text-white">{lakeLine(lake)}</td>}
@@ -316,16 +320,16 @@ export function Scoresheet({ game, prefs = HIDDEN_PREFS, fit = false, lineup, hi
             <tr className="border-b border-zinc-700">
               <th
                 scope="col"
-                title={leaders ? (known ? '隊長' : '隊長（牌譜沒寫，依輪替推算）') : '第幾局第幾次提議'}
+                title={leaders ? (known ? tx('隊長') : tx('隊長（牌譜沒寫，依輪替推算）')) : tx('第幾局第幾次提議')}
                 className="bg-zinc-950 px-0 py-0.5 text-center font-semibold text-zinc-500"
               >
-                {leaders ? '隊長' : '次'}
+                {leaders ? tx('隊長') : tx('次')}
               </th>
               {seats.map((seat) => (
                 <th
                   key={seat}
                   scope="col"
-                  title={prefs.names ? seatName(game, seat) : seat === highlightSeat ? '你' : undefined}
+                  title={prefs.names ? seatName(game, seat) : seat === highlightSeat ? tx('你') : undefined}
                   className={`max-w-0 bg-zinc-950 px-0 py-0.5 text-center font-semibold leading-tight ${seat === highlightSeat ? 'text-yellow-400' : 'text-zinc-300'}`}
                 >
                   <div>{seat}</div>
@@ -335,7 +339,7 @@ export function Scoresheet({ game, prefs = HIDDEN_PREFS, fit = false, lineup, hi
                     const prov = lineup.prov.includes(seat);
                     return (
                       <div
-                        title={`開打前 PR ${pr}${prov ? '（暫定或對不到人，最高算 50）' : ''}`}
+                        title={prov ? tx`開打前 PR ${pr}（暫定或對不到人，最高算 50）` : tx`開打前 PR ${pr}`}
                         data-testid="records-seat-pr"
                         className={`font-mono text-[8px] font-normal leading-tight sm:text-[9px] ${prov ? 'text-zinc-500' : pr >= 70 ? 'text-amber-300' : 'text-zinc-400'}`}
                       >
@@ -343,7 +347,7 @@ export function Scoresheet({ game, prefs = HIDDEN_PREFS, fit = false, lineup, hi
                       </div>
                     );
                   })()}
-                  {prefs.roles && <div className={`text-[9px] sm:text-[10px] ${roleClass(game, seat)}`}>{seatRole(game, seat).short}</div>}
+                  {prefs.roles && <div className={`text-[9px] sm:text-[10px] ${roleClass(game, seat)}`}>{ROLE_TEXT[seatRole(game, seat).name].short}</div>}
                   {prefs.names && !nameLinks && seatName(game, seat) && (
                     <div className="w-full truncate px-px text-[8px] font-normal text-zinc-300 sm:text-[10px]" title={seatName(game, seat)}>{seatName(game, seat)}</div>
                   )}
@@ -351,7 +355,7 @@ export function Scoresheet({ game, prefs = HIDDEN_PREFS, fit = false, lineup, hi
                     <button
                       type="button"
                       onClick={() => openPlayerStats(seatName(game, seat))}
-                      title={`${seatName(game, seat)}：看這位玩家的戰績`}
+                      title={tx`${seatName(game, seat)}：看這位玩家的戰績`}
                       className="block w-full truncate px-px text-[8px] font-normal text-zinc-300 hover:text-amber-300 sm:text-[10px]"
                     >
                       {seatName(game, seat)}
@@ -359,27 +363,27 @@ export function Scoresheet({ game, prefs = HIDDEN_PREFS, fit = false, lineup, hi
                   )}
                 </th>
               ))}
-              {wide && <th scope="col" className="bg-zinc-950 px-0 py-0.5 text-center font-semibold text-zinc-500">結果</th>}
-              {lead2 && <th scope="col" className="bg-zinc-950 px-0 py-0.5 text-center font-semibold text-zinc-500">隊長</th>}
-              <th scope="col" className="bg-zinc-950 px-1 py-0.5 text-left font-semibold text-zinc-500">文字紀錄</th>
+              {wide && <th scope="col" className="bg-zinc-950 px-0 py-0.5 text-center font-semibold text-zinc-500">{tx('結果')}</th>}
+              {lead2 && <th scope="col" className="bg-zinc-950 px-0 py-0.5 text-center font-semibold text-zinc-500">{tx('隊長')}</th>}
+              <th scope="col" className="bg-zinc-950 px-1 py-0.5 text-left font-semibold text-zinc-500">{tx('文字紀錄')}</th>
             </tr>
           </thead>
           <tbody>
             {rows.length === 0 && (
-              <tr><td colSpan={colCount} className="py-3 text-center text-zinc-500">還沒有派票</td></tr>
+              <tr><td colSpan={colCount} className="py-3 text-center text-zinc-500">{tx('還沒有派票')}</td></tr>
             )}
             {rows}
           </tbody>
         </table>
       </div>
       <div ref={legendRef} className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] text-zinc-400 sm:text-[11px]">
-        <span className="inline-flex items-center gap-1"><ShieldIcon className="h-3 w-3 text-yellow-400" />上隊</span>
-        <span className="inline-flex items-center gap-1"><span className="inline-block h-3 w-3 border border-zinc-500 bg-white" />贊成</span>
-        <span className="inline-flex items-center gap-1"><span className="inline-block h-3 w-3 border border-zinc-500 bg-black" />反對</span>
-        <span className="inline-flex items-center gap-1"><span className="inline-block h-3 w-3 border border-zinc-700 bg-zinc-900" />強制局（不投票）</span>
-        {leaders && !known && <span>隊長依輪替推算（牌譜沒寫隊長）</span>}
-        {!leaders && <span>「次」＝第幾局第幾次提議</span>}
-        {lineup && <span>座位號下的數字 = 開打前 PR（* 暫定）</span>}
+        <span className="inline-flex items-center gap-1"><ShieldIcon className="h-3 w-3 text-yellow-400" />{tx('上隊')}</span>
+        <span className="inline-flex items-center gap-1"><span className="inline-block h-3 w-3 border border-zinc-500 bg-white" />{tx('贊成')}</span>
+        <span className="inline-flex items-center gap-1"><span className="inline-block h-3 w-3 border border-zinc-500 bg-black" />{tx('反對')}</span>
+        <span className="inline-flex items-center gap-1"><span className="inline-block h-3 w-3 border border-zinc-700 bg-zinc-900" />{tx('強制局（不投票）')}</span>
+        {leaders && !known && <span>{tx('隊長依輪替推算（牌譜沒寫隊長）')}</span>}
+        {!leaders && <span>{tx('「次」＝第幾局第幾次提議')}</span>}
+        {lineup && <span>{tx('座位號下的數字 = 開打前 PR（* 暫定）')}</span>}
       </div>
     </div>
   );
@@ -399,13 +403,13 @@ export function CopyText({ text }: { text: string }): JSX.Element {
       className="inline-flex items-center gap-1 rounded-md border border-zinc-700 px-2 py-1 text-xs text-zinc-300 hover:bg-zinc-800 hover:text-white"
     >
       {copied ? <Check size={13} /> : <Copy size={13} />}
-      {copied ? '已複製' : '複製'}
+      {copied ? tx('已複製') : tx('複製')}
     </button>
   );
 }
 
 /** 文字牌譜（DC 格式，上色、可複製），預設收合。 */
-export function RecordTextDetails({ text, seats, open, label = '文字牌譜' }: { text: string; seats?: number; open?: boolean; label?: string }): JSX.Element {
+export function RecordTextDetails({ text, seats, open, label = tx('文字牌譜') }: { text: string; seats?: number; open?: boolean; label?: string }): JSX.Element {
   return (
     <details open={open} className="rounded-lg border border-zinc-800 bg-zinc-950/70 px-3 py-1.5" data-testid="records-text">
       <summary className="cursor-pointer text-xs font-semibold text-zinc-300">{label}</summary>
@@ -441,7 +445,7 @@ export function RecordSheet({ game, toggles = false, result = false, highlightSe
       <MissionTrack game={game} />
       {result && (game.outcome || game.assassination) && (
         <p className="text-xs text-zinc-300" data-testid="record-sheet-result">
-          {[game.outcome && RESULT_TAGS[game.outcome], game.assassination && `刺 ${game.assassination}家`].filter(Boolean).join('・')}
+          {[game.outcome && RESULT_TEXT[game.outcome], game.assassination && tx`刺 ${game.assassination}家`].filter(Boolean).join('・')}
         </p>
       )}
       {toggles && <Toggles prefs={prefs} onChange={setPref} names={game.names.some(Boolean)} />}

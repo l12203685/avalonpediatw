@@ -35,6 +35,9 @@ import {
 import { LoadingHint, LoadError } from '../components/LoadState';
 import AuthGateModal from '../components/AuthGateModal';
 import { actionErrorText, loadErrorText } from '../utils/loadError';
+import { listSep } from '../utils/seatDisplay';
+import { tx, txLocale } from '../i18n/tx';
+import { txNode } from '../hooks/txNode';
 
 const cardCls = 'space-y-3 rounded-xl border border-zinc-800 bg-zinc-900/80 p-3 sm:p-4';
 const inputCls =
@@ -48,7 +51,7 @@ function fmtPct(v: number | null | undefined): string {
 function fmtTime(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleString('zh-TW', {
+  return d.toLocaleString(txLocale(), {
     month: '2-digit',
     day: '2-digit',
     hour: '2-digit',
@@ -223,7 +226,7 @@ export default function ReplayQuizPage(): JSX.Element {
       const updatedStats = await fetchReplayQuizStats(token, { limit: 20 });
       setRecent(updatedStats.recent);
     } catch (err) {
-      setSubmitError(actionErrorText(err, '送出作答失敗'));
+      setSubmitError(actionErrorText(err, tx('送出作答失敗')));
     } finally {
       setSubmitting(false);
     }
@@ -248,13 +251,13 @@ export default function ReplayQuizPage(): JSX.Element {
               onClick={goBackToMyKnight}
               className="inline-flex items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-300 hover:bg-zinc-800 hover:text-white"
             >
-              <ArrowLeft size={13} />返回我的騎士
+              <ArrowLeft size={13} />{tx('返回我的騎士')}
             </button>
             <h1 className="flex items-center gap-2 text-lg font-bold">
               <Sparkles size={18} className="text-amber-300" />
-              重玩測驗
+              {tx('重玩測驗')}
               <span className="inline-flex items-center gap-1 rounded-full border border-sky-400/50 bg-sky-950/60 px-2 py-0.5 text-[11px] font-semibold text-sky-200">
-                <ShieldCheck size={12} />站長私人頁
+                <ShieldCheck size={12} />{tx('站長私人頁')}
               </span>
             </h1>
           </div>
@@ -265,12 +268,12 @@ export default function ReplayQuizPage(): JSX.Element {
               disabled={loading}
               className="inline-flex items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-300 hover:bg-zinc-800 hover:text-white disabled:opacity-50"
             >
-              <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />換一題
+              <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />{tx('換一題')}
             </button>
           )}
         </div>
         <p className="text-xs leading-relaxed text-zinc-300">
-          從一個月以前（超過 30 天）的歷史對局抽取局面，只顯示當時的公開紀錄與角色視野，所有玩家名字已完全換成座位（1家～9家、0家）。你的作答與理由只存在私人儲存庫，並逐動作統計和當初一樣的比例。
+          {tx('從一個月以前（超過 30 天）的歷史對局抽取局面，只顯示當時的公開紀錄與角色視野，所有玩家名字已完全換成座位（1家～9家、0家）。你的作答與理由只存在私人儲存庫，並逐動作統計和當初一樣的比例。')}
         </p>
       </section>
 
@@ -278,17 +281,17 @@ export default function ReplayQuizPage(): JSX.Element {
       {authRequired && (
         <section className={`${cardCls} items-start`}>
           <p className="flex items-center gap-2 text-sm font-bold text-amber-200">
-            <Lock size={16} />需要登入站長帳號
+            <Lock size={16} />{tx('需要登入站長帳號')}
           </p>
           <p className="text-xs text-zinc-300">
-            重玩測驗是站長專屬私人頁面，請先登入正式帳號後再開啟。
+            {tx('重玩測驗是站長專屬私人頁面，請先登入正式帳號後再開啟。')}
           </p>
           <button
             type="button"
             onClick={() => setLoginOpen(true)}
             className="inline-flex items-center gap-1.5 rounded-lg bg-amber-400 px-4 py-2 text-xs font-bold text-black hover:bg-amber-300"
           >
-            <LogIn size={14} />登入
+            <LogIn size={14} />{tx('登入')}
           </button>
           <AuthGateModal isOpen={loginOpen} onClose={() => setLoginOpen(false)} gateTarget="settings" />
         </section>
@@ -298,10 +301,10 @@ export default function ReplayQuizPage(): JSX.Element {
       {forbidden && (
         <section className="space-y-2 rounded-xl border border-rose-700/60 bg-rose-950/30 p-4 text-sm text-rose-200">
           <p className="flex items-center gap-2 font-bold">
-            <Lock size={16} />此頁面僅限站長使用
+            <Lock size={16} />{tx('此頁面僅限站長使用')}
           </p>
           <p className="text-xs text-rose-200/80">
-            你的帳號沒有站長權限，無法讀取或作答私人重玩測驗。
+            {tx('你的帳號沒有站長權限，無法讀取或作答私人重玩測驗。')}
           </p>
         </section>
       )}
@@ -319,17 +322,17 @@ export default function ReplayQuizPage(): JSX.Element {
             <section className={cardCls} data-testid="replay-quiz-stats">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-sm font-bold text-zinc-100">
-                  與當初歷史決策一致比例
-                  {playerId && <span className="ml-2 text-xs font-normal text-zinc-400">視角：{playerId}</span>}
+                  {tx('與當初歷史決策一致比例')}
+                  {playerId && <span className="ml-2 text-xs font-normal text-zinc-400">{tx`視角：${playerId}`}</span>}
                 </h2>
                 <span className="text-xs text-zinc-400">
-                  題庫剩餘 {remainingCount} / {poolSize} 題
+                  {tx`題庫剩餘 ${remainingCount} / ${poolSize} 題`}
                 </span>
               </div>
 
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
                 <div className="rounded-lg border border-amber-500/40 bg-amber-950/20 p-2.5 text-center">
-                  <div className="text-[11px] font-semibold text-amber-200">整體</div>
+                  <div className="text-[11px] font-semibold text-amber-200">{tx('整體')}</div>
                   <div className="mt-0.5 text-lg font-bold text-white">{fmtPct(stats.overall.rate)}</div>
                   <div className="text-[11px] text-zinc-400">
                     {stats.overall.matched} / {stats.overall.answered}
@@ -354,7 +357,7 @@ export default function ReplayQuizPage(): JSX.Element {
 
               {/* 動作篩選 */}
               <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                <span className="text-xs text-zinc-400">出題篩選：</span>
+                <span className="text-xs text-zinc-400">{tx('出題篩選：')}</span>
                 {(['all', ...REPLAY_QUIZ_ACTIONS] as const).map((key) => {
                   const active = actionFilter === key;
                   return (
@@ -368,7 +371,7 @@ export default function ReplayQuizPage(): JSX.Element {
                           : 'border border-zinc-700 bg-zinc-950 text-zinc-300 hover:bg-zinc-800'
                       }`}
                     >
-                      {key === 'all' ? '全部動作' : ACTION_LABELS[key]}
+                      {key === 'all' ? tx('全部動作') : ACTION_LABELS[key]}
                     </button>
                   );
                 })}
@@ -378,17 +381,17 @@ export default function ReplayQuizPage(): JSX.Element {
 
           {/* 2. 載入中 */}
           {loading && (
-            <LoadingHint label="正在從 30 天以前歷史對局抽取匿名局面…" className={`${cardCls} flex items-center gap-2 text-sm text-zinc-300`} iconSize={16} iconClassName="text-amber-300" />
+            <LoadingHint label={tx('正在從 30 天以前歷史對局抽取匿名局面…')} className={`${cardCls} flex items-center gap-2 text-sm text-zinc-300`} iconSize={16} iconClassName="text-amber-300" />
           )}
 
           {/* 3. 題庫已答完 */}
           {!loading && !question && !error && (
             <section className={cardCls}>
               <p className="text-sm font-semibold text-amber-200">
-                目前篩選條件下的歷史題目已全部作答完畢！
+                {tx('目前篩選條件下的歷史題目已全部作答完畢！')}
               </p>
               <p className="text-xs text-zinc-400">
-                可以切換上方的「出題篩選」來練習其他動作類型。
+                {tx('可以切換上方的「出題篩選」來練習其他動作類型。')}
               </p>
             </section>
           )}
@@ -404,14 +407,14 @@ export default function ReplayQuizPage(): JSX.Element {
               {/* 作答互動區 */}
               <section className={cardCls} data-testid="replay-quiz-answer-box">
                 <h2 className="text-sm font-bold text-amber-200">
-                  換你決定：
-                  {question.action === 'team' && `請選擇這次要派出的 ${question.requiredTeamSize} 位隊員`}
+                  {tx('換你決定：')}
+                  {question.action === 'team' && tx`請選擇這次要派出的 ${question.requiredTeamSize} 位隊員`}
                   {question.action === 'vote' &&
-                    `${question.currentLeaderLabel} 提議派 ${(question.proposedTeamSeats ?? []).map(seatLabel).join('、')}，你要投贊成還是反對？`}
-                  {question.action === 'lakeTarget' && '你是持湖人，你要驗哪一個座位？'}
+                    tx`${seatLabel(question.currentLeaderSeat)} 提議派 ${(question.proposedTeamSeats ?? []).map(seatLabel).join(listSep())}，你要投贊成還是反對？`}
+                  {question.action === 'lakeTarget' && tx('你是持湖人，你要驗哪一個座位？')}
                   {question.action === 'lakeClaim' &&
-                    `你剛驗了 ${question.inspectedTargetLabel}（實際陣營：${question.inspectedResult === 'good' ? '藍方好人' : '紅方壞人'}），你要公開宣告什麼？`}
-                  {question.action === 'assassinate' && '藍方三藍達成，你是刺客，你要刺殺哪一個座位？'}
+                    tx`你剛驗了 ${question.inspectedTargetSeat ? seatLabel(question.inspectedTargetSeat) : question.inspectedTargetLabel}（實際陣營：${question.inspectedResult === 'good' ? tx('藍方好人') : tx('紅方壞人')}），你要公開宣告什麼？`}
+                  {question.action === 'assassinate' && tx('藍方三藍達成，你是刺客，你要刺殺哪一個座位？')}
                 </h2>
 
                 {/* 派隊選擇 */}
@@ -433,17 +436,17 @@ export default function ReplayQuizPage(): JSX.Element {
                                 : 'border-zinc-700 bg-zinc-950 text-zinc-200 hover:bg-zinc-800'
                             } disabled:opacity-60`}
                           >
-                            {s.label}
-                            {isMe ? ' (你)' : ''}
+                            {isMe ? tx`${seatLabel(s.seat)} (你)` : seatLabel(s.seat)}
                           </button>
                         );
                       })}
                     </div>
                     <p className="text-xs text-zinc-400">
-                      已選 {selectedTeam.length} / {question.requiredTeamSize} 人：
-                      <span className="text-white">
-                        {selectedTeam.length > 0 ? selectedTeam.map(seatLabel).join('、') : '尚未選擇'}
-                      </span>
+                      {txNode`已選 ${selectedTeam.length} / ${question.requiredTeamSize} 人：${
+                        <span className="text-white">
+                          {selectedTeam.length > 0 ? selectedTeam.map(seatLabel).join(listSep()) : tx('尚未選擇')}
+                        </span>
+                      }`}
                     </p>
                   </div>
                 )}
@@ -461,7 +464,7 @@ export default function ReplayQuizPage(): JSX.Element {
                           : 'border-zinc-700 bg-zinc-950 text-zinc-200 hover:bg-zinc-800'
                       } disabled:opacity-60`}
                     >
-                      贊成（白票）
+                      {tx('贊成（白票）')}
                     </button>
                     <button
                       type="button"
@@ -473,7 +476,7 @@ export default function ReplayQuizPage(): JSX.Element {
                           : 'border-zinc-700 bg-zinc-950 text-zinc-200 hover:bg-zinc-800'
                       } disabled:opacity-60`}
                     >
-                      反對（黑票）
+                      {tx('反對（黑票）')}
                     </button>
                   </div>
                 )}
@@ -515,7 +518,7 @@ export default function ReplayQuizPage(): JSX.Element {
                           : 'border-zinc-700 bg-zinc-950 text-zinc-200 hover:bg-zinc-800'
                       } disabled:opacity-60`}
                     >
-                      宣告藍方（好人）
+                      {tx('宣告藍方（好人）')}
                     </button>
                     <button
                       type="button"
@@ -527,7 +530,7 @@ export default function ReplayQuizPage(): JSX.Element {
                           : 'border-zinc-700 bg-zinc-950 text-zinc-200 hover:bg-zinc-800'
                       } disabled:opacity-60`}
                     >
-                      宣告紅方（壞人）
+                      {tx('宣告紅方（壞人）')}
                     </button>
                   </div>
                 )}
@@ -535,7 +538,7 @@ export default function ReplayQuizPage(): JSX.Element {
                 {/* 選填「為什麼」理由 */}
                 <div className="space-y-1">
                   <label htmlFor="replay-quiz-reason" className="block text-xs font-semibold text-zinc-300">
-                    為什麼這樣選？（選填，只記在你的私人紀錄）
+                    {tx('為什麼這樣選？（選填，只記在你的私人紀錄）')}
                   </label>
                   <textarea
                     id="replay-quiz-reason"
@@ -544,7 +547,7 @@ export default function ReplayQuizPage(): JSX.Element {
                     disabled={Boolean(feedback)}
                     value={reason}
                     onChange={(e) => setReason(e.target.value)}
-                    placeholder="例如：第 2 局的投票結構顯示 4家 幾乎必紅，這裡不能帶 4家…"
+                    placeholder={tx('例如：第 2 局的投票結構顯示 4家 幾乎必紅，這裡不能帶 4家…')}
                     className={inputCls}
                   />
                 </div>
@@ -564,7 +567,7 @@ export default function ReplayQuizPage(): JSX.Element {
                     data-testid="replay-quiz-submit"
                   >
                     {submitting ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={14} />}
-                    送出作答
+                    {tx('送出作答')}
                   </button>
                 ) : (
                   <div
@@ -579,25 +582,25 @@ export default function ReplayQuizPage(): JSX.Element {
                       {feedback.matched ? (
                         <>
                           <CheckCircle2 size={16} className="text-emerald-300" />
-                          和當初一樣！
+                          {tx('和當初一樣！')}
                         </>
                       ) : (
                         <>
                           <XCircle size={16} className="text-amber-300" />
-                          和當初的選擇不同
+                          {tx('和當初的選擇不同')}
                         </>
                       )}
                     </div>
                     <div className="space-y-0.5 text-zinc-200">
-                      <p>這次你的選擇：<strong>{feedback.userAnswerLabel}</strong></p>
-                      <p>當初實際選擇（{feedback.gameDate}）：<strong>{feedback.actualAnswerLabel}</strong></p>
+                      <p>{txNode`這次你的選擇：${<strong>{feedback.userAnswerLabel}</strong>}`}</p>
+                      <p>{txNode`當初實際選擇（${feedback.gameDate}）：${<strong>{feedback.actualAnswerLabel}</strong>}`}</p>
                     </div>
                     <button
                       type="button"
                       onClick={() => void loadQuiz(actionFilter)}
                       className="inline-flex items-center gap-1.5 rounded-lg bg-white px-4 py-1.5 text-xs font-bold text-black hover:bg-zinc-200"
                     >
-                      下一題 <ArrowRight size={13} />
+                      {tx('下一題')} <ArrowRight size={13} />
                     </button>
                   </div>
                 )}
@@ -609,7 +612,7 @@ export default function ReplayQuizPage(): JSX.Element {
           {recent.length > 0 && (
             <section className={cardCls}>
               <h2 className="flex items-center gap-1.5 text-sm font-bold text-zinc-200">
-                <History size={15} className="text-zinc-400" />最近作答紀錄（私人）
+                <History size={15} className="text-zinc-400" />{tx('最近作答紀錄（私人）')}
               </h2>
               <ul className="space-y-1.5">
                 {recent.map((r) => (
@@ -626,19 +629,19 @@ export default function ReplayQuizPage(): JSX.Element {
                               : 'bg-amber-950/80 text-amber-200'
                           }`}
                         >
-                          {r.matched ? '一致' : '不同'}
+                          {r.matched ? tx('一致') : tx('不同')}
                         </span>
                         <span className="font-semibold text-white">{ACTION_LABELS[r.action]}</span>
                         <span className="text-zinc-400">
-                          {r.seatLabel}・{roleLabel(r.role)}（{r.gameDate}）
+                          {seatLabel(r.seat)}・{roleLabel(r.role)}（{r.gameDate}）
                         </span>
                       </div>
                       <span className="text-[11px] text-zinc-500">{fmtTime(r.answeredAt)}</span>
                     </div>
                     <p className="mt-1 text-zinc-300">
-                      重玩：<strong>{r.userAnswerLabel}</strong> ／ 當初：<strong>{r.actualAnswerLabel}</strong>
+                      {txNode`重玩：${<strong>{r.userAnswerLabel}</strong>} ／ 當初：${<strong>{r.actualAnswerLabel}</strong>}`}
                     </p>
-                    {r.reason && <p className="mt-0.5 text-zinc-400">理由：{r.reason}</p>}
+                    {r.reason && <p className="mt-0.5 text-zinc-400">{tx`理由：${r.reason}`}</p>}
                   </li>
                 ))}
               </ul>

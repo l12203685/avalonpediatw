@@ -96,8 +96,8 @@ export default function SiteNav({ active }: { active: GameState }): JSX.Element 
               type="button"
               onClick={install}
               data-testid="site-install"
-              title={t('home.installApp', { defaultValue: '加到手機桌面' })}
-              aria-label={t('home.installApp', { defaultValue: '加到手機桌面' })}
+              title={t('home.installApp')}
+              aria-label={t('home.installApp')}
               className="relative h-8 w-8 flex-shrink-0 rounded-full ring-2 ring-emerald-500/70 transition hover:ring-emerald-300"
             >
               <img src="/logo.png" alt="" className="h-8 w-8 rounded-full" />

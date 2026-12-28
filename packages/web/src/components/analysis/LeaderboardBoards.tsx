@@ -115,6 +115,7 @@ const ELO_TAB = '__elo';
 /** 排行還沒有資料 (載入中／尚未產生／錯誤) 時，第一個小分頁顯示狀態。 */
 const STATUS_TAB = 'main';
 
+// 不翻：資料裡的角色名，拿來比對
 const RED_ROLES = new Set(['刺客', '莫甘娜', '莫德雷德', '奧伯倫']);
 
 type Row = AnalysisLeaderboardRow;

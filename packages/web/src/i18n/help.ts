@@ -216,7 +216,7 @@ const en: typeof zhTW = {
       title: 'Mission 4 needs two fail cards: how do the tables count it?',
       body: [
         'With 7 or more players, mission 4 fails only on two fail cards; every other mission fails on one. So a mission 4 with a single fail card still succeeds.',
-        'A round-4 team with exactly one Red always succeeds, so approving or rejecting it is neither right nor wrong and tables call it "neutral". Numbers that only ask whether the team has a Red, such as "Unusual votes" and the reject rate on teams with a Red, still count it as having one.',
+        'A mission-4 team with exactly one Red always succeeds, so approving or rejecting it is neither right nor wrong and tables call it "neutral". Numbers that only ask whether the team has a Red, such as "Unusual votes" and the reject rate on teams with a Red, still count it as having one.',
         'The table "Mission result → three endings" only separates missions with and without fail cards. Mission 4 therefore reads "0 fail cards / some fail cards" and is left out of the one-line summary. Mission 5 is not listed because its result decides 3-Red or 3-Blue by itself.',
       ],
     },
@@ -224,9 +224,9 @@ const en: typeof zhTW = {
       title: 'How are decisive votes counted?',
       body: [
         'Flip this one vote and the proposal would have gone the other way: an approval when it passed with exactly 6, or a rejection when it failed with exactly 5. Votes are revealed together, so nobody knows in advance that theirs is decisive. Only blue votes on proposals 1–4 count; the 5th is forced and is left out.',
-        'Right = letting an all-good team go, or stopping a team that would fail. All-good = no Red (Mordred is a Red). Would fail = two or more Reds in round 4, one or more in any other round. A round-4 team with exactly one Red is neutral and is left out of the accuracy.',
+        'Right = letting an all-good team go, or stopping a team that would fail. All-good = no Red (Mordred is a Red). Would fail = two or more Reds in mission 4, one or more in any other mission. A mission-4 team with exactly one Red is neutral and is left out of the accuracy.',
         'Eight cells = on or off the team × approve or reject × right or wrong. On-team rejects and off-team approves go against habit and show judgement best, so they are shaded. "Key outside approve" and "key inside reject" are counted differently; see "Unusual votes".',
-        'The scope "After red\'s 2 wins" = Red has won exactly two missions, when everyone knows the most; "Rounds 3–5" = any score. Rounds 1–2 are not ranked: always rejecting beats the average there.',
+        'The scope "After red\'s 2 wins" = Red has won exactly two missions, when everyone knows the most; "Missions 3–5" = any score. Missions 1–2 are not ranked: always rejecting beats the average there.',
         'Ranks use the adjusted accuracy: the fewer the votes, the closer it is pulled to everyone\'s average (100 votes keep {{keep100}}% of a player\'s own gap, {{decisiveMin}} votes {{keepMin}}%). The default minimum is {{decisiveMin}} votes without a filter and {{decisiveMinFiltered}} with one (neutral votes left out). It is set to include most of the votes, not because {{decisiveMin}} votes are reliable.',
         'Individual ranks are mostly luck: split each player\'s games into two random halves, and the two accuracies of regulars with {{decisiveMin}}+ votes do not agree. "All votes" in the group table counts every blue vote with the same right/wrong rule and is much steadier.',
         'Sometimes always approving, always rejecting or voting by habit (approve on the team, reject off it) does no worse than everyone. When that is the case for the current scope, the ⓘ says so; read the ranks with caution.',
@@ -251,8 +251,8 @@ const en: typeof zhTW = {
       title: 'How do I read off-team approve and reject rates?',
       body: [
         'Only blue votes cast from off the team, on proposals 1–4. Approve rate = share of approvals, reject rate = share of rejections; together they are 100%.',
-        'Approvals are naturally rare when many teams are bad, so the rate is also split by team: all-good (no Red), failing (two or more Reds in round 4, one or more in other rounds) and round 4 with one Red (a single fail card does not fail the mission, so neither vote is right or wrong).',
-        'Approve accuracy = how often an approved team really was all-good. Reject accuracy = how often a rejected team really would fail. Round-4 one-Red teams are left out of both; the numbers equal the off-team cells of the eight-cell view.',
+        'Approvals are naturally rare when many teams are bad, so the rate is also split by team: all-good (no Red), failing (two or more Reds in mission 4, one or more in other missions) and mission 4 with one Red (a single fail card does not fail the mission, so neither vote is right or wrong).',
+        'Approve accuracy = how often an approved team really was all-good. Reject accuracy = how often a rejected team really would fail. Mission-4 one-Red teams are left out of both; the numbers equal the off-team cells of the eight-cell view.',
         'With "Decisive votes" selected only proposals one vote away remain, so the approve rate mostly shows whether they just passed or just failed, not a habit. For habits, choose "All votes".',
       ],
     },
@@ -264,8 +264,8 @@ const en: typeof zhTW = {
         'Key outside approve ("the sixth white") = the team went on proposals 1–4 and this player approved from off the team. Every one counts, however many approvals there were. Example: 7 approvals with 3 from off the team, one Red and two Blue; both blue votes are key outside approves.',
         'Key inside reject ("the fifth black") = exactly 5 approvals, one short of going, and this player rejected from on the team. Every one counts.',
         'Key rates are per chance: for key outside approves, the blue off-team votes on proposals that went early; for key inside rejects, the blue on-team votes on proposals with exactly 5 approvals.',
-        'Right or wrong uses the real roles after the game. One Red is enough for "a team with a Red": Mordred counts, and so does a round-4 team with only one Red.',
-        'Situations use the score at the time of the proposal (blue:red). After red\'s 2 wins = round 3 at 0:2, round 4 at 1:2 and round 5 at 2:2 together; round 3 at 1:1 is listed separately. Round 3 at 2:0 and round 4 at 2:1 are not counted.',
+        'Right or wrong uses the real roles after the game. One Red is enough for "a team with a Red": Mordred counts, and so does a mission-4 team with only one Red.',
+        'Situations use the score at the time of the proposal (blue:red). After red\'s 2 wins = mission 3 at 0:2, mission 4 at 1:2 and mission 5 at 2:2 together; mission 3 at 1:1 is listed separately. Mission 3 at 2:0 and mission 4 at 2:1 are not counted.',
         'This differs from decisive votes, where flipping the vote would change the result. When a team goes with 7 approvals, an off-team approval is a key outside approve but not a decisive vote.',
         'Proposals whose votes contradict the result are not counted, e.g. exactly 5 approvals yet the mission went. Almost always only the team\'s own votes were recorded.',
         'On the player radar, each of your numbers is followed by the comparison group\'s. The group leaves out your own votes and sorts every vote by the PR in that game; your number is dimmed when its denominator is under {{playerMin}} votes. The versions by situation, group and "key" are under Analysis › Teams & votes › "Decisive votes", view "Unusual votes".',
@@ -274,9 +274,9 @@ const en: typeof zhTW = {
     'help-two-red': {
       title: 'How are teams after two reds counted?',
       body: [
-        'Only teams proposed by blue leaders (Merlin, Percival, Loyal Servant) while Red has won exactly two missions: round 3 (both earlier rounds red), round 4 (two red, one blue) and round 5 (2–2).',
-        'All good = no Red. Thumb = a Red that Merlin can see (Assassin, Morgana, Oberon). Rounds 3 and 5 have three categories: all good, no thumb but Mordred, at least one thumb. Round 4 needs two fails, so it has four: all good, Mordred only, exactly one thumb, two or more Reds (Mordred counts). Each row adds up to 100%, give or take 1 for rounding.',
-        'Rows are the proposal number within the round; the last one is the 5th, which is forced. The large figure is the share and the small one the count. Counts under {{twoRedMin}} are dimmed: with only 4, a single proposal moves the share by 25 points.',
+        'Only teams proposed by blue leaders (Merlin, Percival, Loyal Servant) while Red has won exactly two missions: mission 3 (both earlier missions red), mission 4 (two red, one blue) and mission 5 (2–2).',
+        'All good = no Red. Thumb = a Red that Merlin can see (Assassin, Morgana, Oberon). Missions 3 and 5 have three categories: all good, no thumb but Mordred, at least one thumb. Mission 4 needs two fails, so it has four: all good, Mordred only, exactly one thumb, two or more Reds (Mordred counts). Each row adds up to 100%, give or take 1 for rounding.',
+        'Rows are the proposal number within the mission; the last one is the 5th, which is forced. The large figure is the share and the small one the count. Counts under {{twoRedMin}} are dimmed: with only 4, a single proposal moves the share by 25 points.',
         'In the player radar\'s table, the small line under each cell is the comparison: other leaders in the same group (without this player), or everyone. The group comes from the pre-game PR of the latest game in the filter; each proposal is sorted by the PR in its own game.',
         'Games where the leader cannot be worked out, or whose proposals have gaps, are left out entirely. The data has 10-player games only.',
         'The full numbers by group are under Analysis › Teams & votes › Teams after two reds.',
@@ -287,8 +287,8 @@ const en: typeof zhTW = {
       body: [
         'The computer splits the data in two in many ways (seat, role, year, table strength, situation…) and compares every number: results, teams, votes, missions, Lady of the Lake, mistakes. Numeric splits compare the top and bottom thirds; strong players are compared with newer ones, and high-end tables with casual ones; the others compare one kind with all the rest.',
         'Each group needs at least {{findUnits}} samples, so a narrower filter lists fewer items. With this many comparisons, luck alone would produce some gaps, so the bar is set higher: about {{findFdr}}% of the listed items at most are chance. Clearer gaps come first.',
-        'Gaps that the rules or the situation create anyway (e.g. the round or the score) are hidden by default; you can turn them on. Pairs related by definition are not compared, e.g. "Red leader" and "Red on the team".',
-        'Teams after two reds, decisive votes and all votes only use rounds 3–5. One person casts many votes, so each group also needs at least {{findGames}} games and {{findPlayers}} named players.',
+        'Gaps that the rules or the situation create anyway (e.g. the mission or the score) are hidden by default; you can turn them on. Pairs related by definition are not compared, e.g. "Red leader" and "Red on the team".',
+        'Teams after two reds, decisive votes and all votes only use missions 3–5. One person casts many votes, so each group also needs at least {{findGames}} games and {{findPlayers}} named players.',
         '"Possible strategy" is only a hypothesis about a group, never about one player. It is left out when the gap is under {{strategyMin}} points, disappears within the same role, or cannot be compared within a role.',
         'All of this is correlation, not cause. Strong players often play together, so some gaps really come from the strength of the whole table; cards mark the ones closely tied to it.',
       ],
@@ -339,7 +339,7 @@ const en: typeof zhTW = {
     'help-crosstab': {
       title: 'How do I read the 1-1 team crosstab?',
       body: [
-        'A Loyal Servant in seat 1 proposes 3 people on the first try of round 1. Rows = whether they pick themselves and how many of seats 2–4; columns = how many of seats 6–9; the rest are seats 5 and 0. The four tables are seats 5 and 0 each being Blue or Red.',
+        'A Loyal Servant in seat 1 proposes 3 people on the first try of mission 1. Rows = whether they pick themselves and how many of seats 2–4; columns = how many of seats 6–9; the rest are seats 5 and 0. The four tables are seats 5 and 0 each being Blue or Red.',
         'Each cell from top to bottom: how often Blue completes three missions, how often Blue wins in the end (bold), games. The background compares with the "預設" (default) line next to the title: blue = {{crosstabPp}} or more points higher, red = {{crosstabPp}} or more points lower. Faded cells have fewer than {{crosstabMin}} games and cannot be compared.',
         'Self-play: one of the 120 three-person teams is picked at random and compared with the same deal played the usual way. "對預設" (vs the default) is the gap in how often Blue wins (± is the 95% error); it is only a measured gap, with no reason inferred.',
         'Human games: the usable games in the record archive. Cells have few games; hover one for its 95% interval.',
@@ -348,10 +348,10 @@ const en: typeof zhTW = {
     'help-playstyle': {
       title: 'How is the playing style worked out?',
       body: [
-        'From round 3 = rounds 3–5. The 5th proposal is forced and has no vote, so it is left out. Each item needs at least {{votingMin}} votes to be shown.',
+        'From mission 3 = missions 3–5. The 5th proposal is forced and has no vote, so it is left out. Each item needs at least {{votingMin}} votes to be shown.',
         'The item marked "Loyal Servant" counts only games in that role, not Merlin or Percival; the one marked "Red" counts only games as Red; the four items about teams with or without a Red count the player\'s games in every role. PR = the share of players this number is higher than.',
         'Whether a team had a Red uses the real roles after the game, so it shows voting habits, not what they knew at the time or how strong they are.',
-        'Same-team ratio = as leader, how often they propose exactly the previous team of that round again. This and the assassin\'s favourite seats come from an earlier calculation and are not updated daily.',
+        'Same-team ratio = as leader, how often they propose exactly the previous team of that mission again. This and the assassin\'s favourite seats come from an earlier calculation and are not updated daily.',
       ],
     },
     'help-knight-radar': {
@@ -368,7 +368,7 @@ const en: typeof zhTW = {
       body: [
         'This is a single study from {{asOf}} and does not follow the arena. Ten Encyclopedia AIs played each of the {{botGames}} role assignments once; the {{humanGames}} human games are a separate sample, useful for comparison but not for explaining causes.',
         'Merlin by seat: how often Red wins in the end when Merlin sits there. Humans have only a little over two hundred games per seat, so the error is about ±6 points.',
-        'Fixed openings: the first 3 proposals of round 1 follow fixed teams, and each line is compared with the usual play over the same {{openingGames}} role assignments. The number is the change in Blue\'s win rate in points; negative means Blue wins less. The error is about ±0.8. Only tried among bots; humans may differ.',
+        'Fixed openings: the first 3 proposals of mission 1 follow fixed teams, and each line is compared with the usual play over the same {{openingGames}} role assignments. The number is the change in Blue\'s win rate in points; negative means Blue wins less. The error is about ±0.8. Only tried among bots; humans may differ.',
       ],
     },
   },
@@ -376,15 +376,15 @@ const en: typeof zhTW = {
     'help-concept-cards': {
       title: 'How do I read the concept cards?',
       body: [
-        'Each card boils one idea from an encyclopedia article down to three sentences: the situation, the idea, how to use it. The top-right corner is the kind of evidence the article gives for it; "讀這一節" (read this section) opens the full article. The daily concept posted in the groups each morning is also picked from here.',
+        'Each card boils one idea from an encyclopedia article down to three sentences: the situation, the idea, how to use it. The top-right corner is the kind of evidence the article gives for it; "Read this section" opens the full article. The daily concept posted in the groups each morning is also picked from here.',
       ],
     },
     'help-claims': {
       title: 'What is the difference between the three kinds of claims?',
       body: [
-        'My Knight, "這個 ID 是我" (this ID is me): links your account to your player ID in the game records, so you can see your own AI Knight. You need to log in (guests cannot); it takes effect at once unless someone disputes it, in which case the site owner confirms.',
-        'Game records, "ID 認領" (ID claims): you have used several IDs and want their records merged into one. No login needed; the request is posted publicly to LINE and Discord, and takes effect with the next daily update after the site owner approves it.',
-        'Profile, "申請綁定舊戰績" (claim old records): counts games you played earlier on this site toward your current account. You need to log in; it takes effect after the site owner reviews it, and only part of it may be approved.',
+        'My knight, "Claim this ID": links your account to your player ID in the game records, so you can see your own AI Knight. You need to log in (guests cannot); it takes effect at once unless someone disputes it, in which case the site owner confirms.',
+        'Game records, "Claim your ID": you have used several IDs and want their records merged into one. No login needed; the request is posted publicly to LINE and Discord, and takes effect with the next daily update after the site owner approves it.',
+        'Profile, "Claim old records": counts games you played earlier on this site toward your current account. You need to log in; it takes effect after the site owner reviews it, and only part of it may be approved.',
       ],
     },
   },

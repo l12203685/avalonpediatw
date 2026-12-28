@@ -1,10 +1,12 @@
 /**
  * 局勢樹的分支 → 牌譜紀錄的篩選（Edward 2026-10-31 局勢樹）：任務順序的開頭 + 路徑上每一次湖的分支鍵。
  * 牌譜紀錄（Discord 牌譜頻道的局）照同樣的規則判斷：第 4 輪兩張失敗才算紅；湖的鍵用 lakeKeys 的 lakeKey，
- * 持湖／被湖陣營從六碼配置查（前四個角色是紅方）。只相依 lakeKeys 與牌譜的型別，牌譜紀錄的程式不會被統計引擎拖大。
+ * 持湖／被湖陣營從六碼配置查（前四個角色是紅方）。只相依 lakeKeys、labels 與牌譜的型別，牌譜紀錄的程式不會被統計引擎拖大。
  */
 import type { RecordGame } from '../../../utils/records';
-import { lakeKey, lakeKeyLabel, type LakeMode, type LakeObs } from './lakeKeys';
+import { tx } from '../../../i18n/tx';
+import { lakeKeyLabel, seqText } from './labels';
+import { lakeKey, type LakeMode, type LakeObs } from './lakeKeys';
 import type { StateNode } from './stateTree';
 
 export interface RecordBranch {
@@ -31,7 +33,7 @@ export function recordSequence(game: Pick<RecordGame, 'rounds'>): string {
     const m = game.rounds[i].mission;
     if (!m) break;
     const isRed = [...m].filter((c) => c === 'x').length >= (i === 3 ? 2 : 1);
-    seq += isRed ? '紅' : '藍';
+    seq += /* 不翻：任務順序的值，拿來比對、存篩選 */ isRed ? '紅' : '藍';
     if (isRed) red += 1;
   }
   return seq;
@@ -79,11 +81,11 @@ export function branchLabel(branch: RecordBranch): string {
   let shown = 0;
   for (const { after, key } of [...branch.lakes].sort((a, b) => a.after - b.after)) {
     if (branch.seq.length < after) break;
-    if (after > shown) parts.push(branch.seq.slice(0, after));
-    parts.push(`湖${after - 1} ${lakeKeyLabel(key)}`);
+    if (after > shown) parts.push(seqText(branch.seq.slice(0, after)));
+    parts.push(tx`湖${after - 1} ${lakeKeyLabel(key)}`);
     shown = after;
   }
-  if (branch.seq.length > shown || !parts.length) parts.push(branch.seq);
+  if (branch.seq.length > shown || !parts.length) parts.push(seqText(branch.seq));
   return parts.join(' → ');
 }
 

@@ -4,6 +4,7 @@ import {
   Area, CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts';
 import { S_BINS, shrinkRate, type HeatCell, type OutcomeTally, type SCurveBin, type StrengthReport } from '@avalon/shared/stats';
+import { tx, txLocale } from '../../../i18n/tx';
 import { Advanced, OUTCOME_COLORS, InfoTip, Takeaway } from '../ui';
 import { useMediaQuery } from '../overview/useMediaQuery';
 import { strengthCurveGlance } from '../core/glance';
@@ -25,9 +26,9 @@ type Metric = 'threeRed' | 'blueDead' | 'blueAlive';
 
 /** label = 結局的白話（佔全部局的比例）：三紅、三藍死（梅林被刺中，紅方逆轉）、三藍活（藍方贏）。 */
 const METRICS: { id: Metric; label: string; color: string }[] = [
-  { id: 'threeRed', label: '三個任務失敗', color: OUTCOME_COLORS.三紅 },
-  { id: 'blueDead', label: '梅林被刺中', color: OUTCOME_COLORS.三藍死 },
-  { id: 'blueAlive', label: '藍方贏', color: OUTCOME_COLORS.三藍活 },
+  { id: 'threeRed', get label() { return tx('三個任務失敗'); }, color: OUTCOME_COLORS.三紅 },
+  { id: 'blueDead', get label() { return tx('梅林被刺中'); }, color: OUTCOME_COLORS.三藍死 },
+  { id: 'blueAlive', get label() { return tx('藍方贏'); }, color: OUTCOME_COLORS.三藍活 },
 ];
 
 const LESS = '#8b5cf6';
@@ -47,8 +48,8 @@ function CurveTip({ active, payload, metric }: { active?: boolean; payload?: Arr
   const r = b[metric];
   return (
     <div className="rounded-md border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-200 shadow-lg">
-      <div className="text-zinc-400">S {b.lo.toFixed(1)}～{b.hi.toFixed(1)}（平均 {b.mid.toFixed(1)}）· {b.n} 局</div>
-      <div><b>{METRICS.find((m) => m.id === metric)?.label} {r.rate.toFixed(0)}%</b>（誤差範圍 {r.lo.toFixed(0)}～{r.hi.toFixed(0)}%）</div>
+      <div className="text-zinc-400">{tx`S ${b.lo.toFixed(1)}～${b.hi.toFixed(1)}（平均 ${b.mid.toFixed(1)}）· ${b.n} 局`}</div>
+      <div><b>{METRICS.find((m) => m.id === metric)?.label} {r.rate.toFixed(0)}%</b>{txLocale() === 'en' && ' '}{tx`（誤差範圍 ${r.lo.toFixed(0)}～${r.hi.toFixed(0)}%）`}</div>
     </div>
   );
 }
@@ -66,16 +67,16 @@ export default function StrengthOutcome({ report }: { report: StrengthReport }):
   const heatmap = (
     <div>
       <div className="mb-1 flex items-center gap-1 text-xs font-semibold text-zinc-300">
-        每半年、不同實力的桌：{m.label}的比例
-        <InfoTip title="每半年 × 桌上實力" help="help-strength-tables">
-          顏色＝比整體多（{m.label}的顏色）或少（紫色）；格子裡是調整後的比率，小字是局數。
+        {tx`每半年、不同實力的桌：${m.label}的比例`}
+        <InfoTip title={tx('每半年 × 桌上實力')} help="help-strength-tables">
+          {tx`顏色＝比整體多（${m.label}的顏色）或少（紫色）；格子裡是調整後的比率，小字是局數。`}
         </InfoTip>
       </div>
       <div className="overflow-x-auto rounded-lg border border-zinc-800">
         <table className="w-full border-collapse text-[11px] tabular-nums" data-testid="strength-heatmap">
           <thead>
             <tr className="bg-zinc-950">
-              <th className="sticky left-0 z-10 bg-zinc-950 px-2 py-1 text-left font-semibold text-zinc-500">S＼半年</th>
+              <th className="sticky left-0 z-10 bg-zinc-950 px-2 py-1 text-left font-semibold text-zinc-500">{tx('S＼半年')}</th>
               {report.periods.map((p) => <th key={p} className="whitespace-nowrap px-1 py-1 text-center font-semibold text-zinc-400">{p}</th>)}
             </tr>
           </thead>
@@ -91,11 +92,11 @@ export default function StrengthOutcome({ report }: { report: StrengthReport }):
                     <td
                       key={p}
                       style={cellStyle(shrunk, overall, c.n, m.color)}
-                      title={`${p}・S ${b.label}：原始 ${rate(c).toFixed(0)}%（${c[metric]}／${c.n} 局），調整後 ${shrunk.toFixed(0)}%`}
+                      title={tx`${p}・S ${b.label}：原始 ${rate(c).toFixed(0)}%（${c[metric]}／${c.n} 局），調整後 ${shrunk.toFixed(0)}%`}
                       className="px-1 py-0.5 text-center text-zinc-100"
                     >
                       <div className="font-semibold">{shrunk.toFixed(0)}</div>
-                      <div className="text-[9px] text-zinc-300/80">{c.n} 局</div>
+                      <div className="text-[9px] text-zinc-300/80">{tx`${c.n} 局`}</div>
                     </td>
                   );
                 })}
@@ -113,7 +114,7 @@ export default function StrengthOutcome({ report }: { report: StrengthReport }):
         <p className="text-zinc-400">{sentenceText(t, { key: 'strength.sDef', params: {} })}</p>
       </Takeaway>
       <div className="flex flex-wrap items-center gap-1.5">
-        <span className="text-xs text-zinc-500">結果</span>
+        <span className="text-xs text-zinc-500">{tx('結果')}</span>
         {METRICS.map((x) => (
           <button
             key={x.id}
@@ -128,14 +129,14 @@ export default function StrengthOutcome({ report }: { report: StrengthReport }):
             {x.label}
           </button>
         ))}
-        <span className="ml-auto text-[11px] text-zinc-400">全部局 {overall.toFixed(0)}%（{report.overall.n} 局）</span>
+        <span className="ml-auto text-[11px] text-zinc-400">{tx`全部局 ${overall.toFixed(0)}%（${report.overall.n} 局）`}</span>
       </div>
 
       <div>
         <div className="mb-1 flex items-center gap-1 text-xs font-semibold text-zinc-300">
-          桌上實力（S）由弱到強：{m.label}的比例
-          <InfoTip title="桌上實力與結果" help="help-strength-tables">
-            點是那一箱{m.label}的比例，色帶是誤差範圍，虛線是全部局。
+          {tx`桌上實力（S）由弱到強：${m.label}的比例`}
+          <InfoTip title={tx('桌上實力與結果')} help="help-strength-tables">
+            {tx`點是那一箱${m.label}的比例，色帶是誤差範圍，虛線是全部局。`}
           </InfoTip>
         </div>
         <div className="h-[200px] w-full sm:h-[240px]">
@@ -143,7 +144,7 @@ export default function StrengthOutcome({ report }: { report: StrengthReport }):
             <ComposedChart data={curve} margin={{ top: 6, right: 12, bottom: 0, left: 0 }}>
               <CartesianGrid stroke="#27272a" strokeDasharray="3 3" />
               <XAxis dataKey="mid" type="number" domain={['dataMin - 2', 'dataMax + 2']} stroke="#71717a" fontSize={11}
-                tickFormatter={(v: number) => v.toFixed(0)} label={{ value: '桌上 S', position: 'insideBottomRight', offset: -2, fill: '#71717a', fontSize: 10 }} />
+                tickFormatter={(v: number) => v.toFixed(0)} label={{ value: tx('桌上 S'), position: 'insideBottomRight', offset: -2, fill: '#71717a', fontSize: 10 }} />
               <YAxis type="number" domain={[0, (max: number): number => Math.min(100, Math.ceil((max + 5) / 10) * 10)]} stroke="#71717a" fontSize={11}
                 tickFormatter={(v: number) => `${v}%`} width={wide ? 44 : 40} />
               <Tooltip content={<CurveTip metric={metric} />} cursor={{ stroke: '#71717a' }} isAnimationActive={false} />
@@ -155,7 +156,7 @@ export default function StrengthOutcome({ report }: { report: StrengthReport }):
         </div>
       </div>
 
-      {wide ? heatmap : <Advanced title={`進階：每半年、不同實力的桌（${m.label}，表格）`} testId="strength-heatmap-advanced">{() => heatmap}</Advanced>}
+      {wide ? heatmap : <Advanced title={tx`進階：每半年、不同實力的桌（${m.label}，表格）`} testId="strength-heatmap-advanced">{() => heatmap}</Advanced>}
     </div>
   );
 }

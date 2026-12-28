@@ -7,7 +7,9 @@ import { relatedArticles } from '../../utils/wikiGraph';
 import type { WikiGraph, WikiRelationKind } from '../../utils/wikiGraph';
 import { DEFAULT_MIND_MAP_METRICS, fitMindMapToViewport, fitScale, layoutWikiMindMap } from '../../utils/wikiMindMapLayout';
 import type { MindMapLayout, MindMapLeafNode, MindMapNode } from '../../utils/wikiMindMapLayout';
+import { useTx } from '../../hooks/useTx';
 import { useZhText } from '../../hooks/useZhText';
+import { tx } from '../../i18n/tx';
 import { RELATION_CHIP_CLASS, RELATION_LABEL, RELATION_STROKE } from './relationStyle';
 
 /**
@@ -67,7 +69,7 @@ interface WikiMindMapCanvasProps {
 }
 
 export default function WikiMindMapCanvas({ graph, articlesById, onOpen }: WikiMindMapCanvasProps): JSX.Element {
-  const zh = useZhText();
+  const tx = useTx();
   const markerId = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const frameRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -374,7 +376,7 @@ export default function WikiMindMapCanvas({ graph, articlesById, onOpen }: WikiM
                 if (!draggedRef.current) toggleBranch(b.branch.id);
               }}
             >
-              <title>{zh(b.collapsed ? '點一下展開' : '點一下收合')}</title>
+              <title>{tx(b.collapsed ? '點一下展開' : '點一下收合')}</title>
               <rect
                 x={-b.width / 2}
                 y={-PILL_H / 2}
@@ -388,7 +390,7 @@ export default function WikiMindMapCanvas({ graph, articlesById, onOpen }: WikiM
                 tabIndex={0}
                 role="button"
                 aria-expanded={!b.collapsed}
-                aria-label={zh(`${b.branch.name}（${b.branch.articleCount} 篇）${b.collapsed ? '，已收合' : ''}`)}
+                aria-label={b.collapsed ? tx`${b.branch.name}（${b.branch.articleCount} 篇），已收合` : tx`${b.branch.name}（${b.branch.articleCount} 篇）`}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
@@ -429,7 +431,7 @@ export default function WikiMindMapCanvas({ graph, articlesById, onOpen }: WikiM
         ))}
       </g>
     );
-  }, [layout, activeId, pinnedId, kindOf, highlightedKeys, graph, toggleBranch, onOpen, hoverLeaf, pinLeaf, zh]);
+  }, [layout, activeId, pinnedId, kindOf, highlightedKeys, graph, toggleBranch, onOpen, hoverLeaf, pinLeaf, tx]);
 
   const hovered = hoverId ? graph.articles[hoverId] : undefined;
   const panelOpen = pinnedId !== null || showGuide;
@@ -446,23 +448,23 @@ export default function WikiMindMapCanvas({ graph, articlesById, onOpen }: WikiM
     >
       {/* controls */}
       <div className="flex items-center gap-1 px-2 py-1 border-b border-zinc-800 bg-zinc-950">
-        <CanvasButton label="放大" onClick={() => zoomAt(1.2, size.w / 2, size.h / 2)}>
+        <CanvasButton label={tx('放大')} onClick={() => zoomAt(1.2, size.w / 2, size.h / 2)}>
           <ZoomIn size={15} />
         </CanvasButton>
-        <CanvasButton label={zh('縮小')} onClick={() => zoomAt(1 / 1.2, size.w / 2, size.h / 2)}>
+        <CanvasButton label={tx('縮小')} onClick={() => zoomAt(1 / 1.2, size.w / 2, size.h / 2)}>
           <ZoomOut size={15} />
         </CanvasButton>
-        <CanvasButton label={zh('全覽（整張圖）')} onClick={fitAll}>
+        <CanvasButton label={tx('全覽（整張圖）')} onClick={fitAll}>
           <Maximize size={15} />
         </CanvasButton>
         <CanvasButton
-          label={zh(allCollapsed ? '展開全部分類' : '收合全部分類')}
+          label={tx(allCollapsed ? '展開全部分類' : '收合全部分類')}
           onClick={() => setCollapsed(allCollapsed ? new Set() : new Set(graph.branches.map((b) => b.id)))}
         >
           {allCollapsed ? <ChevronsUpDown size={15} /> : <ChevronsDownUp size={15} />}
         </CanvasButton>
         <CanvasButton
-          label={zh('新手建議閱讀順序')}
+          label={tx('新手建議閱讀順序')}
           active={showGuide && pinnedId === null}
           onClick={() => {
             const open = !(showGuide && pinnedId === null);
@@ -478,11 +480,11 @@ export default function WikiMindMapCanvas({ graph, articlesById, onOpen }: WikiM
             <>
               <span className="text-zinc-100 font-semibold">{hovered.title}</span>
               <span className="text-zinc-400">
-                {'　'}{zh(`引用 ${graph.outgoing[hovered.id]?.length ?? 0}・被引用 ${graph.incoming[hovered.id]?.length ?? 0}・點一下看相關文章、雙擊開啟`)}
+                {'　'}{tx`引用 ${graph.outgoing[hovered.id]?.length ?? 0}・被引用 ${graph.incoming[hovered.id]?.length ?? 0}・點一下看相關文章、雙擊開啟`}
               </span>
             </>
           ) : (
-            <span className="text-zinc-400">{zh('點一下看關聯・雙擊開啟・點分類收合・拖曳移動・Ctrl／⌘＋滾輪縮放')}</span>
+            <span className="text-zinc-400">{tx('點一下看關聯・雙擊開啟・點分類收合・拖曳移動・Ctrl／⌘＋滾輪縮放')}</span>
           )}
         </span>
       </div>
@@ -498,7 +500,7 @@ export default function WikiMindMapCanvas({ graph, articlesById, onOpen }: WikiM
             backgroundSize: '22px 22px',
           }}
         >
-          <svg width={size.w} height={size.h} className="block" role="group" aria-label={zh(`${graph.rootLabel}心智圖`)}>
+          <svg width={size.w} height={size.h} className="block" role="group" aria-label={tx`${graph.rootLabel}心智圖`}>
             <defs>
               {(['out', 'in', 'both'] as WikiRelationKind[]).map((kind) => (
                 <marker
@@ -586,13 +588,13 @@ interface LeafNodeProps {
 }
 
 function LeafNode({ node, isActive, isPinned, kind, opacity, homeIcon, onHover, onClick, onOpen }: LeafNodeProps): JSX.Element {
-  const zh = useZhText();
   const { leaf, side, x, y, labelX, width } = node;
   const m = DEFAULT_MIND_MAP_METRICS;
   const hitX = side === 1 ? x - 6 : labelX - width - 6;
   const hitW = Math.abs(labelX - x) + width + 12;
   const fill = isActive ? '#ffffff' : kind ? RELATION_STROKE[kind] : leaf.pending ? '#a1a1aa' : leaf.alias ? '#d4d4d8' : '#e4e4e7';
   const id = leaf.articleId;
+  const name = leaf.pending ? tx`${leaf.title}（待完成）` : leaf.title;
 
   return (
     <g
@@ -604,7 +606,7 @@ function LeafNode({ node, isActive, isPinned, kind, opacity, homeIcon, onHover, 
       onClick={() => onClick(id, node.key)}
       onDoubleClick={() => onOpen(id)}
     >
-      <title>{zh(`${leaf.title}${leaf.pending ? '（待完成）' : ''}${leaf.alias ? '（新手閱讀順序捷徑）' : ''}\n點一下固定・雙擊開啟`)}</title>
+      <title>{`${leaf.alias ? tx`${name}（新手閱讀順序捷徑）` : name}\n${tx('點一下固定・雙擊開啟')}`}</title>
       <rect
         x={hitX}
         y={y - ROW / 2 + 1}
@@ -615,7 +617,7 @@ function LeafNode({ node, isActive, isPinned, kind, opacity, homeIcon, onHover, 
         stroke={isPinned ? 'rgba(234,179,8,0.7)' : 'none'}
         tabIndex={0}
         role="button"
-        aria-label={`${leaf.title}${leaf.pending ? '（待完成）' : ''}`}
+        aria-label={name}
         onKeyDown={(e) => {
           if (e.key === 'Enter') onOpen(id);
           else if (e.key === ' ') {
@@ -686,7 +688,7 @@ function MapPanel({ graph, articlesById, activeId, left, onSelect, onOpen, onClo
       data-testid="wiki-mindmap-panel"
     >
       <div className="flex justify-end -mb-1">
-        <button type="button" onClick={onClose} aria-label={zh('關閉面板')} title={zh('關閉（取消選取）')} className="p-1 text-zinc-400 hover:text-white">
+        <button type="button" onClick={onClose} aria-label={tx('關閉面板')} title={tx('關閉（取消選取）')} className="p-1 text-zinc-400 hover:text-white">
           <X size={16} />
         </button>
       </div>
@@ -696,7 +698,7 @@ function MapPanel({ graph, articlesById, activeId, left, onSelect, onOpen, onClo
             <span>
               {branch?.icon} {branch?.name ?? info.category}
             </span>
-            {info.pending && <span className="text-amber-300 border border-amber-500/40 rounded px-1">{zh('待完成')}</span>}
+            {info.pending && <span className="text-amber-300 border border-amber-500/40 rounded px-1">{tx('待完成')}</span>}
           </div>
           <button
             type="button"
@@ -712,13 +714,13 @@ function MapPanel({ graph, articlesById, activeId, left, onSelect, onOpen, onClo
             className="inline-flex items-center gap-1.5 rounded-md bg-yellow-500 hover:bg-yellow-400 text-black text-xs font-bold px-3 py-1.5"
           >
             <BookOpen size={14} />
-            {zh('閱讀全文')}
+            {tx('閱讀全文')}
           </button>
 
           {step >= 0 && (
             <div className="rounded-md border border-amber-500/30 bg-amber-500/5 px-2 py-1.5">
               <div className="text-[11px] text-amber-200">
-                {zh(`建議閱讀順序 第 ${step + 1} / ${graph.readingOrder.length} 篇`)}
+                {tx`建議閱讀順序 第 ${step + 1} / ${graph.readingOrder.length} 篇`}
               </div>
               <div className="mt-1 flex gap-1">
                 <button
@@ -746,24 +748,24 @@ function MapPanel({ graph, articlesById, activeId, left, onSelect, onOpen, onClo
           )}
 
           <div className="pt-1 border-t border-zinc-800 space-y-2.5">
-            <div className="text-xs font-semibold text-zinc-300">{zh('相關文章')}</div>
-            {out.length === 0 && inc.length === 0 && <p className="text-xs text-zinc-400">{zh('這篇還沒有和其他文章互相連結。')}</p>}
-            <PanelChips title={zh(RELATION_LABEL.out)} ids={out} kindOf={(id) => (inc.includes(id) ? 'both' : 'out')} graph={graph} onSelect={onSelect} onOpen={onOpen} />
-            <PanelChips title={zh(RELATION_LABEL.in)} ids={inc} kindOf={(id) => (out.includes(id) ? 'both' : 'in')} graph={graph} onSelect={onSelect} onOpen={onOpen} />
+            <div className="text-xs font-semibold text-zinc-300">{tx('相關文章')}</div>
+            {out.length === 0 && inc.length === 0 && <p className="text-xs text-zinc-400">{tx('這篇還沒有和其他文章互相連結。')}</p>}
+            <PanelChips title={tx`本篇引用（${out.length}）`} ids={out} kindOf={(id) => (inc.includes(id) ? 'both' : 'out')} graph={graph} onSelect={onSelect} onOpen={onOpen} />
+            <PanelChips title={tx`引用本篇（${inc.length}）`} ids={inc} kindOf={(id) => (out.includes(id) ? 'both' : 'in')} graph={graph} onSelect={onSelect} onOpen={onOpen} />
           </div>
           <Legend />
         </div>
       ) : (
         <div className="space-y-3">
           <div>
-            <div className="text-sm font-bold text-white">{zh(`${graph.rootLabel}心智圖`)}</div>
+            <div className="text-sm font-bold text-white">{tx`${graph.rootLabel}心智圖`}</div>
             <p className="text-xs text-zinc-400 leading-relaxed mt-1">
-              {zh(`${Object.keys(graph.articles).length} 篇文章、${graph.edges.length} 條互相引用；點一篇看它跟哪些文章有關，雙擊開啟。`)}
+              {tx`${Object.keys(graph.articles).length} 篇文章、${graph.edges.length} 條互相引用；點一篇看它跟哪些文章有關，雙擊開啟。`}
             </p>
           </div>
           {graph.readingOrder.length > 0 && (
             <div>
-              <div className="text-xs font-semibold text-amber-200 mb-1">{zh('新手建議閱讀順序')}</div>
+              <div className="text-xs font-semibold text-amber-200 mb-1">{tx('新手建議閱讀順序')}</div>
               <ol className="space-y-0.5">
                 {graph.readingOrder.map((id, i) => (
                   <li key={id}>
@@ -802,24 +804,23 @@ function PanelChips({
   onSelect: (id: string) => void;
   onOpen: (id: string) => void;
 }): JSX.Element | null {
-  const zh = useZhText();
   if (ids.length === 0) return null;
   return (
     <div>
       <div className="text-[11px] text-zinc-400 mb-1">
-        {title}（{ids.length}）
+        {title}
       </div>
       <div className="flex flex-wrap gap-1">
         {ids.map((id) => (
           <span key={id} className={`inline-flex max-w-full items-stretch rounded border text-[11px] leading-snug ${RELATION_CHIP_CLASS[kindOf(id)]}`}>
-            <button type="button" onClick={() => onSelect(id)} title={zh('在圖上選取')} className="min-w-0 text-left break-words px-1.5 py-0.5">
+            <button type="button" onClick={() => onSelect(id)} title={tx('在圖上選取')} className="min-w-0 text-left break-words px-1.5 py-0.5">
               {graph.articles[id]?.title ?? id}
             </button>
             <button
               type="button"
               onClick={() => onOpen(id)}
-              title={zh('開啟文章')}
-              aria-label={zh(`開啟〈${graph.articles[id]?.title ?? id}〉`)}
+              title={tx('開啟文章')}
+              aria-label={tx`開啟〈${graph.articles[id]?.title ?? id}〉`}
               className="shrink-0 px-1 border-l border-white/10 opacity-70 hover:opacity-100"
             >
               <BookOpen size={11} />
@@ -832,26 +833,25 @@ function PanelChips({
 }
 
 function Legend(): JSX.Element {
-  const zh = useZhText();
   return (
     <div className="pt-2 border-t border-zinc-800 space-y-1 text-[11px] text-zinc-400">
       {(['out', 'in', 'both'] as WikiRelationKind[]).map((kind) => (
         <div key={kind} className="flex items-center gap-2">
           <span className="w-5 h-0.5 rounded" style={{ background: RELATION_STROKE[kind] }} />
-          {zh(RELATION_LABEL[kind])}
+          {RELATION_LABEL[kind]}
         </div>
       ))}
       <div className="flex items-center gap-2">
         <span className="w-4 h-4 rounded-full border border-amber-500 bg-amber-500/20 text-[9px] text-amber-200 flex items-center justify-center">1</span>
-        {zh('新手建議閱讀順序')}
+        {tx('新手建議閱讀順序')}
       </div>
       <div className="flex items-center gap-2">
         <span className="w-5 text-center">📋</span>
-        {zh('標在新手分支的捷徑，原文在該分類')}
+        {tx('標在新手分支的捷徑，原文在該分類')}
       </div>
       <div className="flex items-center gap-2">
         <span className="w-2.5 h-2.5 mx-[5px] rounded-full border border-dashed border-zinc-500" />
-        {zh('待完成的文章')}
+        {tx('待完成的文章')}
       </div>
     </div>
   );

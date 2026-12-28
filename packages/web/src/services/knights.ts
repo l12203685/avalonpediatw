@@ -5,6 +5,7 @@
  * 舊版伺服器沒有這個事件：等不到就只列百科，選單照樣能用（加機器人、練習照舊）。
  */
 import { useEffect, useState } from 'react';
+import { tx } from '../i18n/tx';
 import { getSocket } from './socket';
 
 export { knightBlurb, knightOptionLabel, stripStyleTitle } from '../utils/knightText';
@@ -26,7 +27,7 @@ export const DEFAULT_KNIGHT_ID = 'baike';
 export const KNIGHT_MIX_ID = 'random-mix';
 
 export const FALLBACK_KNIGHTS: readonly KnightSummary[] = [
-  { id: DEFAULT_KNIGHT_ID, name: 'AI騎士_百科', style: '目前訓練出來的百科AI 本身，沒有另外調任何開關。' },
+  { id: DEFAULT_KNIGHT_ID, name: /* 不翻：騎士的名字 */ 'AI騎士_百科', get style() { return tx('目前訓練出來的百科AI 本身，沒有另外調任何開關。'); } },
 ];
 
 const ACK_TIMEOUT_MS = 6000;
@@ -98,5 +99,5 @@ export function knightShortName(name: string): string {
 
 /** 選單上的一小行「學習樣本 299 場」（站長 2026-11-27）；沒有樣本數（百科、舊版伺服器）→ 空字串。 */
 export function knightSamplesLine(k: Pick<KnightSummary, 'samples'>): string {
-  return k.samples && k.samples.games > 0 ? `學習樣本 ${k.samples.games} 場` : '';
+  return k.samples && k.samples.games > 0 ? tx`學習樣本 ${k.samples.games} 場` : '';
 }

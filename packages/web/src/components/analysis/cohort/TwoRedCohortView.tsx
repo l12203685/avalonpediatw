@@ -115,6 +115,7 @@ function Body({ data, detailOpen }: { data: TwoRedCohortData; detailOpen: boolea
   const roleItems: SectionTabItem<TwoRedRole>[] = useMemo(() => TWO_RED_ROLES.map((role) => ({
     id: role, label: t(`analytics.r6.radar.twoRed.role.${role}`),
   })), [t]);
+  // 不翻：角色名是分頁的 id，也記在瀏覽器裡
   const [role = '忠臣', setRole] = useSectionTab(roleItems, { persistKey: 'analysis.cohort.twoRed.role', defaultValue: '忠臣' });
   const [slot, setSlot] = useState<SlotId>('total');
   const [gridRound, setGridRound] = useState<TwoRedRound>(3);

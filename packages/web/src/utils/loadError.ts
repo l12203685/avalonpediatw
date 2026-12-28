@@ -2,11 +2,12 @@
  * 讀取失敗、送出失敗時給訪客看的文字。
  *
  * 規則：畫面上不印原始的例外字串（「Failed to fetch」「API 502: /overview」…），只印
- *   1. 伺服器或前端特意寫給人看的中文（「這一步已經回報過了」），或
+ *   1. 伺服器或前端特意寫給人看的句子（「這一步已經回報過了」；前端用 tx 寫的，英文介面就是那句英文），或
  *   2. i18n `load.*` 的共用說法（中文、英文各一份）。
  * 畫面用 components/LoadState.tsx 的 LoadError（文字＋「重試」）與 LoadingHint（讀太久時補一句伺服器在喚醒）。
  */
 import i18n from 'i18next';
+import { isTxText } from '../i18n/tx';
 
 const HAS_CHINESE = /[\u3400-\u9fff]/;
 /** 「無法連線伺服器：xhr poll error」這類：中文後面接著英文例外，只留中文。 */
@@ -14,11 +15,12 @@ const RAW_TAIL = /[：:]\s*[^\u3400-\u9fff]*\b(?:error|failed|fail|timeout|timed
 /** 「讀不到問題牌譜（502）」的狀態碼。 */
 const STATUS_TAIL = /\s*[（(]\d{3}[）)]\s*$/;
 
-/** 例外裡寫給人看的中文；沒有（英文例外、空字串、狀態碼）就回 null。 */
+/** 例外裡寫給人看的句子；沒有（英文例外、空字串、狀態碼）就回 null。 */
 export function humanText(err: unknown): string | null {
   const raw = typeof err === 'string' ? err : err instanceof Error ? err.message : '';
-  if (!HAS_CHINESE.test(raw)) return null;
-  const text = raw.replace(RAW_TAIL, '').replace(STATUS_TAIL, '').trim();
+  const own = isTxText(raw);
+  if (!own && !HAS_CHINESE.test(raw)) return null;
+  const text = (own ? raw : raw.replace(RAW_TAIL, '')).replace(STATUS_TAIL, '').trim();
   return text || null;
 }
 

@@ -1,4 +1,6 @@
 import { useMemo } from 'react';
+import { useTx } from '../hooks/useTx';
+import { tx } from '../i18n/tx';
 import type { Room } from '@avalon/shared';
 import {
   seatOf,
@@ -45,10 +47,11 @@ function joinSeats(playerIds: readonly string[], players: Record<string, unknown
 function seatLabel(playerId: string | undefined, players: Record<string, unknown>): string {
   if (!playerId) return '?';
   const seat = seatOf(playerId, players);
-  return seat === 0 ? '?' : `${displaySeatNumber(seat)}家`;
+  return seat === 0 ? '?' : tx`${displaySeatNumber(seat)}家`;
 }
 
 export default function PhaseInfoBanner({ room }: PhaseInfoBannerProps): JSX.Element | null {
+  const tx = useTx();
   const display = useMemo(() => {
     const players = room.players;
     const playerIds = Object.keys(players);
@@ -59,7 +62,7 @@ export default function PhaseInfoBanner({ room }: PhaseInfoBannerProps): JSX.Ele
       if (room.questTeam.length === 0) {
         const leaderId = playerIds[room.leaderIndex % Math.max(playerIds.length, 1)];
         const leader = seatLabel(leaderId, players);
-        return `隊伍選擇: ${leader} 選人中`;
+        return tx`隊伍選擇: ${leader} 選人中`;
       }
       const teamStr = joinSeats(room.questTeam, players);
       const approvedCount = Object.values(room.votes).filter((v) => v === true).length;
@@ -68,23 +71,23 @@ export default function PhaseInfoBanner({ room }: PhaseInfoBannerProps): JSX.Ele
       // 為止, 雖然 spec 寫 approvedCount/playerCount, 但實際 chat 會 reveal 直到全員
       // 投完才公布 — 這裡退回顯示已投/總人數較不洩漏資訊.
       void approvedCount;
-      return `投票中 (隊伍 ${teamStr}): ${submittedCount}/${playerCount} 已投`;
+      return tx`投票中 (隊伍 ${teamStr}): ${submittedCount}/${playerCount} 已投`;
     }
 
     if (room.state === 'quest') {
       const teamStr = joinSeats(room.questTeam, players);
       const submitted = room.questVotedCount ?? 0;
       const total = room.questTeam.length;
-      return `任務執行中 (隊伍 ${teamStr}): ${submitted}/${total} 已執行`;
+      return tx`任務執行中 (隊伍 ${teamStr}): ${submitted}/${total} 已執行`;
     }
 
     if (room.state === 'lady_of_the_lake') {
       const holder = seatLabel(room.ladyOfTheLakeHolder, players);
       if (room.ladyOfTheLakeTarget) {
         const target = seatLabel(room.ladyOfTheLakeTarget, players);
-        return `${holder} → ${target}: 等待宣告`;
+        return tx`${holder} → ${target}: 等待宣告`;
       }
-      return `${holder} 選湖目標`;
+      return tx`${holder} 選湖目標`;
     }
 
     if (room.state === 'discussion') {
@@ -92,9 +95,9 @@ export default function PhaseInfoBanner({ room }: PhaseInfoBannerProps): JSX.Ele
       const assassinId = playerIds.find((id) => players[id]?.role === 'assassin');
       if (assassinId) {
         const seat = seatLabel(assassinId, players);
-        return `刺客 ${seat} 選擇刺殺目標`;
+        return tx`刺客 ${seat} 選擇刺殺目標`;
       }
-      return '刺客選擇刺殺目標';
+      return tx('刺客選擇刺殺目標');
     }
 
     return null;
@@ -107,6 +110,7 @@ export default function PhaseInfoBanner({ room }: PhaseInfoBannerProps): JSX.Ele
     room.ladyOfTheLakeHolder,
     room.ladyOfTheLakeTarget,
     room.questVotedCount,
+    tx,
   ]);
 
   if (!display) return null;

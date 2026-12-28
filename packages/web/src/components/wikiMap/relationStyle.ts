@@ -1,3 +1,4 @@
+import { tx } from '../../i18n/tx';
 import type { WikiRelationKind } from '../../utils/wikiGraph';
 
 /** 關聯的顏色：本篇引用 = 琥珀、引用本篇 = 天藍、互相引用 = 翠綠（深色底上分得開，也和站上的黃色主色一致）。 */
@@ -20,7 +21,7 @@ export const RELATION_CHIP_CLASS: Record<WikiRelationKind, string> = {
 };
 
 export const RELATION_LABEL: Record<WikiRelationKind, string> = {
-  out: '本篇引用',
-  in: '引用本篇',
-  both: '互相引用',
+  get out() { return tx('本篇引用'); },
+  get in() { return tx('引用本篇'); },
+  get both() { return tx('互相引用'); },
 };

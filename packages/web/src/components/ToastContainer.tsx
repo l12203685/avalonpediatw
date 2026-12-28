@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { X, AlertCircle, Info, CheckCircle } from 'lucide-react';
 import { useGameStore, Toast } from '../store/gameStore';
+import { tx } from '../i18n/tx';
 
 function ToastItem({ toast }: { toast: Toast }): JSX.Element {
   const { removeToast } = useGameStore();
@@ -25,7 +26,7 @@ function ToastItem({ toast }: { toast: Toast }): JSX.Element {
       <button
         onClick={() => removeToast(toast.id)}
         className="text-gray-400 hover:text-white transition-colors shrink-0"
-        aria-label="關閉"
+        aria-label={tx('關閉')}
       >
         <X size={16} />
       </button>

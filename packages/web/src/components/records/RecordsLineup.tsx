@@ -1,4 +1,5 @@
 import { countStrongSeats } from '@avalon/shared/stats';
+import { tx } from '../../i18n/tx';
 import { lineupTier } from '../../utils/lineupFilter';
 import {
   RECORD_MISTAKE_TAGS,
@@ -26,15 +27,15 @@ export function LineupBadge({ post }: { post: RecordPost }): JSX.Element {
   const lineup = postLineup(post);
   if (!lineup) {
     return (
-      <span className="rounded border border-zinc-700 px-1.5 py-px text-[11px] text-zinc-500" title="玩家池太小或名字對不到人，沒有陣容強度" data-testid="records-unscored">
-        未評分
+      <span className="rounded border border-zinc-700 px-1.5 py-px text-[11px] text-zinc-500" title={tx('玩家池太小或名字對不到人，沒有陣容強度')} data-testid="records-unscored">
+        {tx('未評分')}
       </span>
     );
   }
   return (
     <span
       className={`rounded border px-1.5 py-px font-mono text-[11px] font-semibold ${TIER_STYLE[lineupTier(lineup.s)]}`}
-      title={`陣容強度 S ${lineup.s.toFixed(1)}：開打前 10 人 PR 的平均（玩家池 ${lineup.pool} 人）；PR ≥ 70 有 ${countStrongSeats(lineup, 70)} 人`}
+      title={tx`陣容強度 S ${lineup.s.toFixed(1)}：開打前 10 人 PR 的平均（玩家池 ${lineup.pool} 人）；PR ≥ 70 有 ${countStrongSeats(lineup, 70)} 人`}
       data-testid="records-lineup-badge"
     >
       S {lineup.s.toFixed(1)}
@@ -60,7 +61,7 @@ export function MistakeChips({ post, size = 'sm' }: { post: RecordPost; size?: '
               info?.serious ? 'border-red-500/60 bg-red-500/15 text-red-200' : 'border-zinc-600 text-zinc-300'
             }`}
           >
-            {tag}
+            {info?.label ?? tag}
           </span>
         );
       })}
@@ -84,10 +85,10 @@ export function RoleStrengthLine({ post }: { post: RecordPost }): JSX.Element | 
     <div
       className="text-[11px] text-zinc-400"
       data-testid="records-role-strength"
-      title="開打前 PR：紅方／忠臣是 平均／最高／最低；沒寫名字的座位所屬的那組不算"
+      title={tx('開打前 PR：紅方／忠臣是 平均／最高／最低；沒寫名字的座位所屬的那組不算')}
     >
-      <span className="text-red-300">紅方</span> {fmtGroup(st.pr.red)} · <span className="text-sky-300">忠臣</span> {fmtGroup(st.pr.loyal)}
-      {' · '}<span className="text-blue-300">派西</span> {one(st.pr.percival)} · <span className="text-blue-300">梅林</span> {one(st.pr.merlin)}
+      <span className="text-red-300">{tx('紅方')}</span> {fmtGroup(st.pr.red)} · <span className="text-sky-300">{tx('忠臣')}</span> {fmtGroup(st.pr.loyal)}
+      {' · '}<span className="text-blue-300">{tx('派西')}</span> {one(st.pr.percival)} · <span className="text-blue-300">{tx('梅林')}</span> {one(st.pr.merlin)}
     </div>
   );
 }
@@ -96,10 +97,10 @@ export function LineupSummary({ post, showRoles = false }: { post: RecordPost; s
   const lineup = postLineup(post);
   return (
     <div className="flex flex-wrap items-center gap-1 text-[11px] text-zinc-400" data-testid="records-lineup-summary">
-      <span title="開打前每個座位在「生涯已 ≥30 場」的玩家池裡的 PR（矩陣表頭座位號下方）；S = 10 人平均">陣容強度</span>
+      <span title={tx('開打前每個座位在「生涯已 ≥30 場」的玩家池裡的 PR（矩陣表頭座位號下方）；S = 10 人平均')}>{tx('陣容強度')}</span>
       <LineupBadge post={post} />
       {lineup && (
-        <span>PR ≥ 70 有 {countStrongSeats(lineup, 70)} 人 · 玩家池 {lineup.pool} 人</span>
+        <span>{tx`PR ≥ 70 有 ${countStrongSeats(lineup, 70)} 人 · 玩家池 ${lineup.pool} 人`}</span>
       )}
       <MistakeChips post={post} />
       {showRoles && <div className="basis-full"><RoleStrengthLine post={post} /></div>}

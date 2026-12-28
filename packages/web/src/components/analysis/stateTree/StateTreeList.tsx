@@ -1,6 +1,8 @@
 import { ChevronDown, ChevronRight } from 'lucide-react';
+import { tx } from '../../../i18n/tx';
 import NodeDetail, { OutcomeStrip, pct } from './NodeDetail';
 import { chartLabel } from './StateTreeChart';
+import { nodeLabel } from './labels';
 import { branchOfNode } from './recordBranch';
 import {
   divergingColor, metricRate, outcomeRate, type ColorMetric, type OutcomeMix, type StateNode,
@@ -30,7 +32,7 @@ export default function StateTreeList({
     const parent = chain[chain.length - 1];
     const selected = node.id === selectedId;
     const other = node.kind === 'other';
-    const label = node.kind === 'lake' ? node.label : chartLabel(node);
+    const label = node.kind === 'lake' ? nodeLabel(node) : chartLabel(node);
     rows.push(
       <li key={node.id}>
         <button
@@ -58,13 +60,13 @@ export default function StateTreeList({
           />
           <span className={`min-w-0 flex-1 truncate text-[13px] ${other ? 'text-zinc-500' : 'font-semibold text-zinc-100'}`}>
             {label}
-            {node.decided && <span className="ml-1 text-[10px] font-normal text-zinc-500">{node.decided === '三紅' ? '→三紅' : '→刺殺'}</span>}
+            {node.decided && <span className="ml-1 text-[10px] font-normal text-zinc-500">{node.decided === '三紅' ? tx('→三紅') : tx('→刺殺')}</span>}
           </span>
           <span className="w-11 shrink-0 text-right text-[11px] tabular-nums text-zinc-300">{node.n}</span>
           <span className="w-9 shrink-0 text-right text-[11px] tabular-nums text-zinc-500">{parent ? pct(node.n / parent.n) : ''}</span>
           <span className="w-16 shrink-0">
             <OutcomeStrip outcomes={node.outcomes} height={5} />
-            <span className="block text-right text-[10px] tabular-nums text-zinc-400">藍 {pct(outcomeRate(node.outcomes, '三藍活'))}</span>
+            <span className="block text-right text-[10px] tabular-nums text-zinc-400">{tx`藍 ${pct(outcomeRate(node.outcomes, /* 不翻：結果的 key */ '三藍活'))}`}</span>
           </span>
         </button>
         {selected && (
@@ -83,10 +85,10 @@ export default function StateTreeList({
   return (
     <div>
       <div className="flex items-center gap-1.5 px-1 pb-1 text-[10px] text-zinc-500">
-        <span className="flex-1 pl-5">分支</span>
-        <span className="w-11 text-right">局數</span>
-        <span className="w-9 text-right">佔比</span>
-        <span className="w-16 text-right">結果／藍勝</span>
+        <span className="flex-1 pl-5">{tx('分支')}</span>
+        <span className="w-11 text-right">{tx('局數')}</span>
+        <span className="w-9 text-right">{tx('佔比')}</span>
+        <span className="w-16 text-right">{tx('結果／藍勝')}</span>
       </div>
       <ul className="space-y-0.5">{rows}</ul>
     </div>

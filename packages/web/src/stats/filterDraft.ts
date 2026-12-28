@@ -8,13 +8,16 @@ import type {
 
 export const EMPTY_FILTER: GameFilter = { v: 1, clauses: [] };
 
+// 不翻：篩選條件存的分類值（顯示的字在 analytics.filter.categories）
 export const CATEGORY_VALUES: readonly CategoryValue[] = ['線瓦', '面瓦', '娛樂', '未分類', '其他', '百科AI'];
 /**
  * 百科AI 局預設不算（Edward 2026-11-03「有百科AI的另外算」；引擎 filterIncludesBotGames）：沒有分類子句時
  * 「百科AI」不勾，要看就勾（寫成列出它的分類子句）。
  */
+// 不翻：篩選條件存的分類值
 export const BOT_CATEGORY: CategoryValue = '百科AI';
 export const DEFAULT_CATEGORY_VALUES: readonly CategoryValue[] = CATEGORY_VALUES.filter((v) => v !== BOT_CATEGORY);
+// 不翻：篩選條件存的結果值（顯示用 OUTCOME_LABEL_KEYS）
 export const OUTCOME_VALUES: readonly OutcomeValue[] = ['三紅', '三藍死', '三藍活'];
 export const WEEKDAYS = [1, 2, 3, 4, 5, 6, 7] as const;
 

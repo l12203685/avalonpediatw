@@ -5,7 +5,7 @@
 import { AI_DECISION_KINDS, AI_DECISION_KIND_LABEL, decisionWhere } from '@avalon/shared';
 import { describe, expect, it } from 'vitest';
 import {
-  aiGamesHash, parseAiGameName, parseAiGamesHash, resultText, reviewSections, type AiGameTrace as WebTrace,
+  aiGamesHash, decisionKindText, decisionWhereText, parseAiGameName, parseAiGamesHash, resultText, reviewSections, type AiGameTrace as WebTrace,
 } from '../../../web/src/utils/aiGames';
 import { aiGameRecordGame } from '../../../web/src/utils/recordAdapters';
 import { recordsText } from '../../../web/src/utils/records';
@@ -94,5 +94,12 @@ describe('清單與回顧', () => {
       expect(decisionWhere({ kind, round: 2, attempt: 1 }), kind).not.toBe(AI_DECISION_KIND_LABEL[kind]);
     }
     expect(decisionWhere({ kind: 'assassinate', round: 0, attempt: 0 })).toBe('');
+  });
+
+  it('網站照語言顯示的種類與位置，中文和伺服器共用的那一份一樣', () => {
+    for (const kind of AI_DECISION_KINDS) {
+      expect(decisionKindText(kind)).toBe(AI_DECISION_KIND_LABEL[kind]);
+      for (const attempt of [0, 3]) expect(decisionWhereText({ kind, round: 2, attempt })).toBe(decisionWhere({ kind, round: 2, attempt }));
+    }
   });
 });

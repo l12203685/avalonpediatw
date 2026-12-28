@@ -10,6 +10,8 @@
  *   - HackMD 的殘留：開頭的 `---` 資料區塊（標題、標籤、最後編輯者）與 `[TOC]` 行不顯示。
  */
 
+import { tx } from '../i18n/tx';
+
 export type WikiColor = 'red' | 'blue' | 'orange' | 'teal';
 
 export const WIKI_COLOR_SCHEME = 'wiki-color:';
@@ -28,8 +30,16 @@ export const WIKI_COLOR_SCHEME = 'wiki-color:';
 export const WIKI_TAG_SCHEME = 'wiki-tag:';
 export type WikiLayer = 'logic' | 'exp';
 export const WIKI_TAGS: Readonly<Record<WikiLayer, { label: string; color: string; hint: string }>> = {
-  logic: { label: '邏輯', color: '黃字', hint: '規則寫明，或由規則與陣營目標一定推得出來' },
-  exp: { label: '經驗', color: '綠字', hint: '多場遊戲常見的情況與建議，多數成立但有例外' },
+  logic: {
+    get label() { return tx('邏輯'); },
+    get color() { return tx('黃字'); },
+    get hint() { return tx('規則寫明，或由規則與陣營目標一定推得出來'); },
+  },
+  exp: {
+    get label() { return tx('經驗'); },
+    get color() { return tx('綠字'); },
+    get hint() { return tx('多場遊戲常見的情況與建議，多數成立但有例外'); },
+  },
 };
 /** 文章裡可能出現的標記文字 → 層級（舊標記過渡期照樣認得）；null = 拿掉不顯示。 */
 const LAYER_OF_LABEL: Readonly<Record<string, WikiLayer | null>> = {
@@ -51,6 +61,9 @@ export function wikiLayerOf(href: string | undefined): WikiLayer | null {
   return key === 'logic' || key === 'exp' ? key : null;
 }
 
+/** 文章內文裡的標記名稱。不翻：內文一律是原文，換語言由 WikiContent 整篇轉。 */
+const LAYER_WORD: Readonly<Record<WikiLayer, string>> = { logic: '邏輯', exp: '經驗' };
+
 /** `【邏輯】` → `[](wiki-tag:logic)`，`【時效】` → 拿掉（不在程式碼區塊裡時）。標記前後的空白原樣保留，清單縮排不受影響。 */
 function layerTags(line: string): string {
   return line.replace(LAYER_MARK_RE, (mark: string, label: string, at: number) => {
@@ -58,7 +71,7 @@ function layerTags(line: string): string {
     if (!layer) return '';
     // 句子裡把標記當名詞講（「見標記說明的【經驗】」「表格：【經驗】」「屬於【經驗】。」）：字要留著，不然畫面只剩「（表格：）」
     const noun = /[（(：:的於為]$/.test(line.slice(0, at)) && /^[）)。]/.test(line.slice(at + mark.length));
-    return `${noun ? WIKI_TAGS[layer].label : ''}[](${WIKI_TAG_SCHEME}${layer})`;
+    return `${noun ? LAYER_WORD[layer] : ''}[](${WIKI_TAG_SCHEME}${layer})`;
   });
 }
 
@@ -82,7 +95,7 @@ export function wikiShortTitle(title: string): string {
 export function canonicalLayerMarks(line: string): string {
   return line.replace(LAYER_MARK_RE, (_m, label: string) => {
     const layer = LAYER_OF_LABEL[label];
-    return layer ? `【${WIKI_TAGS[layer].label}】` : '';
+    return layer ? `【${LAYER_WORD[layer]}】` : '';
   });
 }
 

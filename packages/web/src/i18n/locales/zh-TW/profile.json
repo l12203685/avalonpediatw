@@ -110,6 +110,7 @@
     "teamAutoSelected": "⏱ 隊長超時，自動選隊：{{team}}",
     "voteApproved": "✅ 通過",
     "voteRejected": "❌ 否決",
+    "rejected": "否決",
     "votingResolved": "投票結果：{{result}}（{{approvals}}贊成，{{rejections}}反對）",
     "teamApproved": "提案通過，任務開始",
     "questSuccess": "✅ 成功",

@@ -28,6 +28,7 @@ const ROW3 = 'grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-1 xl:grid-cols-
 
 const HOW_TO_JOIN = `${REPO_URL}/blob/main/docs/HOW_TO_JOIN.md`;
 /** 百科主控台搬到 GitHub（站長 2026-12-02）：待站長決定＝標籤「站長決定」的 Issue。 */
+// 不翻：GitHub 上的標籤名，網址用
 const DECISIONS_URL = `${REPO_URL}/issues?q=${encodeURIComponent('is:issue is:open label:站長決定')}`;
 const HELP_KEYS = ['report', 'research', 'knight', 'fix', 'arena'] as const;
 

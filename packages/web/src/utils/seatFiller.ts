@@ -3,12 +3,14 @@
  * 伺服器：POST /api/seat-filler（packages/server/src/routes/seatFiller.ts）；驗證、限制、回覆文字都跟 LINE /補位、DC /機器人補位 同一套，
  * 這裡只做表單 → 請求內容、伺服器回應 → 要顯示的字。web 沒有測試執行器，在 server 的 __tests__/WebSeatFiller.test.ts 測。
  */
+import { tx } from '../i18n/tx';
 
 /** 人數選單：1–9，「補滿」= 補到房間 10 人。 */
+// 不翻：送給伺服器的值（bots），畫面上的字在 SeatFillerCard
 export const SEAT_FILLER_BOT_OPTIONS: readonly string[] = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '補滿'];
 
 /** 限制（跟伺服器一致；LINE／DC／網站共用一份）。 */
-export const SEAT_FILLER_LIMITS_LINE = '全站（含 LINE／DC）每 3 分鐘一次、每天 10 次，同一房 15 分鐘內不重複；網站每個網路每小時 3 次。';
+export const seatFillerLimitsLine = (): string => tx('全站（含 LINE／DC）每 3 分鐘一次、每天 10 次，同一房 15 分鐘內不重複；網站每個網路每小時 3 次。');
 
 export interface SeatFillerForm {
   room: string;
@@ -43,10 +45,15 @@ export function seatFillerReplyText(status: number, body: unknown): SeatFillerRe
   if (typeof b.message === 'string' && b.message.trim()) {
     return { ok: b.ok === true, text: b.message };
   }
-  if (status === 429) return { ok: false, text: '送太快了，請等一分鐘再試。' };
-  if (status >= 500) return { ok: false, text: '伺服器暫時不能處理（可能還在喚醒），請稍後再試。' };
-  return { ok: false, text: `送出失敗（HTTP ${status}），請稍後再試。` };
+  if (status === 429) return { ok: false, text: tx('送太快了，請等一分鐘再試。') };
+  if (status >= 500) return { ok: false, text: tx('伺服器暫時不能處理（可能還在喚醒），請稍後再試。') };
+  return { ok: false, text: tx`送出失敗（HTTP ${status}），請稍後再試。` };
 }
 
-/** 連不到伺服器時顯示的字。 */
+/** 連不到伺服器時的回覆。 */
+// 不翻：services/seatFiller.ts 直接拿這個常數當回覆，顯示時由 seatFillerReplyShown 換成網站語言
 export const SEAT_FILLER_OFFLINE_TEXT = '連不到伺服器（剛喚醒時要等 30–60 秒），請稍後再試。';
+
+/** 回覆 → 畫面上的字。 */
+export const seatFillerReplyShown = (reply: SeatFillerReply): string =>
+  reply.text === SEAT_FILLER_OFFLINE_TEXT ? tx('連不到伺服器（剛喚醒時要等 30–60 秒），請稍後再試。') : reply.text;

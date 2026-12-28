@@ -4,10 +4,9 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  ASSASSIN_SCOPE_NOTE,
   FIDELITY_URL,
-  TEAM_SCOPE_NOTE,
   fetchFidelity,
+  fidelityScopeNote,
   fmtFidPct,
   gapTo90,
   parseFidelity,
@@ -42,8 +41,9 @@ function makeKnight(
 
 describe('常數與 parseFidelity 解析', () => {
   it('常數字串與遠端資料網址符合預期', () => {
-    expect(TEAM_SCOPE_NOTE).toContain('第 3 局起');
-    expect(ASSASSIN_SCOPE_NOTE).toContain('三藍局');
+    expect(fidelityScopeNote('r3_plus_5th')).toContain('第 3 局起');
+    expect(fidelityScopeNote('r3_plus_5th')).toContain('三藍局');
+    expect(fidelityScopeNote(undefined)).toBe('刺殺只算三藍局。');
     expect(FIDELITY_URL).toMatch(/^https:\/\/raw\.githubusercontent\.com\/.+\/arena\/fidelity\.json$/);
   });
 

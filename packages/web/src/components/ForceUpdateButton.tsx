@@ -50,10 +50,8 @@ export default function ForceUpdateButton({ className, compact = false }: ForceU
   const { t } = useTranslation();
   const [busy, setBusy] = useState(false);
 
-  const label = t('home.forceUpdate', { defaultValue: '更新版本重新登入' });
-  const confirmText = t('home.forceUpdateConfirm', {
-    defaultValue: '確定要清掉暫存並重新登入嗎？',
-  });
+  const label = t('home.forceUpdate');
+  const confirmText = t('home.forceUpdateConfirm');
 
   const handleClick = async (): Promise<void> => {
     if (busy) return;

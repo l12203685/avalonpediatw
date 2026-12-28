@@ -4,6 +4,7 @@
  * 資料：伺服器 GET /api/reports（packages/server/src/services/reportBoard.ts 的 PublicReport；沒有暱稱）。
  * 純函式放這裡，packages/server/src/__tests__/WebReports.test.ts 測（web 沒有測試執行器）。
  */
+import { tx, txLocale } from '../i18n/tx';
 
 export type ReportStatus = '收到' | '處理中' | '已修正' | '已處理' | '不處理';
 export type ReportKind = 'bug' | 'suggestion' | 'content' | 'correction' | 'question';
@@ -145,6 +146,7 @@ export function isThreadCode(code: string): boolean {
 }
 
 /** 篩選的順序與顏色（Tailwind class）。 */
+// 不翻：伺服器給的狀態值；畫面上用 REPORT_STATUS_LABEL
 export const REPORT_STATUS_ORDER: readonly ReportStatus[] = ['收到', '處理中', '已修正', '已處理', '不處理'];
 export const REPORT_STATUS_STYLE: Readonly<Record<ReportStatus, string>> = {
   收到: 'border-sky-700 bg-sky-950/60 text-sky-200',
@@ -153,16 +155,37 @@ export const REPORT_STATUS_STYLE: Readonly<Record<ReportStatus, string>> = {
   已處理: 'border-teal-700 bg-teal-950/50 text-teal-200',
   不處理: 'border-zinc-600 bg-zinc-800/80 text-zinc-300',
 };
+/** 狀態值（中文）→ 畫面上的字。 */
+export const REPORT_STATUS_LABEL: Readonly<Record<ReportStatus, string>> = {
+  get 收到() { return tx('收到'); },
+  get 處理中() { return tx('處理中'); },
+  get 已修正() { return tx('已修正'); },
+  get 已處理() { return tx('已處理'); },
+  get 不處理() { return tx('不處理'); },
+};
 /** 狀態的一句話說明（chip 的 title）。 */
 export const REPORT_STATUS_HINT: Readonly<Record<ReportStatus, string>> = {
-  收到: '管理者已經收到，還沒處理',
-  處理中: '正在處理',
-  已修正: '已經修好或改好',
-  已處理: '已處理（舊的回報，沒有附說明）',
-  不處理: '看過了，這次不改（下面有原因）',
+  get 收到() { return tx('管理者已經收到，還沒處理'); },
+  get 處理中() { return tx('正在處理'); },
+  get 已修正() { return tx('已經修好或改好'); },
+  get 已處理() { return tx('已處理（舊的回報，沒有附說明）'); },
+  get 不處理() { return tx('看過了，這次不改（下面有原因）'); },
 };
 
-export const SOURCE_LABEL: Readonly<Record<ReportSource, string>> = { web: '網站', line: 'LINE', discord: 'DC' };
+const KIND_TEXT: Readonly<Record<string, string>> = {
+  get 錯誤() { return tx('錯誤'); },
+  get 建議() { return tx('建議'); },
+  get 文章內容() { return tx('文章內容'); },
+  get 牌譜更正() { return tx('牌譜更正'); },
+  get 提問() { return tx('提問'); },
+  get 回報() { return tx('回報'); },
+};
+/** 伺服器給的類型名稱（中文）→ 畫面上的字；認不得 → 原樣。 */
+export function kindText(kindLabel: string): string {
+  return KIND_TEXT[kindLabel] ?? kindLabel;
+}
+
+export const SOURCE_LABEL: Readonly<Record<ReportSource, string>> = { get web() { return tx('網站'); }, line: 'LINE', get discord() { return txLocale() === 'en' ? 'Discord' : 'DC'; } };
 
 export type StatusFilter = ReportStatus | 'all' | 'open';
 
@@ -194,7 +217,7 @@ export function reportLinkText(url: string): string {
   try {
     return new URL(url).hostname;
   } catch {
-    return '連結';
+    return tx('連結');
   }
 }
 
@@ -213,17 +236,17 @@ export function reportDateText(iso: string | null | undefined, now: number = Dat
   return d.getUTCFullYear() === thisYear ? md : `${d.getUTCFullYear()}/${md}`;
 }
 
-const PAGE_LABELS: readonly [RegExp, string][] = [
-  [/^(stats|analytics|leaderboard|rank)\b/i, '戰績統計'],
-  [/^(analysis|player|study)\b/i, '數據分析'],
-  [/^(wiki|concepts)\b/i, '百科攻略'],
-  [/^(streams)\b/i, '直播回放'],
-  [/^(records|paipu)\b/i, '牌譜紀錄'],
-  [/^(ai-?games?|seat-?filler|fill)\b/i, 'AI騎士 對局'],
-  [/^practice\b/i, '與機器人練習'],
-  [/^(id-?)?claim\b|^idClaim\b/i, 'ID 認領'],
-  [/^(draw|recordDraw)\b/i, '牌譜轉圖'],
-  [/^(reports?|feedback)\b/i, '問題回報'],
+const PAGE_LABELS: readonly [RegExp, () => string][] = [
+  [/^(stats|analytics|leaderboard|rank)\b/i, () => tx('戰績統計')],
+  [/^(analysis|player|study)\b/i, () => tx('數據分析')],
+  [/^(wiki|concepts)\b/i, () => tx('百科攻略')],
+  [/^(streams)\b/i, () => tx('直播回放')],
+  [/^(records|paipu)\b/i, () => tx('牌譜紀錄')],
+  [/^(ai-?games?|seat-?filler|fill)\b/i, () => tx('AI騎士 對局')],
+  [/^practice\b/i, () => tx('與機器人練習')],
+  [/^(id-?)?claim\b|^idClaim\b/i, () => tx('ID 認領')],
+  [/^(draw|recordDraw)\b/i, () => tx('牌譜轉圖')],
+  [/^(reports?|feedback)\b/i, () => tx('問題回報')],
 ];
 
 /** 回報時的頁面（'/#records=123'）→「牌譜紀錄」；認不得 → 原樣；沒有或只有 '/' → ''。 */
@@ -231,7 +254,7 @@ export function pageLabel(page: string | null | undefined): string {
   const p = (page ?? '').trim();
   const hash = p.includes('#') ? p.slice(p.indexOf('#') + 1) : '';
   if (!hash) return p && p !== '/' ? p : '';
-  for (const [re, label] of PAGE_LABELS) if (re.test(hash)) return label;
+  for (const [re, label] of PAGE_LABELS) if (re.test(hash)) return label();
   return `#${hash}`.slice(0, 40);
 }
 

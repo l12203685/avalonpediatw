@@ -35,9 +35,11 @@ import {
 } from '../../utils/myKnightSelf';
 import { LoadingHint, LoadError } from '../LoadState';
 import { actionErrorText, loadErrorText } from '../../utils/loadError';
+import { tx } from '../../i18n/tx';
+import { txNode } from '../../hooks/txNode';
 
 const SHOW_STEP = 10;
-const winnerZh = (w: 'good' | 'evil' | null): string => (w === 'good' ? '好人贏' : w === 'evil' ? '壞人贏' : '沒打完');
+const winnerZh = (w: 'good' | 'evil' | null): string => (w === 'good' ? tx('好人贏') : w === 'evil' ? tx('壞人贏') : tx('沒打完'));
 
 /**
  * 我的騎士頁：本人練習局對照（站長 2026-12-09；伺服器 services/myKnightOwnPractice.ts）。
@@ -88,7 +90,7 @@ export default function MyKnightOwnPractice(): JSX.Element {
       await startOwnCompare(token, gameId);
     } catch (err) {
       // 跟列表讀取的錯誤分開放：重新讀列表成功不會把這個訊息清掉。
-      setStartError(actionErrorText(err, '沒有開始'));
+      setStartError(actionErrorText(err, tx('沒有開始')));
     } finally {
       setBusyId(null);
       reload();
@@ -102,26 +104,26 @@ export default function MyKnightOwnPractice(): JSX.Element {
     <section className="space-y-2.5 rounded-xl border border-zinc-800 bg-zinc-900/80 p-3 sm:p-4" data-testid="my-knight-own">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="flex min-w-0 items-center gap-1.5 text-sm font-bold text-zinc-100">
-          <Scale size={16} aria-hidden="true" className="flex-shrink-0 text-amber-300" />本人練習局對照
+          <Scale size={16} aria-hidden="true" className="flex-shrink-0 text-amber-300" />{tx('本人練習局對照')}
         </h2>
         <button
           type="button"
           onClick={reload}
           className="inline-flex items-center gap-1 rounded border border-zinc-600 px-2 py-1 text-[11px] text-zinc-300 hover:bg-zinc-800"
         >
-          <RefreshCw size={12} aria-hidden="true" />重新整理
+          <RefreshCw size={12} aria-hidden="true" />{tx('重新整理')}
         </button>
       </div>
       <p className="text-xs leading-relaxed text-zinc-300">
-        挑一局練習局，比比你和你的 AI 每一步哪裡不一樣。 <HelpLink anchor="help-knight-own-compare" />
+        {tx('挑一局練習局，比比你和你的 AI 每一步哪裡不一樣。')} <HelpLink anchor="help-knight-own-compare" />
       </p>
       {!list && !error && (
-        <LoadingHint label="讀取中…" className="flex items-center gap-2 text-xs text-zinc-400" iconSize={14} />
+        <LoadingHint label={tx('讀取中…')} className="flex items-center gap-2 text-xs text-zinc-400" iconSize={14} />
       )}
       {list && !list.eligible && list.reason && <p className="text-xs leading-relaxed text-amber-200">{list.reason}</p>}
       {error && <LoadError message={error} onRetry={() => { setError(null); reload(); }} className="text-xs" align="start" />}
       {startError && <p className="text-xs text-rose-300">{startError}</p>}
-      {list && games.length === 0 && <p className="text-[11px] text-zinc-500">還沒有打完的練習局。</p>}
+      {list && games.length === 0 && <p className="text-[11px] text-zinc-500">{tx('還沒有打完的練習局。')}</p>}
       {games.length > 0 && (
         <ul className="space-y-1.5" data-testid="my-knight-own-games">
           {games.slice(0, shown).map((g) => {
@@ -130,7 +132,7 @@ export default function MyKnightOwnPractice(): JSX.Element {
               <li key={g.gameId} className="flex flex-wrap items-center gap-2 rounded-lg border border-zinc-700 bg-zinc-900/70 px-3 py-2">
                 <span className="min-w-0 flex-1 space-y-0.5">
                   <span className="flex flex-wrap items-baseline gap-x-2 text-sm font-bold text-white">
-                    {seatZh(g.humanSeat)}・{g.humanRole ? ROLE_ZH[g.humanRole] ?? g.humanRole : '角色不明'}
+                    {seatZh(g.humanSeat)}・{g.humanRole ? ROLE_ZH[g.humanRole] ?? g.humanRole : tx('角色不明')}
                     <span className="text-[11px] font-normal text-zinc-500 tabular-nums">{whenZh(g.endedAt)}</span>
                     <span className="text-[11px] font-normal text-zinc-400">{winnerZh(g.winner)}</span>
                   </span>
@@ -144,7 +146,7 @@ export default function MyKnightOwnPractice(): JSX.Element {
                     className="inline-flex items-center gap-1 rounded-lg bg-amber-400 px-2.5 py-1 text-xs font-bold text-black hover:bg-amber-300 disabled:opacity-50"
                   >
                     {working ? <Loader2 size={12} className="animate-spin" aria-hidden="true" /> : <Scale size={12} aria-hidden="true" />}
-                    {g.ownCompare ? '重新對照' : '讓我的 AI 對照'}
+                    {g.ownCompare ? tx('重新對照') : tx('讓我的 AI 對照')}
                   </button>
                 )}
                 {g.ownCompare && (
@@ -153,7 +155,7 @@ export default function MyKnightOwnPractice(): JSX.Element {
                     onClick={() => setOpenId(g.gameId)}
                     className="inline-flex items-center gap-1 rounded-lg border border-zinc-600 px-2.5 py-1 text-xs text-zinc-200 hover:bg-zinc-800"
                   >
-                    打開<ChevronRight size={12} aria-hidden="true" />
+                    {tx('打開')}<ChevronRight size={12} aria-hidden="true" />
                   </button>
                 )}
               </li>
@@ -163,7 +165,7 @@ export default function MyKnightOwnPractice(): JSX.Element {
       )}
       {games.length > shown && (
         <button type="button" onClick={() => setShown((n) => n + SHOW_STEP)} className="text-[11px] text-amber-300 hover:underline">
-          再多看 {Math.min(SHOW_STEP, games.length - shown)} 局
+          {tx`再多看 ${Math.min(SHOW_STEP, games.length - shown)} 局`}
         </button>
       )}
     </section>
@@ -217,14 +219,14 @@ function OwnCompareDetail({ gameId, onBack }: { gameId: string; onBack: () => vo
       onClick={onBack}
       className="inline-flex items-center gap-1 rounded-lg border border-zinc-600 bg-zinc-900 px-2.5 py-1.5 text-xs font-semibold text-zinc-200 hover:bg-zinc-800"
     >
-      <ArrowLeft size={14} aria-hidden="true" />回到列表
+      <ArrowLeft size={14} aria-hidden="true" />{tx('回到列表')}
     </button>
   );
   if (!view) {
     return (
       <section className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-900/80 p-3 sm:p-4">
         {back}
-        {error ? <LoadError message={error} onRetry={() => { setError(null); reload(); }} className="text-xs" align="start" /> : <LoadingHint label="讀取中…" className="flex items-center gap-2 text-xs text-zinc-400" iconSize={14} />}
+        {error ? <LoadError message={error} onRetry={() => { setError(null); reload(); }} className="text-xs" align="start" /> : <LoadingHint label={tx('讀取中…')} className="flex items-center gap-2 text-xs text-zinc-400" iconSize={14} />}
       </section>
     );
   }
@@ -238,19 +240,21 @@ function OwnCompareDetail({ gameId, onBack }: { gameId: string; onBack: () => vo
       <div className="flex flex-wrap items-center gap-2">
         {back}
         <h2 className="text-sm font-bold text-white">
-          {seatZh(view.humanSeat)}・{view.humanRole ? ROLE_ZH[view.humanRole] ?? view.humanRole : '角色不明'} · {winnerZh(view.winner)}
+          {seatZh(view.humanSeat)}・{view.humanRole ? ROLE_ZH[view.humanRole] ?? view.humanRole : tx('角色不明')} · {winnerZh(view.winner)}
         </h2>
         <span className="text-[11px] text-zinc-500 tabular-nums">{whenZh(view.endedAt)}</span>
       </div>
       {ownCompareActive(view.job) && (
-        <p className="flex items-center gap-2 text-xs text-amber-200"><Loader2 size={14} className="animate-spin" aria-hidden="true" />你的 AI 正在重新對照…</p>
+        <p className="flex items-center gap-2 text-xs text-amber-200"><Loader2 size={14} className="animate-spin" aria-hidden="true" />{tx('你的 AI 正在重新對照…')}</p>
       )}
       {note && <p className="text-[11px] text-amber-300">{note}</p>}
       {view.sheet && <OwnGameRecord view={view} sheet={view.sheet} />}
       {oc ? (
         <>
           <p className="text-xs text-zinc-300" data-testid="my-knight-own-summary">
-            {oc.knightName}（{whenZh(oc.at)} 對照）：{items.length} 步裡 {different} 步跟你不一樣{different > 0 ? '，放在最前面' : ''}。
+            {different > 0
+              ? tx`${oc.knightName}（${whenZh(oc.at)} 對照）：${items.length} 步裡 ${different} 步跟你不一樣，放在最前面。`
+              : tx`${oc.knightName}（${whenZh(oc.at)} 對照）：${items.length} 步裡 ${different} 步跟你不一樣。`}
           </p>
           <ul className="space-y-2">
             {items.map((it) => (
@@ -259,7 +263,7 @@ function OwnCompareDetail({ gameId, onBack }: { gameId: string; onBack: () => vo
           </ul>
         </>
       ) : (
-        <p className="text-[11px] text-zinc-500">這局還沒有對照。</p>
+        <p className="text-[11px] text-zinc-500">{tx('這局還沒有對照。')}</p>
       )}
     </section>
   );
@@ -281,7 +285,7 @@ function OwnGameRecord({ view, sheet }: { view: OwnCompareView; sheet: OwnPracti
   return (
     <div className="space-y-2" data-testid="my-knight-own-record">
       <RecordSheet game={record} toggles highlightSeat={seatChar(view.humanSeat)} />
-      {text && <RecordTextDetails text={text} seats={record.seats} label="文字牌譜" />}
+      {text && <RecordTextDetails text={text} seats={record.seats} label={tx('文字牌譜')} />}
     </div>
   );
 }
@@ -309,9 +313,9 @@ function OwnCompareRow({ gameId, rev, item, team, mark, onMarked }: {
       const res = await markOwnCompare(token, gameId, { id: item.id, verdict, rev, ...(verdict === 'me_right' ? { note: note.trim() } : {}) });
       onMarked(rev, item.id, res.mark);
       setWriting(false);
-      setMsg(res.reportSaved === false ? '標記存了，但練習回報目前寫不了。' : null);
+      setMsg(res.reportSaved === false ? tx('標記存了，但練習回報目前寫不了。') : null);
     } catch (err) {
-      setMsg(actionErrorText(err, '沒有存成功'));
+      setMsg(actionErrorText(err, tx('沒有存成功')));
     } finally {
       setSaving(false);
     }
@@ -326,11 +330,11 @@ function OwnCompareRow({ gameId, rev, item, team, mark, onMarked }: {
       <div className="flex flex-wrap items-center gap-2 text-[11px]">
         <span className="font-semibold text-zinc-300">{stepWhere(item)}</span>
         {item.same
-          ? <span className="inline-flex items-center gap-1 text-emerald-300/80"><Check size={12} aria-hidden="true" />一樣</span>
-          : <span className="font-semibold text-amber-300">不一樣</span>}
+          ? <span className="inline-flex items-center gap-1 text-emerald-300/80"><Check size={12} aria-hidden="true" />{tx('一樣')}</span>
+          : <span className="font-semibold text-amber-300">{tx('不一樣')}</span>}
       </div>
-      <p className="text-xs text-zinc-300">你 → <span className="font-semibold text-white">{item.human}</span></p>
-      <DecisionCard testId="my-knight-own-ai" team={team} tag={tp(`kind.${item.kind}`)} who="你的 AI" action={item.ai} reason={item} />
+      <p className="text-xs text-zinc-300">{txNode`你 → ${<span className="font-semibold text-white">{item.human}</span>}`}</p>
+      <DecisionCard testId="my-knight-own-ai" team={team} tag={tp(`kind.${item.kind}`)} who={tx('你的 AI')} action={item.ai} reason={item} />
       {!item.same && (
         <div className="space-y-1.5">
           {markText ? (
@@ -342,7 +346,7 @@ function OwnCompareRow({ gameId, rev, item, team, mark, onMarked }: {
                 disabled={saving}
                 className="inline-flex items-center gap-1 rounded border border-zinc-600 px-2 py-0.5 text-zinc-300 hover:bg-zinc-800 disabled:opacity-60"
               >
-                <Undo2 size={12} aria-hidden="true" />撤回
+                <Undo2 size={12} aria-hidden="true" />{tx('撤回')}
               </button>
             </div>
           ) : (
@@ -353,7 +357,7 @@ function OwnCompareRow({ gameId, rev, item, team, mark, onMarked }: {
                 disabled={saving}
                 className="rounded border border-emerald-600/70 bg-emerald-950/40 px-2 py-0.5 text-[11px] font-semibold text-emerald-200 hover:bg-emerald-900/50 disabled:opacity-60"
               >
-                AI 說得對
+                {tx('AI 說得對')}
               </button>
               <button
                 type="button"
@@ -361,7 +365,7 @@ function OwnCompareRow({ gameId, rev, item, team, mark, onMarked }: {
                 disabled={saving}
                 className="rounded border border-amber-600/70 bg-amber-950/40 px-2 py-0.5 text-[11px] font-semibold text-amber-200 hover:bg-amber-900/50 disabled:opacity-60"
               >
-                我是對的（附原因）
+                {tx('我是對的（附原因）')}
               </button>
             </div>
           )}
@@ -372,7 +376,7 @@ function OwnCompareRow({ gameId, rev, item, team, mark, onMarked }: {
                 onChange={(e) => setNote(e.target.value)}
                 maxLength={500}
                 rows={2}
-                placeholder="為什麼你那樣做比較好？"
+                placeholder={tx('為什麼你那樣做比較好？')}
                 className="w-full rounded border border-zinc-700 bg-zinc-950 px-2 py-1 text-xs text-zinc-100"
               />
               <button
@@ -381,7 +385,7 @@ function OwnCompareRow({ gameId, rev, item, team, mark, onMarked }: {
                 disabled={saving || note.trim().length === 0}
                 className="inline-flex items-center gap-1 rounded bg-amber-400 px-2.5 py-1 text-[11px] font-bold text-black hover:bg-amber-300 disabled:opacity-50"
               >
-                {saving && <Loader2 size={12} className="animate-spin" aria-hidden="true" />}送出
+                {saving && <Loader2 size={12} className="animate-spin" aria-hidden="true" />}{tx('送出')}
               </button>
             </div>
           )}

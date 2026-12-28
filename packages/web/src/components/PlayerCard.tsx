@@ -16,6 +16,7 @@ import {
   VOTE_IMAGES,
 } from '../utils/avalonAssets';
 import { useChatStore } from '../store/chatStore';
+import { tx } from '../i18n/tx';
 
 interface PlayerCardProps {
   player: Player;
@@ -452,7 +453,7 @@ export default function PlayerCard({
   */
   // 站長 2026-12-09：這位 AI騎士 的擁有者設了頭貼 → 換成頭貼；沒設就照舊 🤖。
   const aiInline = compact && player.isBot ? (
-    <span aria-label="AI 玩家" className="mr-px">
+    <span aria-label={tx('AI 玩家')} className="mr-px">
       <KnightAvatar name={player.name} size={12} className="mr-px inline-block align-middle" fallback={<>🤖</>} />
     </span>
   ) : null;
@@ -521,7 +522,7 @@ export default function PlayerCard({
       transition={{ type: 'spring', stiffness: 500, damping: 22 }}
       className={`${tokenRightPos} pointer-events-none z-20 rounded-full ring-2 ring-yellow-300 shadow-lg shadow-yellow-400/40`}
       style={tokenStyle}
-      aria-label="已選入任務隊伍"
+      aria-label={tx('已選入任務隊伍')}
     >
       <img
         src={getMissionShieldUrl()}
@@ -574,10 +575,10 @@ export default function PlayerCard({
       style={tokenStyle}
       aria-label={
         selfTrackerHidden
-          ? '你最近任務（遊戲結束才揭曉）'
+          ? tx('你最近任務（遊戲結束才揭曉）')
           : lastQuestParticipation === 'success'
-          ? '最近任務成功'
-          : '最近任務失敗'
+          ? tx('最近任務成功')
+          : tx('最近任務失敗')
       }
     >
       <img
@@ -632,7 +633,7 @@ export default function PlayerCard({
           transition={{ type: 'spring', stiffness: 500, damping: 22 }}
           className={`${tokenLeftPos} pointer-events-none z-10 rounded-full overflow-hidden border-2 border-white/70 shadow-md ${voteBoxSize} bg-black/40`}
           style={tokenStyle}
-          aria-label="你的投票（遊戲結束才揭曉）"
+          aria-label={tx('你的投票（遊戲結束才揭曉）')}
         >
           <img
             src={getVoteBackUrl()}
@@ -667,7 +668,7 @@ export default function PlayerCard({
           className={`${tokenLeftPos} pointer-events-none z-10 rounded-full overflow-hidden border-2 border-white/80 shadow-md ${voteBoxSize} bg-black/40`}
           style={tokenStyle}
           aria-label={
-            voted === undefined ? '已投票' : voted ? '贊成' : '反對'
+            voted === undefined ? tx('已投票') : voted ? tx('贊成') : tx('反對')
           }
         >
           <img
@@ -695,7 +696,7 @@ export default function PlayerCard({
           transition={{ type: 'spring', stiffness: 500, damping: 22 }}
           className={`${tokenLeftPos} pointer-events-none z-10 rounded-full overflow-hidden border-2 border-white/70 shadow-md ${voteBoxSize} bg-black/40`}
           style={tokenStyle}
-          aria-label={lastVoteApproved ? '上輪贊成' : '上輪反對'}
+          aria-label={lastVoteApproved ? tx('上輪贊成') : tx('上輪反對')}
         >
           <img
             src={lastVoteApproved ? VOTE_IMAGES.yes : VOTE_IMAGES.no}
@@ -839,7 +840,7 @@ export default function PlayerCard({
           窄卡問號依卡寬縮放，底部留空間顯示名字。 */}
         {isCampOnly && (
           <div
-            aria-label="紅方陣營"
+            aria-label={tx('紅方陣營')}
             className={`absolute inset-0 bg-gradient-to-br from-red-900 via-red-700 to-red-950 flex items-center justify-center ${compact ? 'pb-[22%]' : ''}`}
           >
             <span
@@ -859,7 +860,7 @@ export default function PlayerCard({
         */}
         {isCandidateSplit && (
           <div
-            aria-label={`可能是${candidateRoles.join('或')}`}
+            aria-label={tx`可能是${candidateRoles[0]}或${candidateRoles[1]}`}
             className="absolute inset-0 flex"
           >
             <div
@@ -916,7 +917,7 @@ export default function PlayerCard({
         {seatNumber !== undefined && (
           <div
             className="absolute top-0.5 left-1 pointer-events-none z-20"
-            aria-label={`座位 ${displaySeatNumber(seatNumber)}`}
+            aria-label={tx`座位 ${displaySeatNumber(seatNumber)}`}
           >
             <span
               className={`${compact ? '' : 'text-xs sm:text-sm'} font-black leading-none whitespace-nowrap ${
@@ -948,7 +949,7 @@ export default function PlayerCard({
             initial={{ scale: 0, y: -4, x: '-50%' }}
             animate={{ scale: 1, y: 0, x: '-50%' }}
             className={`absolute top-0.5 left-1/2 pointer-events-none z-10`}
-            aria-label="隊長"
+            aria-label={tx('隊長')}
           >
             <img
               src={getLeaderCrownUrl()}
@@ -989,7 +990,7 @@ export default function PlayerCard({
                 : 'bg-cyan-500 border-2 border-cyan-200'
             } rounded-full overflow-hidden pointer-events-none shadow-md z-10 flex items-center justify-center`}
             style={topIconStyle}
-            aria-label={selfTrackerHidden ? '你持有湖中女神（遊戲結束才揭曉）' : '持有湖中女神'}
+            aria-label={selfTrackerHidden ? tx('你持有湖中女神（遊戲結束才揭曉）') : tx('持有湖中女神')}
           >
             {/* Edward 2026-04-25 22:38 GamePage 3-fix #3: when this is the
                 local player's own tile mid-game, swap the painted lake disc
@@ -1032,7 +1033,7 @@ export default function PlayerCard({
         {player.isBot && !compact && (
           <div
             className="absolute top-4 sm:top-5 left-0.5 bg-slate-900/80 border border-slate-500 rounded-full w-5 h-5 sm:w-6 sm:h-6 flex items-center justify-center pointer-events-none z-10 shadow-sm"
-            aria-label="AI 玩家"
+            aria-label={tx('AI 玩家')}
           >
             <KnightAvatar name={player.name} size={24} className="!border-0" fallback={<span className="text-[10px] sm:text-xs leading-none">🤖</span>} />
           </div>
@@ -1054,7 +1055,7 @@ export default function PlayerCard({
             animate={{ scale: 1, rotate: 0 }}
             className={`absolute ${compact ? 'top-0.5 right-0.5' : 'top-0.5 right-0.5 w-7 h-7 sm:w-8 sm:h-8'} bg-red-700 border-2 border-red-300 rounded-full flex items-center justify-center pointer-events-none shadow-md z-20`}
             style={topIconStyle}
-            aria-label="被刺殺"
+            aria-label={tx('被刺殺')}
           >
             <span
               className={`${compact ? '' : 'text-[14px] sm:text-base'} leading-none`}
@@ -1076,7 +1077,7 @@ export default function PlayerCard({
             initial={{ scale: 0 }}
             animate={{ scale: 1 }}
             className="absolute top-1 right-1 bg-red-700 rounded-full p-0.5 pointer-events-none z-30"
-            aria-label="斷線"
+            aria-label={tx('斷線')}
           >
             <WifiOff size={12} className="text-white" />
           </motion.div>

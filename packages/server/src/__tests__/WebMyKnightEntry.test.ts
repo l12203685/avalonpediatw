@@ -45,7 +45,7 @@ describe('myKnightEntryView', () => {
     expect(e).toContain("goSitePage('myKnight')");
     const i18n = readFileSync(join(WEB, 'i18n', 'start.ts'), 'utf8');
     expect(i18n).toContain("title: '我的騎士'");
-    expect(i18n).toContain("title: 'My Knight'");
+    expect(i18n).toContain("title: 'My knight'");
   });
 });
 

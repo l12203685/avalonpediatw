@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Check, Download, Image as ImageIcon, Info, Link2, Loader, Share2, Trash2 } from 'lucide-react';
+import { tx } from '../i18n/tx';
+import { useTx } from '../hooks/useTx';
 import RecordsTabs from '../components/records/RecordsTabs';
 import { MissionTrack, Scoresheet, Toggles } from '../components/records/RecordSheet';
-import { RESULT_TAGS, type RecordDisplayPrefs, type RecordGame } from '../utils/records';
+import { RESULT_TEXT, colon, zhTx, type RecordDisplayPrefs, type RecordGame } from '../utils/records';
 import {
   RECORD_INPUT_EXAMPLE,
   RECORD_INPUT_MAX,
@@ -77,7 +79,7 @@ function Issues({ issues, onPick }: { issues: readonly RecordInputIssue[]; onPic
             >
               <Icon size={14} aria-hidden="true" className={`mt-0.5 flex-shrink-0 ${error ? 'text-red-300' : 'text-amber-300'}`} />
               <span className="min-w-0 break-words">
-                <b>第 {issue.line} 行</b> <code className="font-mono">{issue.text.length > 30 ? `${issue.text.slice(0, 30)}…` : issue.text}</code>：{issue.message}
+                <b>{tx`第 ${issue.line} 行`}</b> <code className="font-mono">{issue.text.length > 30 ? `${issue.text.slice(0, 30)}…` : issue.text}</code>{colon()}{issue.message}
               </span>
             </button>
           </li>
@@ -89,16 +91,16 @@ function Issues({ issues, onPick }: { issues: readonly RecordInputIssue[]; onPic
 
 function FormatHelp(): JSX.Element {
   const rows: [string, string][] = [
-    ['257 7- 1+', '派隊：座位連著寫（第十個座位寫 0）。隊上反對的加 -，隊外贊成的加 +，其他人不用寫'],
-    ['oox', '任務結果：o 成功、x 失敗，出幾個人就寫幾個'],
-    ['0>3 x', '湖：0 家驗 3 家，宣告紅寫 x、宣告藍寫 o'],
-    ['379528', '六碼（可不寫）：刺客、莫甘娜、莫德雷德、奧伯倫、派西維爾、梅林的座位，沒有的角色寫 ?'],
-    ['刺客刺殺:2', '刺殺（可不寫）'],
-    ['1.名字', '名字（可不寫），一行一個，第十個座位寫 0.'],
+    ['257 7- 1+', tx('派隊：座位連著寫（第十個座位寫 0）。隊上反對的加 -，隊外贊成的加 +，其他人不用寫')],
+    ['oox', tx('任務結果：o 成功、x 失敗，出幾個人就寫幾個')],
+    ['0>3 x', tx('湖：0 家驗 3 家，宣告紅寫 x、宣告藍寫 o')],
+    ['379528', tx('六碼（可不寫）：刺客、莫甘娜、莫德雷德、奧伯倫、派西維爾、梅林的座位，沒有的角色寫 ?')],
+    [/* 不翻：牌譜格式的字，要照打 */ '刺客刺殺:2', tx('刺殺（可不寫）')],
+    [tx('1.名字'), tx('名字（可不寫），一行一個，第十個座位寫 0.')],
   ];
   return (
     <details className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2" data-testid="record-draw-help">
-      <summary className="cursor-pointer text-sm font-semibold text-zinc-200">牌譜怎麼寫？一行一件事，照順序</summary>
+      <summary className="cursor-pointer text-sm font-semibold text-zinc-200">{tx('牌譜怎麼寫？一行一件事，照順序')}</summary>
       <dl className="mt-2 space-y-1.5 text-xs leading-relaxed">
         {rows.map(([code, what]) => (
           <div key={code} className="flex gap-2">
@@ -107,7 +109,7 @@ function FormatHelp(): JSX.Element {
           </div>
         ))}
       </dl>
-      <p className="mt-2 text-xs text-zinc-400">DC「牌譜紀錄與覆盤」的貼文、練習局複製的牌譜，都可以直接貼。</p>
+      <p className="mt-2 text-xs text-zinc-400">{tx('DC「牌譜紀錄與覆盤」的貼文、練習局複製的牌譜，都可以直接貼。')}</p>
     </details>
   );
 }
@@ -115,8 +117,8 @@ function FormatHelp(): JSX.Element {
 function Result({ game, prefs }: { game: RecordGame; prefs: RecordDisplayPrefs }): JSX.Element {
   return (
     <p className="text-sm text-zinc-200" data-testid="record-draw-result">
-      {game.outcome && <b className={game.outcome === '三藍活' ? 'text-blue-300' : 'text-red-300'}>{RESULT_TAGS[game.outcome]}</b>}
-      {game.outcome ? '：' : ''}{inputResultText(game, prefs)}
+      {game.outcome && <b className={game.outcome === '三藍活' ? 'text-blue-300' : 'text-red-300'}>{RESULT_TEXT[game.outcome]}</b>}
+      {game.outcome ? colon() : ''}{inputResultText(game, prefs)}
     </p>
   );
 }
@@ -124,18 +126,19 @@ function Result({ game, prefs }: { game: RecordGame; prefs: RecordDisplayPrefs }
 type Shot = { url: string; file: File | null };
 
 export default function RecordDrawPage(): JSX.Element {
+  const tx = useTx();
   const [text, setText] = useState<string>(() => linkedText() ?? readDraft());
   const [seats, setSeats] = useState<number | null>(null);
   const [prefs, setPrefs] = useState<RecordDisplayPrefs>({ roles: true, names: true });
   const [shot, setShot] = useState<Shot | null>(null);
   const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const [note, setNote] = useState<{ ok: boolean; text: () => string } | null>(null);
   const areaRef = useRef<HTMLTextAreaElement>(null);
   const shotRef = useRef<HTMLDivElement>(null);
   /** 每改一次就 +1：圖還在做的時候又改了牌譜，那張舊圖不要放上來。 */
   const versionRef = useRef(0);
 
-  const { game, seats: shownSeats, issues } = useMemo(() => parseRecordInput(text, { seats: seats ?? undefined }), [text, seats]);
+  const { game, seats: shownSeats, issues } = useMemo(() => parseRecordInput(text, { seats: seats ?? undefined, tx }), [text, seats, tx]);
   const roles = !!game && hasRoles(game);
   const names = !!game && hasNames(game);
   const shown: RecordDisplayPrefs = { roles: roles && prefs.roles, names: names && prefs.names };
@@ -190,7 +193,7 @@ export default function RecordDrawPage(): JSX.Element {
     setBusy(true);
     setNote(null);
     try {
-      const blob = await recordSvgToPng(recordSheetSvg(game, { ...shown, result: inputResultText(game, shown) }));
+      const blob = await recordSvgToPng(recordSheetSvg(game, { ...shown, result: inputResultText(game, shown, zhTx) }));
       const url = await blobToDataUrl(blob);
       if (version !== versionRef.current) return;
       setShot({ url, file: shareFile(blob) });
@@ -202,13 +205,13 @@ export default function RecordDrawPage(): JSX.Element {
         document.body.appendChild(a);
         a.click();
         a.remove();
-        setNote({ ok: true, text: '圖片已下載。沒看到的話，在下面的圖上按右鍵另存。' });
+        setNote({ ok: true, text: () => tx('圖片已下載。沒看到的話，在下面的圖上按右鍵另存。') });
       } else {
-        setNote({ ok: true, text: '圖片做好了，長按下面的圖就能存。' });
+        setNote({ ok: true, text: () => tx('圖片做好了，長按下面的圖就能存。') });
       }
       window.requestAnimationFrame(() => shotRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }));
     } catch {
-      if (version === versionRef.current) setNote({ ok: false, text: '這個瀏覽器做不出圖片，請直接截圖。' });
+      if (version === versionRef.current) setNote({ ok: false, text: () => tx('這個瀏覽器做不出圖片，請直接截圖。') });
     } finally {
       setBusy(false);
     }
@@ -218,8 +221,8 @@ export default function RecordDrawPage(): JSX.Element {
     const url = `${window.location.origin}${window.location.pathname}${drawHash(text.trim())}`;
     const ok = await copyTextToClipboard(url);
     setNote(ok
-      ? { ok: true, text: '連結已複製，打開就是這一局（牌譜和名字都在連結裡）。' }
-      : { ok: false, text: '複製不了連結，請改用存成圖片。' });
+      ? { ok: true, text: () => tx('連結已複製，打開就是這一局（牌譜和名字都在連結裡）。') }
+      : { ok: false, text: () => tx('複製不了連結，請改用存成圖片。') });
   };
 
   const share = (file: File): void => {
@@ -233,9 +236,9 @@ export default function RecordDrawPage(): JSX.Element {
     <div className="mx-auto max-w-6xl px-3 pb-16 pt-3 sm:px-4" data-testid="record-draw-page">
       <div className="mx-auto max-w-4xl"><RecordsTabs active="draw" /></div>
       <h1 className="flex items-center gap-2 text-lg font-bold text-white">
-        <ImageIcon size={20} className="text-amber-300" aria-hidden="true" />牌譜轉圖
+        <ImageIcon size={20} className="text-amber-300" aria-hidden="true" />{tx('牌譜轉圖')}
       </h1>
-      <p className="mb-3 mt-1 text-sm text-zinc-300">貼上文字牌譜，就會畫成牌譜紀錄那樣的圖。不用登入，牌譜不會傳到伺服器。</p>
+      <p className="mb-3 mt-1 text-sm text-zinc-300">{tx('貼上文字牌譜，就會畫成牌譜紀錄那樣的圖。不用登入，牌譜不會傳到伺服器。')}</p>
 
       <div className="grid gap-4 lg:grid-cols-[minmax(280px,340px)_minmax(0,1fr)]">
         <section className="min-w-0 space-y-2">
@@ -249,30 +252,30 @@ export default function RecordDrawPage(): JSX.Element {
             autoCapitalize="none"
             autoCorrect="off"
             autoComplete="off"
-            aria-label="文字牌譜"
-            placeholder={`把牌譜貼在這裡，例如：\n${RECORD_INPUT_SAMPLE}`}
+            aria-label={tx('文字牌譜')}
+            placeholder={tx`把牌譜貼在這裡，例如：\n${RECORD_INPUT_SAMPLE}`}
             data-testid="record-draw-input"
             className="block w-full resize-y rounded-lg border border-zinc-600 bg-zinc-950 px-3 py-2 font-mono text-base leading-6 text-white placeholder-zinc-500 focus:border-amber-400 focus:outline-none lg:min-h-[24rem]"
           />
           <div className="flex flex-wrap items-center gap-2">
-            <button type="button" onClick={() => { setSeats(null); change(RECORD_INPUT_EXAMPLE); }} data-testid="record-draw-example" className={btnSub}>看範例</button>
+            <button type="button" onClick={() => { setSeats(null); change(RECORD_INPUT_EXAMPLE); }} data-testid="record-draw-example" className={btnSub}>{tx('看範例')}</button>
             <button type="button" disabled={!text} onClick={() => { setSeats(null); change(''); areaRef.current?.focus(); }} data-testid="record-draw-clear" className={btnSub}>
-              <Trash2 size={15} aria-hidden="true" />清除
+              <Trash2 size={15} aria-hidden="true" />{tx('清除')}
             </button>
             <label className="ml-auto inline-flex items-center gap-1.5 text-sm text-zinc-300">
-              人數
+              {tx('人數')}
               <select
                 value={seats ?? ''}
                 onChange={(e) => { setSeats(e.target.value ? Number(e.target.value) : null); reset(); }}
                 data-testid="record-draw-seats"
                 className="min-h-[40px] rounded-lg border border-zinc-600 bg-zinc-950 px-2 text-base text-white focus:border-amber-400 focus:outline-none sm:text-sm"
               >
-                <option value="">自動{game && seats === null ? `（${shownSeats} 人）` : ''}</option>
-                {SEAT_CHOICES.map((n) => <option key={n} value={n}>{n} 人</option>)}
+                <option value="">{game && seats === null ? tx`自動（${shownSeats} 人）` : tx('自動')}</option>
+                {SEAT_CHOICES.map((n) => <option key={n} value={n}>{tx`${n} 人`}</option>)}
               </select>
             </label>
           </div>
-          <p className="sr-only" aria-live="polite">{errors > 0 ? `有 ${errors} 個地方看不懂` : ''}</p>
+          <p className="sr-only" aria-live="polite">{errors > 0 ? tx`有 ${errors} 個地方看不懂` : ''}</p>
           <Issues issues={issues} onPick={pickLine} />
           <FormatHelp />
         </section>
@@ -282,10 +285,10 @@ export default function RecordDrawPage(): JSX.Element {
             <>
               <div className="flex flex-wrap items-center gap-2">
                 <button type="button" onClick={() => { void saveImage(); }} disabled={busy} data-testid="record-draw-save" className={btnMain}>
-                  {busy ? <Loader size={16} className="animate-spin" aria-hidden="true" /> : <Download size={16} aria-hidden="true" />}存成圖片
+                  {busy ? <Loader size={16} className="animate-spin" aria-hidden="true" /> : <Download size={16} aria-hidden="true" />}{tx('存成圖片')}
                 </button>
                 <button type="button" onClick={() => { void copyLink(); }} data-testid="record-draw-link" className={btnSub}>
-                  <Link2 size={16} aria-hidden="true" />複製連結
+                  <Link2 size={16} aria-hidden="true" />{tx('複製連結')}
                 </button>
                 {(roles || names) && (
                   <Toggles
@@ -299,10 +302,10 @@ export default function RecordDrawPage(): JSX.Element {
               {note && (
                 <p role="status" className={`flex items-start gap-1.5 text-sm ${note.ok ? 'text-emerald-300' : 'text-red-300'}`} data-testid="record-draw-note">
                   {note.ok ? <Check size={16} aria-hidden="true" className="mt-0.5 flex-shrink-0" /> : <AlertTriangle size={16} aria-hidden="true" className="mt-0.5 flex-shrink-0" />}
-                  {note.text}
+                  {note.text()}
                 </p>
               )}
-              {errors > 0 && <p className="text-sm text-red-300">有 {errors} 個地方看不懂或對不上，先畫讀得懂的部分。</p>}
+              {errors > 0 && <p className="text-sm text-red-300">{tx`有 ${errors} 個地方看不懂或對不上，先畫讀得懂的部分。`}</p>}
               <Result game={game} prefs={shown} />
               <MissionTrack game={game} />
               <div className="rounded-lg border border-zinc-800 bg-black p-1 sm:p-1.5">
@@ -312,16 +315,16 @@ export default function RecordDrawPage(): JSX.Element {
                 <div ref={shotRef} className="space-y-2 rounded-lg border border-zinc-700 bg-zinc-950 p-2" data-testid="record-draw-shot">
                   {shot.file && (
                     <button type="button" onClick={() => { if (shot.file) share(shot.file); }} data-testid="record-draw-share" className={btnSub}>
-                      <Share2 size={16} aria-hidden="true" />分享圖片
+                      <Share2 size={16} aria-hidden="true" />{tx('分享圖片')}
                     </button>
                   )}
-                  <img src={shot.url} alt="牌譜圖" className="mx-auto block w-full max-w-xl rounded" />
+                  <img src={shot.url} alt={tx('牌譜圖')} className="mx-auto block w-full max-w-xl rounded" />
                 </div>
               )}
             </>
           ) : (
             <div className="rounded-lg border border-dashed border-zinc-700 bg-zinc-950 px-4 py-10 text-center text-sm text-zinc-300" data-testid="record-draw-empty">
-              圖會出現在這裡。先按「看範例」看看長什麼樣子也可以。
+              {tx('圖會出現在這裡。先按「看範例」看看長什麼樣子也可以。')}
             </div>
           )}
         </section>

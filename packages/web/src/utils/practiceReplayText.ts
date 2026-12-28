@@ -33,6 +33,7 @@ import {
   type RecordGame,
 } from './records';
 import { buildRecordGame } from './recordAdapters';
+import { tx } from '../i18n/tx';
 
 export interface PracticeReplaySeatMeta {
   seat: number;
@@ -46,14 +47,19 @@ export interface PracticeReplayTextOptions {
   seats?: ReadonlyArray<PracticeReplaySeatMeta>;
 }
 
+type PracticeOutcomeLabel = '三藍活' | '三藍死' | '三紅' | '已中止' | '未結束';
+
 export interface PracticeOutcomeSummary {
-  /** 三藍活 / 三藍死 / 三紅 / 已中止 / 未結束 */
-  shortLabel: string;
-  /** 完整結果文字，例：「三藍活（正義方勝・刺殺失敗）」 */
+  /** 畫面上的字（照網站語言）：三藍活 / 三藍死 / 三紅 / 已中止 / 未結束 */
+  readonly shortLabel: string;
+  /** 同上，寫進牌譜和匯出文字的中文。 */
+  recordLabel: PracticeOutcomeLabel;
+  /** 匯出文字用的完整結果，例：「三藍活（正義方勝・刺殺失敗）」 */
   detailLabel: string;
   winner: Team | null;
 }
 
+// 不翻：匯出的文字牌譜，大家看同一份中文
 const ROLE_LABELS: Record<Role, string> = {
   merlin: '梅林',
   percival: '派西維爾',
@@ -65,21 +71,25 @@ const ROLE_LABELS: Record<Role, string> = {
   minion: '爪牙',
 };
 
+// 不翻：匯出的文字牌譜，大家看同一份中文
 const TEAM_LABELS: Record<Team, string> = {
   good: '藍方',
   evil: '紅方',
 };
 
+// 不翻：匯出的文字牌譜，大家看同一份中文
 const LAKE_ALIGNMENT_LABELS: Record<Team, string> = {
   good: '藍方（正義）',
   evil: '紅方（邪惡）',
 };
 
 /** 1-based 座位號 → 「1家」～「9家」、「0家」。 */
+// 不翻：匯出的文字牌譜，大家看同一份中文
 export function formatPracticeSeat(seat: number): string {
   return `${displaySeatNumber(seat)}家`;
 }
 
+// 不翻：匯出的文字牌譜，大家看同一份中文
 function formatSeatList(seats: readonly number[]): string {
   if (seats.length === 0) return '無';
   return sortSeatsForDisplay(seats).map(formatPracticeSeat).join('、');
@@ -95,11 +105,13 @@ function formatPlayerIdsAsSeats(
   return formatSeatList(seats);
 }
 
+// 不翻：匯出的文字牌譜，大家看同一份中文
 function roleLabel(role: Role | null | undefined): string {
   if (!role) return '未知角色';
   return ROLE_LABELS[role] ?? String(role);
 }
 
+// 不翻：匯出的文字牌譜，大家看同一份中文
 function teamLabel(team: Team | null | undefined, role?: Role | null): string {
   if (team) return TEAM_LABELS[team];
   if (role === 'merlin' || role === 'percival' || role === 'loyal') return TEAM_LABELS.good;
@@ -107,42 +119,56 @@ function teamLabel(team: Team | null | undefined, role?: Role | null): string {
   return '未知陣營';
 }
 
+const OUTCOME_TEXT: Readonly<Record<PracticeOutcomeLabel, string>> = {
+  get 三藍活() { return tx('三藍活'); },
+  get 三藍死() { return tx('三藍死'); },
+  get 三紅() { return tx('三紅'); },
+  get 已中止() { return tx('已中止'); },
+  get 未結束() { return tx('未結束'); },
+};
+
 /** 計算練習局勝負摘要（三藍活／三藍死／三紅）。 */
 export function getPracticeOutcomeSummary(room: Room): PracticeOutcomeSummary {
+  const outcome = practiceOutcome(room);
+  return { ...outcome, get shortLabel() { return OUTCOME_TEXT[outcome.recordLabel]; } };
+}
+
+// 不翻：寫進牌譜和匯出文字的結果，畫面上的字由 OUTCOME_TEXT 翻
+function practiceOutcome(room: Room): Omit<PracticeOutcomeSummary, 'shortLabel'> {
   switch (room.endReason) {
     case 'merlin_assassinated':
       return {
-        shortLabel: '三藍死',
+        recordLabel: '三藍死',
         detailLabel: '三藍死（邪惡方勝・刺中梅林）',
         winner: 'evil',
       };
     case 'assassination_failed':
       return {
-        shortLabel: '三藍活',
+        recordLabel: '三藍活',
         detailLabel: '三藍活（正義方勝・刺殺失敗）',
         winner: 'good',
       };
     case 'assassination_timeout':
       return {
-        shortLabel: '三藍活',
+        recordLabel: '三藍活',
         detailLabel: '三藍活（正義方勝・刺殺逾時）',
         winner: 'good',
       };
     case 'failed_quests':
       return {
-        shortLabel: '三紅',
+        recordLabel: '三紅',
         detailLabel: '三紅（邪惡方勝・三次任務失敗）',
         winner: 'evil',
       };
     case 'vote_rejections':
       return {
-        shortLabel: '三紅',
+        recordLabel: '三紅',
         detailLabel: '三紅（邪惡方勝・連續五次否決）',
         winner: 'evil',
       };
     case 'host_cancelled':
       return {
-        shortLabel: '已中止',
+        recordLabel: '已中止',
         detailLabel: '已中止',
         winner: null,
       };
@@ -152,7 +178,7 @@ export function getPracticeOutcomeSummary(room: Room): PracticeOutcomeSummary {
 
   if (room.evilWins === false) {
     return {
-      shortLabel: '三藍活',
+      recordLabel: '三藍活',
       detailLabel: '三藍活（正義方勝）',
       winner: 'good',
     };
@@ -161,24 +187,25 @@ export function getPracticeOutcomeSummary(room: Room): PracticeOutcomeSummary {
     const goodQuests = room.questResults.filter((r) => r === 'success').length;
     if (goodQuests >= 3) {
       return {
-        shortLabel: '三藍死',
+        recordLabel: '三藍死',
         detailLabel: '三藍死（邪惡方勝）',
         winner: 'evil',
       };
     }
     return {
-      shortLabel: '三紅',
+      recordLabel: '三紅',
       detailLabel: '三紅（邪惡方勝）',
       winner: 'evil',
     };
   }
   return {
-    shortLabel: '未結束',
+    recordLabel: '未結束',
     detailLabel: '未結束',
     winner: null,
   };
 }
 
+// 不翻：匯出的文字牌譜，大家看同一份中文
 function formatVoteBlock(record: VoteRecord, players: Record<string, Player>): string[] {
   const leaderSeat = seatOf(record.leader, players);
   const leaderText = leaderSeat > 0 ? formatPracticeSeat(leaderSeat) : '未知';
@@ -202,6 +229,7 @@ function formatVoteBlock(record: VoteRecord, players: Record<string, Player>): s
   return lines;
 }
 
+// 不翻：匯出的文字牌譜，大家看同一份中文
 function formatQuestLine(quest: QuestRecord, players: Record<string, Player>): string {
   const teamText = formatPlayerIdsAsSeats(quest.team, players);
   const failCount = Math.max(0, quest.failCount);
@@ -210,6 +238,7 @@ function formatQuestLine(quest: QuestRecord, players: Record<string, Player>): s
   return `任務結果：${resultText}（出隊：${teamText}；成功 ${successCount}／失敗 ${failCount}）`;
 }
 
+// 不翻：匯出的文字牌譜，大家看同一份中文
 function formatLakeLine(record: LadyOfTheLakeRecord, players: Record<string, Player>): string {
   const holderSeat = seatOf(record.holderId, players);
   const targetSeat = seatOf(record.targetId, players);
@@ -231,7 +260,8 @@ function findAssassinSeat(players: Record<string, Player>): { seat: number; role
   return null;
 }
 
-function formatAssassinationSection(room: Room, outcome: PracticeOutcomeSummary): string[] {
+// 不翻：匯出的文字牌譜，大家看同一份中文
+function formatAssassinationSection(room: Room, outcome: ReturnType<typeof practiceOutcome>): string[] {
   const hasAssassination = Boolean(room.assassinTargetId)
     || room.endReason === 'merlin_assassinated'
     || room.endReason === 'assassination_failed'
@@ -244,7 +274,7 @@ function formatAssassinationSection(room: Room, outcome: PracticeOutcomeSummary)
     if (room.endReason === 'assassination_timeout') {
       lines.push('刺殺逾時（三藍活）');
     } else {
-      lines.push(`無刺殺目標（${outcome.shortLabel}）`);
+      lines.push(`無刺殺目標（${outcome.recordLabel}）`);
     }
     return lines;
   }
@@ -291,7 +321,7 @@ export function practiceRecordGame(room: Room, opts: { viewerId?: string } = {})
     const idx = ids.findIndex((id) => players[id]?.role === CONFIG_ROLE_KEYS[r.name]);
     return idx === -1 ? '?' : seatChar(idx + 1);
   }).join('');
-  const short = getPracticeOutcomeSummary(room).shortLabel;
+  const short = practiceOutcome(room).recordLabel;
   const outcome = short === '三紅' || short === '三藍死' || short === '三藍活' ? short : '';
   return buildRecordGame({
     seats: ids.length,
@@ -333,6 +363,7 @@ export function practiceRecordGame(room: Room, opts: { viewerId?: string } = {})
  *   …
  *   0.你
  */
+// 不翻：匯出的文字牌譜，大家看同一份中文
 export function formatPracticeReplayText(
   room: Room,
   options: Pick<PracticeReplayTextOptions, 'currentPlayerId'> = {},
@@ -351,7 +382,7 @@ export function formatPracticeReplayText(
   return [
     ...body,
     `刺殺對象: ${game.assassination || '無'}`,
-    `遊戲結果: ${getPracticeOutcomeSummary(room).shortLabel}`,
+    `遊戲結果: ${practiceOutcome(room).recordLabel}`,
     ...names,
   ].join('\n');
 }
@@ -359,13 +390,14 @@ export function formatPracticeReplayText(
 /**
  * 詳細版：將結束的練習局 `room` 狀態格式化為逐派列出贊成／反對座位的繁體中文純文字牌譜與角色答案。
  */
+// 不翻：匯出的文字牌譜，大家看同一份中文
 export function formatPracticeReplayDetailText(
   room: Room,
   options: PracticeReplayTextOptions = {},
 ): string {
   const playerIds = Object.keys(room.players);
   const playerCount = playerIds.length;
-  const outcome = getPracticeOutcomeSummary(room);
+  const outcome = practiceOutcome(room);
   const knightBySeat = new Map<number, string>();
   for (const s of options.seats ?? []) {
     if (s.knightName) knightBySeat.set(s.seat, s.knightName);

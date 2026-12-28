@@ -3,6 +3,7 @@
  */
 
 import { authHeaders, requestJson } from './apiRequest';
+import { tx } from '../i18n/tx';
 
 export type ReplayQuizAction = 'team' | 'vote' | 'lakeTarget' | 'lakeClaim' | 'assassinate';
 
@@ -17,26 +18,26 @@ export const REPLAY_QUIZ_ACTIONS: readonly ReplayQuizAction[] = [
 ];
 
 export const ACTION_LABELS: Record<ReplayQuizAction, string> = {
-  team: '派隊',
-  vote: '投票',
-  lakeTarget: '選湖',
-  lakeClaim: '湖中宣告',
-  assassinate: '刺殺',
+  get team() { return tx('派隊'); },
+  get vote() { return tx('投票'); },
+  get lakeTarget() { return tx('選湖'); },
+  get lakeClaim() { return tx('湖中宣告'); },
+  get assassinate() { return tx('刺殺'); },
 };
 
 export const ROLE_LABELS: Record<string, string> = {
-  merlin: '梅林',
-  percival: '派西維爾',
-  loyal: '忠臣',
-  assassin: '刺客',
-  morgana: '莫甘娜',
-  mordred: '莫德雷德',
-  oberon: '奧伯倫',
-  minion: '爪牙',
+  get merlin() { return tx('梅林'); },
+  get percival() { return tx('派西維爾'); },
+  get loyal() { return tx('忠臣'); },
+  get assassin() { return tx('刺客'); },
+  get morgana() { return tx('莫甘娜'); },
+  get mordred() { return tx('莫德雷德'); },
+  get oberon() { return tx('奧伯倫'); },
+  get minion() { return tx('爪牙'); },
 };
 
 export function seatLabel(seat: number): string {
-  return seat === 10 ? '0家' : `${seat}家`;
+  return tx`${seat === 10 ? '0' : seat}家`;
 }
 
 export interface ReplayQuizSeatInfo {

@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
  * 鍵在 analytics.r6.tabsa.roles.*。
  */
 
+// 不翻：資料裡的角色名當鍵
 const ROLE_KEY: Readonly<Record<string, string>> = {
   刺客: 'assassin', 刺: 'assassin',
   莫甘娜: 'morgana', 娜: 'morgana',
@@ -18,6 +19,7 @@ const ROLE_KEY: Readonly<Record<string, string>> = {
 };
 
 /** 固定顯示順序 (紅方四角 → 藍方三角，同 RoleFinalWinRates)。 */
+// 不翻：資料裡的角色名，拿來排序和查表
 export const ROLE_ORDER: readonly string[] = ['刺客', '莫甘娜', '莫德雷德', '奧伯倫', '派西維爾', '梅林', '忠臣'];
 
 /** 角色在 ROLE_ORDER 的位置 (單字也認得)；不認得的排最後。 */

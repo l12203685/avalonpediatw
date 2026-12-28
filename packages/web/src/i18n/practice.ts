@@ -280,7 +280,7 @@ const en: typeof zhTW = {
   winnerGood: 'Good wins',
   winnerEvil: 'Evil wins',
   endReason: {
-    failed_quests: 'three failed quests',
+    failed_quests: 'three failed missions',
     vote_rejections: 'five rejected teams',
     merlin_assassinated: 'Merlin assassinated',
     assassination_failed: 'assassination missed',
@@ -290,9 +290,9 @@ const en: typeof zhTW = {
   filterAll: 'All',
   filterBots: 'Only one bot',
   filterKinds: 'Decision type',
-  round: 'Round {{round}}',
+  round: 'Mission {{round}}',
   attempt: 'Proposal {{attempt}}',
-  questCards: 'Quest cards',
+  questCards: 'Mission cards',
   lake: 'Lady of the Lake',
   assassination: 'Assassination',
   votesSummary: 'Bot votes: approve {{yes}} / reject {{no}}',
@@ -343,7 +343,7 @@ const en: typeof zhTW = {
     followUpPlaceholder: 'Optional; press "That\'s all" to skip',
     followUpSkip: "That's all",
     followUpQ: {
-      when: 'From which round did it start to feel off?',
+      when: 'From which mission did it start to feel off?',
       how_should: 'How do you think it should have played?',
       merlin_tell: 'How did you tell who Merlin was? Teams, votes, or the overall feel?',
       assassin: 'How did you get the assassin to pick the wrong person?',
@@ -375,7 +375,7 @@ const en: typeof zhTW = {
   kind: {
     team_propose: 'Proposal',
     team_vote: 'Vote',
-    quest_card: 'Quest card',
+    quest_card: 'Mission card',
     lake_target: 'Lake target',
     lake_declare: 'Lake claim',
     assassinate: 'Assassination',

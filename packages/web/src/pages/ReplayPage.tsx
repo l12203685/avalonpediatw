@@ -15,6 +15,8 @@ import {
   fetchGameReplay,
   GameEvent,
 } from '../services/api';
+import i18n from '../i18n';
+import { tx } from '../i18n/tx';
 import { CampDisc } from '../components/CampDisc';
 import { RecordSheet } from '../components/records/RecordSheet';
 import { recordUpToRound, replayRecordGame } from '../utils/recordAdapters';
@@ -125,7 +127,7 @@ function RoundCard({ slot, visible }: { slot: RoundScoresheet; visible: boolean 
       className="rounded-xl border border-gray-700 bg-avalon-card/40 p-4 sm:p-5 space-y-3"
     >
       <div className="flex items-center gap-2 text-amber-300">
-        <span className="text-sm font-bold">第 {slot.round} 局</span>
+        <span className="text-sm font-bold">{tx`第 ${slot.round} 局`}</span>
       </div>
 
       {/* Final proposal */}
@@ -133,7 +135,7 @@ function RoundCard({ slot, visible }: { slot: RoundScoresheet; visible: boolean 
         <div className="space-y-1.5">
           <div className="flex items-center gap-2 text-xs text-amber-300">
             <Users size={14} />
-            <span>隊伍提案{slot.proposalLeader ? `(隊長 ${slot.proposalLeader})` : ''}</span>
+            <span>{slot.proposalLeader ? tx`隊伍提案(隊長 ${slot.proposalLeader})` : tx('隊伍提案')}</span>
           </div>
           <div className="flex flex-wrap gap-2">
             {slot.proposalTeam.map((name, i) => (
@@ -152,7 +154,7 @@ function RoundCard({ slot, visible }: { slot: RoundScoresheet; visible: boolean 
       {slot.votes.length > 0 && (
         <div className="space-y-1.5">
           <div className="flex items-center gap-2 text-xs text-gray-400">
-            <span>投票結果</span>
+            <span>{tx('投票結果')}</span>
           </div>
           <div className="space-y-1">
             {slot.votes.map((v, i) => (
@@ -164,15 +166,15 @@ function RoundCard({ slot, visible }: { slot: RoundScoresheet; visible: boolean 
                     : 'bg-red-900/20 border-red-700/40 text-red-200'
                 }`}
               >
-                <span className="text-gray-500 w-12">第 {i + 1} 次</span>
+                <span className="text-gray-500 min-w-12 whitespace-nowrap">{tx`第 ${i + 1} 次`}</span>
                 {v.approved ? (
                   <ThumbsUp size={12} className="text-blue-400" />
                 ) : (
                   <ThumbsDown size={12} className="text-red-400" />
                 )}
-                <span>{v.approved ? '通過' : '否決'}</span>
-                <span className="text-blue-400 ml-auto">贊成 {v.approvals}</span>
-                <span className="text-red-400">反對 {v.rejections}</span>
+                <span>{v.approved ? tx('通過') : i18n.t('profile:replayEvent.rejected')}</span>
+                <span className="text-blue-400 ml-auto">{tx`贊成 ${v.approvals}`}</span>
+                <span className="text-red-400">{tx`反對 ${v.rejections}`}</span>
               </div>
             ))}
           </div>
@@ -193,9 +195,9 @@ function RoundCard({ slot, visible }: { slot: RoundScoresheet; visible: boolean 
           ) : (
             <XCircle size={16} className="text-red-400" />
           )}
-          <span>任務{slot.quest.result === 'success' ? '成功' : '失敗'}</span>
-          <span className="text-xs text-blue-300 ml-auto">成功票 {slot.quest.successVotes}</span>
-          <span className="text-xs text-red-300">失敗票 {slot.quest.failVotes}</span>
+          <span>{slot.quest.result === 'success' ? tx('任務成功') : tx('任務失敗')}</span>
+          <span className="text-xs text-blue-300 ml-auto">{tx`成功票 ${slot.quest.successVotes}`}</span>
+          <span className="text-xs text-red-300">{tx`失敗票 ${slot.quest.failVotes}`}</span>
         </div>
       )}
     </motion.div>
@@ -266,13 +268,13 @@ export default function ReplayPage(): JSX.Element {
           className="flex items-center gap-2 bg-avalon-card/50 hover:bg-avalon-card/80 text-white px-4 py-2 rounded-lg border border-gray-600 transition-all"
         >
           <ArrowLeft size={18} />
-          返回
+          {tx('返回')}
         </motion.button>
       </div>
 
       {/* Loading */}
       {loading && (
-        <LoadingHint label="載入牌譜中..." className="flex items-center justify-center min-h-screen gap-2 text-gray-400" iconSize={24} />
+        <LoadingHint label={tx('載入牌譜中...')} className="flex items-center justify-center min-h-screen gap-2 text-gray-400" iconSize={24} />
       )}
 
       {!loading && (
@@ -280,13 +282,13 @@ export default function ReplayPage(): JSX.Element {
           {/* Header — minimal: room id + player count + winner only */}
           <div className="px-8 pt-16 pb-4 border-b border-gray-700">
             <div className="max-w-2xl mx-auto text-center space-y-2">
-              <h1 className="text-2xl font-bold text-white">牌譜紀錄</h1>
+              <h1 className="text-2xl font-bold text-white">{tx('牌譜紀錄')}</h1>
               <div className="flex items-center justify-center gap-3 text-sm text-gray-400 flex-wrap">
-                <span>房間 {header.roomId || '—'}</span>
+                <span>{tx`房間 ${header.roomId || '—'}`}</span>
                 {header.playerCount !== null && (
                   <>
                     <span>·</span>
-                    <span>{header.playerCount} 人局</span>
+                    <span>{tx`${header.playerCount} 人局`}</span>
                   </>
                 )}
                 {header.evilWins !== null && (
@@ -298,7 +300,7 @@ export default function ReplayPage(): JSX.Element {
                       }`}
                     >
                       <CampDisc team={header.evilWins ? 'evil' : 'good'} className="w-4 h-4" />
-                      {header.evilWins ? '邪惡方獲勝' : '正義方獲勝'}
+                      {header.evilWins ? tx('邪惡方獲勝') : tx('正義方獲勝')}
                     </span>
                   </>
                 )}
@@ -314,17 +316,17 @@ export default function ReplayPage(): JSX.Element {
 
             {!error && totalSteps === 0 && (
               <div className="text-center text-gray-500 py-12 text-sm">
-                此局無牌譜紀錄。
+                {tx('此局無牌譜紀錄。')}
               </div>
             )}
 
             {totalSteps > 0 && (
               <>
-                {!record && <p className="text-xs text-gray-500">舊的局只記了票數，看不到每個人投什麼。</p>}
+                {!record && <p className="text-xs text-gray-500">{tx('舊的局只記了票數，看不到每個人投什麼。')}</p>}
                 {/* Progress */}
                 <div className="space-y-1">
                   <div className="flex justify-between text-xs text-gray-500">
-                    <span>第 {safeStep + 1} / {totalSteps} 局</span>
+                    <span>{tx`第 ${safeStep + 1} / ${totalSteps} 局`}</span>
                     <span>{Math.round(((safeStep + 1) / totalSteps) * 100)}%</span>
                   </div>
                   <div className="h-1 bg-gray-700 rounded-full overflow-hidden">
@@ -361,7 +363,7 @@ export default function ReplayPage(): JSX.Element {
                     className="flex items-center gap-2 bg-avalon-card border border-gray-600 hover:border-gray-400 disabled:opacity-30 disabled:cursor-not-allowed text-white font-semibold px-5 py-2.5 rounded-xl transition-all"
                   >
                     <ChevronLeft size={18} />
-                    上一步
+                    {tx('上一步')}
                   </motion.button>
 
                   <span className="text-gray-500 text-sm tabular-nums">
@@ -375,7 +377,7 @@ export default function ReplayPage(): JSX.Element {
                     disabled={!canNext}
                     className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-30 disabled:cursor-not-allowed text-white font-semibold px-5 py-2.5 rounded-xl transition-all"
                   >
-                    下一步
+                    {tx('下一步')}
                     <ChevronRight size={18} />
                   </motion.button>
                 </div>

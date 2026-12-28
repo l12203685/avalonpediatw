@@ -51,6 +51,7 @@ import { useRoleLabel } from '../roleLabels';
 import { OUTCOME_LABEL_KEYS } from '../ui';
 import { useClauseLabel, useMetricLabel } from './filterLabels';
 import LineupFilterEditor from '../../lineup/LineupFilterEditor';
+import { listSep } from '../../../utils/seatDisplay';
 import { lineupCondition, lineupFilterActive, lineupStateFromCondition } from '../../../utils/lineupFilter';
 import { useFilterResult, useFilterVocab, type FilterStatus } from './useFilterResult';
 import MergeEditor from './MergeEditor';
@@ -114,7 +115,7 @@ export default function StatsFilterBar(): JSX.Element {
           data-testid="filter-edit"
         >
           {open ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
-          {open ? t('analytics.filter.collapse') : t('analytics.filter.more', { defaultValue: '更多篩選' })}
+          {open ? t('analytics.filter.collapse') : t('analytics.filter.more')}
         </button>
         {key && (
           <>
@@ -216,14 +217,14 @@ function MergeChip({ filter, meta, onRemove }: {
   if (small) {
     const pooled = meta?.merge?.pooled;
     parts.push(pooled
-      ? t(`${k}.chipPoolCount`, { defaultValue: '{{name}}併 {{count}} 人', name: pooled.name, count: pooled.players })
+      ? t(`${k}.chipPoolCount`, { name: pooled.name, count: pooled.players })
       : pooledPlayerName(small.maxGames));
   }
-  if (groups.length) parts.push(t(`${k}.chipGroups`, { defaultValue: '自訂 {{count}} 組', count: groups.length }));
+  if (groups.length) parts.push(t(`${k}.chipGroups`, { count: groups.length }));
   const title = groups.map((g) => `${g.as}＝${g.names.join('＋')}`).join('\n');
   return (
     <p className="mt-2 inline-flex max-w-full items-center gap-1 rounded-full border border-violet-800 bg-violet-950/50 py-0.5 pl-2.5 pr-1 text-xs text-violet-100" data-testid="filter-merge-chip" title={title || undefined}>
-      <span className="min-w-0 break-words">{t(`${k}.chip`, { defaultValue: '合併計算：{{parts}}', parts: parts.join('、') })}</span>
+      <span className="min-w-0 break-words">{t(`${k}.chip`, { parts: parts.join(listSep()) })}</span>
       <button
         type="button"
         aria-label={t('analytics.filter.remove')}
@@ -358,7 +359,7 @@ function StatusLine({ status, total, retry }: { status: FilterStatus; total?: nu
   const notes: string[] = [];
   if (m.warnings.includes('smallSample')) notes.push(t('analytics.filter.smallSample'));
   if (m.warnings.includes('smallPopulation')) notes.push(t('analytics.filter.smallPopulation'));
-  if (m.unresolvedNames.length) notes.push(t('analytics.filter.unresolved', { names: [...new Set(m.unresolvedNames)].join('、') }));
+  if (m.unresolvedNames.length) notes.push(t('analytics.filter.unresolved', { names: [...new Set(m.unresolvedNames)].join(listSep()) }));
   for (const c of m.clauses) {
     if (c.inactive && !c.unresolved) notes.push(t('analytics.filter.inactive', { index: c.index + 1, reason: c.inactive }));
   }
@@ -406,7 +407,7 @@ function FilterEditor({ applied, vocab, onApply }: {
       <GamesSection draft={draft} setDraft={setDraft} vocab={vocab} />
       <PlayersSection draft={draft} setDraft={setDraft} vocab={vocab} />
       <ExcludeSection draft={draft} setDraft={setDraft} vocab={vocab} />
-      <Section title={t('analytics.filter.merge.title', { defaultValue: '合併計算' })}>
+      <Section title={t('analytics.filter.merge.title')}>
         <MergeEditor draft={draft} setDraft={setDraft} inputClass={inputClass} />
       </Section>
       <OtherSection draft={draft} setDraft={setDraft} />
@@ -545,7 +546,7 @@ function GamesSection({ draft, setDraft, vocab }: SectionProps): JSX.Element {
           {multi('season', vocab.seasons, String)}
         </Row>
       )}
-      <Row label={t('analytics.filter.fields.lineup', { defaultValue: '陣容強度' })}>
+      <Row label={t('analytics.filter.fields.lineup')}>
         {/* Edward 2026-10-31：S = 場上 PR 的平均，或 PR X 以上至少 Y 人，兩個可複選（且／或） */}
         <LineupFilterEditor
           value={lineupStateFromCondition(clausesOf(draft, 'lineup')[0])}
@@ -696,7 +697,7 @@ function ExcludeRule({ rule, vocab, onChange, onRemove }: {
               onChange={(e) => {
                 const metric = e.target.value as MetricId;
                 const next: PlayerSelector = { ...who, metric };
-                if (METRICS[metric].needsRole) next.role = who.role ?? '梅林';
+                if (METRICS[metric].needsRole) next.role = who.role ?? /* 不翻：篩選條件存的角色名 */ '梅林';
                 else delete next.role;
                 setWho(next);
               }}>
@@ -707,7 +708,7 @@ function ExcludeRule({ rule, vocab, onChange, onRemove }: {
               ))}
             </select>
             {METRICS[who.metric].needsRole && (
-              <select className={inputClass} value={who.role ?? '梅林'} aria-label={t(`${f}.role`)}
+              <select className={inputClass} value={who.role ?? /* 不翻：篩選條件存的角色名 */ '梅林'} aria-label={t(`${f}.role`)}
                 onChange={(e) => setWho({ ...who, role: e.target.value as Role })}>
                 {ALL_ROLES.map((x) => <option key={x} value={x}>{role(x)}</option>)}
               </select>

@@ -2,19 +2,20 @@
  * 數據分析「陣容強度」組成比較的分組選項與數字格式（純函式，packages/server/src/__tests__/WebStrength.test.ts 測）。
  */
 import type { StrengthGrouping } from '@avalon/shared/stats';
+import { tx } from '../../../i18n/tx';
 
 export type GroupingKind = StrengthGrouping['kind'];
 
 export const GROUPING_OPTIONS: { kind: GroupingKind; label: string; help: string }[] = [
-  { kind: 'tier', label: 'S 分層', help: '高強度 ≥65／偏強 55–65／一般 38–55／偏弱 <38' },
-  { kind: 'count', label: 'PR X 以上至少 Y 人', help: '開打前 PR 至少 X 的座位有 Y 個以上 vs 其他（暫定不算）' },
-  { kind: 'merlin', label: '梅林 PR', help: '梅林的開打前 PR：≥70／40–70／<40' },
-  { kind: 'percival', label: '派西 PR', help: '派西維爾的開打前 PR：≥70／40–70／<40' },
-  { kind: 'merlinVsAssassin', label: '梅林對刺客', help: '梅林 PR − 刺客 PR：梅林強 ≥20／相差 <20／刺客強 ≥20' },
-  { kind: 'gap', label: '紅藍平均 PR 差', help: '紅方 4 人平均 PR − 藍方 6 人平均 PR：紅強 ≥10／相差 <10／藍強 ≥10' },
-  { kind: 'weakRed', label: '最弱紅方', help: '紅方 PR 最低的那位低於 X vs 每位都至少 X' },
-  { kind: 'weakLoyal', label: '最弱忠臣', help: '忠臣 PR 最低的那位低於 X vs 每位都至少 X' },
-  { kind: 'tertile', label: '任一維度三分位', help: '選一個強度維度（紅方／忠臣／角色／座位…），依這批局的 1/3、2/3 分位數分成前、中、後三組' },
+  { kind: 'tier', get label() { return tx('S 分層'); }, get help() { return tx('高強度 ≥65／偏強 55–65／一般 38–55／偏弱 <38'); } },
+  { kind: 'count', get label() { return tx('PR X 以上至少 Y 人'); }, get help() { return tx('開打前 PR 至少 X 的座位有 Y 個以上 vs 其他（暫定不算）'); } },
+  { kind: 'merlin', get label() { return tx('梅林 PR'); }, get help() { return tx('梅林的開打前 PR：≥70／40–70／<40'); } },
+  { kind: 'percival', get label() { return tx('派西 PR'); }, get help() { return tx('派西維爾的開打前 PR：≥70／40–70／<40'); } },
+  { kind: 'merlinVsAssassin', get label() { return tx('梅林對刺客'); }, get help() { return tx('梅林 PR − 刺客 PR：梅林強 ≥20／相差 <20／刺客強 ≥20'); } },
+  { kind: 'gap', get label() { return tx('紅藍平均 PR 差'); }, get help() { return tx('紅方 4 人平均 PR − 藍方 6 人平均 PR：紅強 ≥10／相差 <10／藍強 ≥10'); } },
+  { kind: 'weakRed', get label() { return tx('最弱紅方'); }, get help() { return tx('紅方 PR 最低的那位低於 X vs 每位都至少 X'); } },
+  { kind: 'weakLoyal', get label() { return tx('最弱忠臣'); }, get help() { return tx('忠臣 PR 最低的那位低於 X vs 每位都至少 X'); } },
+  { kind: 'tertile', get label() { return tx('任一維度三分位'); }, get help() { return tx('選一個強度維度（紅方／忠臣／角色／座位…），依這批局的 1/3、2/3 分位數分成前、中、後三組'); } },
 ];
 
 export const LOW_SAMPLE = 30;

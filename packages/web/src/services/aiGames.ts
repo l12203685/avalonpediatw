@@ -5,6 +5,7 @@
  *   - flagAiDecision：「這步怪怪的」→ 伺服器貼成那篇 DC 討論串的回覆
  */
 import type { AiGameListItem, AiGameTrace } from '../utils/aiGames';
+import { tx } from '../i18n/tx';
 import { knightDisplayName } from '../utils/knightNames';
 import { SERVER_URL } from './serverUrl';
 
@@ -53,13 +54,13 @@ export async function flagAiDecision(id: string, decisionId: number, note: strin
   await readJson<Record<string, unknown>>(res);
 }
 
-/** 錯誤 → 給玩家看的中文。 */
+/** 錯誤 → 給玩家看的一句話。 */
 export function aiGamesErrorText(err: unknown): string {
   if (err instanceof AiGamesError) {
-    if (err.status === 429) return '送太快了，請等一分鐘再試';
-    if (err.status === 404) return '找不到這一局（可能已在 DC 刪除）';
-    if (err.status === 503) return '暫時讀不到 DC（伺服器可能還在喚醒），請稍後再試';
-    if (err.status === 400) return '這一步找不到，請重新整理';
+    if (err.status === 429) return tx('送太快了，請等一分鐘再試');
+    if (err.status === 404) return tx('找不到這一局（可能已在 DC 刪除）');
+    if (err.status === 503) return tx('暫時讀不到 DC（伺服器可能還在喚醒），請稍後再試');
+    if (err.status === 400) return tx('這一步找不到，請重新整理');
   }
-  return '連不到伺服器，請稍後再試';
+  return tx('連不到伺服器，請稍後再試');
 }

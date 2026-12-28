@@ -12,33 +12,35 @@ import {
 import { getStoredToken } from '../services/socket';
 import { LoadingHint, LoadError } from '../components/LoadState';
 import { actionErrorText, loadErrorText } from '../utils/loadError';
+import { tx, txLocale } from '../i18n/tx';
+import { txNode } from '../hooks/txNode';
 
 const ROLE_LABELS: Record<string, string> = {
-  merlin: '梅林',
-  percival: '派西維爾',
-  loyal: '忠臣',
-  assassin: '刺客',
-  morgana: '莫甘娜',
-  mordred: '莫德雷德',
-  oberon: '奧伯倫',
-  minion: '爪牙',
+  get merlin() { return tx('梅林'); },
+  get percival() { return tx('派西維爾'); },
+  get loyal() { return tx('忠臣'); },
+  get assassin() { return tx('刺客'); },
+  get morgana() { return tx('莫甘娜'); },
+  get mordred() { return tx('莫德雷德'); },
+  get oberon() { return tx('奧伯倫'); },
+  get minion() { return tx('爪牙'); },
 };
 
 function formatDate(ts: number): string {
   if (!ts) return '—';
-  return new Date(ts).toLocaleDateString('zh-TW', { year: 'numeric', month: 'short', day: 'numeric' });
+  return new Date(ts).toLocaleDateString(txLocale() === 'en' ? 'en' : 'zh-TW', { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
 function formatDateTime(ts: number): string {
   if (!ts) return '—';
-  return new Date(ts).toLocaleString('zh-TW', {
+  return new Date(ts).toLocaleString(txLocale() === 'en' ? 'en' : 'zh-TW', {
     year: 'numeric', month: 'short', day: 'numeric',
     hour: '2-digit', minute: '2-digit',
   });
 }
 
 function roleLabel(role: string | null): string {
-  if (!role) return '未知';
+  if (!role) return tx('未知');
   return ROLE_LABELS[role] ?? role;
 }
 
@@ -54,7 +56,7 @@ function AdminRecordRow({ record, checked, onToggle }: AdminRecordRowProps): JSX
     : record.team === 'good'
       ? 'text-blue-300'
       : 'text-gray-400';
-  const wonLabel = record.won ? '勝' : '敗';
+  const wonLabel = record.won ? tx('勝') : tx('敗');
   const wonColor = record.won ? 'bg-blue-900/60 text-blue-300' : 'bg-red-900/60 text-red-300';
   return (
     <label className={`flex items-center gap-3 py-2 px-3 border-b border-gray-700/50 last:border-0 cursor-pointer hover:bg-avalon-card/60 transition-colors ${
@@ -70,15 +72,15 @@ function AdminRecordRow({ record, checked, onToggle }: AdminRecordRowProps): JSX
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2 flex-wrap">
           <span className={`text-sm font-semibold ${teamColor}`}>{roleLabel(record.role)}</span>
-          <span className="text-xs text-gray-500">{record.playerCount}人局</span>
+          <span className="text-xs text-gray-500">{tx`${record.playerCount}人局`}</span>
           {record.matchScore !== undefined && (
             <span className="text-xs px-1.5 py-0.5 bg-amber-900/40 border border-amber-700/50 text-amber-300 rounded-full">
-              相似度 {record.matchScore.toFixed(0)}%
+              {tx`相似度 ${record.matchScore.toFixed(0)}%`}
             </span>
           )}
         </div>
         <div className="text-xs text-gray-500 mt-0.5 truncate">
-          當時暱稱：<span className="text-gray-300">{record.displayName}</span>
+          {txNode`當時暱稱：${<span className="text-gray-300">{record.displayName}</span>}`}
         </div>
       </div>
       <div className="text-xs text-gray-500 w-20 text-right flex-shrink-0">{formatDate(record.createdAt)}</div>
@@ -146,12 +148,12 @@ function ClaimCard({ view, onApprove, onReject, working }: ClaimCardProps): JSX.
             )}
             {claim.autoMatched && (
               <span className="text-xs px-1.5 py-0.5 bg-amber-900/40 border border-amber-700/50 text-amber-300 rounded-full">
-                自動比對
+                {tx('自動比對')}
               </span>
             )}
           </div>
           <p className="text-xs text-gray-500 mt-1">
-            送出於 {formatDateTime(claim.submittedAt)} · 申請 {claim.targetRecordIds.length} 場
+            {tx`送出於 ${formatDateTime(claim.submittedAt)} · 申請 ${claim.targetRecordIds.length} 場`}
           </p>
         </div>
         {expanded ? <ChevronUp size={18} className="text-gray-500 flex-shrink-0" /> : <ChevronDown size={18} className="text-gray-500 flex-shrink-0" />}
@@ -162,7 +164,7 @@ function ClaimCard({ view, onApprove, onReject, working }: ClaimCardProps): JSX.
           {/* Evidence note */}
           {claim.evidenceNote && (
             <div className="bg-gray-800/50 border border-gray-700 rounded-lg p-3">
-              <p className="text-xs text-gray-400 mb-1">申請人備註</p>
+              <p className="text-xs text-gray-400 mb-1">{tx('申請人備註')}</p>
               <p className="text-sm text-gray-200 whitespace-pre-wrap">{claim.evidenceNote}</p>
             </div>
           )}
@@ -170,18 +172,18 @@ function ClaimCard({ view, onApprove, onReject, working }: ClaimCardProps): JSX.
           {/* Records list */}
           <div>
             <div className="flex items-center justify-between mb-2">
-              <p className="text-xs font-bold text-gray-400">申請戰績清單</p>
+              <p className="text-xs font-bold text-gray-400">{tx('申請戰績清單')}</p>
               {records.length > 0 && (
                 <button
                   onClick={selectAll}
                   className="text-xs text-blue-400 hover:text-blue-300"
                 >
-                  {allSelected ? '取消全選' : '全選'}
+                  {allSelected ? tx('取消全選') : tx('全選')}
                 </button>
               )}
             </div>
             {records.length === 0 ? (
-              <p className="text-sm text-gray-500 text-center py-3">戰績資料載入失敗或已被刪除</p>
+              <p className="text-sm text-gray-500 text-center py-3">{tx('戰績資料載入失敗或已被刪除')}</p>
             ) : (
               <div className="bg-gray-900/30 rounded-lg max-h-80 overflow-y-auto">
                 {records.map(r => (
@@ -205,7 +207,7 @@ function ClaimCard({ view, onApprove, onReject, working }: ClaimCardProps): JSX.
                 className="flex-1 bg-blue-700 hover:bg-blue-600 disabled:bg-gray-700 disabled:cursor-not-allowed text-white text-sm font-bold py-2 rounded-lg transition-colors flex items-center justify-center gap-2"
               >
                 {working ? <Loader size={16} className="animate-spin" /> : <CheckCircle2 size={16} />}
-                批准 {selected.size} 場
+                {tx`批准 ${selected.size} 場`}
               </button>
               <button
                 onClick={() => setRejectMode(true)}
@@ -213,7 +215,7 @@ function ClaimCard({ view, onApprove, onReject, working }: ClaimCardProps): JSX.
                 className="flex-1 bg-red-700 hover:bg-red-600 disabled:bg-gray-700 disabled:cursor-not-allowed text-white text-sm font-bold py-2 rounded-lg transition-colors flex items-center justify-center gap-2"
               >
                 <XCircle size={16} />
-                否決
+                {tx('否決')}
               </button>
             </div>
           ) : (
@@ -221,7 +223,7 @@ function ClaimCard({ view, onApprove, onReject, working }: ClaimCardProps): JSX.
               <textarea
                 value={reason}
                 onChange={e => setReason(e.target.value)}
-                placeholder="否決理由（例如：暱稱對不上、無法辨識為同一人）"
+                placeholder={tx('否決理由（例如：暱稱對不上、無法辨識為同一人）')}
                 className="w-full bg-gray-800 border border-gray-700 focus:border-red-500 rounded-lg px-3 py-2 text-sm text-white placeholder-gray-500 outline-none resize-none"
                 rows={2}
                 maxLength={500}
@@ -234,14 +236,14 @@ function ClaimCard({ view, onApprove, onReject, working }: ClaimCardProps): JSX.
                   className="flex-1 bg-red-700 hover:bg-red-600 disabled:bg-gray-700 disabled:cursor-not-allowed text-white text-sm font-bold py-2 rounded-lg transition-colors flex items-center justify-center gap-2"
                 >
                   {working ? <Loader size={16} className="animate-spin" /> : <XCircle size={16} />}
-                  確認否決
+                  {tx('確認否決')}
                 </button>
                 <button
                   onClick={() => { setRejectMode(false); setReason(''); }}
                   disabled={working}
                   className="flex-1 bg-gray-700 hover:bg-gray-600 text-white text-sm font-bold py-2 rounded-lg transition-colors"
                 >
-                  取消
+                  {tx('取消')}
                 </button>
               </div>
             </div>
@@ -258,7 +260,7 @@ export default function AdminClaimsPage(): JSX.Element {
   const [pending, setPending] = useState<PendingClaimView[]>([]);
   const [loading, setLoading] = useState(true);
   const [working, setWorking] = useState(false);
-  const [authError, setAuthError] = useState<string | null>(null);
+  const [authError, setAuthError] = useState<'login' | 'notAdmin' | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
 
@@ -266,7 +268,7 @@ export default function AdminClaimsPage(): JSX.Element {
 
   useEffect(() => {
     if (!token) {
-      setAuthError('請先登入');
+      setAuthError('login');
       setLoading(false);
       return undefined;
     }
@@ -278,7 +280,7 @@ export default function AdminClaimsPage(): JSX.Element {
       .then(me => {
         if (cancelled) return undefined;
         if (!me.isAdmin) {
-          setAuthError('此頁面僅限管理員使用');
+          setAuthError('notAdmin');
           return undefined;
         }
         return fetchPendingClaims(token).then(setPending);
@@ -303,16 +305,16 @@ export default function AdminClaimsPage(): JSX.Element {
   const handleApprove = async (claimId: string, approvedIds: string[]): Promise<void> => {
     if (!token) return;
     if (approvedIds.length === 0) {
-      addToast('請至少勾選一場要批准的戰績', 'info');
+      addToast(tx('請至少勾選一場要批准的戰績'), 'info');
       return;
     }
     setWorking(true);
     try {
       await approveClaimApi(token, claimId, approvedIds);
-      addToast(`已批准 ${approvedIds.length} 場戰績`, 'success');
+      addToast(tx`已批准 ${approvedIds.length} 場戰績`, 'success');
       await refresh();
     } catch (err) {
-      const msg = actionErrorText(err, '批准失敗');
+      const msg = actionErrorText(err, tx('批准失敗'));
       addToast(msg, 'error');
     } finally {
       setWorking(false);
@@ -322,16 +324,16 @@ export default function AdminClaimsPage(): JSX.Element {
   const handleReject = async (claimId: string, reason: string): Promise<void> => {
     if (!token) return;
     if (!reason) {
-      addToast('請填寫否決理由', 'info');
+      addToast(tx('請填寫否決理由'), 'info');
       return;
     }
     setWorking(true);
     try {
       await rejectClaimApi(token, claimId, reason);
-      addToast('已否決申請', 'success');
+      addToast(tx('已否決申請'), 'success');
       await refresh();
     } catch (err) {
-      const msg = actionErrorText(err, '否決失敗');
+      const msg = actionErrorText(err, tx('否決失敗'));
       addToast(msg, 'error');
     } finally {
       setWorking(false);
@@ -356,25 +358,25 @@ export default function AdminClaimsPage(): JSX.Element {
           </button>
           <div className="flex-1">
             <h1 className="text-2xl font-black text-white flex items-center gap-2">
-              <ShieldCheck size={24} className="text-amber-400" /> 申請審核
+              <ShieldCheck size={24} className="text-amber-400" /> {tx('申請審核')}
             </h1>
-            <p className="text-xs text-gray-500 mt-0.5">審核玩家綁定舊戰績的申請</p>
+            <p className="text-xs text-gray-500 mt-0.5">{tx('審核玩家綁定舊戰績的申請')}</p>
           </div>
           <button
             onClick={() => setGameState('adminImport')}
             className="flex items-center gap-1 text-xs px-3 py-2 bg-gray-800 hover:bg-gray-700 text-gray-300 rounded-lg border border-gray-700"
-            title="批次匯入歷史戰績"
+            title={tx('批次匯入歷史戰績')}
           >
             <Upload size={14} />
-            匯入
+            {tx('匯入')}
           </button>
           <button
             onClick={() => setGameState('adminAdmins')}
             className="flex items-center gap-1 text-xs px-3 py-2 bg-gray-800 hover:bg-gray-700 text-gray-300 rounded-lg border border-gray-700"
-            title="管理管理員列表"
+            title={tx('管理管理員列表')}
           >
             <Users size={14} />
-            管理員
+            {tx('管理員')}
           </button>
         </div>
 
@@ -384,7 +386,7 @@ export default function AdminClaimsPage(): JSX.Element {
 
         {authError && !loading && (
           <div className="bg-red-900/50 border border-red-600 rounded-xl p-4 text-red-200 text-sm text-center">
-            {authError}
+            {authError === 'login' ? tx('請先登入') : tx('此頁面僅限管理員使用')}
           </div>
         )}
 
@@ -396,18 +398,18 @@ export default function AdminClaimsPage(): JSX.Element {
           <>
             <div className="bg-avalon-card/40 border border-gray-700 rounded-xl p-4 text-center">
               <div className="text-xs text-gray-400 mb-1 flex items-center justify-center gap-1">
-                <Inbox size={12} /> 待審核
+                <Inbox size={12} /> {tx('待審核')}
               </div>
               <div className="text-3xl font-black text-white">
-                {pending.length} <span className="text-sm text-gray-500 font-normal">筆申請</span>
+                {pending.length} <span className="text-sm text-gray-500 font-normal">{tx('筆申請')}</span>
               </div>
-              <div className="text-xs text-gray-500 mt-1">涉及 {totalRecords} 場戰績</div>
+              <div className="text-xs text-gray-500 mt-1">{tx`涉及 ${totalRecords} 場戰績`}</div>
             </div>
 
             {pending.length === 0 ? (
               <div className="bg-avalon-card/40 border border-gray-700 rounded-xl p-8 text-center">
                 <Inbox size={40} className="text-gray-600 mx-auto mb-3" />
-                <p className="text-sm text-gray-500">目前沒有待審核的申請</p>
+                <p className="text-sm text-gray-500">{tx('目前沒有待審核的申請')}</p>
               </div>
             ) : (
               <div className="space-y-4">

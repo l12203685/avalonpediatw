@@ -39,6 +39,7 @@ import { forceRefresh } from '../utils/forceRefresh';
 import { GitHubBindRow } from '../components/GitHubLogin';
 import { LoadingHint, LoadError } from '../components/LoadState';
 import { actionErrorText, loadErrorText } from '../utils/loadError';
+import { useTx } from '../hooks/useTx';
 
 type SectionId = 'basic' | 'password' | 'email' | 'binding';
 
@@ -87,6 +88,7 @@ function isGuestPlayer(player: { name?: string; provider?: string } | null | und
 
 export default function SettingsPage(): JSX.Element {
   const { t } = useTranslation();
+  const tx = useTx();
   const { setGameState, setCurrentPlayer, currentPlayer, addToast } = useGameStore();
 
   // 訪客改名 state
@@ -108,7 +110,7 @@ export default function SettingsPage(): JSX.Element {
   const [pwShow, setPwShow] = useState(false);
   const [pwBusy, setPwBusy] = useState(false);
   const [pwError, setPwError] = useState('');
-  const pwStrength = useMemo(() => estimatePasswordStrength(pwForm.new), [pwForm.new]);
+  const pwStrength = useMemo(() => estimatePasswordStrength(pwForm.new), [pwForm.new, tx]);
   const pwConfirmMismatch = pwForm.confirm.length > 0 && pwForm.new !== pwForm.confirm;
 
   // 2026-04-23 Edward：已綁狀態顯示 + 解綁按鈕 + uuid 複製
@@ -136,21 +138,21 @@ export default function SettingsPage(): JSX.Element {
 
   const handleChangePassword = async (): Promise<void> => {
     const token = getStoredToken();
-    if (!token) { setPwError('未登入'); return; }
-    if (!pwForm.old) { setPwError('請輸入原密碼'); return; }
-    if (pwForm.new.length < 8) { setPwError('新密碼至少 8 字元'); return; }
-    if (!/[A-Za-z]/.test(pwForm.new)) { setPwError('新密碼需要至少一個英文字母'); return; }
-    if (!/\d/.test(pwForm.new)) { setPwError('新密碼需要至少一個數字'); return; }
-    if (pwForm.new !== pwForm.confirm) { setPwError('兩次輸入不一致'); return; }
-    if (pwForm.old === pwForm.new) { setPwError('新密碼不能跟原密碼相同'); return; }
+    if (!token) { setPwError(tx('未登入')); return; }
+    if (!pwForm.old) { setPwError(tx('請輸入原密碼')); return; }
+    if (pwForm.new.length < 8) { setPwError(tx('新密碼至少 8 字元')); return; }
+    if (!/[A-Za-z]/.test(pwForm.new)) { setPwError(tx('新密碼需要至少一個英文字母')); return; }
+    if (!/\d/.test(pwForm.new)) { setPwError(tx('新密碼需要至少一個數字')); return; }
+    if (pwForm.new !== pwForm.confirm) { setPwError(tx('兩次輸入不一致')); return; }
+    if (pwForm.old === pwForm.new) { setPwError(tx('新密碼不能跟原密碼相同')); return; }
     setPwBusy(true);
     setPwError('');
     try {
       await changePassword(token, pwForm.old, pwForm.new);
-      addToast(t('settings.pwChanged', { defaultValue: '密碼已更新' }), 'success');
+      addToast(t('settings.pwChanged'), 'success');
       setPwForm({ old: '', new: '', confirm: '' });
     } catch (err) {
-      setPwError(actionErrorText(err, '改密碼失敗'));
+      setPwError(actionErrorText(err, tx('改密碼失敗')));
     } finally {
       setPwBusy(false);
     }
@@ -216,9 +218,7 @@ export default function SettingsPage(): JSX.Element {
         // build/redeploy caught up). Surface a friendlier message instead of
         // the raw "rename failed: 404" so users don't think their input is bad.
         else if (/rename failed: 404/i.test(result.error ?? '')) {
-          message = t('guest.renameUnavailable', {
-            defaultValue: '伺服器尚未支援改名，請稍候再試',
-          });
+          message = t('guest.renameUnavailable');
         }
         setRenameError(message);
         return;
@@ -310,7 +310,7 @@ export default function SettingsPage(): JSX.Element {
           >
             <ArrowLeft size={20} />
           </motion.button>
-          <h1 className="text-2xl font-black text-white flex-1">{t('nav.binding', { defaultValue: '登入綁定' })}</h1>
+          <h1 className="text-2xl font-black text-white flex-1">{t('nav.binding')}</h1>
           <motion.button
             whileHover={{ scale: 1.05 }}
             whileTap={{ scale: 0.95 }}
@@ -365,12 +365,12 @@ export default function SettingsPage(): JSX.Element {
                           onClick={handleCopyUuid}
                           data-testid="settings-btn-copy-uuid"
                           className="inline-flex items-center gap-1 text-[11px] px-2 py-1 rounded bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-300 hover:text-white transition-colors"
-                          title={t('settings.copyUuid', { defaultValue: '複製 UUID' })}
+                          title={t('settings.copyUuid')}
                         >
                           {copiedUuid ? <Check size={12} /> : <Copy size={12} />}
                           {copiedUuid
-                            ? t('settings.copied', { defaultValue: '已複製' })
-                            : t('settings.copy', { defaultValue: '複製' })}
+                            ? t('settings.copied')
+                            : t('settings.copy')}
                         </button>
                       </div>
                     )}
@@ -450,14 +450,12 @@ export default function SettingsPage(): JSX.Element {
                   <div className="text-sm space-y-3">
                     {!isPasswordAccount ? (
                       <p className="text-zinc-400 text-xs" data-testid="settings-password-unavailable">
-                        {t('settings.pwOnlyForPasswordAccount', {
-                          defaultValue: '僅密碼帳號可修改密碼。社群登入帳號請到對應平台更改。',
-                        })}
+                        {t('settings.pwOnlyForPasswordAccount')}
                       </p>
                     ) : (
                       <div className="space-y-3">
                         <p className="text-zinc-400 text-xs">
-                          {t('settings.pwHint', { defaultValue: '至少 8 字，含英文字母 + 數字' })}
+                          {t('settings.pwHint')}
                         </p>
                         {pwError && (
                           <div className="bg-red-900/50 border border-red-600 rounded-lg p-2 text-red-200 text-xs" data-testid="settings-password-error">
@@ -469,7 +467,7 @@ export default function SettingsPage(): JSX.Element {
                             <input
                               type={pwShow ? 'text' : 'password'}
                               autoComplete="current-password"
-                              placeholder={t('settings.pwOldPlaceholder', { defaultValue: '原密碼' })}
+                              placeholder={t('settings.pwOldPlaceholder')}
                               value={pwForm.old}
                               onChange={e => setPwForm(f => ({ ...f, old: e.target.value }))}
                               data-testid="settings-input-pw-old"
@@ -478,7 +476,7 @@ export default function SettingsPage(): JSX.Element {
                             <button
                               type="button"
                               onClick={() => setPwShow(v => !v)}
-                              aria-label={pwShow ? '隱藏密碼' : '顯示密碼'}
+                              aria-label={pwShow ? tx('隱藏密碼') : tx('顯示密碼')}
                               className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-300"
                             >
                               {pwShow ? <EyeOff size={14} /> : <Eye size={14} />}
@@ -487,7 +485,7 @@ export default function SettingsPage(): JSX.Element {
                           <input
                             type={pwShow ? 'text' : 'password'}
                             autoComplete="new-password"
-                            placeholder={t('settings.pwNewPlaceholder', { defaultValue: '新密碼' })}
+                            placeholder={t('settings.pwNewPlaceholder')}
                             value={pwForm.new}
                             onChange={e => setPwForm(f => ({ ...f, new: e.target.value }))}
                             data-testid="settings-input-pw-new"
@@ -510,7 +508,7 @@ export default function SettingsPage(): JSX.Element {
                           <input
                             type={pwShow ? 'text' : 'password'}
                             autoComplete="new-password"
-                            placeholder={t('settings.pwConfirmPlaceholder', { defaultValue: '再次輸入新密碼' })}
+                            placeholder={t('settings.pwConfirmPlaceholder')}
                             value={pwForm.confirm}
                             onChange={e => setPwForm(f => ({ ...f, confirm: e.target.value }))}
                             data-testid="settings-input-pw-confirm"
@@ -519,7 +517,7 @@ export default function SettingsPage(): JSX.Element {
                             }`}
                           />
                           {pwConfirmMismatch && (
-                            <p className="text-[11px] text-red-400">兩次輸入不一致</p>
+                            <p className="text-[11px] text-red-400">{tx('兩次輸入不一致')}</p>
                           )}
                         </div>
                         <button
@@ -529,7 +527,7 @@ export default function SettingsPage(): JSX.Element {
                           className="inline-flex items-center gap-2 bg-white hover:bg-zinc-200 disabled:opacity-50 text-black font-semibold py-1.5 px-4 rounded-lg text-sm transition-colors"
                         >
                           {pwBusy && <Loader size={14} className="animate-spin" />}
-                          {t('settings.pwSubmit', { defaultValue: '更新密碼' })}
+                          {t('settings.pwSubmit')}
                         </button>
                       </div>
                     )}
@@ -539,7 +537,7 @@ export default function SettingsPage(): JSX.Element {
                 {section.id === 'email' && (
                   <div className="text-sm space-y-3">
                     <p className="text-zinc-400 text-xs">
-                      {t('settings.emailHint', { defaultValue: '主要信箱用於忘密重設與帳號通知' })}
+                      {t('settings.emailHint')}
                     </p>
                     {(() => {
                       const primary = (currentPlayer as { primaryEmail?: string; email?: string } | null)?.primaryEmail
@@ -553,19 +551,17 @@ export default function SettingsPage(): JSX.Element {
                             data-testid="settings-email-primary"
                           >{primary}</code>
                           <span className="ml-auto text-[10px] text-amber-400">
-                            {t('settings.primaryEmailLabel', { defaultValue: '主要' })}
+                            {t('settings.primaryEmailLabel')}
                           </span>
                         </div>
                       ) : (
                         <p className="text-zinc-400 text-xs" data-testid="settings-email-empty">
-                          {t('settings.noPrimaryEmail', { defaultValue: '尚未設定主要信箱' })}
+                          {t('settings.noPrimaryEmail')}
                         </p>
                       );
                     })()}
                     <p className="text-[11px] text-zinc-400">
-                      {t('settings.emailManageHint', {
-                        defaultValue: '主要信箱來自登入時使用的 Google / Discord / Email 帳號；如需更換請重新綁定對應帳號。',
-                      })}
+                      {t('settings.emailManageHint')}
                     </p>
                   </div>
                 )}
@@ -627,7 +623,7 @@ export default function SettingsPage(): JSX.Element {
                     {!isGuest && (
                       <div className="space-y-2">
                         {linkedLoading && (
-                          <LoadingHint label={t('settings.loadingBindings', { defaultValue: '載入綁定狀態...' })} className="text-xs text-zinc-400 flex items-center gap-1.5" iconSize={12} />
+                          <LoadingHint label={t('settings.loadingBindings')} className="text-xs text-zinc-400 flex items-center gap-1.5" iconSize={12} />
                         )}
                         {linkedErr && !linkedLoading && (
                           <LoadError message={linkedErr} onRetry={() => setLinkedReload(n => n + 1)} className="py-1 text-xs" align="start" />
@@ -658,12 +654,10 @@ export default function SettingsPage(): JSX.Element {
               without knowing about Ctrl+Shift+R. */}
           <section className="bg-zinc-900/60 backdrop-blur-sm border border-zinc-800 rounded-xl p-4 sm:p-6">
             <h2 className="text-lg font-bold text-white mb-3">
-              {t('settings.advanced.title', { defaultValue: '進階' })}
+              {t('settings.advanced.title')}
             </h2>
             <p className="text-sm text-zinc-400 mb-3">
-              {t('settings.advanced.clearWarning', {
-                defaultValue: '會清掉這個瀏覽器存的登入狀態和暫存資料，之後要重新登入。',
-              })}
+              {t('settings.advanced.clearWarning')}
             </p>
             <button
               type="button"
@@ -671,9 +665,7 @@ export default function SettingsPage(): JSX.Element {
               onClick={() => { void forceRefresh(); }}
               className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-amber-700 hover:bg-amber-600 text-amber-50 text-sm font-semibold transition-colors"
             >
-              {t('settings.advanced.clearLocalAndReload', {
-                defaultValue: '清除本機資料並重新載入',
-              })}
+              {t('settings.advanced.clearLocalAndReload')}
             </button>
           </section>
         </div>
@@ -714,16 +706,16 @@ function LinkedProviderRow({ account, busy, onBind, onUnbind }: LinkedProviderRo
         <p className="text-sm text-white font-semibold truncate">{providerLabel}</p>
         {account.linked ? (
           <p className="text-[11px] text-emerald-400 truncate">
-            {t('settings.linkedAs', { defaultValue: '已綁定' })} @{account.display_label ?? account.external_id ?? '—'}
+            {t('settings.linkedAs')} @{account.display_label ?? account.external_id ?? '—'}
             {account.primary && (
               <span className="ml-1 text-amber-400">
-                ({t('settings.primaryProvider', { defaultValue: '主帳號' })})
+                ({t('settings.primaryProvider')})
               </span>
             )}
           </p>
         ) : (
           <p className="text-[11px] text-zinc-400">
-            {t('settings.notLinked', { defaultValue: '尚未綁定' })}
+            {t('settings.notLinked')}
           </p>
         )}
       </div>
@@ -733,11 +725,11 @@ function LinkedProviderRow({ account, busy, onBind, onUnbind }: LinkedProviderRo
           onClick={onUnbind}
           disabled={busy || account.primary}
           data-testid={`settings-btn-unbind-${account.provider}`}
-          title={account.primary ? t('settings.cannotUnlinkPrimary', { defaultValue: '主帳號不可解綁' }) : ''}
+          title={account.primary ? t('settings.cannotUnlinkPrimary') : ''}
           className="inline-flex items-center gap-1 text-xs px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-red-800/60 disabled:opacity-40 border border-zinc-700 hover:border-red-500 text-zinc-300 hover:text-white transition-colors"
         >
           {busy ? <Loader size={12} className="animate-spin" /> : <Unlink size={12} />}
-          {t('settings.unlink', { defaultValue: '解綁' })}
+          {t('settings.unlink')}
         </button>
       ) : (
         <button
@@ -748,7 +740,7 @@ function LinkedProviderRow({ account, busy, onBind, onUnbind }: LinkedProviderRo
           className="inline-flex items-center gap-1 text-xs px-3 py-1.5 rounded-lg bg-white hover:bg-zinc-200 disabled:opacity-50 text-black font-semibold transition-colors"
         >
           {busy ? <Loader size={12} className="animate-spin" /> : <Link2 size={12} />}
-          {t('settings.bind', { defaultValue: '綁定' })}
+          {t('settings.bind')}
         </button>
       )}
     </div>

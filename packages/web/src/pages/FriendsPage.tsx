@@ -12,6 +12,7 @@ import {
 import { getStoredToken } from '../services/socket';
 import { LoadingHint, LoadError } from '../components/LoadState';
 import { errorStatus, loadErrorText } from '../utils/loadError';
+import { tx } from '../i18n/tx';
 
 type FriendsTab = 'search' | 'following';
 
@@ -119,9 +120,9 @@ export default function FriendsPage(): JSX.Element {
           },
         ];
       });
-      addToast(`已追蹤 ${target.display_name}`, 'success');
+      addToast(tx`已追蹤 ${target.display_name}`, 'success');
     } catch {
-      addToast('追蹤失敗', 'error');
+      addToast(tx('追蹤失敗'), 'error');
     } finally {
       setFollowingId(null);
     }
@@ -137,9 +138,9 @@ export default function FriendsPage(): JSX.Element {
       setSearchResults((prev) =>
         prev.map((u) => (u.id === userId ? { ...u, following: false } : u)),
       );
-      addToast(`已取消追蹤 ${name}`, 'info');
+      addToast(tx`已取消追蹤 ${name}`, 'info');
     } catch {
-      addToast('取消追蹤失敗', 'error');
+      addToast(tx('取消追蹤失敗'), 'error');
     } finally {
       setUnfollowing(null);
     }
@@ -169,16 +170,16 @@ export default function FriendsPage(): JSX.Element {
             },
           ];
         });
-        addToast(`已追蹤 ${prof.display_name}`, 'success');
+        addToast(tx`已追蹤 ${prof.display_name}`, 'success');
       } catch {
-        addToast('已加好友', 'success');
+        addToast(tx('已加好友'), 'success');
       }
       setCodeInput('');
     } catch (err) {
       const status = errorStatus(err);
-      setCodeError(status === 404 ? '找不到此短碼對應的玩家' :
-                   status === 400 ? '短碼格式不對（需 8 字元英數）' :
-                   '加好友失敗，請稍後再試');
+      setCodeError(status === 404 ? tx('找不到此短碼對應的玩家') :
+                   status === 400 ? tx('短碼格式不對（需 8 字元英數）') :
+                   tx('加好友失敗，請稍後再試'));
     } finally {
       setCodeAdding(false);
     }
@@ -188,13 +189,13 @@ export default function FriendsPage(): JSX.Element {
   const renderGuestNotice = (): JSX.Element => (
     <div className="bg-amber-900/30 border border-amber-700/60 rounded-xl p-6 text-center space-y-3">
       <UserPlus size={40} className="mx-auto text-amber-400 opacity-70" />
-      <p className="text-amber-200 font-semibold">訪客模式無法使用好友功能</p>
-      <p className="text-sm text-amber-200/80">請先以 Google / Discord / Line 登入帳號</p>
+      <p className="text-amber-200 font-semibold">{tx('訪客模式無法使用好友功能')}</p>
+      <p className="text-sm text-amber-200/80">{tx('請先以 Google / Discord / Line 登入帳號')}</p>
       <button
         onClick={() => setGameState('home')}
         className="mt-2 px-4 py-2 rounded-lg bg-amber-700 hover:bg-amber-600 text-white text-sm transition-colors"
       >
-        回首頁登入
+        {tx('回首頁登入')}
       </button>
     </div>
   );
@@ -235,7 +236,7 @@ export default function FriendsPage(): JSX.Element {
             className="flex-shrink-0 flex items-center gap-1 text-xs px-2.5 py-1.5 bg-gray-800 hover:bg-red-900/40 border border-gray-700 hover:border-red-700 text-gray-400 hover:text-red-400 rounded-lg transition-all disabled:opacity-50"
           >
             <CheckCircle2 size={12} className="text-green-400" />
-            {isBusy ? '…' : '已追蹤'}
+            {isBusy ? '…' : tx('已追蹤')}
           </button>
         ) : (
           <button
@@ -244,7 +245,7 @@ export default function FriendsPage(): JSX.Element {
             className="flex-shrink-0 flex items-center gap-1 text-xs px-2.5 py-1.5 bg-blue-700/80 hover:bg-blue-600 border border-blue-600 text-white rounded-lg transition-all disabled:opacity-50"
           >
             <UserPlus size={12} />
-            {isBusy ? '…' : '追蹤'}
+            {isBusy ? '…' : tx('追蹤')}
           </button>
         )}
       </div>
@@ -261,17 +262,17 @@ export default function FriendsPage(): JSX.Element {
           <button
             type="button"
             onClick={() => setGameState('home')}
-            aria-label="返回"
+            aria-label={tx('返回')}
             className="p-2 rounded-lg text-gray-400 hover:text-white hover:bg-avalon-card/50 transition-all"
           >
             <ArrowLeft size={20} aria-hidden="true" />
           </button>
           <div className="flex items-center gap-2">
             <Users size={22} className="text-blue-400" />
-            <h1 className="text-2xl font-black text-white">好友 / 追蹤</h1>
+            <h1 className="text-2xl font-black text-white">{tx('好友 / 追蹤')}</h1>
           </div>
           <span className="ml-auto text-xs text-gray-300 bg-gray-800 px-2 py-1 rounded-full">
-            {friendsLoading ? '…' : `${friends.length} 人`}
+            {friendsLoading ? '…' : tx`${friends.length} 人`}
           </span>
         </div>
 
@@ -289,7 +290,7 @@ export default function FriendsPage(): JSX.Element {
                     : 'text-gray-400 hover:text-gray-200'
                 }`}
               >
-                <Search size={14} /> 搜尋玩家
+                <Search size={14} /> {tx('搜尋玩家')}
               </button>
               <button
                 onClick={() => setTab('following')}
@@ -299,7 +300,7 @@ export default function FriendsPage(): JSX.Element {
                     : 'text-gray-400 hover:text-gray-200'
                 }`}
               >
-                <Users size={14} /> 追蹤中 ({friends.length})
+                <Users size={14} /> {tx`追蹤中 (${friends.length})`}
               </button>
             </div>
 
@@ -309,7 +310,7 @@ export default function FriendsPage(): JSX.Element {
                 {/* 短碼加好友區塊 */}
                 <div className="bg-amber-900/10 border border-amber-700/40 rounded-xl p-3 space-y-2">
                   <div className="text-xs text-amber-300/80">
-                    有朋友分享短碼？直接輸入精準加好友
+                    {tx('有朋友分享短碼？直接輸入精準加好友')}
                   </div>
                   <div className="flex gap-2">
                     <input
@@ -322,7 +323,7 @@ export default function FriendsPage(): JSX.Element {
                       onKeyDown={(e) => {
                         if (e.key === 'Enter' && !codeAdding) handleAddByCode();
                       }}
-                      placeholder="例：7K3M9P2Q"
+                      placeholder={tx('例：7K3M9P2Q')}
                       maxLength={12}
                       className="flex-1 px-3 py-2 rounded-lg bg-avalon-card/80 border border-amber-700/50 focus:border-amber-500 text-amber-100 placeholder-amber-700/60 font-mono tracking-widest outline-none transition-colors"
                     />
@@ -331,7 +332,7 @@ export default function FriendsPage(): JSX.Element {
                       disabled={codeAdding || codeInput.trim().length === 0}
                       className="px-3 py-2 rounded-lg bg-amber-700/80 hover:bg-amber-600 border border-amber-600 text-white text-sm font-medium transition-all disabled:opacity-40 disabled:cursor-not-allowed"
                     >
-                      {codeAdding ? '…' : '加好友'}
+                      {codeAdding ? '…' : tx('加好友')}
                     </button>
                   </div>
                   {codeError && (
@@ -348,7 +349,7 @@ export default function FriendsPage(): JSX.Element {
                     type="text"
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
-                    placeholder="輸入暱稱或玩家短碼"
+                    placeholder={tx('輸入暱稱或玩家短碼')}
                     maxLength={60}
                     className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-avalon-card/60 border border-gray-700 focus:border-blue-500 text-white placeholder-gray-500 outline-none transition-colors"
                   />
@@ -366,7 +367,7 @@ export default function FriendsPage(): JSX.Element {
                   <div className="text-center py-12 text-gray-400 space-y-2">
                     <Users size={40} className="mx-auto opacity-30" />
                     <p className="text-sm">
-                      {query.trim() === '' ? '輸入關鍵字開始搜尋' : '找不到符合的玩家'}
+                      {query.trim() === '' ? tx('輸入關鍵字開始搜尋') : tx('找不到符合的玩家')}
                     </p>
                   </div>
                 )}
@@ -393,15 +394,15 @@ export default function FriendsPage(): JSX.Element {
                 {!friendsLoading && !friendsError && friends.length === 0 && (
                   <div className="text-center py-16 text-gray-400 space-y-3">
                     <Users size={48} className="mx-auto opacity-30" />
-                    <p>還沒有追蹤任何玩家</p>
+                    <p>{tx('還沒有追蹤任何玩家')}</p>
                     <p className="text-sm text-gray-400">
-                      切到「搜尋玩家」分頁，找對手並按「追蹤」加入清單
+                      {tx('切到「搜尋玩家」分頁，找對手並按「追蹤」加入清單')}
                     </p>
                     <button
                       onClick={() => setTab('search')}
                       className="mt-2 text-sm text-blue-400 hover:text-blue-300 underline transition-colors"
                     >
-                      去搜尋玩家
+                      {tx('去搜尋玩家')}
                     </button>
                   </div>
                 )}
@@ -451,7 +452,7 @@ export default function FriendsPage(): JSX.Element {
                             className="flex-shrink-0 flex items-center gap-1 text-xs px-2.5 py-1.5 bg-gray-800 hover:bg-red-900/40 border border-gray-700 hover:border-red-700 text-gray-400 hover:text-red-400 rounded-lg transition-all disabled:opacity-50"
                           >
                             <UserMinus size={12} />
-                            {unfollowing === friend.id ? '…' : '取消追蹤'}
+                            {unfollowing === friend.id ? '…' : tx('取消追蹤')}
                           </button>
                         </div>
                       );

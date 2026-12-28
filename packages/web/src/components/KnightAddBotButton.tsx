@@ -7,6 +7,7 @@ import { createPortal } from 'react-dom';
 import { ChevronDown } from 'lucide-react';
 import { addBot } from '../services/socket';
 import { DEFAULT_KNIGHT_ID, knightBlurb, knightSamplesLine, useKnights } from '../services/knights';
+import { tx } from '../i18n/tx';
 import KnightAvatar from './aiKnights/KnightAvatar';
 
 export default function KnightAddBotButton({ roomId }: { roomId: string }): JSX.Element {
@@ -62,24 +63,24 @@ export default function KnightAddBotButton({ roomId }: { roomId: string }): JSX.
         aria-haspopup="menu"
         aria-expanded={open}
         className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded border text-[clamp(0.5rem,1.5vw,0.62rem)] font-semibold bg-emerald-900/40 border-emerald-600 text-emerald-200 hover:bg-emerald-900/60 hover:text-white transition-colors whitespace-nowrap"
-        title="加入 AI騎士"
+        title={tx('加入 AI騎士')}
         data-testid="lobby-add-ai-button"
       >
-        加入 AI
+        {tx('加入 AI')}
         <ChevronDown size={9} />
       </button>
       {open && createPortal(
         <div
           ref={menuRef}
           role="menu"
-          aria-label="選一位 AI騎士"
+          aria-label={tx('選一位 AI騎士')}
           data-testid="lobby-knight-menu"
           style={pos}
           className="fixed z-[1000] overflow-y-auto rounded-lg border border-emerald-700 bg-zinc-950 p-1 text-left shadow-2xl"
         >
           <p className="px-2 pt-1 pb-1.5 text-[11px] leading-snug text-zinc-400">
-            選一位 AI騎士 加進房間。同一位可以加好幾個（座位名後面編號）。
-            {!ready && ' 讀取名單中…'}
+            {tx('選一位 AI騎士 加進房間。同一位可以加好幾個（座位名後面編號）。')}
+            {!ready && ` ${tx('讀取名單中…')}`}
           </p>
           {knights.map((k) => (
             <button
@@ -93,7 +94,7 @@ export default function KnightAddBotButton({ roomId }: { roomId: string }): JSX.
               <span className="flex flex-wrap items-center gap-1">
                 <KnightAvatar name={k.name} size={20} />
                 <span className="text-sm font-semibold text-white">{k.name}</span>
-                {k.id === DEFAULT_KNIGHT_ID && <span className="text-[10px] text-zinc-400">預設</span>}
+                {k.id === DEFAULT_KNIGHT_ID && <span className="text-[10px] text-zinc-400">{tx('預設')}</span>}
                 {knightSamplesLine(k) && <span className="text-[10px] text-zinc-400">{knightSamplesLine(k)}</span>}
               </span>
               <span className="block text-[11px] leading-snug text-zinc-400 line-clamp-2">{knightBlurb(k.style)}</span>

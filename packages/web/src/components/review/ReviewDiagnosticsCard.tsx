@@ -1,4 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { tx } from '../../i18n/tx';
+import { txNode } from '../../hooks/txNode';
 import { FilterChip, SeatChip } from '../ReviewChips';
 import {
   SEVERITY_ORDER,
@@ -95,13 +97,13 @@ export function ReviewDiagnosticsCard({
 
     if (succeeded) {
       setCopiedKey(targetKey);
-      setCopyStatusMessage(`已複製 ${platform === 'discord' ? 'Discord' : 'LINE'} 模擬瓦指令`);
+      setCopyStatusMessage(tx`已複製 ${platform === 'discord' ? 'Discord' : 'LINE'} 模擬瓦指令`);
       copyTimerRef.current = setTimeout(() => {
         setCopiedKey(null);
       }, 2200);
     } else {
       setCopiedKey(null);
-      setCopyStatusMessage('複製失敗，請手動選取指令文字複製');
+      setCopyStatusMessage(tx('複製失敗，請手動選取指令文字複製'));
     }
   };
 
@@ -114,32 +116,30 @@ export function ReviewDiagnosticsCard({
       <div className="flex flex-wrap items-start justify-between gap-2.5 border-b border-zinc-800 pb-3">
         <div className="min-w-0 flex-1">
           <h2 id={headingId} className="text-base font-bold tracking-tight text-zinc-50 sm:text-lg">
-            復盤關鍵診斷
+            {tx('復盤關鍵診斷')}
           </h2>
           <p className="mt-0.5 text-xs text-zinc-300">
-            {summary?.trim() || '標記高影響力決策轉折點，對照百科攻略並一鍵重練模擬瓦。'}
+            {summary?.trim() || tx('標記高影響力決策轉折點，對照百科攻略並一鍵重練模擬瓦。')}
           </p>
         </div>
 
         <div className="flex shrink-0 flex-wrap items-center gap-2">
           {typeof evaluatedCount === 'number' && Number.isFinite(evaluatedCount) && (
             <span className="inline-flex items-center gap-1 rounded-full border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-xs font-semibold text-zinc-200">
-              <span>已評估</span>
-              <span className="font-mono">{evaluatedCount}</span>
-              <span>手</span>
+              {txNode`已評估${<span className="font-mono">{evaluatedCount}</span>}手`}
             </span>
           )}
 
           {/* LINE / Discord 指令格式切換 */}
           <div
             role="group"
-            aria-label="模擬瓦指令平台切換"
+            aria-label={tx('模擬瓦指令平台切換')}
             className="inline-flex rounded-full border border-zinc-700 bg-zinc-900 p-0.5"
           >
             <button
               type="button"
               aria-pressed={platform === 'line'}
-              aria-label="切換為 LINE 模擬瓦指令格式"
+              aria-label={tx('切換為 LINE 模擬瓦指令格式')}
               onClick={(): void => setPlatform('line')}
               className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition-colors ${
                 platform === 'line'
@@ -152,7 +152,7 @@ export function ReviewDiagnosticsCard({
             <button
               type="button"
               aria-pressed={platform === 'discord'}
-              aria-label="切換為 Discord 模擬瓦指令格式"
+              aria-label={tx('切換為 Discord 模擬瓦指令格式')}
               onClick={(): void => setPlatform('discord')}
               className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition-colors ${
                 platform === 'discord'
@@ -169,11 +169,11 @@ export function ReviewDiagnosticsCard({
       {/* 嚴重度篩選列 */}
       <div
         role="group"
-        aria-label="依嚴重度篩選診斷項目"
+        aria-label={tx('依嚴重度篩選診斷項目')}
         className="mt-3 flex flex-wrap items-center gap-1.5"
       >
         <FilterChip active={filter === 'all'} onClick={(): void => setFilter('all')}>
-          全部 ({moments.length})
+          {tx`全部 (${moments.length})`}
         </FilterChip>
         {SEVERITY_ORDER.map((severity) => {
           const meta = getSeverityMeta(severity);
@@ -197,25 +197,25 @@ export function ReviewDiagnosticsCard({
       {/* 內容列表或空狀態 */}
       {moments.length === 0 ? (
         <div className="mt-4 rounded-xl border border-zinc-800 bg-zinc-900/70 px-4 py-6 text-center">
-          <p className="text-sm font-medium text-zinc-100">沒有診斷資料</p>
+          <p className="text-sm font-medium text-zinc-100">{tx('沒有診斷資料')}</p>
           {summary?.trim() && (
             <p className="mt-1 text-xs text-zinc-300">{summary.trim()}</p>
           )}
         </div>
       ) : visibleMoments.length === 0 ? (
         <div className="mt-4 rounded-xl border border-zinc-800 bg-zinc-900/70 px-4 py-5 text-center">
-          <p className="text-sm text-zinc-200">目前篩選條件下沒有符合的診斷項目。</p>
+          <p className="text-sm text-zinc-200">{tx('目前篩選條件下沒有符合的診斷項目。')}</p>
           <button
             type="button"
             onClick={(): void => setFilter('all')}
-            aria-label="顯示全部診斷項目"
+            aria-label={tx('顯示全部診斷項目')}
             className="mt-2.5 rounded-lg border border-zinc-600 bg-zinc-800 px-3 py-1.5 text-xs font-semibold text-zinc-100 hover:bg-zinc-700"
           >
-            顯示全部項目
+            {tx('顯示全部項目')}
           </button>
         </div>
       ) : (
-        <ul className="mt-3.5 space-y-3" aria-label="關鍵失誤清單">
+        <ul className="mt-3.5 space-y-3" aria-label={tx('關鍵失誤清單')}>
           {visibleMoments.map((moment) => {
             const key = getMomentKey(moment);
             const meta = getSeverityMeta(moment.severity);
@@ -256,16 +256,16 @@ export function ReviewDiagnosticsCard({
 
                     <SeatChip seat={moment.seat} team={team} marked={false}>
                       <span className="whitespace-nowrap">
-                        家{moment.roleLabel ? ` ${moment.roleLabel}` : ''}
+                        {moment.roleLabel ? tx`家 ${moment.roleLabel}` : tx('家')}
                       </span>
                     </SeatChip>
                   </div>
 
                   <span
                     className={`inline-flex shrink-0 items-center rounded-full border px-2.5 py-0.5 font-mono text-xs font-bold ${meta.deltaClass}`}
-                    aria-label={`勝率落差 ${deltaText}`}
+                    aria-label={tx`勝率落差 ${deltaText}`}
                   >
-                    勝率 {deltaText}
+                    {tx`勝率 ${deltaText}`}
                   </span>
                 </div>
 
@@ -286,11 +286,11 @@ export function ReviewDiagnosticsCard({
                       type="button"
                       aria-expanded={isExpanded}
                       aria-controls={detailId}
-                      aria-label={`${isExpanded ? '收合' : '展開'} ${seatLabel} ${moment.mistakeLabel} 的修正建議`}
+                      aria-label={isExpanded ? tx`收合 ${seatLabel} ${moment.mistakeLabel} 的修正建議` : tx`展開 ${seatLabel} ${moment.mistakeLabel} 的修正建議`}
                       onClick={(): void => toggleExpand(key)}
                       className="inline-flex items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1 text-xs font-semibold text-zinc-200 transition-colors hover:border-zinc-500 hover:bg-zinc-800 hover:text-zinc-50"
                     >
-                      <span>{isExpanded ? '收合修正建議' : '展開修正建議'}</span>
+                      <span>{isExpanded ? tx('收合修正建議') : tx('展開修正建議')}</span>
                       <span aria-hidden="true">{isExpanded ? '▲' : '▼'}</span>
                     </button>
 
@@ -299,7 +299,7 @@ export function ReviewDiagnosticsCard({
                         id={detailId}
                         className="mt-2 rounded-lg border border-emerald-700/50 bg-emerald-950/35 p-2.5 text-xs text-emerald-50"
                       >
-                        <p className="text-[11px] font-semibold text-emerald-200">修正建議</p>
+                        <p className="text-[11px] font-semibold text-emerald-200">{tx('修正建議')}</p>
                         <p className="mt-1 break-words leading-relaxed">{moment.actionableTip}</p>
                       </div>
                     )}
@@ -322,7 +322,7 @@ export function ReviewDiagnosticsCard({
                               onOpenWiki(ref);
                             }
                           }}
-                          aria-label={`前往阿瓦隆百科：${ref.title}（${href}）`}
+                          aria-label={tx`前往阿瓦隆百科：${ref.title}（${href}）`}
                           className={`inline-flex max-w-full items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors ${
                             isPrimary
                               ? 'border-sky-500/60 bg-sky-950/70 text-sky-100 hover:bg-sky-900/80'
@@ -330,7 +330,7 @@ export function ReviewDiagnosticsCard({
                           }`}
                         >
                           <span className="truncate">
-                            {isPrimary ? `百科：${ref.title}` : ref.title}
+                            {isPrimary ? tx`百科：${ref.title}` : ref.title}
                           </span>
                           <span aria-hidden="true" className="shrink-0">
                             ↗
@@ -345,7 +345,7 @@ export function ReviewDiagnosticsCard({
                     onClick={(): void => {
                       void handleCopy(moment, primaryDrillCommand, primaryCopyKey);
                     }}
-                    aria-label={`複製 ${platform === 'discord' ? 'Discord' : 'LINE'} 模擬瓦指令：${primaryDrillCommand}`}
+                    aria-label={tx`複製 ${platform === 'discord' ? 'Discord' : 'LINE'} 模擬瓦指令：${primaryDrillCommand}`}
                     className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors ${
                       isPrimaryCopied
                         ? 'border-emerald-400 bg-emerald-900/80 text-emerald-50'
@@ -354,8 +354,8 @@ export function ReviewDiagnosticsCard({
                   >
                     <span>
                       {isPrimaryCopied
-                        ? '已複製 /模擬 指令'
-                        : moment.drill.label || `複製 ${platform === 'discord' ? 'Discord' : 'LINE'} /模擬`}
+                        ? tx('已複製 /模擬 指令')
+                        : moment.drill.label || tx`複製 ${platform === 'discord' ? 'Discord' : 'LINE'} /模擬`}
                     </span>
                   </button>
                 </div>
@@ -369,21 +369,21 @@ export function ReviewDiagnosticsCard({
                 {genericDrillCommand && genericDrillCommand !== primaryDrillCommand && (
                   <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 rounded-md border border-zinc-800/80 bg-zinc-950/70 px-2.5 py-1.5">
                     <span className="min-w-0 break-all font-mono text-[11px] text-zinc-400">
-                      通用同題型：{genericDrillCommand}
+                      {tx`通用同題型：${genericDrillCommand}`}
                     </span>
                     <button
                       type="button"
                       onClick={(): void => {
                         void handleCopy(moment, genericDrillCommand, genericCopyKey);
                       }}
-                      aria-label={`複製 ${platform === 'discord' ? 'Discord' : 'LINE'} 通用同題型模擬瓦指令：${genericDrillCommand}`}
+                      aria-label={tx`複製 ${platform === 'discord' ? 'Discord' : 'LINE'} 通用同題型模擬瓦指令：${genericDrillCommand}`}
                       className={`shrink-0 rounded border px-2 py-0.5 text-[11px] font-semibold transition-colors ${
                         isGenericCopied
                           ? 'border-emerald-400 bg-emerald-900/80 text-emerald-50'
                           : 'border-zinc-700 bg-zinc-900 text-zinc-200 hover:border-zinc-500 hover:bg-zinc-800'
                       }`}
                     >
-                      {isGenericCopied ? '已複製' : '複製通用題'}
+                      {isGenericCopied ? tx('已複製') : tx('複製通用題')}
                     </button>
                   </div>
                 )}

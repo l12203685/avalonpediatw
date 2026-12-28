@@ -214,9 +214,9 @@ export function RankRow({ label, dot, tag, sample, thin, wide = false, children 
 }
 
 /** 任務路徑（例「紅紅藍藍藍」）畫成一排色塊：由左到右是第 1 到第 5 個任務，紅＝任務失敗、藍＝任務成功。 */
-export function PathChips({ path, label }: { path: string; label: string }): JSX.Element {
+export function PathChips({ path, label, title = path }: { path: string; label: string; title?: string }): JSX.Element {
   return (
-    <span role="img" className="inline-flex items-center gap-0.5 align-middle" title={path} aria-label={label}>
+    <span role="img" className="inline-flex items-center gap-0.5 align-middle" title={title} aria-label={label}>
       {Array.from(path).map((c, i) => (
         <span key={i} aria-hidden className={`inline-block h-3 w-3 rounded-[3px] ${c === '紅' ? 'bg-red-600' : c === '藍' ? 'bg-blue-600' : 'bg-zinc-600'}`} />
       ))}

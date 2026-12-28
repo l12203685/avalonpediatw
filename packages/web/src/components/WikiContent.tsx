@@ -4,6 +4,8 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Search, X, Calendar, ChevronDown, PencilLine, LayoutGrid, Network, Lightbulb } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { normalizeLocale } from '../i18n';
+import { tx } from '../i18n/tx';
+import { txNode } from '../hooks/txNode';
 import { loadTwToCnConverter, type TextConverter } from '../i18n/opencc';
 import ReactMarkdown, { defaultUrlTransform } from 'react-markdown';
 import { WIKI_COLOR_SCHEME, WIKI_TAGS, hasWikiLayers, normalizeWikiMarkup, wikiArticleRef, wikiBlockLayer, wikiCardExcerpt, wikiImageSrc, wikiLayerOf, wikiSearchText, wikiShortTitle, wikiUrlTransform } from '../utils/wikiMarkup';
@@ -43,8 +45,8 @@ function apiToWikiArticle(a: WikiArticleApi): WikiArticle {
     content: a.content,
     excerpt: a.excerpt,
     tags: a.tags,
-    author: '阿瓦隆百科',
-    status: a.status === '待完成' ? '待完成' : undefined,
+    author: /* 不翻：文章資料的作者欄 */ '阿瓦隆百科',
+    status: a.status === '待完成' ? /* 不翻：文章資料的狀態值 */ '待完成' : undefined,
   };
 }
 
@@ -135,7 +137,7 @@ function layered(Tag: 'p' | 'li' | 'td' | 'th' | 'h1' | 'h2' | 'h3' | 'h4', chil
 /** 文章開頭的顏色圖例（文章裡有標記時才顯示）。 */
 function WikiLayerLegend({ display }: { display: (text: string) => string }): JSX.Element {
   return (
-    <div className="wiki-legend" aria-label={display('文字顏色說明')}>
+    <div className="wiki-legend" aria-label={tx('文字顏色說明')}>
       {(Object.keys(WIKI_TAGS) as (keyof typeof WIKI_TAGS)[]).map((layer) => (
         <span key={layer}>
           <b className={`wiki-layer-${layer}`}>{display(`${WIKI_TAGS[layer].color}＝${WIKI_TAGS[layer].label}`)}</b>：{display(WIKI_TAGS[layer].hint)}
@@ -146,7 +148,7 @@ function WikiLayerLegend({ display }: { display: (text: string) => string }): JS
 }
 
 /** The heading the role articles' live stats card follows (2026-11-11). */
-const STATS_SECTION = '實戰數據怎麼讀';
+const STATS_SECTION = /* 不翻：拿來找文章裡的小標 */ '實戰數據怎麼讀';
 
 /**
  * Splits normalized markup right after the `## <heading>` section (at the next heading of the same or a higher level,
@@ -497,11 +499,11 @@ export default function WikiContent({ selectedCategory, onPublishedCountChange }
 
   const viewToggle = (
     <div className="flex items-center gap-2">
-      <div role="tablist" aria-label={displayWikiText('百科檢視')} className="shrink-0 inline-flex rounded-lg border border-zinc-700 bg-black/40 p-0.5">
+      <div role="tablist" aria-label={tx('百科檢視')} className="shrink-0 inline-flex rounded-lg border border-zinc-700 bg-black/40 p-0.5">
         {([
-          ['map', '心智圖', Network],
-          ['list', '列表', LayoutGrid],
-          ['concepts', '觀念卡', Lightbulb],
+          ['map', tx('心智圖'), Network],
+          ['list', tx('列表'), LayoutGrid],
+          ['concepts', tx('觀念卡'), Lightbulb],
         ] as const).map(([id, label, Icon]) => (
           <button
             key={id}
@@ -514,15 +516,15 @@ export default function WikiContent({ selectedCategory, onPublishedCountChange }
             }`}
           >
             <Icon size={14} />
-            {displayWikiText(label)}
+            {label}
           </button>
         ))}
       </div>
       {view === 'map' && (
-        <span className="hidden sm:inline min-w-0 text-[11px] text-zinc-500 leading-snug">{displayWikiText('分類 → 文章的樹狀圖，線條是文章之間的互相引用')}</span>
+        <span className="hidden sm:inline min-w-0 text-[11px] text-zinc-500 leading-snug">{tx('分類 → 文章的樹狀圖，線條是文章之間的互相引用')}</span>
       )}
       {view === 'concepts' && (
-        <span className="hidden sm:inline min-w-0 text-[11px] text-zinc-500 leading-snug">{displayWikiText('每個觀念三句話：情境、觀念、應用')}</span>
+        <span className="hidden sm:inline min-w-0 text-[11px] text-zinc-500 leading-snug">{tx('每個觀念三句話：情境、觀念、應用')}</span>
       )}
     </div>
   );
@@ -553,7 +555,7 @@ export default function WikiContent({ selectedCategory, onPublishedCountChange }
             <Search size={16} className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" />
             <input
               type="text"
-              placeholder={displayWikiText('搜尋百科內容...')}
+              placeholder={tx('搜尋百科內容...')}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full bg-avalon-card/50 border border-gray-600 rounded-lg pl-9 pr-9 py-2 text-sm text-white placeholder-gray-400 focus:border-yellow-400 focus:outline-none transition-all"
@@ -612,7 +614,7 @@ export default function WikiContent({ selectedCategory, onPublishedCountChange }
             animate={{ opacity: 1 }}
             className="text-sm text-gray-400"
           >
-            找到 <span className="text-yellow-400 font-bold">{filteredArticles.length}</span> 篇文章
+            {txNode`找到 ${<span className="text-yellow-400 font-bold">{filteredArticles.length}</span>} 篇文章`}
           </motion.div>
         )}
 
@@ -624,8 +626,8 @@ export default function WikiContent({ selectedCategory, onPublishedCountChange }
               animate={{ opacity: 1 }}
               className="text-center py-8"
             >
-              <p className="text-gray-400 text-base">{displayWikiText('未找到相關文章')}</p>
-              <p className="text-gray-500 text-xs mt-1">{displayWikiText('試試其他搜尋詞或選擇不同的分類')}</p>
+              <p className="text-gray-400 text-base">{tx('未找到相關文章')}</p>
+              <p className="text-gray-500 text-xs mt-1">{tx('試試其他搜尋詞或選擇不同的分類')}</p>
             </motion.div>
           )
         ) : (

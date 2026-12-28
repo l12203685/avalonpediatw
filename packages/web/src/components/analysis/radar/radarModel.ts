@@ -27,6 +27,7 @@ import type {
  */
 
 /** 角色固定順序 (紅方四個在前)；快取多出來的角色接在後面。 */
+// 不翻：資料裡的角色名，拿來排序和查表
 export const ROLE_ORDER: readonly string[] = ['刺客', '莫甘娜', '莫德雷德', '奧伯倫', '派西維爾', '梅林', '忠臣'];
 
 export type AxisKey =

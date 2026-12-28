@@ -19,6 +19,7 @@ export interface OutcomeCounts {
 export type OutcomeKey = keyof OutcomeCounts;
 
 /** 固定顯示順序 (與 rank baseline、OutcomeBar 相同)。 */
+// 不翻：資料裡的結果當鍵（顯示用 OUTCOME_LABEL_KEYS）
 export const OUTCOME_ORDER: readonly OutcomeKey[] = ['三紅', '三藍死', '三藍活'];
 
 /** 與 OutcomeBar 的 RED / BLUE_DEAD / BLUE_ALIVE 相同。 */

@@ -12,12 +12,13 @@ import {
   type MyKnightPracticeStatus,
 } from '../../services/myKnight';
 import { actionErrorText } from '../../utils/loadError';
+import { tx, txLocale } from '../../i18n/tx';
 
 function fmt(ms: number | string | null | undefined): string {
   if (ms === null || ms === undefined) return '';
   const d = new Date(ms);
   if (Number.isNaN(d.getTime())) return '';
-  return d.toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return d.toLocaleString(txLocale() === 'en' ? 'en' : 'zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
 /**
@@ -57,7 +58,7 @@ export default function PracticeTrainCard({ initial }: { initial: MyKnightPracti
       const res = await setKnightPractice(token, !status.enabled);
       setStatus(res.practice);
     } catch (err) {
-      setError(actionErrorText(err, '沒有存成功'));
+      setError(actionErrorText(err, tx('沒有存成功')));
     } finally {
       setBusy(false);
     }
@@ -72,7 +73,7 @@ export default function PracticeTrainCard({ initial }: { initial: MyKnightPracti
       const res = await startKnightPracticeRefit(token);
       setStatus({ ...res.practice, running: true });
     } catch (err) {
-      setError(actionErrorText(err, '沒有開始'));
+      setError(actionErrorText(err, tx('沒有開始')));
     } finally {
       setBusy(false);
     }

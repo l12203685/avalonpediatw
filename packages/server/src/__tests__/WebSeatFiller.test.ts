@@ -3,7 +3,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
-  SEAT_FILLER_BOT_OPTIONS, SEAT_FILLER_LIMITS_LINE, seatFillerReplyText, seatFillerRequestBody,
+  SEAT_FILLER_BOT_OPTIONS, SEAT_FILLER_OFFLINE_TEXT, seatFillerLimitsLine, seatFillerReplyShown, seatFillerReplyText, seatFillerRequestBody,
 } from '../../../web/src/utils/seatFiller';
 import { parseStatsHash } from '../../../web/src/utils/statsLinks';
 import { parseBots, SEAT_FILLER_LIMITS } from '../services/signagePlayerDispatch';
@@ -21,10 +21,10 @@ describe('web seat-filler form', () => {
   });
 
   it('the one-line limits match the server', () => {
-    expect(SEAT_FILLER_LIMITS_LINE).toContain(`每 ${SEAT_FILLER_LIMITS.cooldownMs / 60000} 分鐘一次`);
-    expect(SEAT_FILLER_LIMITS_LINE).toContain(`每天 ${SEAT_FILLER_LIMITS.dailyMax} 次`);
-    expect(SEAT_FILLER_LIMITS_LINE).toContain(`同一房 ${SEAT_FILLER_LIMITS.sameRoomMs / 60000} 分鐘`);
-    expect(SEAT_FILLER_LIMITS_LINE).toContain(`每小時 ${WEB_SEAT_FILLER_IP_LIMIT.max} 次`);
+    expect(seatFillerLimitsLine()).toContain(`每 ${SEAT_FILLER_LIMITS.cooldownMs / 60000} 分鐘一次`);
+    expect(seatFillerLimitsLine()).toContain(`每天 ${SEAT_FILLER_LIMITS.dailyMax} 次`);
+    expect(seatFillerLimitsLine()).toContain(`同一房 ${SEAT_FILLER_LIMITS.sameRoomMs / 60000} 分鐘`);
+    expect(seatFillerLimitsLine()).toContain(`每小時 ${WEB_SEAT_FILLER_IP_LIMIT.max} 次`);
   });
 
   it('reply text: the server message as is; status fallbacks otherwise', () => {
@@ -33,6 +33,7 @@ describe('web seat-filler form', () => {
     expect(seatFillerReplyText(429, { error: 'Too many requests, please try again later.' }).text).toBe('送太快了，請等一分鐘再試。');
     expect(seatFillerReplyText(503, null).text).toContain('伺服器暫時不能處理');
     expect(seatFillerReplyText(404, {}).text).toContain('HTTP 404');
+    for (const text of [SEAT_FILLER_OFFLINE_TEXT, '補位機器人剛被叫過']) expect(seatFillerReplyShown({ ok: false, text })).toBe(text);
   });
 
   it('#seat-filler / #fill / #補位 open the AI games page (the form is at the top)', () => {

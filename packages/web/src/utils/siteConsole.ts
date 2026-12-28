@@ -1,4 +1,5 @@
-import { seatText } from './seatDisplay';
+import { tx } from '../i18n/tx';
+import { displaySeatNumber, seatText } from './seatDisplay';
 /**
  * 百科主控台（網站版，#console，公開、不用登入）的純函式：GitHub「站長決定」Issue 的整理、開到 GitHub 的意見（網址與預先寫好的留言）、草稿與「別處改過就不寫」。
  *
@@ -10,6 +11,7 @@ import { seatText } from './seatDisplay';
  */
 
 export const REPO = 'l12203685/avalonpediatw';
+// 不翻：GitHub 上的標籤名
 export const DECISION_LABEL = '站長決定';
 
 /** GitHub REST 回來的 Issue（只留用得到的欄位）。 */
@@ -150,6 +152,7 @@ export const issueUrl = (n: number): string => `${REPO_URL}/issues/${n}`;
 
 /** 網站上的三張 Issue 表單（.github/ISSUE_TEMPLATE/）。 */
 export type IssueTemplate = 'feedback.yml' | 'game-fix.yml' | 'concept-card.yml';
+// 不翻：GitHub Issue 標題的開頭
 export const TEMPLATE_TITLE: Record<IssueTemplate, string> = {
   'feedback.yml': '[意見] ', 'game-fix.yml': '[牌譜修正] ', 'concept-card.yml': '[觀念卡] ',
 };
@@ -181,6 +184,7 @@ export function newIssueUrl(template: IssueTemplate, title: string, fields: Reco
 export type GameFixAction = 'retype' | 'exclude' | 'same' | 'sheet' | 'seat' | 'other';
 
 /** game-fix.yml「要怎麼修正」下拉選單的選項（字要和表單一模一樣）。 */
+// 不翻：送進 GitHub 表單的值；畫面上用 GAME_FIX_LABEL
 export const GAME_FIX_OPTION: Record<GameFixAction, string> = {
   retype: '重打紀錄',
   exclude: '這局不要記',
@@ -189,6 +193,19 @@ export const GAME_FIX_OPTION: Record<GameFixAction, string> = {
   seat: '座位寫錯',
   other: '其他',
 };
+
+/** 修正動作在畫面上的名稱。 */
+export const GAME_FIX_LABEL: Readonly<Record<GameFixAction, string>> = {
+  get retype() { return tx('重打紀錄'); },
+  get exclude() { return tx('這局不要記'); },
+  get same() { return tx('是同一局'); },
+  get sheet() { return tx('以試算表為準'); },
+  get seat() { return tx('座位寫錯'); },
+  get other() { return tx('其他'); },
+};
+
+// 不翻：寫進 GitHub Issue 的座位（seatText 會跟著介面語言變）
+const issueSeat = (seat: number): string => `${displaySeatNumber(seat)}家`;
 
 /** 座位寫法：10 號位寫「0家」。 */
 export interface GameFix {
@@ -203,13 +220,14 @@ export interface GameFix {
 }
 
 /** 一句話的修正建議，例如「建議：S515 以試算表為準」。只有局號與座位，沒有名字。 */
+// 不翻：寫進 GitHub 的留言與標題
 export function gameFixSummary(f: GameFix): string {
   const other = f.otherId?.trim();
   switch (f.action) {
     case 'same': return `建議：${f.gameId} 和 ${other || '（另一局）'} 是同一局`;
     case 'seat': {
-      const who = f.seat ? `${f.gameId} 的 ${seatText(f.seat)}` : `${f.gameId} 有一家`;
-      const real = other && f.otherSeat ? `其實是 ${other} 的 ${seatText(f.otherSeat)}那位` : '寫錯';
+      const who = f.seat ? `${f.gameId} 的 ${issueSeat(f.seat)}` : `${f.gameId} 有一家`;
+      const real = other && f.otherSeat ? `其實是 ${other} 的 ${issueSeat(f.otherSeat)}那位` : '寫錯';
       return `建議：${who} ${real}`;
     }
     case 'other': return `建議（其他）：${f.gameId}`;
@@ -218,6 +236,7 @@ export function gameFixSummary(f: GameFix): string {
 }
 
 /** 貼到既有 Issue 的留言（GitHub 不能預先帶入留言，所以給人複製）。補充說明照打，紀錄放程式碼區塊。 */
+// 不翻：貼到 GitHub 的留言
 export function gameFixComment(f: GameFix, note = ''): string {
   const n = cleanSuggestion(note);
   if (!n) return gameFixSummary(f);
@@ -225,9 +244,10 @@ export function gameFixComment(f: GameFix, note = ''): string {
 }
 
 /** 這一局還沒有 Issue 時：開 game-fix.yml，帶入局號、動作、座位、補充。 */
+// 不翻：帶進 GitHub 表單的內容
 export function gameFixNewIssue(f: GameFix, note = ''): { url: string; dropped: string[] } {
   const seat = f.action === 'seat' && f.seat
-    ? `${seatText(f.seat)}${f.otherId?.trim() && f.otherSeat ? ` → ${f.otherId.trim()} 的 ${seatText(f.otherSeat)}` : ''}`
+    ? `${issueSeat(f.seat)}${f.otherId?.trim() && f.otherSeat ? ` → ${f.otherId.trim()} 的 ${issueSeat(f.otherSeat)}` : ''}`
     : f.action === 'same' && f.otherId?.trim() ? `另一局：${f.otherId.trim()}` : '';
   return newIssueUrl('game-fix.yml', gameFixSummary(f).replace(/^建議(（其他）)?：/, ''), {
     game_id: f.gameId,
@@ -238,6 +258,7 @@ export function gameFixNewIssue(f: GameFix, note = ''): { url: string; dropped: 
 }
 
 /** 對既有 Issue 的一般意見（留言給人複製）。 */
+// 不翻：貼到 GitHub 的留言
 export function issueComment(text: string): string {
   const t = cleanSuggestion(text);
   return t ? `意見：${t}` : '';
@@ -260,6 +281,7 @@ export function issueForGame(gameId: string, issues: Pick<GhIssue, 'number' | 't
 }
 
 /** 觀念卡修改意見的內文：改了哪幾欄的原本／改成，加上為什麼（卡庫本來就公開）。 */
+// 不翻：GitHub Issue 的內文
 export function conceptFeedbackText(base: ConceptText, next: ConceptText, reason = ''): string {
   const lines = changedConceptFields(base, next).map((f) => `${f}\n- 原本：${base[f].trim()}\n- 改成：${next[f].trim()}`);
   const why = cleanSuggestion(reason);
@@ -267,6 +289,7 @@ export function conceptFeedbackText(base: ConceptText, next: ConceptText, reason
 }
 
 /** 觀念卡修改意見：開 feedback.yml，帶入卡號、改了哪幾欄與新的三句。 */
+// 不翻：GitHub Issue 的標題與表單值
 export function conceptFeedbackIssue(id: string, base: ConceptText, next: ConceptText, reason = ''): { url: string; dropped: string[] } {
   return newIssueUrl('feedback.yml', `觀念卡 ${id}：改${changedConceptFields(base, next).join('、')}`, {
     area: '觀念卡',
@@ -278,6 +301,7 @@ export function conceptFeedbackIssue(id: string, base: ConceptText, next: Concep
 /**
  * 觀念卡上的「提修改意見」：開 concept-card.yml（標籤 觀念卡＋網站意見），帶入卡號和原本的三句；建議改法、理由由對方填。
  */
+// 不翻：GitHub Issue 的表單值
 export function conceptCardIssue(card: { id: string } & ConceptText): { url: string; dropped: string[] } {
   return newIssueUrl('concept-card.yml', `${card.id}`, {
     card: card.id,
@@ -286,6 +310,7 @@ export function conceptCardIssue(card: { id: string } & ConceptText): { url: str
 }
 
 /** 一般意見：開 feedback.yml。 */
+// 不翻：GitHub Issue 的表單值
 export function feedbackIssue(text: string, area = '網站'): { url: string; dropped: string[] } {
   const t = cleanSuggestion(text);
   const first = t.split('\n')[0].slice(0, 40);
@@ -334,6 +359,7 @@ function safeStorage(): Storage | null {
 
 // ── 觀念卡編輯：別處改過就不寫 ──────────────────────────────────────────
 
+// 不翻：觀念卡資料的欄位名
 export const CONCEPT_FIELDS = ['情境', '觀念', '應用'] as const;
 export type ConceptField = typeof CONCEPT_FIELDS[number];
 export type ConceptText = Record<ConceptField, string>;

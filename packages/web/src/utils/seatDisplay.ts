@@ -1,3 +1,5 @@
+import { tx, txLocale } from '../i18n/tx';
+
 /**
  * Seat-number display helpers — paper scoresheet convention (#93).
  *
@@ -37,14 +39,18 @@ export function seatRangeLabel(seats: number[]): string {
   const sortedAsc = [...seats].sort((a, b) => a - b);
   const min = sortedAsc[0];
   const max = sortedAsc[sortedAsc.length - 1];
-  if (min === max) return `${displaySeatNumber(min)} 家`;
-  if (max === 10 && min <= 5) return `${min}～9、0 家`;
-  return `${displaySeatNumber(min)}～${displaySeatNumber(max)} 家`;
+  if (min === max) return tx`${displaySeatNumber(min)} 家`;
+  if (max === 10 && min <= 5) return tx`${min}～9、0 家`;
+  return tx`${displaySeatNumber(min)}～${displaySeatNumber(max)} 家`;
 }
+
+/** 並列的分隔：中文用頓號，英文用逗號。 */
+export const listSep = (): string => (txLocale() === 'en' ? ', ' : '、');
 
 /** 刺客最常刺的座位（依次數排序）：「5、0、2 家」，跟機器人查戰績的寫法一樣。 */
 export function seatListLabel(seats: number[]): string {
-  return `${seats.map(displaySeatNumber).join('、')} 家`;
+  const [first, ...rest] = seats.map(displaySeatNumber);
+  return rest.length ? tx`${first}、${rest.join(listSep())} 家` : tx`${first} 家`;
 }
 
 /**
@@ -132,7 +138,7 @@ export function formatTeamSeatsWithSeparator(
 
 /** 口語座位稱呼；第十座依慣例顯示為 0 家。 */
 export function seatText(seat: number): string {
-  return `${displaySeatNumber(seat)}家`;
+  return tx`${displaySeatNumber(seat)}家`;
 }
 
 /** 依 1～9、0 串接座位，保留原本的座位陣列。 */

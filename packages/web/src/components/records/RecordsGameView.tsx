@@ -2,20 +2,25 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject }
 import { ArrowLeft, Eye, ExternalLink, MessageSquare, Paperclip } from 'lucide-react';
 import { fetchRecordsReplies, type RecordRepliesData, type RecordReply } from '../../services/api';
 import { useRecordsPrefs } from './recordsPrefs';
+import { tx } from '../../i18n/tx';
+import { txNode } from '../../hooks/txNode';
 import { LineupSummary } from './RecordsLineup';
 import { MissionTrack, RecordTextDetails, Scoresheet, Toggles } from './RecordSheet';
 import {
-  RESULT_TAGS,
+  RESULT_TEXT,
+  ROLE_TEXT,
   cutLabel,
   cutRecordGame,
   cutViewer,
   discordThreadUrl,
   isDiscordPost,
+  joinItems,
   kindLabel,
   outcomeOf,
   recordsText,
   resultSentence,
   sourceLabel,
+  tagText,
   winnerOf,
   type RecordDisplayPrefs,
   type RecordGame,
@@ -84,7 +89,7 @@ function ResultBanner({ post, game, prefs }: { post: RecordPost; game: RecordGam
     // 模擬局沒打完：沒有勝負
     return (
       <div className="rounded-lg border border-zinc-600 bg-zinc-800/70 px-3 py-1.5 text-zinc-100" data-testid="records-result">
-        <span className="text-base font-bold">模擬</span>
+        <span className="text-base font-bold">{tx('模擬')}</span>
         <p className="text-xs text-zinc-300">{resultSentence(game, prefs)}</p>
       </div>
     );
@@ -93,12 +98,12 @@ function ResultBanner({ post, game, prefs }: { post: RecordPost; game: RecordGam
   return (
     <div className={`rounded-lg border px-3 py-1.5 ${OUTCOME_STYLE[game.outcome]}`} data-testid="records-result">
       <div className="flex flex-wrap items-baseline gap-x-2">
-        <span className="text-base font-bold">{RESULT_TAGS[game.outcome]}</span>
+        <span className="text-base font-bold">{RESULT_TEXT[game.outcome]}</span>
         <span className={`text-sm font-semibold ${winner === 'red' ? 'text-red-300' : 'text-blue-300'}`}>
-          {winner === 'red' ? '紅方勝' : '藍方勝'}
+          {winner === 'red' ? tx('紅方勝') : tx('藍方勝')}
         </span>
-        {game.category && <span className="text-xs text-zinc-300">· {game.category}</span>}
-        {post.tags.includes('已收錄') && <span className="text-xs text-zinc-400">· 已收錄</span>}
+        {game.category && <span className="text-xs text-zinc-300">· {tagText(game.category)}</span>}
+        {post.tags.includes('已收錄') && <span className="text-xs text-zinc-400">· {tx('已收錄')}</span>}
       </div>
       <p className="text-xs text-zinc-200">{resultSentence(game, prefs)}</p>
     </div>
@@ -111,17 +116,16 @@ function ResultBanner({ post, game, prefs }: { post: RecordPost; game: RecordGam
  */
 function CutBanner({ game, cut, onShowFull }: { game: RecordGame; cut: RecordCut; onShowFull?: () => void }): JSX.Element {
   const viewer = cutViewer(game.config, cut.seat);
+  const role = viewer && <span className={viewer.role.red ? 'text-red-300' : 'text-blue-200'}> {ROLE_TEXT[viewer.role.name].name}</span>;
   return (
     <div className="rounded-lg border border-amber-500/50 bg-amber-500/10 px-3 py-2 text-amber-100" data-testid="records-cut">
-      <p className="text-base font-bold">只到出題的那一刻：{cutLabel(game, cut)}</p>
+      <p className="text-base font-bold">{tx`只到出題的那一刻：${cutLabel(game, cut)}`}</p>
       {viewer && (
         <p className="text-sm" data-testid="records-cut-viewer">
-          你是 {viewer.seat} 家
-          <span className={viewer.role.red ? 'text-red-300' : 'text-blue-200'}> {viewer.role.name}</span>
-          {viewer.knows ? `；${viewer.knows}` : '；沒有夜晚資訊'}
+          {viewer.knows ? txNode`你是 ${viewer.seat} 家${role}；${viewer.knows}` : txNode`你是 ${viewer.seat} 家${role}；沒有夜晚資訊`}
         </p>
       )}
-      <p className="mt-0.5 text-xs text-amber-200/80">之後的派票、任務、結果和其他人的角色都先藏起來，想好再看。</p>
+      <p className="mt-0.5 text-xs text-amber-200/80">{tx('之後的派票、任務、結果和其他人的角色都先藏起來，想好再看。')}</p>
       {onShowFull && (
         <button
           type="button"
@@ -129,7 +133,7 @@ function CutBanner({ game, cut, onShowFull }: { game: RecordGame; cut: RecordCut
           data-testid="records-show-full"
           className="mt-1.5 inline-flex items-center gap-1.5 rounded-md bg-amber-400 px-3 py-1 text-sm font-bold text-black hover:bg-amber-300"
         >
-          <Eye size={15} />看完整牌譜
+          <Eye size={15} />{tx('看完整牌譜')}
         </button>
       )}
     </div>
@@ -155,9 +159,9 @@ function ReplyItem({ reply, byId }: { reply: RecordReply; byId: Map<string, Reco
     <li className="rounded-lg border border-zinc-800 bg-zinc-900/70 px-3 py-2" data-testid="records-reply">
       <div className="flex flex-wrap items-baseline gap-x-2">
         <span className="text-sm font-bold text-zinc-100">{reply.author}</span>
-        <span className="text-[11px] text-zinc-500">{formatTaipei(reply.time)}{reply.edited ? '（已編輯）' : ''}</span>
+        <span className="text-[11px] text-zinc-500">{formatTaipei(reply.time)}{reply.edited ? tx('（已編輯）') : ''}</span>
       </div>
-      {parent && <div className="mt-0.5 truncate text-[11px] text-zinc-500">↪ 回覆 {parent.author}：{parent.text}</div>}
+      {parent && <div className="mt-0.5 truncate text-[11px] text-zinc-500">{tx`↪ 回覆 ${parent.author}：${parent.text}`}</div>}
       {reply.text && (
         <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-relaxed text-zinc-200"><Linkified text={reply.text} /></p>
       )}
@@ -201,20 +205,19 @@ function Replies({ id, url, fit }: { id: string; url: string; fit: boolean }): J
     >
       <h3 className="flex flex-shrink-0 items-center gap-1.5 text-sm font-bold text-zinc-200">
         <MessageSquare size={15} />
-        討論串回覆{state.status === 'ok' ? `（${state.data.replies.length}）` : ''}
+        {state.status === 'ok' ? tx`討論串回覆（${state.data.replies.length}）` : tx('討論串回覆')}
       </h3>
-      {state.status === 'loading' && <LoadingHint label="載入回覆中…" className="flex items-center gap-2 text-xs text-zinc-500" iconSize={13} />}
+      {state.status === 'loading' && <LoadingHint label={tx('載入回覆中…')} className="flex items-center gap-2 text-xs text-zinc-500" iconSize={13} />}
       {state.status === 'error' && (
         <div className="space-y-1.5 text-xs text-zinc-400">
           <p>
-            討論串回覆暫時無法載入，也可以
-            <a href={url} target="_blank" rel="noopener noreferrer" className="mx-1 text-indigo-300 underline">到 DC 查看</a>。
+            {txNode`討論串回覆暫時無法載入，也可以${<a href={url} target="_blank" rel="noopener noreferrer" className="mx-1 text-indigo-300 underline">{tx('到 DC 查看')}</a>}。`}
           </p>
           <RetryButton onRetry={() => { setState({ status: 'loading' }); setReload((n) => n + 1); }} />
         </div>
       )}
       {state.status === 'ok' && state.data.replies.length === 0 && (
-        <p className="text-xs text-zinc-500">還沒有人回覆。</p>
+        <p className="text-xs text-zinc-500">{tx('還沒有人回覆。')}</p>
       )}
       {state.status === 'ok' && state.data.replies.length > 0 && (
         <ol className={`space-y-1.5 ${fit ? 'min-h-0 flex-1 overflow-y-auto pr-1' : ''}`} data-testid="records-reply-list">
@@ -222,7 +225,9 @@ function Replies({ id, url, fit }: { id: string; url: string; fit: boolean }): J
         </ol>
       )}
       <p className="flex-shrink-0 text-[10px] text-zinc-500">
-        回覆即時取自 DC 討論串（不含機器人訊息）{state.status === 'ok' && state.data.stale ? '；DC 暫時讀不到，顯示的是稍早的內容' : ''}。要留言請到 DC 討論。
+        {state.status === 'ok' && state.data.stale
+          ? tx('回覆即時取自 DC 討論串（不含機器人訊息）；DC 暫時讀不到，顯示的是稍早的內容。要留言請到 DC 討論。')
+          : tx('回覆即時取自 DC 討論串（不含機器人訊息）。要留言請到 DC 討論。')}
       </p>
     </section>
   );
@@ -270,7 +275,7 @@ export default function RecordsGameView({ post, guildId, onBack, cut, onShowFull
             data-testid="records-back"
             className="-ml-1.5 inline-flex min-h-[40px] items-center gap-1 rounded-md px-1.5 text-sm text-zinc-300 hover:bg-zinc-800 hover:text-white"
           >
-            <ArrowLeft size={16} />牌譜列表
+            <ArrowLeft size={16} />{tx('牌譜列表')}
           </button>
           {discord && (
             <a
@@ -280,22 +285,26 @@ export default function RecordsGameView({ post, guildId, onBack, cut, onShowFull
               data-testid="records-discord"
               className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-500 px-3 py-1 text-sm font-bold text-white transition-colors hover:bg-indigo-400"
             >
-              <MessageSquare size={15} />到 DC 討論<ExternalLink size={13} />
+              <MessageSquare size={15} />{tx('到 DC 討論')}<ExternalLink size={13} />
             </a>
           )}
         </div>
         {cutActive ? (
           <header>
-            <h2 className="text-lg font-bold leading-snug text-white">牌譜（題目）</h2>
-            <p className="text-[11px] text-zinc-400" data-testid="records-source">來源 {sourceLabel(post)} · 標題與標籤先藏起來（可能寫了結果）</p>
+            <h2 className="text-lg font-bold leading-snug text-white">{tx('牌譜（題目）')}</h2>
+            <p className="text-[11px] text-zinc-400" data-testid="records-source">{tx`來源 ${sourceLabel(post)} · 標題與標籤先藏起來（可能寫了結果）`}</p>
           </header>
         ) : (
           <header>
-            <h2 className="break-words text-lg font-bold leading-snug text-white">{post.title || '（沒有標題）'}</h2>
+            <h2 className="break-words text-lg font-bold leading-snug text-white">{post.title || tx('（沒有標題）')}</h2>
             <p className="text-[11px] text-zinc-400" data-testid="records-source">
-              牌譜日期 {post.date || '沒寫'}{post.created ? <> · 發文 {formatTaipei(post.created)}</> : null}
-              {' '}· 來源 {sourceLabel(post)} · {kindLabel(post)}
-              {post.tags.length > 0 && <> · {post.tags.join('、')}</>}
+              {[
+                post.date ? tx`牌譜日期 ${post.date}` : tx('牌譜日期 沒寫'),
+                post.created && tx`發文 ${formatTaipei(post.created)}`,
+                tx`來源 ${sourceLabel(post)}`,
+                kindLabel(post),
+                joinItems(post.tags.map(tagText)),
+              ].filter(Boolean).join(' · ')}
             </p>
           </header>
         )}
@@ -314,15 +323,17 @@ export default function RecordsGameView({ post, guildId, onBack, cut, onShowFull
           </>
         ) : (
           <div className="rounded-lg border border-zinc-700 bg-zinc-900/70 px-3 py-3 text-sm text-zinc-200" data-testid="records-unreadable">
-            {outcome && <p className="mb-1 font-bold">{RESULT_TAGS[outcome]}</p>}
+            {outcome && <p className="mb-1 font-bold">{RESULT_TEXT[outcome]}</p>}
             {discord ? (
               <p>
-                這篇的牌譜格式目前讀不懂
-                {post.problem ? `（${post.problemLine ? `第 ${post.problemLine} 行：` : ''}${post.problem}）` : ''}
-                ，請到 DC 看原文。修好後隔天就會出現在這裡。
+                {!post.problem
+                  ? tx('這篇的牌譜格式目前讀不懂，請到 DC 看原文。修好後隔天就會出現在這裡。')
+                  : post.problemLine
+                    ? tx`這篇的牌譜格式目前讀不懂（第 ${post.problemLine} 行：${post.problem}），請到 DC 看原文。修好後隔天就會出現在這裡。`
+                    : tx`這篇的牌譜格式目前讀不懂（${post.problem}），請到 DC 看原文。修好後隔天就會出現在這裡。`}
               </p>
             ) : (
-              <p>{post.problem || '試算表裡這局的紀錄讀不懂'}，請到試算表修正。修好後隔天就會出現在這裡。</p>
+              <p>{post.problem ? tx`${post.problem}，請到試算表修正。修好後隔天就會出現在這裡。` : tx('試算表裡這局的紀錄讀不懂，請到試算表修正。修好後隔天就會出現在這裡。')}</p>
             )}
           </div>
         )}
@@ -338,7 +349,7 @@ export default function RecordsGameView({ post, guildId, onBack, cut, onShowFull
       {/* 右欄下半：DC 文字（收合）、回覆（面板內捲動） */}
       <div className={`flex min-h-0 flex-col gap-2 ${side} lg:row-start-2`}>
         {game && !cutActive && (
-          <div className="flex-shrink-0"><RecordTextDetails text={text} label="DC 牌譜格式（文字）" /></div>
+          <div className="flex-shrink-0"><RecordTextDetails text={text} label={tx('DC 牌譜格式（文字）')} /></div>
         )}
         {discord && <Replies key={post.id} id={post.id} url={url} fit={fit} />}
       </div>

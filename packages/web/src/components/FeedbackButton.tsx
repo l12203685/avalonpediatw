@@ -3,6 +3,8 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { CheckCircle2, ClipboardList, ExternalLink, Flag, UserCheck, X } from 'lucide-react';
 import { useGameStore } from '../store/gameStore';
 import FeedbackForm from './FeedbackForm';
+import { tx } from '../i18n/tx';
+import { txNode } from '../hooks/txNode';
 
 /**
  * 問題回報（Edward 2026-11-02：「DC + 百科網站上用個類似錯誤或是反映問題回報專區」）。
@@ -41,8 +43,8 @@ export default function FeedbackButton(): JSX.Element {
             className="absolute bottom-14 right-0 max-h-[calc(100dvh-6rem)] w-[min(20rem,calc(100vw-2rem))] space-y-3 overflow-y-auto rounded-xl border border-zinc-700 bg-zinc-900 p-4 shadow-2xl"
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-white">問題回報</h3>
-              <button type="button" onClick={() => { setIsOpen(false); setSent(undefined); }} aria-label="關閉" className="text-zinc-500 hover:text-white">
+              <h3 className="text-sm font-bold text-white">{tx('問題回報')}</h3>
+              <button type="button" onClick={() => { setIsOpen(false); setSent(undefined); }} aria-label={tx('關閉')} className="text-zinc-500 hover:text-white">
                 <X size={16} />
               </button>
             </div>
@@ -51,7 +53,7 @@ export default function FeedbackButton(): JSX.Element {
               <div className="space-y-3" data-testid="feedback-sent">
                 <p className="flex items-start gap-1.5 text-sm text-emerald-200">
                   <CheckCircle2 size={16} className="mt-0.5 flex-shrink-0" />
-                  <span>已送出，謝謝！{sent ? <>編號 <span className="font-mono">#{sent}</span>。</> : null}處理進度在「問題回報」頁。</span>
+                  <span>{sent ? txNode`已送出，謝謝！編號 ${<span className="font-mono">#{sent}</span>}。處理進度在「問題回報」頁。` : tx('已送出，謝謝！處理進度在「問題回報」頁。')}</span>
                 </p>
                 <button
                   type="button"
@@ -59,10 +61,10 @@ export default function FeedbackButton(): JSX.Element {
                   data-testid="feedback-open-reports"
                   className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-600"
                 >
-                  <ClipboardList size={14} /> 看「問題回報」的處理進度
+                  <ClipboardList size={14} /> {tx('看「問題回報」的處理進度')}
                 </button>
                 <button type="button" onClick={() => setSent(undefined)} className="w-full text-center text-xs text-zinc-400 hover:text-white">
-                  再回報一則
+                  {tx('再回報一則')}
                 </button>
               </div>
             ) : (
@@ -76,7 +78,7 @@ export default function FeedbackButton(): JSX.Element {
                       data-testid="feedback-reports-link"
                       className="flex w-full items-center gap-1 text-left text-xs text-sky-300 hover:text-sky-200"
                     >
-                      <ClipboardList size={12} className="flex-shrink-0" /> 看大家回報了什麼、修好了沒：「問題回報」
+                      <ClipboardList size={12} className="flex-shrink-0" /> {tx('看大家回報了什麼、修好了沒：「問題回報」')}
                     </button>
                     <button
                       type="button"
@@ -84,10 +86,10 @@ export default function FeedbackButton(): JSX.Element {
                       data-testid="feedback-id-claim"
                       className="flex w-full items-center gap-1 text-left text-xs text-emerald-300 hover:text-emerald-200"
                     >
-                      <UserCheck size={12} className="flex-shrink-0" /> 用過好幾個 ID？用「ID 認領」請站長合併
+                      <UserCheck size={12} className="flex-shrink-0" /> {tx('用過好幾個 ID？用「ID 認領」請站長合併')}
                     </button>
                     <a href={SYNC_CHANNEL_URL} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-0.5 text-xs text-zinc-400 hover:text-zinc-200">
-                      到 DC 同步閒聊 <ExternalLink size={10} />
+                      {tx('到 DC 同步閒聊')} <ExternalLink size={10} />
                     </a>
                   </div>
                 )}
@@ -100,14 +102,14 @@ export default function FeedbackButton(): JSX.Element {
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        title="問題回報"
-        aria-label="問題回報"
+        title={tx('問題回報')}
+        aria-label={tx('問題回報')}
         className={`flex h-11 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold shadow-lg transition ${
           isOpen ? 'border-zinc-500 bg-zinc-700 text-white' : 'border-zinc-700 bg-zinc-900/90 text-zinc-300 hover:border-zinc-500 hover:text-white'
         }`}
       >
         <Flag size={16} />
-        問題回報
+        {tx('問題回報')}
       </button>
     </div>
   );

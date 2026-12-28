@@ -5,6 +5,7 @@ import LanguageDetector from 'i18next-browser-languagedetector';
 import zhTWCommon from './locales/zh-TW/common.json';
 import zhTWGame from './locales/zh-TW/game.json';
 import zhTWProfile from './locales/zh-TW/profile.json';
+import { addEnText, setTxLocale } from './tx';
 import { convertResourceTree, createRetryableLoader, getLoadedTwToCnConverter, loadTwToCnConverter } from './opencc';
 
 export const LOCALE_STORAGE_KEY = 'avalonpediatw-locale';
@@ -33,6 +34,18 @@ export const loadEnBundles = createRetryableLoader(async (): Promise<void> => {
   for (const [ns, bundle] of Object.entries({ common, game, profile })) {
     i18n.addResourceBundle('en', ns, bundle.default, true, true);
   }
+  // 用 tx 包的文字（i18n/tx.ts）
+  const texts = await Promise.all([
+    import('./locales/en/text/account.json'),
+    import('./locales/en/text/admin.json'),
+    import('./locales/en/text/aiGames.json'),
+    import('./locales/en/text/analysis.json'),
+    import('./locales/en/text/knights.json'),
+    import('./locales/en/text/players.json'),
+    import('./locales/en/text/records.json'),
+    import('./locales/en/text/wiki.json'),
+  ]);
+  for (const text of texts) addEnText(text.default);
 });
 
 const dynamicZhTWBundles = new Map<string, Record<string, unknown>>();
@@ -82,6 +95,9 @@ function readStoredLocale(): Locale | null {
   }
   return null;
 }
+
+// 比 react 的重畫先收到：畫的時候 tx 已經是新的語言
+i18n.on('languageChanged', (lng) => setTxLocale(normalizeLocale(lng)));
 
 void i18n
   .use(LanguageDetector)

@@ -40,12 +40,14 @@ import {
 import { ownPendingClaim, pendingClaimText } from '../utils/knightClaimView';
 import { LoadingHint, LoadError } from '../components/LoadState';
 import { actionErrorText, loadErrorText } from '../utils/loadError';
+import { tx, txLocale } from '../i18n/tx';
+import { txNode } from '../hooks/txNode';
 
 function fmtTime(iso: string | undefined): string {
   if (!iso) return '—';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleString('zh-TW', {
+  return d.toLocaleString(txLocale() === 'en' ? 'en' : 'zh-TW', {
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
@@ -58,20 +60,20 @@ function StatusBadge({ status }: { status: 'pending' | 'approved' | 'rejected' }
   if (status === 'approved') {
     return (
       <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/50 bg-emerald-950/60 px-2 py-0.5 text-[11px] font-semibold text-emerald-200">
-        <CheckCircle2 size={12} aria-hidden="true" />已核准
+        <CheckCircle2 size={12} aria-hidden="true" />{tx('已核准')}
       </span>
     );
   }
   if (status === 'rejected') {
     return (
       <span className="inline-flex items-center gap-1 rounded-full border border-rose-500/50 bg-rose-950/60 px-2 py-0.5 text-[11px] font-semibold text-rose-200">
-        <XCircle size={12} aria-hidden="true" />已退回
+        <XCircle size={12} aria-hidden="true" />{tx('已退回')}
       </span>
     );
   }
   return (
     <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/50 bg-amber-950/60 px-2 py-0.5 text-[11px] font-semibold text-amber-200">
-      <Clock size={12} aria-hidden="true" />待站長審核
+      <Clock size={12} aria-hidden="true" />{tx('待站長審核')}
     </span>
   );
 }
@@ -169,11 +171,11 @@ export default function MyKnightPage(): JSX.Element {
       setClaimNote('');
       // 站長 2026-12-12：大部分先直接核准；有人也在認領同一個 ID 的才留給站長看。
       setClaimMsg(claim.status === 'approved'
-        ? { kind: 'ok', text: `認領成功！玩家 ID「${claim.playerId}」已經綁到你的帳號，現在就可以訓練你的 AI騎士。` }
-        : { kind: 'ok', text: '已送出認領申請，站長確認後生效。' });
+        ? { kind: 'ok', text: tx`認領成功！玩家 ID「${claim.playerId}」已經綁到你的帳號，現在就可以訓練你的 AI騎士。` }
+        : { kind: 'ok', text: tx('已送出認領申請，站長確認後生效。') });
       await load();
     } catch (err) {
-      setClaimMsg({ kind: 'err', text: actionErrorText(err, '送出失敗') });
+      setClaimMsg({ kind: 'err', text: actionErrorText(err, tx('送出失敗')) });
     } finally {
       setClaimBusy(false);
     }
@@ -182,15 +184,15 @@ export default function MyKnightPage(): JSX.Element {
   const handleAdminRevoke = async (claimId: string): Promise<void> => {
     const token = getStoredToken();
     if (!token) return;
-    if (!window.confirm('撤銷這筆認領？騎士會解除綁定，對方的調整、練習層、發言會一起清掉。')) return;
+    if (!window.confirm(tx('撤銷這筆認領？騎士會解除綁定，對方的調整、練習層、發言會一起清掉。'))) return;
     setReviewBusyId(claimId);
     setAdminMsg(null);
     try {
       await revokeAdminKnightClaim(token, claimId);
-      setAdminMsg('已撤銷該筆認領。');
+      setAdminMsg(tx('已撤銷該筆認領。'));
       await load();
     } catch (err) {
-      setAdminMsg(actionErrorText(err, '撤銷失敗'));
+      setAdminMsg(actionErrorText(err, tx('撤銷失敗')));
     } finally {
       setReviewBusyId(null);
     }
@@ -203,10 +205,10 @@ export default function MyKnightPage(): JSX.Element {
     setAdminMsg(null);
     try {
       await reviewAdminKnightClaim(token, claimId, decision, reviewReasons[claimId]);
-      setAdminMsg(decision === 'approved' ? '已核准該筆認領申請。' : '已退回該筆認領申請。');
+      setAdminMsg(decision === 'approved' ? tx('已核准該筆認領申請。') : tx('已退回該筆認領申請。'));
       await load();
     } catch (err) {
-      setAdminMsg(actionErrorText(err, '審核失敗'));
+      setAdminMsg(actionErrorText(err, tx('審核失敗')));
     } finally {
       setReviewBusyId(null);
     }
@@ -238,7 +240,7 @@ export default function MyKnightPage(): JSX.Element {
             {t('mine.title')}
             {data?.user.isAdmin && (
               <span className="inline-flex items-center gap-1 rounded-full border border-sky-400/50 bg-sky-950/60 px-2 py-0.5 text-[11px] font-semibold text-sky-200">
-                <ShieldCheck size={12} aria-hidden="true" />站長
+                <ShieldCheck size={12} aria-hidden="true" />{tx('站長')}
               </span>
             )}
           </h1>
@@ -249,7 +251,7 @@ export default function MyKnightPage(): JSX.Element {
               disabled={loading}
               className="inline-flex items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-300 hover:bg-zinc-800 hover:text-white"
             >
-              <RefreshCw size={12} aria-hidden="true" className={loading ? 'animate-spin' : ''} />重新整理
+              <RefreshCw size={12} aria-hidden="true" className={loading ? 'animate-spin' : ''} />{tx('重新整理')}
             </button>
           )}
         </div>
@@ -257,7 +259,7 @@ export default function MyKnightPage(): JSX.Element {
       </section>
 
       {loading && (
-        <LoadingHint label="載入我的騎士資料中…" className={`${cardCls} flex items-center gap-2 text-sm text-zinc-300`} iconSize={16} iconClassName="text-amber-300" />
+        <LoadingHint label={tx('載入我的騎士資料中…')} className={`${cardCls} flex items-center gap-2 text-sm text-zinc-300`} iconSize={16} iconClassName="text-amber-300" />
       )}
 
       {error && (
@@ -313,15 +315,15 @@ export default function MyKnightPage(): JSX.Element {
           <section className={cardCls} data-testid="my-knight-claim-section">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="flex items-center gap-1.5 text-sm font-bold text-zinc-100">
-                <UserCheck size={16} aria-hidden="true" className="text-amber-300" />帳號 ↔ 玩家 ID 認領（「這個 ID 是我」）
+                <UserCheck size={16} aria-hidden="true" className="text-amber-300" />{tx('帳號 ↔ 玩家 ID 認領（「這個 ID 是我」）')}
               </h2>
-              <span className="text-xs text-zinc-400">登入帳號：{data.user.displayName}</span>
+              <span className="text-xs text-zinc-400">{tx`登入帳號：${data.user.displayName}`}</span>
             </div>
 
             {data.knight ? (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-700/50 bg-emerald-950/30 px-3 py-2 text-xs">
                 <div>
-                  已綁定玩家 ID：<strong className="text-emerald-200">{data.knight.playerId}</strong>
+                  {txNode`已綁定玩家 ID：${<strong className="text-emerald-200">{data.knight.playerId}</strong>}`}
                   <span className="ml-2 text-zinc-400">（{data.knight.displayName}）</span>
                 </div>
                 <StatusBadge status="approved" />
@@ -336,23 +338,23 @@ export default function MyKnightPage(): JSX.Element {
                 >
                   <Clock size={14} aria-hidden="true" className="text-amber-300" />
                   <span>
-                    玩家 ID <strong className="text-amber-200">{myPending.playerId}</strong>：{pendingClaimText(myPending, fmtTime)}
+                    {txNode`玩家 ID ${<strong className="text-amber-200">{myPending.playerId}</strong>}：${pendingClaimText(myPending, fmtTime)}`}
                   </span>
                 </div>
               )}
               <form onSubmit={(e) => void handleClaimSubmit(e)} className="space-y-2.5">
                 <p className="text-xs text-zinc-400">
-                  輸入你在牌譜裡使用的玩家 ID（或從下方既有 AI騎士 名冊選取），送出後通常立刻綁到你的帳號（有爭議的由站長確認）。
+                  {tx('輸入你在牌譜裡使用的玩家 ID（或從下方既有 AI騎士 名冊選取），送出後通常立刻綁到你的帳號（有爭議的由站長確認）。')}
                 </p>
                 <div className="grid gap-2 sm:grid-cols-2">
                   <div>
-                    <label className="mb-1 block text-xs text-zinc-300" htmlFor="claim-player-id">玩家 ID</label>
+                    <label className="mb-1 block text-xs text-zinc-300" htmlFor="claim-player-id">{tx('玩家 ID')}</label>
                     <input
                       id="claim-player-id"
                       list="official-knight-player-ids"
                       value={claimPlayerId}
                       onChange={(e) => setClaimPlayerId(e.target.value)}
-                      placeholder="例如：ED、豬羊、小花"
+                      placeholder={tx('例如：ED、豬羊、小花')}
                       className={inputCls}
                       maxLength={32}
                       required
@@ -364,12 +366,12 @@ export default function MyKnightPage(): JSX.Element {
                     </datalist>
                   </div>
                   <div>
-                    <label className="mb-1 block text-xs text-zinc-300" htmlFor="claim-note">補充說明（選填，僅站長可見）</label>
+                    <label className="mb-1 block text-xs text-zinc-300" htmlFor="claim-note">{tx('補充說明（選填，僅站長可見）')}</label>
                     <input
                       id="claim-note"
                       value={claimNote}
                       onChange={(e) => setClaimNote(e.target.value)}
-                      placeholder="例如：Discord 暱稱或常玩時段，方便站長確認"
+                      placeholder={tx('例如：Discord 暱稱或常玩時段，方便站長確認')}
                       className={inputCls}
                       maxLength={200}
                     />
@@ -382,7 +384,7 @@ export default function MyKnightPage(): JSX.Element {
                   data-testid="my-knight-claim-submit"
                 >
                   {claimBusy ? <Loader2 size={14} aria-hidden="true" className="animate-spin" /> : <UserCheck size={14} aria-hidden="true" />}
-                  送出「這個 ID 是我」
+                  {tx('送出「這個 ID 是我」')}
                 </button>
                 {claimMsg && (
                   <p className={`text-xs ${claimMsg.kind === 'ok' ? 'text-emerald-300' : 'text-rose-300'}`}>
@@ -395,7 +397,7 @@ export default function MyKnightPage(): JSX.Element {
 
             {data.claims.length > 0 && (
               <div className="space-y-1.5 pt-1">
-                <p className="text-xs font-semibold text-zinc-400">我的認領紀錄</p>
+                <p className="text-xs font-semibold text-zinc-400">{tx('我的認領紀錄')}</p>
                 <ul className="space-y-1.5">
                   {data.claims.map((c) => (
                     <li
@@ -408,8 +410,8 @@ export default function MyKnightPage(): JSX.Element {
                           <StatusBadge status={c.status} />
                           <span className="text-zinc-500">{fmtTime(c.createdAt)}</span>
                         </div>
-                        {c.note && <p className="text-zinc-400">說明：{c.note}</p>}
-                        {c.reviewReason && <p className="text-zinc-300">站長備註：{c.reviewReason}</p>}
+                        {c.note && <p className="text-zinc-400">{tx`說明：${c.note}`}</p>}
+                        {c.reviewReason && <p className="text-zinc-300">{tx`站長備註：${c.reviewReason}`}</p>}
                       </div>
                     </li>
                   ))}
@@ -423,7 +425,7 @@ export default function MyKnightPage(): JSX.Element {
             <section className="space-y-3 rounded-xl border border-sky-700/50 bg-sky-950/20 p-3 sm:p-4" data-testid="my-knight-admin-panel">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="flex items-center gap-1.5 text-sm font-bold text-sky-200">
-                  <ShieldCheck size={16} aria-hidden="true" />站長審核介面（待審核 {pendingAdminCount} 筆）
+                  <ShieldCheck size={16} aria-hidden="true" />{tx`站長審核介面（待審核 ${pendingAdminCount} 筆）`}
                 </h2>
                 <div className="flex flex-wrap items-center gap-2">
                   <button
@@ -435,22 +437,22 @@ export default function MyKnightPage(): JSX.Element {
                     className="inline-flex items-center gap-1 rounded-md border border-amber-500/60 bg-amber-950/50 px-2.5 py-1 text-xs font-semibold text-amber-200 hover:bg-amber-900/50"
                     data-testid="my-knight-replay-quiz-link"
                   >
-                    <Sparkles size={12} aria-hidden="true" />站長重玩測驗
+                    <Sparkles size={12} aria-hidden="true" />{tx('站長重玩測驗')}
                   </button>
                   <button
                     type="button"
                     onClick={() => setAdminShowAll((v) => !v)}
                     className="rounded-md border border-sky-700/60 bg-zinc-900 px-2.5 py-1 text-xs text-sky-200 hover:bg-zinc-800"
                   >
-                    {adminShowAll ? '只看待審核' : `顯示全部 (${adminClaims.length})`}
+                    {adminShowAll ? tx('只看待審核') : tx`顯示全部 (${adminClaims.length})`}
                   </button>
                 </div>
               </div>
               {adminMsg && <p className="text-xs text-emerald-300">{adminMsg}</p>}
               {adminLoading ? (
-                <LoadingHint label="讀取認領申請中…" className="flex items-center gap-2 text-xs text-zinc-400" iconSize={14} />
+                <LoadingHint label={tx('讀取認領申請中…')} className="flex items-center gap-2 text-xs text-zinc-400" iconSize={14} />
               ) : visibleAdminClaims.length === 0 ? (
-                <p className="text-xs text-zinc-400">目前沒有{adminShowAll ? '' : '待審核的'}認領申請。</p>
+                <p className="text-xs text-zinc-400">{adminShowAll ? tx('目前沒有認領申請。') : tx('目前沒有待審核的認領申請。')}</p>
               ) : (
                 <ul className="space-y-2">
                   {visibleAdminClaims.map((c) => (
@@ -461,19 +463,19 @@ export default function MyKnightPage(): JSX.Element {
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="font-bold text-amber-200">{c.playerId}</span>
-                          <span className="text-zinc-300">申請人：{c.displayName}</span>
+                          <span className="text-zinc-300">{tx`申請人：${c.displayName}`}</span>
                           <StatusBadge status={c.status} />
                         </div>
                         <span className="text-zinc-500">{fmtTime(c.createdAt)}</span>
                       </div>
-                      {c.note && <p className="text-zinc-300">申請補充：{c.note}</p>}
+                      {c.note && <p className="text-zinc-300">{tx`申請補充：${c.note}`}</p>}
                       {c.status === 'pending' ? (
                         <div className="flex flex-wrap items-center gap-2 pt-1">
                           <input
                             value={reviewReasons[c.id] ?? ''}
                             onChange={(e) => setReviewReasons((prev) => ({ ...prev, [c.id]: e.target.value }))}
-                            placeholder="審核備註（選填）"
-                            aria-label="審核備註（選填）"
+                            placeholder={tx('審核備註（選填）')}
+                            aria-label={tx('審核備註（選填）')}
                             className="min-w-[180px] flex-1 rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-xs text-white placeholder-zinc-500"
                             maxLength={200}
                           />
@@ -483,7 +485,7 @@ export default function MyKnightPage(): JSX.Element {
                             onClick={() => void handleAdminReview(c.id, 'approved')}
                             className="inline-flex items-center gap-1 rounded-md bg-emerald-500 px-3 py-1 text-xs font-bold text-black hover:bg-emerald-400 disabled:opacity-50"
                           >
-                            <Check size={13} aria-hidden="true" />核准
+                            <Check size={13} aria-hidden="true" />{tx('核准')}
                           </button>
                           <button
                             type="button"
@@ -491,13 +493,13 @@ export default function MyKnightPage(): JSX.Element {
                             onClick={() => void handleAdminReview(c.id, 'rejected')}
                             className="inline-flex items-center gap-1 rounded-md border border-rose-500/60 bg-rose-950/60 px-3 py-1 text-xs font-bold text-rose-200 hover:bg-rose-900/60 disabled:opacity-50"
                           >
-                            <XCircle size={13} aria-hidden="true" />退回
+                            <XCircle size={13} aria-hidden="true" />{tx('退回')}
                           </button>
                         </div>
                       ) : (
                         <div className="flex flex-wrap items-center gap-2">
                           <p className="text-zinc-500">
-                            審核時間：{fmtTime(c.reviewedAt)}{c.reviewedBy === 'auto' ? '（自動核准）' : ''}{c.reviewReason ? `｜備註：${c.reviewReason}` : ''}
+                            {tx`審核時間：${fmtTime(c.reviewedAt)}${c.reviewedBy === 'auto' ? tx('（自動核准）') : ''}${c.reviewReason ? tx`｜備註：${c.reviewReason}` : ''}`}
                           </p>
                           {c.status === 'approved' && (
                             <button
@@ -506,7 +508,7 @@ export default function MyKnightPage(): JSX.Element {
                               onClick={() => void handleAdminRevoke(c.id)}
                               className="inline-flex items-center gap-1 rounded-md border border-rose-500/60 bg-rose-950/60 px-2.5 py-0.5 text-xs font-bold text-rose-200 hover:bg-rose-900/60 disabled:opacity-50"
                             >
-                              <XCircle size={12} aria-hidden="true" />撤銷
+                              <XCircle size={12} aria-hidden="true" />{tx('撤銷')}
                             </button>
                           )}
                         </div>

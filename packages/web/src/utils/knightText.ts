@@ -3,6 +3,8 @@
  * ＋學習樣本數＋一句量出來的白話說明。純函式（services/knights.ts 轉出去；伺服器的測試也直接測這裡）。
  */
 
+import { tx } from '../i18n/tx';
+
 export interface KnightTextInput {
   name: string;
   samples?: { games: number; seats: number };
@@ -30,5 +32,5 @@ export function knightBlurb(style: string): string {
 /** 選單一個選項的文字：`AI騎士_ED（學習樣本 299 場）`；百科、沒有樣本數的只有名字。 */
 export function knightOptionLabel(k: KnightTextInput): string {
   const n = k.samples && k.samples.games > 0 ? k.samples.games : 0;
-  return n > 0 ? `${k.name}（學習樣本 ${n} 場）` : k.name;
+  return n > 0 ? tx`${k.name}（學習樣本 ${n} 場）` : k.name;
 }

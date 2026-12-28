@@ -1,3 +1,5 @@
+import { tx } from '../i18n/tx';
+
 /**
  * 連線失敗的三種情況。只有 rejected（伺服器不收這個身分：過期了）才能改當訪客；
  * timeout（伺服器還沒醒、網路不通）要留著原本的登入，不然登入過的人一碰到伺服器喚醒就變成訪客。
@@ -5,9 +7,9 @@
 export type ConnectFailure = 'rejected' | 'timeout' | 'superseded';
 
 const MESSAGE: Readonly<Record<ConnectFailure, string>> = {
-  rejected: '登入已經過期，請重新登入',
-  timeout: '連不上伺服器，請稍後再試',
-  superseded: '已改用另一個身分連線',
+  get rejected() { return tx('登入已經過期，請重新登入'); },
+  get timeout() { return tx('連不上伺服器，請稍後再試'); },
+  get superseded() { return tx('已改用另一個身分連線'); },
 };
 
 export class ConnectError extends Error {

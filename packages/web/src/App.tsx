@@ -36,6 +36,7 @@ import { PUBLIC_STATS_STATES, parseStatsHash, type StatsLink } from './utils/sta
 import { takeBoardReturn } from './utils/reports';
 import { applySharedFilter } from './stats/sharedFilter';
 import { isLegacyRecordsHash, recordsHash } from './utils/records';
+import { tx } from './i18n/tx';
 
 // 首頁和登入頁跟著主程式；其他頁打開才載入。這裡不要改回靜態 import（tests/entry-size.test.mjs 會擋）。
 const StreamsPage = lazyPage(() => import('./pages/StreamsPage'));
@@ -330,12 +331,12 @@ function App(): JSX.Element {
           setGameState(takeBoardReturn() ? 'reports' : 'home');
           setIsLoading(false);
           // 登入成功要看得到（站長 2026-12-02）：右上角帳號鈕會換成名字，這裡再跳一則提示。
-          addToast(label ? `已用 ${label} 登入` : '登入成功', 'success');
+          addToast(label ? tx`已用 ${label} 登入` : tx('登入成功'), 'success');
         })
         .catch((error: unknown) => {
           if (connectFailure(error) === 'superseded') return;
           setIsLoading(false);
-          addToast(label ? `${label} 登入完成，但連不上伺服器，請重新整理再試` : '登入完成，但連不上伺服器，請重新整理再試', 'error');
+          addToast(label ? tx`${label} 登入完成，但連不上伺服器，請重新整理再試` : tx('登入完成，但連不上伺服器，請重新整理再試'), 'error');
         });
       return;
     }
@@ -446,7 +447,7 @@ function App(): JSX.Element {
     try { localStorage.removeItem('pendingLinkNotice'); } catch { /* noop */ }
     const { addToast, setGameState } = useGameStore.getState();
     if (parsed.kind === 'auth_error') {
-      addToast(parsed.reason || '登入失敗，請再試一次', 'error');
+      addToast(parsed.reason || tx('登入失敗，請再試一次'), 'error');
       return;
     }
     const provider = oauthProviderLabel(parsed.provider ?? '') || t('settings.bindAccount');
@@ -480,7 +481,7 @@ function App(): JSX.Element {
             }}
             className="mt-4 text-xs text-emerald-200 underline underline-offset-2 hover:text-white"
           >
-            {t('app.skipToStats', { defaultValue: '不用等，先看戰績統計（不用登入）' })}
+            {t('app.skipToStats')}
           </button>
         </div>
       </div>
@@ -569,13 +570,13 @@ function App(): JSX.Element {
             className={`fixed left-0 right-0 z-[100] flex items-center justify-center gap-3 px-4 py-2 text-sm font-semibold bg-amber-900/90 border-amber-700 text-amber-100 ${bannerPlace}`}
           >
             <span className="inline-block w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
-            {t('connection.newVersionBanner', { defaultValue: '有新版本可用' })}
+            {t('connection.newVersionBanner')}
             <button
               type="button"
               onClick={() => { void forceRefresh(); }}
               className="ml-2 px-3 py-0.5 rounded bg-amber-600 hover:bg-amber-500 text-amber-50 text-xs font-semibold transition-colors"
             >
-              {t('connection.updateNow', { defaultValue: '立即更新' })}
+              {t('connection.updateNow')}
             </button>
             <button
               type="button"

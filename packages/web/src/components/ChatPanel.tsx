@@ -10,12 +10,7 @@ import { lakeLine, proposalLine } from '../utils/records';
 import { RecordTextLine } from './records/RecordTextLine';
 import { useChatStore } from '../store/chatStore';
 import { isPracticeRoomId } from '../services/practice';
-
-/**
- * 遊戲內回饋（站長 2026-11-26）：有百科AI 坐的局，聊天裡對 AI 玩法的回饋會匿名記下來（只有座位號碼，
- * server src/inGameFeedback）。開局時在聊天最底下（最舊的位置）放一行淡淡的說明；練習房不收、不顯示。
- */
-export const BOT_FEEDBACK_NOTICE = '這局有AI騎士；聊天裡對 AI 的回饋會匿名記下來改進';
+import { useTx } from '../hooks/useTx';
 
 interface ChatMessage {
   id: string;
@@ -78,6 +73,7 @@ export default function ChatPanel({
   room,
 }: ChatPanelProps): JSX.Element {
   const { t } = useTranslation(['game']);
+  const tx = useTx();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
   // Floating: panel toggles open/closed. Inline: always "open" — we render the
@@ -162,7 +158,7 @@ export default function ChatPanel({
         id: `sys-vote-${v.round}-${v.attempt}-${idx}`,
         timestamp: room.createdAt + v.round * ROUND_BASE_MS + v.attempt * 10,
         kind: 'system',
-        text: `系統: ${v.round}-${v.attempt} 隊長 ${leaderLabel}`,
+        text: tx`系統: ${v.round}-${v.attempt} 隊長 ${leaderLabel}`,
         record: { line: proposalLine(proposal, pos), seats },
       });
     });
@@ -175,7 +171,7 @@ export default function ChatPanel({
         id: `sys-quest-${q.round}-${idx}`,
         timestamp: room.createdAt + q.round * ROUND_BASE_MS + 60,
         kind: 'system',
-        text: `系統: 第 ${q.round} 局任務`,
+        text: tx`系統: 第 ${q.round} 局任務`,
         record: { line: mission, roundIndex: q.round - 1, seats },
       });
     });
@@ -188,15 +184,16 @@ export default function ChatPanel({
         id: `sys-lake-${l.round}-${idx}`,
         timestamp: room.createdAt + l.round * ROUND_BASE_MS + 80,
         kind: 'system',
-        text: '系統：',
-        record: { line: lakeLine(lake), seats, suffix: l.declared && l.declaredVia === 'chat' ? '（取自聊天）' : undefined },
+        text: tx('系統：'),
+        record: { line: lakeLine(lake), seats, suffix: l.declared && l.declaredVia === 'chat' ? tx('（取自聊天）') : undefined },
       });
     });
 
-    // 有百科AI 的局（不是練習房）：開局後最舊的位置放一行說明。
+    // 遊戲內回饋（站長 2026-11-26）：有百科AI 坐的局，聊天裡對 AI 玩法的回饋會匿名記下來（只有座位號碼，
+    // server src/inGameFeedback）。開局時在聊天最底下（最舊的位置）放一行淡淡的說明；練習房不收、不顯示。
     const hasBot = Object.values(room.players).some((p) => p.isBot);
     if (hasBot && room.state !== 'lobby' && !isPracticeRoomId(room.id)) {
-      out.push({ id: 'notice-bot-feedback', timestamp: room.createdAt - 1, kind: 'notice', text: BOT_FEEDBACK_NOTICE });
+      out.push({ id: 'notice-bot-feedback', timestamp: room.createdAt - 1, kind: 'notice', text: tx('這局有AI騎士；聊天裡對 AI 的回饋會匿名記下來改進') });
     }
 
     return out;
@@ -215,6 +212,7 @@ export default function ChatPanel({
     room?.voteHistory?.length,
     room?.questHistory?.length,
     room?.ladyOfTheLakeHistory?.length,
+    tx,
   ]);
 
   // Merge system entries + live player messages into a single chronological
@@ -336,10 +334,10 @@ export default function ChatPanel({
         onClick={handleSend}
         disabled={!input.trim()}
         className="flex-shrink-0 inline-flex items-center gap-1 px-2.5 py-1 bg-blue-600 hover:bg-blue-700 disabled:opacity-40 rounded-lg text-white text-xs font-bold transition-colors"
-        aria-label="送出"
+        aria-label={tx('送出')}
       >
         <Send size={12} />
-        <span>送出</span>
+        <span>{tx('送出')}</span>
       </button>
     </div>
   );

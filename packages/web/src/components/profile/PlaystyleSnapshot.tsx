@@ -9,6 +9,7 @@ import { seatListLabel, seatRangeLabel } from '../../utils/seatDisplay';
 import HelpLink from '../HelpLink';
 import { LoadError, LoadingHint } from '../LoadState';
 import { loadErrorText } from '../../utils/loadError';
+import { tx } from '../../i18n/tx';
 
 interface PlaystyleSnapshotProps {
   playerName: string;
@@ -33,7 +34,7 @@ export default function PlaystyleSnapshot({ playerName }: PlaystyleSnapshotProps
 
   if (loading) {
     return (
-      <LoadingHint label="載入對戰風格..." className="flex items-center justify-center py-8 text-gray-400 gap-3" />
+      <LoadingHint label={tx('載入對戰風格...')} className="flex items-center justify-center py-8 text-gray-400 gap-3" />
     );
   }
 
@@ -43,7 +44,7 @@ export default function PlaystyleSnapshot({ playerName }: PlaystyleSnapshotProps
     );
   }
 
-  if (!resp) return <p className="text-sm text-gray-400">下次每日更新後提供</p>;
+  if (!resp) return <p className="text-sm text-gray-400">{tx('下次每日更新後提供')}</p>;
 
   const d = resp.data;
   const labels = resp.labels;
@@ -51,23 +52,23 @@ export default function PlaystyleSnapshot({ playerName }: PlaystyleSnapshotProps
   const rows: Array<{ label: string; value: string; pctile: number | null; sub?: string }> = [];
 
   if (voting) {
-    for (const [key, label] of [['loyal', '忠臣'], ['red', '紅方']] as const) {
+    for (const [key, label] of [['loyal', tx('忠臣')], ['red', tx('紅方')]] as const) {
       const cell = voting.r3Reject[key];
       rows.push({
-        label: `${label}第 3 局後反對率`,
-        value: cell.rate === null ? '樣本不足' : `${cell.rate.toFixed(1)}%`,
+        label: tx`${label}第 3 局後反對率`,
+        value: cell.rate === null ? tx('樣本不足') : `${cell.rate.toFixed(1)}%`,
         pctile: cell.pr,
-        sub: `反對 ${cell.hits}／${cell.votes} 票；跟 ${cell.cohortPlayers} 位玩家比`,
+        sub: tx`反對 ${cell.hits}／${cell.votes} 票；跟 ${cell.cohortPlayers} 位玩家比`,
       });
     }
-    for (const [window, title] of [['r3Plus', '第 3 局後'], ['all', '全部']] as const) {
-      for (const [metric, label] of [['evilTeamReject', '有紅方的隊反對率'], ['goodTeamApprove', '全藍的隊贊成率']] as const) {
+    for (const [window, title] of [['r3Plus', tx('第 3 局後')], ['all', tx('全部')]] as const) {
+      for (const [metric, label] of [['evilTeamReject', tx('有紅方的隊反對率')], ['goodTeamApprove', tx('全藍的隊贊成率')]] as const) {
         const cell = voting.teamComposition[window][metric];
         rows.push({
           label: `${title} · ${label}`,
-          value: cell.rate === null ? '樣本不足' : `${cell.rate.toFixed(1)}%`,
+          value: cell.rate === null ? tx('樣本不足') : `${cell.rate.toFixed(1)}%`,
           pctile: null,
-          sub: `${metric === 'evilTeamReject' ? '反對' : '贊成'} ${cell.hits}／${cell.votes} 票`,
+          sub: metric === 'evilTeamReject' ? tx`反對 ${cell.hits}／${cell.votes} 票` : tx`贊成 ${cell.hits}／${cell.votes} 票`,
         });
       }
     }
@@ -78,25 +79,25 @@ export default function PlaystyleSnapshot({ playerName }: PlaystyleSnapshotProps
       label: labels.assassinTargetLabel,
       value: seatListLabel(d.assassinTopSeats),
       pctile: null,
-      sub: `刺 ${d.assassinAttempts} 次，偏好區間 ${range}`,
+      sub: tx`刺 ${d.assassinAttempts} 次，偏好區間 ${range}`,
     });
   }
   if (d.captainStickiness !== null) {
     rows.push({
-      label: '同隊重提比',
+      label: tx('同隊重提比'),
       value: `${d.captainStickiness.toFixed(1)}%`,
       pctile: d.captainStickinessPercentile,
-      sub: '把同一局前一次的隊原封不動再派一次的比例',
+      sub: tx('把同一局前一次的隊原封不動再派一次的比例'),
     });
   }
 
   return (
     <div className="bg-zinc-900/50 border border-gray-700 rounded-xl p-4 space-y-3">
-      <h3 className="text-sm font-bold text-gray-300">對戰風格</h3>
+      <h3 className="text-sm font-bold text-gray-300">{tx('對戰風格')}</h3>
 
-      {!voting && <p className="text-sm text-gray-400">第 3 局後反對率：下次每日更新後提供</p>}
+      {!voting && <p className="text-sm text-gray-400">{tx('第 3 局後反對率：下次每日更新後提供')}</p>}
       <p className="text-xs text-gray-400 leading-relaxed">
-        每項至少 {voting?.minVotes ?? VOTING_MIN_VOTES} 票才顯示。隊伍好壞用賽後的真實身分算，看的是習慣，不是實力。 <HelpLink anchor="help-playstyle" />
+        {tx`每項至少 ${voting?.minVotes ?? VOTING_MIN_VOTES} 票才顯示。隊伍好壞用賽後的真實身分算，看的是習慣，不是實力。`} <HelpLink anchor="help-playstyle" />
       </p>
       <div className="space-y-2">
         {rows.map(r => (
@@ -121,7 +122,7 @@ export default function PlaystyleSnapshot({ playerName }: PlaystyleSnapshotProps
       </div>
 
       <div className="text-[10px] text-gray-500">
-        刺客的座位要刺過 {resp.thresholds.assassinMinAttempts} 次以上才列；派隊習慣跟 {resp.cohort.captainStickiness.n} 位玩家比。這兩項不會每天更新。
+        {tx`刺客的座位要刺過 ${resp.thresholds.assassinMinAttempts} 次以上才列；派隊習慣跟 ${resp.cohort.captainStickiness.n} 位玩家比。這兩項不會每天更新。`}
       </div>
     </div>
   );

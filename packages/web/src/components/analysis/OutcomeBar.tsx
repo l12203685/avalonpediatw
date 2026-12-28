@@ -13,6 +13,7 @@
  */
 import { useTranslation } from 'react-i18next';
 import type { OutcomeBreakdown } from '../../services/api';
+import { tx } from '../../i18n/tx';
 
 const RED   = '#ef4444';
 // 三藍死＝紅方贏的一種：紫紅（站長 2026-11-25：三紅亮紅、三藍死紫紅；跟 ui/tokens.ts OUTCOME_COLORS 同一個顏色）
@@ -77,7 +78,7 @@ function StackedOutcomes({ outcomes }: { outcomes: OutcomeBreakdown }): JSX.Elem
         {segs.map(s => (
           <div
             key={s.label}
-            title={`${s.label} ${s.pct}% (${s.n} 場)`}
+            title={tx`${s.label} ${s.pct}% (${s.n} 場)`}
             style={{ width: `${s.pct}%`, backgroundColor: s.color }}
             className="transition-all"
           />
