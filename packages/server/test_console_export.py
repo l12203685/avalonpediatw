@@ -11,6 +11,7 @@ nicknames: the port has to match it.
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import sys
 import tempfile
@@ -20,6 +21,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import console_export as ce  # noqa: E402
+import discord_records_export as records_export  # noqa: E402
 
 FIXTURE = HERE / "test_fixtures" / "console_export"
 NOW = "2026-01-01T00:00:00+08:00"
@@ -117,6 +119,152 @@ class OutputTest(unittest.TestCase):
             for s in recs["sources"]:
                 self.assertNotIn("names", s)
                 self.assertNotIn("namesRaw", s)
+
+
+class MultipleCompanionTest(unittest.TestCase):
+    """Three invented games, including a merged Sheet+Discord game and a same-day sim."""
+
+    config = "198234"
+    date = "2026-01-02"
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.srv = self.root / "server"
+        self.srv.mkdir()
+        game_a = "345 670+\nooo\n3456 70+\noooo\n3457 60+\noooo"
+        game_b = "346 570+\nooo\n3456 70+\noooo\n3457 60+\noooo"
+        game_c = "357 460+\nooo\n3456 70+\noooo\n3457 60+\noooo"
+
+        def sheet_row(gid, tag, raw, last="三藍活", kill="5"):
+            names = {seat: f"Synthetic{tag}{seat}" for seat in ce.SEATS}
+            return {
+                "流水號": gid, "文字記錄": raw, "配置": self.config, "日期時間": self.date,
+                "刺殺": kill, "結果": last, "分類": "線瓦",
+                **{f"玩{seat}": name for seat, name in names.items()},
+                **records_export.dri.derive_columns(raw, self.config, names),
+            }
+
+        rows = [
+            sheet_row("900001", "Alpha", game_a),
+            sheet_row("900002", "Bravo", game_b),
+            sheet_row("900003", "Charlie", game_c),
+            sheet_row("900005", "Private", "345\n346\n347\n340\n356\nSyntheticSecret https://example.invalid", "", ""),
+        ]
+        headers = list(rows[0])
+        table = [headers, *[[row[h] for h in headers] for row in rows]]
+        snap = {"牌譜": table}
+        gc = ce.G.gc
+        dataset = gc.encode_games_dataset(gc.parse_game_log(table))
+
+        self.discord_id = "1450000000000000000"
+        post = records_export.dri.Post(self.discord_id, f"{self.date} 10 人局", ("面瓦",))
+        body = "\n".join([game_b, self.config, "刺客刺殺:5", "遊戲結果:三藍活",
+                          *[f"{seat}.SyntheticDiscord{seat}" for seat in ce.SEATS]])
+        discord, _ = records_export.post_entry(post, body)
+        self.assertIsNotNone(discord)
+        # The sim shares the numeric part of the Discord post id and the exact same moves.
+        # Its public id/type must stay separate, including in public companion payloads.
+        self.sim_id = "M" + self.discord_id
+        posts = {"posts": [discord, {**discord, "id": self.sim_id, "sim": True}]}
+        for filename, value in (("games_cache.json", dataset), ("sheets_cache.json", snap),
+                                ("records_cache.json", posts), ("game_db_corrections.json", {"corrections": {}})):
+            ce.dump(self.srv / filename, value)
+        sources = ce.G.dataset_sources(dataset, ce.G.snapshot_texts(snap)) + ce.G.records_sources(posts)[0]
+        excluded = []
+        db = ce.G.build(sources, excluded)
+        self.assertEqual((len(db), len(excluded)), (4, 1))
+        self.db_path = self.srv / "game_db.json"
+        ce.G.write_db(db, ce.G.summarize(db, excluded), self.db_path)
+
+    def _export(self, label):
+        out = self.root / label
+        ce.export(self.srv, out, "abc1234", NOW, names=True)
+        return json.loads((out / "problem_games.json").read_text(encoding="utf-8"))
+
+    def test_private_and_public_multi_companion_export(self) -> None:
+        doc = self._export("full")
+        rows = {row["id"]: row for row in doc["games"]}
+        triplet = ("S900001", "S900003", self.discord_id)
+        for main in triplet:
+            pairs = rows[main]["pairIds"]
+            self.assertCountEqual(pairs, set(triplet) - {main})
+            self.assertEqual(rows[main]["pair"], pairs[0])
+            self.assertEqual(doc["records"][main]["pairIds"], pairs)
+        self.assertEqual(rows[self.discord_id]["group"], "conflict")
+        self.assertTrue(rows[self.discord_id]["options"][0].startswith("試算表對"))
+        self.assertTrue(rows[self.discord_id]["options"][1].startswith("Discord 對"))
+        self.assertEqual(set(doc["records"]), {"S900001", "S900003", self.discord_id, "S900005"})
+        source_names = {s["id"]: s["names"][0] for s in doc["records"][self.discord_id]["sources"]}
+        self.assertEqual(source_names, {"S900002": "SyntheticBravo1", self.discord_id: "SyntheticDiscord1"})
+        self.assertNotIn("missingRecords", doc)
+
+        spec = importlib.util.spec_from_file_location(
+            "public_problem_games", HERE.parents[1] / "scripts" / "public_problem_games.py"
+        )
+        public_module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(public_module)
+        public = public_module.build(self.srv, "abc1234")
+        for main, other in (("S900001", "S900003"), ("S900003", "S900001")):
+            self.assertCountEqual([s["id"] for s in public["records"][main]["pairSources"]],
+                                  ["S900002", self.discord_id, other])
+        self.assertCountEqual([s["id"] for s in public["records"][self.discord_id]["pairSources"]],
+                              ["S900001", "S900003"])
+        rendered = json.dumps(public, ensure_ascii=False)
+        for private in ("Synthetic", "example.invalid", '"names"', '"pairIds"', self.sim_id):
+            self.assertNotIn(private, rendered)
+        self.assertIn("（這行有文字，略）", rendered)
+
+    def test_error_group_keeps_options_and_all_near_duplicate_companions(self) -> None:
+        db = json.loads(self.db_path.read_text(encoding="utf-8"))
+        game = next(row for row in db["games"] if row["id"] == "S900001")
+        game["status"] = "error"
+        game["checks"].append(ce.G._check("MISSION_SIZE", "Synthetic mission size error"))
+        ce.dump(self.db_path, db)
+        private = self._export("game-error")
+        row = next(r for r in private["games"] if r["id"] == "S900001")
+        self.assertEqual(row["group"], "error")
+        self.assertEqual(row["rules"], ["MISSION_SIZE"])
+        self.assertEqual(row["options"], ["我在來源改好了", "正確的寫在下面", "這局不要記"])
+        self.assertCountEqual(row["pairIds"], [self.discord_id, "S900003"])
+        self.assertEqual(row["pair"], row["pairIds"][0])
+        self.assertEqual(private["records"]["S900001"]["pairIds"], row["pairIds"])
+
+    def test_structured_ids_preferred_and_old_snapshots_supported(self) -> None:
+        expected = self._export("baseline")
+        original = json.loads(self.db_path.read_text(encoding="utf-8"))
+        for row in original["games"]:
+            for check in row["checks"]:
+                if check["rule"] == "NEAR_DUP":
+                    self.assertEqual(len(check["relatedGameIds"]), 2)
+                    check["msg"] = "Different display copy"
+        ce.dump(self.db_path, original)
+        self.assertEqual(self._export("localized"), expected)
+
+        # Old DB documents had just the Chinese message. Keep that fallback explicit.
+        for row in original["games"]:
+            for check in row["checks"]:
+                if check["rule"] == "NEAR_DUP":
+                    check["msg"] = "同一天、同配置的還有 " + "、".join(check.pop("relatedGameIds"))
+        ce.dump(self.db_path, original)
+        self.assertEqual(self._export("old-db"), expected)
+
+    def test_corrupt_structured_ids_do_not_fall_back_to_text(self) -> None:
+        valid_text = "同一天、同配置的還有 S900003"
+        for invalid in ([], ["S900003", "S900003"], ["S900001"], ["S900003、S900002"], [12], "S900003"):
+            with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, "Invalid NEAR_DUP"):
+                ce._near_duplicate_ids({"msg": valid_text, "relatedGameIds": invalid}, "S900001")
+
+    def test_missing_companion_lookup_is_reported(self) -> None:
+        inputs = ce.load_inputs(self.srv)
+        rows = ce.problem_rows(inputs["db"]["games"], inputs["excluded"], inputs["sources"], inputs["texts"])
+        target = next(row for row in rows if row["id"] == "S900001")
+        sources = [src for src in inputs["sources"] if ce.G.public_id(src) != "S900003"]
+        records, missing = ce.problem_records([target], sources, inputs["texts"], inputs["snapshot"])
+        self.assertEqual(missing, ["S900003"])
+        self.assertIn(self.discord_id, records)
+        self.assertNotIn("S900003", records)
 
 
 class PrivacyTest(unittest.TestCase):
