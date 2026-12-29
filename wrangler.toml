@@ -1,6 +1,5 @@
 # Cloudflare Pages project config — avalonpediatw.com
-# Created for M0.4 (2026-04-14). Do not run `wrangler deploy` until Edward
-# has created the Cloudflare account + linked API token (see docs/DEPLOY_CLOUDFLARE.md).
+# 部署由 .github/workflows/deploy-cloudflare-pages.yml 執行，見 .github/README.md。
 #
 # Rationale: Pages projects can be configured either via the CF dashboard OR
 # via a checked-in wrangler.toml. Keeping it here makes infra reproducible
