@@ -106,8 +106,61 @@ export function seatDecisions(g: ReplayGame): Dec[] {
   return out;
 }
 
-interface Acc { n: [number, number, number]; y: [number, number, number]; n1: number; w1: number; n0: number; w0: number }
+export interface Acc { n: [number, number, number]; y: [number, number, number]; n1: number; w1: number; n0: number; w0: number }
+export interface BootStat { vT: number; vB: number; dT: number; dB: number; dW: number }
 const TI: Record<Tier, number> = { T: 0, M: 1, B: 2 };
+
+/** 固定種子的亂數（mulberry32，32 位元週期 2^32、回傳 [0, 1)）：同一份輸入每次算出同一份區間。 */
+export function mulberry32(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export function sumWeighted(perGame: readonly Map<number, Acc>[], cellCount: number, weight: (gi: number) => number): Acc[] {
+  const t = Array.from({ length: cellCount }, (): Acc => ({ n: [0, 0, 0], y: [0, 0, 0], n1: 0, w1: 0, n0: 0, w0: 0 }));
+  for (let gi = 0; gi < perGame.length; gi++) {
+    const m = weight(gi); if (!m) continue;
+    for (const [c, a] of perGame[gi]) {
+      const x = t[c];
+      for (let k = 0; k < 3; k++) { x.n[k] += m * a.n[k]; x.y[k] += m * a.y[k]; }
+      x.n1 += m * a.n1; x.w1 += m * a.w1; x.n0 += m * a.n0; x.w0 += m * a.w0;
+    }
+  }
+  return t;
+}
+
+export function cellStat(a: Acc): { p: number[]; dW: number; vT: number; vB: number } {
+  const p = [0, 1, 2].map((k) => (a.n[k] ? a.y[k] / a.n[k] : NaN));
+  const dW = (a.n1 && a.n0) ? a.w1 / a.n1 - a.w0 / a.n0 : NaN;
+  return { p, dW, vT: (p[0] - p[1]) * dW, vB: (p[2] - p[1]) * dW };
+}
+
+export function bootstrapCells(perGame: readonly Map<number, Acc>[], cellCount: number, rounds: number, seed = 12345): BootStat[][] {
+  const boots: BootStat[][] = Array.from({ length: cellCount }, () => []);
+  const G = perGame.length;
+  if (G === 0 || rounds <= 0) return boots;
+  const rnd = mulberry32(seed);
+  for (let b = 0; b < rounds; b++) {
+    const w = new Array<number>(G).fill(0);
+    for (let i = 0; i < G; i++) w[Math.floor(rnd() * G)]++;
+    sumWeighted(perGame, cellCount, (gi) => w[gi]).map(cellStat).forEach((s, c) => {
+      boots[c].push({ vT: s.vT, vB: s.vB, dT: s.p[0] - s.p[1], dB: s.p[2] - s.p[1], dW: s.dW });
+    });
+  }
+  return boots;
+}
+
+export function percentileCi(xs: readonly number[]): [number, number] {
+  const v = xs.filter((x) => Number.isFinite(x)).sort((a, b) => a - b);
+  if (!v.length) return [NaN, NaN];
+  return [v[Math.floor(0.025 * (v.length - 1))], v[Math.ceil(0.975 * (v.length - 1))]];
+}
 
 function main(): void {
   const argv = process.argv.slice(2);
@@ -190,39 +243,11 @@ function main(): void {
     if (r.tier) { a.n[TI[r.tier]]++; if (r.d.y) a.y[TI[r.tier]]++; }
     if (r.d.y) { a.n1++; if (r.d.win) a.w1++; } else { a.n0++; if (r.d.win) a.w0++; }
   }
-  const total = (w: (gi: number) => number): Acc[] => {
-    const t = ids.map((): Acc => ({ n: [0, 0, 0], y: [0, 0, 0], n1: 0, w1: 0, n0: 0, w0: 0 }));
-    for (let gi = 0; gi < G; gi++) {
-      const m = w(gi); if (!m) continue;
-      for (const [c, a] of perGame[gi]) {
-        const x = t[c];
-        for (let k = 0; k < 3; k++) { x.n[k] += m * a.n[k]; x.y[k] += m * a.y[k]; }
-        x.n1 += m * a.n1; x.w1 += m * a.w1; x.n0 += m * a.n0; x.w0 += m * a.w0;
-      }
-    }
-    return t;
-  };
-  const stat = (a: Acc): { p: number[]; dW: number; vT: number; vB: number } => {
-    const p = [0, 1, 2].map((k) => (a.n[k] ? a.y[k] / a.n[k] : NaN));
-    const dW = (a.n1 && a.n0) ? a.w1 / a.n1 - a.w0 / a.n0 : NaN;
-    return { p, dW, vT: (p[0] - p[1]) * dW, vB: (p[2] - p[1]) * dW };
-  };
-  const base = total(() => 1).map(stat);
-  const baseAcc = total(() => 1);
+  const baseAcc = sumWeighted(perGame, ids.length, () => 1);
+  const base = baseAcc.map(cellStat);
   // 重抽
-  let seed = 12345;
-  const rnd = (): number => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
-  const boots: { vT: number; vB: number; dT: number; dB: number; dW: number }[][] = ids.map(() => []);
-  for (let b = 0; b < B; b++) {
-    const w = new Array(G).fill(0);
-    for (let i = 0; i < G; i++) w[Math.floor(rnd() * G)]++;
-    total((gi) => w[gi]).map(stat).forEach((s, c) => boots[c].push({ vT: s.vT, vB: s.vB, dT: s.p[0] - s.p[1], dB: s.p[2] - s.p[1], dW: s.dW }));
-  }
-  const ci = (xs: number[]): [number, number] => {
-    const v = xs.filter((x) => Number.isFinite(x)).sort((a, b) => a - b);
-    if (!v.length) return [NaN, NaN];
-    return [v[Math.floor(0.025 * (v.length - 1))], v[Math.ceil(0.975 * (v.length - 1))]];
-  };
+  const boots = bootstrapCells(perGame, ids.length, B, 12345);
+  const ci = percentileCi;
   const pp = (x: number): string => (Number.isFinite(x) ? `${x >= 0 ? '+' : ''}${(100 * x).toFixed(1)}` : '—');
   const pc = (x: number): string => (Number.isFinite(x) ? (100 * x).toFixed(1) : '—');
   const ppc = (x: number): string => (Number.isFinite(x) ? `${x >= 0 ? '+' : ''}${(100 * x).toFixed(2)}` : '—');
