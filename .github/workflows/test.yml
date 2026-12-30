@@ -79,7 +79,12 @@ jobs:
             test_proavalon_import \
             test_console_export \
             test_paipu_parser \
+            test_discord_records_export \
             | xargs -P 4 -I{} sh -c 'python packages/server/{}.py > "$RUNNER_TEMP/{}.log" 2>&1; code=$?; echo "== {}"; cat "$RUNNER_TEMP/{}.log"; exit $code'
+
+      # 部署伺服器前也會跑這一支；在這裡先擋，不要等合併後才讓部署停住。
+      - name: Deploy script tests
+        run: python scripts/test_render_ops.py
 
       - name: Stats engine parity references from the 牌譜 snapshot
         run: |
