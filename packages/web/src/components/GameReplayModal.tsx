@@ -5,6 +5,7 @@ import { RecordSheet } from './records/RecordSheet';
 import { replayRecordGame } from '../utils/recordAdapters';
 import { LoadingHint } from './LoadState';
 import { punct } from '../i18n/tx';
+import { formatMonthDay } from '../utils/displayFormat';
 
 /**
  * 近期對局的牌譜視窗（個人戰績頁、個人檔案頁共用；原本兩頁各複製一份）。
@@ -36,10 +37,6 @@ const EVENT_ICONS: Record<string, string> = {
 };
 
 type TranslateFn = (key: string, values?: Record<string, unknown>) => string;
-
-function formatDate(iso: string, locale: string): string {
-  return new Date(iso).toLocaleDateString(locale, { month: 'short', day: 'numeric' });
-}
 
 function formatReplayEvent(ev: GameEvent, t: TranslateFn): string {
   const d = ev.event_data as Record<string, unknown>;
@@ -160,7 +157,7 @@ export default function GameReplayModal({ replay, loading, onClose, roleNames }:
                       {replay.game.won ? t('profile:replay.win') : t('profile:replay.loss')}
                     </div>
                     <div className="text-xs text-gray-400 ml-auto">
-                      {formatDate(replay.game.created_at, locale)}
+                      {formatMonthDay(replay.game.created_at, locale)}
                     </div>
                   </div>
                 </div>

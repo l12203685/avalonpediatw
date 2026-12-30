@@ -13,7 +13,8 @@ import { getStoredToken } from '../services/socket';
 import HelpLink from '../components/HelpLink';
 import { LoadingHint, LoadError } from '../components/LoadState';
 import { actionErrorText, loadErrorText } from '../utils/loadError';
-import { tx, txLocale } from '../i18n/tx';
+import { formatFullDate } from '../utils/displayFormat';
+import { tx } from '../i18n/tx';
 import { txNode } from '../hooks/txNode';
 
 const ROLE_LABELS: Record<string, string> = {
@@ -26,11 +27,6 @@ const ROLE_LABELS: Record<string, string> = {
   get oberon() { return tx('奧伯倫'); },
   get minion() { return tx('爪牙'); },
 };
-
-function formatDate(ts: number): string {
-  if (!ts) return '—';
-  return new Date(ts).toLocaleDateString(txLocale() === 'en' ? 'en' : 'zh-TW', { year: 'numeric', month: 'short', day: 'numeric' });
-}
 
 function roleLabel(role: string | null): string {
   if (!role) return tx('未知');
@@ -82,7 +78,7 @@ function RecordRow({ record, checked, onToggle }: RecordRowProps): JSX.Element {
           {txNode`當時暱稱：${<span className="text-gray-300">{record.displayName}</span>}`}
         </div>
       </div>
-      <div className="text-xs text-gray-500 w-20 text-right flex-shrink-0">{formatDate(record.createdAt)}</div>
+      <div className="text-xs text-gray-500 w-20 text-right flex-shrink-0">{formatFullDate(record.createdAt)}</div>
     </label>
   );
 }
@@ -283,7 +279,7 @@ export default function ClaimsNewPage(): JSX.Element {
                     </div>
                     <div className="flex-1 min-w-0 text-xs text-gray-400">
                       <p>
-                        {tx`送出於 ${formatDate(claim.submittedAt)} · 申請 ${claim.targetRecordIds.length} 場`}
+                        {tx`送出於 ${formatFullDate(claim.submittedAt)} · 申請 ${claim.targetRecordIds.length} 場`}
                         {claim.status === 'approved' && claim.approvedRecordIds && (
                           <> · {txNode`核准 ${<span className="text-blue-400 font-semibold">{claim.approvedRecordIds.length}</span>} 場`}</>
                         )}
@@ -420,8 +416,8 @@ export default function ClaimsNewPage(): JSX.Element {
               {selectedRecords.slice(0, 5).map(r => (
                 <p key={r.recordId} className="truncate">
                   {r.won
-                    ? tx`• ${formatDate(r.createdAt)} ${roleLabel(r.role)} 勝（${r.displayName}）`
-                    : tx`• ${formatDate(r.createdAt)} ${roleLabel(r.role)} 敗（${r.displayName}）`}
+                    ? tx`• ${formatFullDate(r.createdAt)} ${roleLabel(r.role)} 勝（${r.displayName}）`
+                    : tx`• ${formatFullDate(r.createdAt)} ${roleLabel(r.role)} 敗（${r.displayName}）`}
                 </p>
               ))}
               {selectedRecords.length > 5 && <p>{tx`… 另外 ${selectedRecords.length - 5} 場`}</p>}
