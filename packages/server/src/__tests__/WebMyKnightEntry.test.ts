@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { arrivingLoginToken } from '../../../web/src/services/auth';
-import { myKnightAccountKey, myKnightEntrySlot, myKnightEntryView, myKnightTokenLikely } from '../../../web/src/utils/myKnightEntry';
+import { gitHubTokenLikely, myKnightAccountKey, myKnightEntrySlot, myKnightEntryView, myKnightTokenLikely } from '../../../web/src/utils/myKnightEntry';
 
 const WEB = join(__dirname, '..', '..', '..', 'web', 'src');
 
@@ -89,14 +89,30 @@ describe('myKnightEntrySlot（讀取中先留位置）', () => {
     vi.unstubAllGlobals();
   });
 
-  it('首頁三步驟不被推動：小卡、「用 GitHub 登入」按鈕都先看剛登入回來的 token；GitHub 那行字放在標題右邊、最多兩行，不另外佔一行（#663）', () => {
+  it('gitHubTokenLikely: 只有未過期的 GitHub 正式帳號 token 回 true（#696）', () => {
+    const later = NOW / 1000 + 60;
+    const past = NOW / 1000 - 60;
+    expect(gitHubTokenLikely(jwt({ sub: 'u1', provider: 'github', exp: later }), NOW)).toBe(true);
+    expect(gitHubTokenLikely(jwt({ sub: 'u1', provider: 'github', exp: past }), NOW)).toBe(false);
+    expect(gitHubTokenLikely(jwt({ sub: 'u1', provider: 'discord', exp: later }), NOW)).toBe(false);
+    expect(gitHubTokenLikely(jwt({ sub: 'u1', provider: 'line', exp: later }), NOW)).toBe(false);
+    expect(gitHubTokenLikely(jwt({ sub: 'g1', provider: 'guest', exp: later }), NOW)).toBe(false);
+    expect(gitHubTokenLikely(jwt({ iss: 'https://securetoken.google.com/x', sub: 'f1', exp: later }), NOW)).toBe(false);
+    expect(gitHubTokenLikely(null, NOW)).toBe(false);
+    expect(gitHubTokenLikely('not-a-token', NOW)).toBe(false);
+  });
+
+  it('首頁三步驟不被推動：小卡、「用 GitHub 登入」按鈕都先看剛登入回來的 token；訪客按鈕載入中先留位；GitHub 帳號手機整行不截字、載入中留一行（#663、#696）', () => {
     const src = (...p: string[]): string => readFileSync(join(WEB, ...p), 'utf8');
     expect(src('hooks', 'useMemberTokenLikely.ts')).toContain('myKnightTokenLikely(arrivingLoginToken() ?? getStoredToken(), Date.now())');
     expect(src('components', 'start', 'MyKnightEntry.tsx')).toContain('const tokenLikely = useMemberTokenLikely();');
     const g = src('components', 'GitHubLogin.tsx');
-    expect(g).toMatch(/const memberLikely = useMemberTokenLikely\(\);\s*if \(!provider && memberLikely\) return null;/);
-    expect(g).toContain('<span className="line-clamp-2 [overflow-wrap:anywhere]">');
-    expect(src('components', 'start', 'ContributeBlock.tsx')).toMatch(/<div className="flex items-center gap-3">\s*<h2 id="contribute-block-title"[\s\S]*?<\/h2>\s*<GitHubSignedInNote testId="start-github-signed-in" \/>\s*<\/div>/);
+    expect(g).toContain('const slot = guestGitHubLoginSlot(provider, providers, memberLikely);');
+    expect(g).toMatch(/if \(slot === 'loading'\) \{[\s\S]*?aria-busy="true"/);
+    expect(g).not.toContain('line-clamp-2');
+    expect(g).toContain('<span className="min-w-0 [overflow-wrap:anywhere]">');
+    expect(g).toMatch(/if \(!className && pending\) \{[\s\S]*?sm:hidden/);
+    expect(src('components', 'start', 'ContributeBlock.tsx')).toMatch(/<div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-3">\s*<h2 id="contribute-block-title"[\s\S]*?<\/h2>\s*<GitHubSignedInNote testId="start-github-signed-in" \/>\s*<\/div>/);
   });
 
   it('正式帳號：還沒讀到先留位置，讀到了畫讀到的，讀不到收起來；換帳號不畫上一個的', () => {

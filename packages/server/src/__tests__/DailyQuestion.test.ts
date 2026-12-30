@@ -344,6 +344,30 @@ describe('with the real question bank (sim_bank.json + records_cache.json, no ne
       await late;
       bank = async () => null;
       expect(await load(deps)).toBe(nextDay);
+      // 反向順序：前一天的先讀完、新的一天還在讀 → 不蓋掉新的一天，也不把新的一天的讀取清掉（#696）
+      __resetDailyQuestionForTests();
+      now = NOON;
+      let bankCalls = 0;
+      const releases: Array<(b: SimBank) => void> = [];
+      bank = () => {
+        bankCalls += 1;
+        return new Promise((resolve) => { releases.push(resolve); });
+      };
+      const oldRead = load(deps);
+      now = NOON + 12 * 3_600_000;
+      expect(await load(deps, 10)).toEqual({ kind: 'loading' });
+      expect(bankCalls).toBe(2);
+      releases[0](realBank());
+      const oldResult = await oldRead;
+      expect(await load(deps, 10)).toEqual({ kind: 'loading' });
+      expect(bankCalls).toBe(2);
+      const newRead = load(deps);
+      expect(bankCalls).toBe(2);
+      releases[1](realBank());
+      const newResult = await newRead;
+      expect(newResult).not.toEqual(oldResult);
+      bank = async () => null;
+      expect(await load(deps)).toBe(newResult);
     }
   }, 120_000);
 });

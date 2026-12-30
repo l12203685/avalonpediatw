@@ -483,7 +483,7 @@ describe('文字牌譜上色（站長 2026-11-17：異常票變色）', () => {
 });
 
 describe('不到 10 人的局（全站共用的牌譜圖）', () => {
-  it('座位、第 4 輪兩張失敗只看 7 人以上、隊長不推算', () => {
+  it('座位、第 4 輪兩張失敗只看 7 人以上、隊長依人數輪替推算（#696）', () => {
     expect(gameSeats({ seats: 6 })).toEqual(['1', '2', '3', '4', '5', '6']);
     expect(gameSeats({})).toHaveLength(10);
     expect(missionIsRed('ooox', 3, 6)).toBe(true);
@@ -492,5 +492,31 @@ describe('不到 10 人的局（全站共用的牌譜圖）', () => {
     const game = { config: '', names: [], rounds: [{ proposals: [{ team: '12', votes: [] }], mission: 'oo' }], lakes: [], assassination: '', outcome: '' as const, category: '' as const };
     expect(gameLeaders({ ...game, seats: 6 })).toBeNull();
     expect(gameLeaders({ ...game, leaders: [['3']] })).toEqual([['3']]);
+    // 8 人局 1 輪範例（〈紅方基礎原則〉派票範例二）
+    const eightOne: RecordGame = {
+      ...game,
+      seats: 8,
+      rounds: [{ proposals: ['147', '267', '135', '146', '156'].map((team) => ({ team, votes: [] })), mission: 'oox' }],
+    };
+    expect(gameLeaders(eightOne)).toEqual([['1', '2', '3', '4', '5']]);
+    // 8 人局兩輪輪替會從 8 繞回 1、2（不會出現 9 或 0）
+    const eightTwo: RecordGame = {
+      ...game,
+      seats: 8,
+      rounds: [
+        { proposals: ['145', '257', '368', '456', '358'].map((team) => ({ team, votes: [] })), mission: 'oox' },
+        { proposals: ['1567', '1278', '1278', '1456', '1267'].map((team) => ({ team, votes: [] })), mission: 'ooox' },
+      ],
+    };
+    expect(gameLeaders(eightTwo)).toEqual([['1', '2', '3', '4', '5'], ['6', '7', '8', '1', '2']]);
+    // 6 人局輪替會從 6 繞回 1
+    const sixWrap: RecordGame = {
+      ...game,
+      seats: 6,
+      rounds: [{ proposals: ['13', '24', '36', '14', '35', '26', '14'].map((team) => ({ team, votes: [] })), mission: '' }],
+    };
+    expect(gameLeaders(sixWrap)).toEqual([['1', '2', '3', '4', '5', '6', '1']]);
+    // 1 人局的邊界情況不推算
+    expect(gameLeaders({ ...game, seats: 1 })).toBeNull();
   });
 });

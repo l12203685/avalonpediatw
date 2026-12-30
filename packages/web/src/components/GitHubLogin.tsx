@@ -3,11 +3,12 @@ import { Loader } from 'lucide-react';
 import { useGameStore } from '../store/gameStore';
 import { useLoginProviders } from '../hooks/useLoginProviders';
 import { useMemberTokenLikely } from '../hooks/useMemberTokenLikely';
-import { gitHubLoginVisible } from '../utils/loginProviders';
-import { fetchGitHubStatus, signInWithGitHub, NO_GITHUB, type GitHubStatus } from '../services/auth';
+import { gitHubLoginVisible, guestGitHubLoginSlot } from '../utils/loginProviders';
+import { arrivingLoginToken, fetchGitHubStatus, signInWithGitHub, NO_GITHUB, type GitHubStatus } from '../services/auth';
 import { getStoredToken } from '../services/socket';
 import { fetchMyKnight } from '../services/myKnight';
 import { claimedPlayerId, gitHubPlayerMappingText, gitHubSignedInText } from '../utils/githubAccount';
+import { gitHubTokenLikely } from '../utils/myKnightEntry';
 import { tx } from '../i18n/tx';
 
 /**
@@ -24,26 +25,51 @@ export function GitHubMark({ size = 16, className }: { size?: number; className?
   );
 }
 
-let statusCache: { token: string; request: Promise<GitHubStatus> } | null = null;
+let statusCache: { token: string; request: Promise<GitHubStatus>; value?: GitHubStatus } | null = null;
+const WAIT_GITHUB_ACCOUNT_MS = 20_000;
+const GUEST_GITHUB_BTN_SIZE = 'inline-flex items-center justify-center gap-2 rounded-lg border px-3 py-1.5 text-sm font-semibold';
+
+function useGitHubStatusState(): { status: GitHubStatus; pending: boolean } {
+  const provider = useGameStore((s) => s.currentPlayer?.provider);
+  const [gitHubLikely] = useState(() => gitHubTokenLikely(arrivingLoginToken() ?? getStoredToken(), Date.now()));
+  const [gaveUp, setGaveUp] = useState(false);
+  const [loaded, setLoaded] = useState<{ token: string; value: GitHubStatus } | null>(null);
+  const token = provider && provider !== 'guest' ? getStoredToken() : null;
+
+  useEffect(() => {
+    if (provider || !gitHubLikely) return;
+    const id = window.setTimeout(() => setGaveUp(true), WAIT_GITHUB_ACCOUNT_MS);
+    return (): void => window.clearTimeout(id);
+  }, [provider, gitHubLikely]);
+
+  useEffect(() => {
+    if (!token) return;
+    if (!statusCache || statusCache.token !== token) {
+      const cacheEntry: { token: string; request: Promise<GitHubStatus>; value?: GitHubStatus } = {
+        token,
+        request: fetchGitHubStatus(token),
+      };
+      void cacheEntry.request.then((s) => { cacheEntry.value = s; });
+      statusCache = cacheEntry;
+    }
+    const entry = statusCache;
+    let cancelled = false;
+    void entry.request.then((s) => {
+      if (!cancelled) setLoaded({ token, value: s });
+    });
+    return (): void => { cancelled = true; };
+  }, [token]);
+
+  const cachedValue = token && statusCache?.token === token ? statusCache.value : undefined;
+  const resolved = token ? (cachedValue ?? (loaded?.token === token ? loaded.value : undefined)) : undefined;
+  const status = resolved ?? NO_GITHUB;
+  const pending = provider === 'github' ? Boolean(token) && resolved === undefined : !provider && gitHubLikely && !gaveUp;
+  return { status, pending };
+}
 
 /** 目前登入帳號綁的 GitHub（訪客、沒登入、server 舊版 → 沒綁）。同一顆 token 一次頁面載入只問一次。 */
 export function useGitHubStatus(): GitHubStatus {
-  const provider = useGameStore((s) => s.currentPlayer?.provider);
-  const [status, setStatus] = useState<GitHubStatus>(NO_GITHUB);
-  useEffect(() => {
-    const token = getStoredToken();
-    if (!token || !provider || provider === 'guest') {
-      setStatus(NO_GITHUB);
-      return;
-    }
-    if (!statusCache || statusCache.token !== token) {
-      statusCache = { token, request: fetchGitHubStatus(token) };
-    }
-    let cancelled = false;
-    void statusCache.request.then((s) => { if (!cancelled) setStatus(s); });
-    return (): void => { cancelled = true; };
-  }, [provider]);
-  return status;
+  return useGitHubStatusState().status;
 }
 
 /**
@@ -87,15 +113,27 @@ export function GuestGitHubLogin({ hint, testId, label }: { hint?: string; testI
   const provider = useGameStore((s) => s.currentPlayer?.provider);
   const providers = useLoginProviders();
   const memberLikely = useMemberTokenLikely();
-  if (!provider && memberLikely) return null; // 正式帳號還在連線：先不畫，免得出現又消失、把下面推來推去（#663）
-  if ((provider && provider !== 'guest') || !gitHubLoginVisible(providers)) return null;
+  const slot = guestGitHubLoginSlot(provider, providers, memberLikely);
+  if (slot === 'hidden') return null;
+  if (slot === 'loading') {
+    const text = label ?? tx('用 GitHub 登入');
+    return (
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5" aria-busy="true" data-testid={`${testId}-loading`}>
+        <span aria-hidden="true" className={`${GUEST_GITHUB_BTN_SIZE} pointer-events-none select-none animate-pulse border-zinc-700 bg-zinc-800 text-transparent`}>
+          <GitHubMark className="invisible" />
+          {text}
+        </span>
+        {hint && <span aria-hidden="true" className="pointer-events-none invisible select-none text-xs leading-relaxed">{hint}</span>}
+      </div>
+    );
+  }
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5" data-testid={`${testId}-wrap`}>
       <GitHubLoginButton
         mode="login"
         testId={testId}
         label={label}
-        className="inline-flex items-center justify-center gap-2 rounded-lg border border-zinc-600 bg-[#24292f] px-3 py-1.5 text-sm font-semibold text-white transition-colors hover:bg-[#32383f] disabled:opacity-50"
+        className={`${GUEST_GITHUB_BTN_SIZE} border-zinc-600 bg-[#24292f] text-white transition-colors hover:bg-[#32383f] disabled:opacity-50`}
       />
       {hint && <span className="text-xs leading-relaxed text-zinc-400">{hint}</span>}
     </div>
@@ -104,15 +142,28 @@ export function GuestGitHubLogin({ hint, testId, label }: { hint?: string; testI
 
 /**
  * 「已用 GitHub 帳號 @login 登入」（用別的方式登入但綁了 GitHub → 「已綁定 GitHub 帳號 @login」）。沒綁 → 不渲染。
- * 沒給 className 是放在標題右邊的樣子：窄的時候折成兩行（再長就 …），不比標題那一行（28px）高。
+ * 沒給 className 時在手機版排在標題下面（整行顯示、不截字），載入中先留一行位置；桌機放在標題右邊。
  */
 export function GitHubSignedInNote({ className, testId }: { className?: string; testId?: string }): JSX.Element | null {
-  const gh = useGitHubStatus();
-  if (!gh.linked || !gh.login) return null;
+  const { status: gh, pending } = useGitHubStatusState();
+  if (!gh.linked || !gh.login) {
+    if (!className && pending) {
+      return (
+        <p
+          className="invisible flex items-center gap-1.5 text-xs leading-[1.16] sm:hidden"
+          aria-hidden="true"
+          data-testid={`${testId ?? 'github-signed-in-note'}-placeholder`}
+        >
+          &nbsp;
+        </p>
+      );
+    }
+    return null;
+  }
   return (
     <p className={className ?? 'flex min-w-0 items-center gap-1.5 text-xs leading-[1.16] text-zinc-300'} data-testid={testId ?? 'github-signed-in-note'}>
       <GitHubMark size={13} className="flex-shrink-0" />
-      <span className="line-clamp-2 [overflow-wrap:anywhere]">{gh.signedInWithGitHub ? gitHubSignedInText(gh.login) : tx`已綁定 GitHub 帳號 @${gh.login}`}</span>
+      <span className="min-w-0 [overflow-wrap:anywhere]">{gh.signedInWithGitHub ? gitHubSignedInText(gh.login) : tx`已綁定 GitHub 帳號 @${gh.login}`}</span>
     </p>
   );
 }

@@ -52,8 +52,8 @@ export default function ContributeBlock(): JSX.Element {
     <section id="contribute-block" data-testid="contribute-block" aria-labelledby="contribute-block-title"
       className="min-w-0 scroll-mt-40 space-y-3 rounded-2xl border border-amber-500/50 bg-amber-950/30 p-3 sm:p-4 lg:scroll-mt-20">
       <header className="space-y-1">
-        {/* 2026-12-02 用 GitHub 登入的人：「已用 GitHub 帳號 @login 登入」（沒綁就不顯示）。讀到才出現，所以放標題右邊、不另外佔一行，下面不會被往下推（#663） */}
-        <div className="flex items-center gap-3">
+        {/* 2026-12-02 用 GitHub 登入的人：「已用 GitHub 帳號 @login 登入」（沒綁就不顯示）。手機排在標題下面整行顯示不截字，桌機放標題右邊（#663、#696） */}
+        <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-3">
           <h2 id="contribute-block-title" className="flex flex-shrink-0 items-center gap-2 text-lg font-bold text-white sm:text-xl">
             <Sparkles size={22} className="flex-shrink-0 text-amber-300" aria-hidden="true" />{t('contributeTitle')}
           </h2>

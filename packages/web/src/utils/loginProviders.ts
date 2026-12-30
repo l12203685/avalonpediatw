@@ -30,3 +30,20 @@ export function parseLoginProviders(body: unknown, firebaseConfigured: boolean):
 export function gitHubLoginVisible(providers: LoginProviders | null): boolean {
   return providers?.github === true;
 }
+
+export type GuestGitHubLoginSlot = 'hidden' | 'loading' | 'button';
+
+/**
+ * 訪客的「用 GitHub 登入」區塊現在畫什麼（#663、#696）：
+ * 已登入或正式帳號還在連線 → hidden；訪客還在問 /auth/providers → loading（先留一樣高的位置）；
+ * 回來有開 GitHub OAuth → button，沒開或問不到 → hidden。
+ */
+export function guestGitHubLoginSlot(
+  provider: string | null | undefined,
+  providers: LoginProviders | null,
+  memberLikely: boolean,
+): GuestGitHubLoginSlot {
+  if ((provider && provider !== 'guest') || (!provider && memberLikely)) return 'hidden';
+  if (providers === null) return 'loading';
+  return gitHubLoginVisible(providers) ? 'button' : 'hidden';
+}

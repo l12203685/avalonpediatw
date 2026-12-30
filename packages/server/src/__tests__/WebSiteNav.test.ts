@@ -414,7 +414,8 @@ describe('導覽列的帳號鈕（站長 2026-12-02「網站哪邊有用 github 
 
   it('給訪客的「用 GitHub 登入」：首頁一起做AI研究、ID 認領、問題回報（已登入或 server 沒設定 → 不出現）', () => {
     const gl = readFileSync(join(WEB, 'components', 'GitHubLogin.tsx'), 'utf8');
-    expect(gl).toMatch(/if \(\(provider && provider !== 'guest'\) \|\| !gitHubLoginVisible\(providers\)\) return null;/);
+    expect(gl).toContain('const slot = guestGitHubLoginSlot(provider, providers, memberLikely);');
+    expect(gl).toContain("if (slot === 'hidden') return null;");
     for (const f of [['components', 'start', 'ContributeBlock.tsx'], ['pages', 'IdClaimPage.tsx'], ['components', 'FeedbackForm.tsx']]) {
       expect(readFileSync(join(WEB, ...f), 'utf8')).toMatch(/<GuestGitHubLogin testId="/);
     }

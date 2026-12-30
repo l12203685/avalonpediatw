@@ -288,10 +288,9 @@ export function gameSeats(game: Pick<RecordGame, 'seats'>): readonly string[] {
   return RECORDS_SEATS.slice(0, Math.max(1, Math.min(RECORDS_SEATS.length, n)));
 }
 
-/** 隊長：有記就用記的，不然推算（不到 10 人的局不推算）。 */
+/** 隊長：有記就用記的，不然依這局人數的座位輪替推算。 */
 export function gameLeaders(game: RecordGame): string[][] | null {
-  if (game.leaders) return game.leaders;
-  return (game.seats ?? 10) === 10 ? deriveLeaders(game) : null;
+  return game.leaders ?? deriveLeaders(game);
 }
 
 /** 隊伍座位依 1..9、0 排好（顯示用）。 */
@@ -733,10 +732,11 @@ export const LEADER_MIN_SHARE = 0.8;
 export const LEADER_MIN_MARGIN = 3;
 
 export function deriveLeaders(game: RecordGame): string[][] | null {
+  const seats = gameSeats(game);
   const teams = game.rounds.flatMap((r) => r.proposals.map((p) => p.team));
-  if (teams.length === 0) return null;
-  const leaderAt = (start: number, k: number): string => RECORDS_SEATS[(start + k) % RECORDS_SEATS.length];
-  const cover = RECORDS_SEATS.map((_, start) => teams.filter((team, k) => team.includes(leaderAt(start, k))).length);
+  if (teams.length === 0 || seats.length < 2) return null;
+  const leaderAt = (start: number, k: number): string => seats[(start + k) % seats.length];
+  const cover = seats.map((_, start) => teams.filter((team, k) => team.includes(leaderAt(start, k))).length);
   const best = Math.max(...cover);
   const start = cover.indexOf(best);
   const second = Math.max(...cover.filter((_, i) => i !== start));
