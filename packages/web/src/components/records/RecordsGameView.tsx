@@ -29,6 +29,7 @@ import {
   type RecordPost,
 } from '../../utils/records';
 import { LoadingHint, RetryButton } from '../LoadState';
+import { isAwaitingReview } from '../../utils/recordReview';
 
 /**
  * 牌譜紀錄的一局（Edward 2026-10-31：「牌譜我希望呈現在一個頁面內呈現，不需要往下拉」「角色跟玩家名稱可以選擇是否展示」）。
@@ -326,11 +327,13 @@ export default function RecordsGameView({ post, guildId, onBack, cut, onShowFull
             {outcome && <p className="mb-1 font-bold">{RESULT_TEXT[outcome]}</p>}
             {discord ? (
               <p>
-                {!post.problem
-                  ? tx('這篇的牌譜格式目前讀不懂，請到 DC 看原文。修好後隔天就會出現在這裡。')
-                  : post.problemLine
-                    ? tx`這篇的牌譜格式目前讀不懂（第 ${post.problemLine} 行：${post.problem}），請到 DC 看原文。修好後隔天就會出現在這裡。`
-                    : tx`這篇的牌譜格式目前讀不懂（${post.problem}），請到 DC 看原文。修好後隔天就會出現在這裡。`}
+                {isAwaitingReview(post)
+                  ? tx('這局是機器人自動記錄的，還沒人檢視，多半是人數不到 10 人，不會算進戰績。原文請到 DC 看。')
+                  : !post.problem
+                    ? tx('這篇的牌譜格式目前讀不懂，請到 DC 看原文。修好後隔天就會出現在這裡。')
+                    : post.problemLine
+                      ? tx`這篇的牌譜格式目前讀不懂（第 ${post.problemLine} 行：${post.problem}），請到 DC 看原文。修好後隔天就會出現在這裡。`
+                      : tx`這篇的牌譜格式目前讀不懂（${post.problem}），請到 DC 看原文。修好後隔天就會出現在這裡。`}
               </p>
             ) : (
               <p>{post.problem ? tx`${post.problem}，請到試算表修正。修好後隔天就會出現在這裡。` : tx('試算表裡這局的紀錄讀不懂，請到試算表修正。修好後隔天就會出現在這裡。')}</p>

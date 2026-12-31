@@ -200,6 +200,8 @@
   "圖會出現在這裡。先按「看範例」看看長什麼樣子也可以。": "The image appears here. You can also try “See an example” first.",
   "全部": "All",
   "格式待修正": "Needs a format fix",
+  "待檢視": "Not reviewed yet",
+  "這局是機器人自動記錄的，還沒人檢視，多半是人數不到 10 人，不會算進戰績。原文請到 DC 看。": "The bot recorded this game and nobody has reviewed it yet. Most of these had fewer than 10 players, so it doesn't count toward the stats. See the original on Discord.",
   "牌譜紀錄清單還沒產生（每天凌晨從 DC 同步一次），請晚點再來看。": "The record list isn't ready yet (it syncs from Discord once a night). Please check back later.",
   "伺服器還沒更新到有牌譜紀錄的版本，請稍後重新整理。": "The server hasn't been updated to a version with records yet. Please reload later.",
   "沒寫日期": "No date",
