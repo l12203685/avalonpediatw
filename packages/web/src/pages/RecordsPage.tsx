@@ -40,6 +40,7 @@ import {
 } from '../utils/records';
 import { LoadError, LoadingHint } from '../components/LoadState';
 import { loadErrorText } from '../utils/loadError';
+import { isAwaitingReview } from '../utils/recordReview';
 
 /**
  * 牌譜紀錄頁籤（Edward 2026-10-30：「百科網站可以直接多一個頁籤是『牌譜紀錄與覆盤』，功能跟現在 DC 相同嗎
@@ -147,7 +148,9 @@ function PostRow({ post, query, prefs, onOpen }: {
               </span>
             )}
             {!post.game && (
-              <span className="rounded border border-zinc-600 bg-zinc-800 px-1.5 py-px text-[11px] text-zinc-300">{tx('格式待修正')}</span>
+              <span className="rounded border border-zinc-600 bg-zinc-800 px-1.5 py-px text-[11px] text-zinc-300">
+                {isAwaitingReview(post) ? tx('待檢視') : tx('格式待修正')}
+              </span>
             )}
             {post.sim && (
               <span className="rounded border border-violet-500/60 bg-violet-500/15 px-1.5 py-px text-[11px] text-violet-200">{tx('模擬')}</span>
