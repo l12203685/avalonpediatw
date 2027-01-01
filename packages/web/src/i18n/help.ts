@@ -193,7 +193,7 @@ const zhTW = {
       title: 'AI騎士 優化歷程的數字怎麼看？',
       body: [
         '從 10/28 起一回合改藍方、一回合改紅方。每個改法先在機器人互打裡量，勝率確定變好（或判斷更像真人強者）才改成預設；量過沒採用的不列，有採用的回合裡也有很多這種候選。',
-        '數字都是全機器人局（10 人局，藍紅雙方都是當時的預設）。差值是「這個改法 − 當時的預設」：有 95% 區間的寫在方括號裡，只有各組種子點估計的寫成「+1.2／+0.8（2 組）」。',
+        '各回合的數字都是全機器人局（10 人局，藍紅雙方都是當時的預設）。差值是「這個改法 − 當時的預設」：有 95% 區間的寫在方括號裡，只有各組種子點估計的寫成「+1.2／+0.8（2 組）」。',
         '真人列跟數據分析「陣容強度」同一份資料、同一個算法：AI騎士 局不算，只算有陣容強度 S 的局。S＝桌上 10 人開打前 PR 的平均；高端桌的切點跟著數據分析「分組」的 S 上切點，高強度的範圍寫在那一列。',
         '走勢圖：第 32、33 回合是刻意的取捨，讀人改照真人強者、投票照嚴格的貝氏準則，機器人互打的勝率先掉，換到判斷更準，之後從玩法上拿回來。第 26～30 回合的任務三藍偏高，是當時紅方還沒學會照強者比例藏牌。各回合的局數與種子不同。',
         '分角色：每個改動只算進一格，一次改多個角色的算在「整包」。加總是各改動當時對當時預設量的點估計相加，對手也一直在變。',
@@ -393,7 +393,7 @@ const en: typeof zhTW = {
       title: 'How do I read the AI Knight tuning history?',
       body: [
         'Since 10/28 we have tuned Blue one round and Red the next. Each change is first measured in bot-vs-bot games and becomes the default only if the win rate clearly improves (or its judgment gets closer to strong human players); changes that were measured and dropped are not listed, and even rounds with an adopted change had many of those.',
-        'All numbers come from all-bot games (10 players, both sides on the default of the time). A difference is "this change − the default of the time": 95% intervals are in square brackets, and changes with only point estimates per seed set look like "+1.2／+0.8 (2 sets)".',
+        'The numbers for each round come from all-bot games (10 players, both sides on the default of the time). A difference is "this change − the default of the time": 95% intervals are in square brackets, and changes with only point estimates per seed set look like "+1.2／+0.8 (2 sets)".',
         'The human rows use the same data and method as "Lineup strength" in Analysis: no AI Knight games, only games with a lineup strength S. S = the average pre-game PR of the 10 seats; the high-end cut-off follows the high-end S set under "Group cut points" in Analysis, and the very strong range is shown on its row.',
         'Trend chart: rounds 32 and 33 were a deliberate trade-off. Reads now follow strong human players and votes follow a strict Bayesian rule, so the bot-vs-bot win rate fell first in exchange for better judgment, and later play changes won it back. The 3-Blue rate is high in rounds 26–30 because Red had not yet learned to hide fail cards as often as strong players do. Rounds differ in games and seeds.',
         'By role: each change counts in one box only; changes to several roles at once go under "several roles". A sum adds up the point estimates measured against the default of the time, and the opponents kept changing too.',

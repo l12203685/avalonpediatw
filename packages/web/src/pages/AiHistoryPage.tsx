@@ -72,7 +72,7 @@ export default function AiHistoryPage(): JSX.Element {
       <Timeline />
       <footer className="space-y-1 border-t border-zinc-800 pt-3 text-[11px] leading-relaxed text-zinc-500">
         <p>
-          {tx`共 ${DATA.stats.rounds} 回合（到第 ${DATA.stats.latestRound} 回合），其中 ${DATA.stats.adoptedRounds} 回合有改成預設；數字都是機器人互打，不是真人戰績。更新 ${DATA.generatedAt}。`}
+          {tx`共 ${DATA.stats.rounds} 回合（到第 ${DATA.stats.latestRound} 回合），其中 ${DATA.stats.adoptedRounds} 回合有改成預設；各回合的數字都是機器人互打，不是真人戰績。更新 ${DATA.generatedAt}。`}
         </p>
       </footer>
     </div>
@@ -247,7 +247,7 @@ function TrendChart({ series, human }: { series: AiSeriesPoint[]; human: HumanRe
         )}
       </div>
       <p className="text-[11px] leading-relaxed text-zinc-400">
-        {tx('改紅方的回合藍方勝率會下降，是紅方變強；差 1 個百分點以內多半是雜訊。')} <HelpLink anchor="help-ai-history" />
+        {tx('改紅方的回合藍方勝率會下降，是紅方變強；回合之間差 1 個百分點以內多半是雜訊。')} <HelpLink anchor="help-ai-history" />
       </p>
       <details className="text-xs text-zinc-300">
         <summary className="cursor-pointer text-zinc-400 hover:text-white">{tx('看數字')}</summary>
