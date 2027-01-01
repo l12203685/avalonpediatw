@@ -27,6 +27,7 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     strategy:
       matrix:
@@ -69,6 +70,7 @@ jobs:
 
       # 每一支各自獨立（不共用檔案），同時跑；任何一支失敗，xargs 就回報失敗。輸出等那一支跑完再整段印，不會混在一起。
       - name: Generator unit tests
+        timeout-minutes: 5
         run: |
           printf '%s\n' \
             test_generate_cache \
@@ -127,6 +129,7 @@ jobs:
   test-part-2:
     name: test part 2 (${{ matrix.node-version }})
     runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     strategy:
       matrix:
@@ -157,6 +160,7 @@ jobs:
 
   security-scan:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
 
     steps:
       - uses: actions/checkout@v4
@@ -172,6 +176,7 @@ jobs:
 
   code-quality:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
 
     steps:
       - uses: actions/checkout@v4
