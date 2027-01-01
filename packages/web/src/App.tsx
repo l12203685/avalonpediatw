@@ -53,7 +53,6 @@ const ResetPasswordPage = lazyPage(() => import('./pages/ResetPasswordPage'));
 const WikiPage = lazyPage(() => import('./pages/WikiPage'));
 const ProfilePage = lazyPage(() => import('./pages/ProfilePage'));
 const FriendsPage = lazyPage(() => import('./pages/FriendsPage'));
-const AiStatsPage = lazyPage(() => import('./pages/AiStatsPage'));
 const AiHistoryPage = lazyPage(() => import('./pages/AiHistoryPage'));
 const AnalyticsPage = lazyPage(() => import('./pages/AnalyticsPage'));
 const SettingsPage = lazyPage(() => import('./pages/SettingsPage'));
@@ -614,7 +613,6 @@ function App(): JSX.Element {
           {shownState === 'wiki' && <WikiPage />}
           {gameState === 'profile' && <ProfilePage />}
           {gameState === 'friends' && <FriendsPage />}
-          {gameState === 'aiStats' && <AiStatsPage />}
           {/* legacy 'analysis' route (WikiPage / PersonalStatsPage links) lands on the merged analytics page;
               legacy 'leaderboard' (舊排行頁，2026-10-30 起併入戰績排行：原本的「傳統 ELO 分層」已移除) = 戰績排行 */}
           {(shownState === 'analysis' || shownState === 'analytics' || shownState === 'leaderboard') && <AnalyticsPage state={shownState} />}

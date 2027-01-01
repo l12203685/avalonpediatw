@@ -1757,31 +1757,6 @@ export async function fetchMyTimeline(
   return data.timeline;
 }
 
-// ── AI Stats API ──────────────────────────────────────────────────────────────
-
-export interface AiStatsDataApi {
-  totalGames: number;
-  goodWinRate: number;
-  evilWinRate: number;
-  avgDurationSeconds: number;
-  schedulerEnabled: boolean;
-  lastRunAt: number;
-  nextRunAt: number;
-  agentBreakdown: Array<{ agent: string; games: number; wins: number; winRate: number }>;
-  roleWinRates: Array<{ role: string; gamesAsRole: number; wins: number; winRate: number }>;
-  recentDaily: Array<{
-    date: string;
-    gamesPlayed: number;
-    goodWins: number;
-    evilWins: number;
-    avgDurationSeconds: number;
-  }>;
-}
-
-export async function fetchAnalyticsOverview(): Promise<AiStatsDataApi> {
-  return apiFetch<AiStatsDataApi>('/api/analytics/overview');
-}
-
 // ── Replay API ────────────────────────────────────────────────────────────────
 
 export type ReplayEventType =
