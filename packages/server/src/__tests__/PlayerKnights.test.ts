@@ -1009,8 +1009,14 @@ describe('Knight claims auto-approve (owner 2026-12-12: approve by default, adju
       const branchStore = new PlayerKnightsStore(new GitHubPlayerKnightsBackend(cfg, noBranch), quietLogger(), { autoApprove: true });
       const res2 = await branchStore.submitClaim({ uid: 'uid-a', displayName: 'A', playerId: 'Gh', knightId: null });
       expect(!res2.ok && res2.code).toBe('unavailable');
-      const tooLarge = vi.fn(async () => new Response(JSON.stringify({ sha: 'sha-big', content: '', encoding: 'none' }), { status: 200 })) as unknown as typeof fetch;
-      await expect(new GitHubPlayerKnightsBackend(cfg, tooLarge).load()).rejects.toThrow();
+      // Over 1 MB GitHub gives no inline content: the raw content is read instead (#679); if that fails it is a read failure.
+      const tooLarge = (rawStatus: number): typeof fetch => vi.fn(async (_url: string | URL | Request, init?: RequestInit) => (
+        String((init?.headers as Record<string, string>).Accept).includes('raw')
+          ? new Response(JSON.stringify({ version: 1, updatedAt: '2026-12-01T00:00:00.000Z', claims: {}, knights: {} }), { status: rawStatus })
+          : new Response(JSON.stringify({ sha: 'sha-big', content: '', encoding: 'none' }), { status: 200 })
+      )) as unknown as typeof fetch;
+      await expect(new GitHubPlayerKnightsBackend(cfg, tooLarge(500)).load()).rejects.toThrow();
+      expect((await new GitHubPlayerKnightsBackend(cfg, tooLarge(200)).load())?.version).toBe('sha-big');
     });
 
     it('a revoked knight does not fall back to the practice layer synced into its shipped profile', async () => {

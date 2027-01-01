@@ -109,6 +109,7 @@ type Fetch = typeof fetch;
 
 /**
  * GitHub Contents API 上的一個 JSON 檔（private repo）：讀回內容與 sha；寫入帶 sha（別人先寫了 → conflict）。
+ * 超過 1 MB 的檔案也讀得到（read() 會多讀一次原始內容）。
  * 每日小觀念（下面的 GitHubBackend）和模擬瓦進行中的題目（simulation/persist.ts）共用。log 只寫狀態碼。
  * `timeoutMs`：每個請求最久等多久。
  */
@@ -130,10 +131,21 @@ export class GitHubJsonFile {
     if (res.status === 404) return null;
     if (!res.ok) throw new Error(`state GET ${res.status}`);
     const body = (await res.json()) as { content?: string; sha?: string; encoding?: string };
-    // 超過 1 MB 的檔案 GitHub 不給內容（encoding = none）：當成讀不到，不能當成空檔（下一次寫入會蓋掉整份）。
-    if (body.encoding === 'none' || (body.content === undefined && body.sha)) throw new Error('state GET content unavailable');
-    const json = Buffer.from(body.content ?? '', 'base64').toString('utf8');
+    // 超過 1 MB 的檔案 GitHub 不給內容（encoding = none、content 是空的），sha 照給：內容改用 raw 再讀一次（上限 100 MB）。
+    // 不能當成空檔（下一次寫入會蓋掉整份）。兩次之間檔案被改過也沒關係：sha 是舊的，下次寫入撞版本，照常重讀、合併。
+    const withheld = body.encoding === 'none' || (body.content === undefined && Boolean(body.sha));
+    if (withheld && !body.sha) throw new Error('state GET content unavailable');
+    const json = withheld ? await this.readRaw() : Buffer.from(body.content ?? '', 'base64').toString('utf8');
     return { json: json ? JSON.parse(json) : null, sha: body.sha ?? null };
+  }
+
+  /** 同一個檔案的原始內容（1 MB 以上也給）。讀不到 → 丟錯（訊息只有狀態碼）。 */
+  private async readRaw(): Promise<string> {
+    const res = await this.fetchImpl(this.url(true), {
+      headers: { ...this.headers(), Accept: 'application/vnd.github.raw+json' }, signal: AbortSignal.timeout(this.timeoutMs),
+    });
+    if (!res.ok) throw new Error(`state GET raw ${res.status}`);
+    return res.text();
   }
 
   /** 寫整份（`text` 是檔案內容）。`sha` = read() 拿到的；檔案被別人改過（409／422）→ conflict。 */
