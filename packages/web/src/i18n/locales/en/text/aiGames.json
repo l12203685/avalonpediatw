@@ -89,7 +89,7 @@
   "AI騎士 優化歷程": "AI Knight tuning history",
   "一回合改藍方、一回合改紅方；這頁只列量過後{0}的改動。": "We tune Blue one round and Red the next; this page lists only changes that were measured and then {0}.",
   "改成預設": "became the default",
-  "共 {0} 回合，其中 {1} 回合有改成預設；數字都是機器人互打，不是真人戰績。更新 {2}。": "{0} rounds, {1} with a change that became the default; all numbers come from bot-vs-bot games, not games against humans. Updated {2}.",
+  "共 {0} 回合（到第 {1} 回合），其中 {2} 回合有改成預設；數字都是機器人互打，不是真人戰績。更新 {3}。": "{0} rounds (up to round {1}), {2} with a change that became the default; all numbers come from bot-vs-bot games, not games against humans. Updated {3}.",
   "現在 vs 起點": "Now vs the starting point",
   "藍方最終勝率（三藍活）": "Blue final win rate (3-Blue, Merlin alive)",
   "任務三藍率": "3-Blue rate",
