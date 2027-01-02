@@ -72,7 +72,7 @@ export default function AiHistoryPage(): JSX.Element {
       <Timeline />
       <footer className="space-y-1 border-t border-zinc-800 pt-3 text-[11px] leading-relaxed text-zinc-500">
         <p>
-          {tx`共 ${DATA.stats.rounds} 回合（到第 ${DATA.stats.latestRound} 回合），其中 ${DATA.stats.adoptedRounds} 回合有改成預設；各回合的數字都是機器人互打，不是真人戰績。更新 ${DATA.generatedAt}。`}
+          {tx`共 ${DATA.stats.rounds} 回合（到第 ${DATA.stats.latestRound} 回合），其中 ${DATA.stats.adoptedRounds} 回合有改成預設；勝率和差值都是機器人互打，不是對真人的戰績。更新 ${DATA.generatedAt}。`}
         </p>
       </footer>
     </div>
