@@ -8,6 +8,7 @@ import {
   type AiDelta, type AiHistoryData, type AiMilestone, type AiSeriesPoint, type HumanRefRow, type RoleFilter,
 } from '../utils/aiHistory';
 import { loadErrorText } from '../utils/loadError';
+import HelpLink from '../components/HelpLink';
 import { LoadError, LoadingHint } from '../components/LoadState';
 import { txNode } from '../hooks/txNode';
 import { useTx } from '../hooks/useTx';
@@ -62,7 +63,7 @@ export default function AiHistoryPage(): JSX.Element {
       <header className="space-y-2">
         <h1 className="flex items-center gap-2 text-lg font-bold"><Bot size={20} className="text-amber-300" />{tx('AI騎士 優化歷程')}</h1>
         <p className="text-xs leading-relaxed text-zinc-300">
-          {txNode`AI騎士 從 10/28 起一回合改藍方、一回合改紅方，每個改法先在機器人互打裡量，勝率確定變好（或判斷更像真人強者）才改成預設。 這頁只列${<strong className="text-white">{tx('改成預設')}</strong>}的改動：做了什麼、為什麼、讓勝率動了多少。`}
+          {txNode`這頁只列量過後${<strong className="text-white">{tx('改成預設')}</strong>}的改動，藍方、紅方都有。`} <HelpLink anchor="help-ai-history" />
         </p>
       </header>
       <Headline human={human} />
@@ -71,10 +72,7 @@ export default function AiHistoryPage(): JSX.Element {
       <Timeline />
       <footer className="space-y-1 border-t border-zinc-800 pt-3 text-[11px] leading-relaxed text-zinc-500">
         <p>
-          {tx`回合紀錄共 ${DATA.stats.rounds} 回合（到第 ${DATA.stats.latestRound} 回合），其中 ${DATA.stats.adoptedRounds} 回合有改法改成預設、${DATA.stats.notAdoptedRounds} 回合量完沒有任何改法通過；有採用的回合裡也有很多候選量過沒有採用，這頁都不列。`}
-        </p>
-        <p>
-          {tx`數字都是全機器人局（10 人局，藍紅雙方都是當時的預設），不是對真人的戰績；差值是「這個改法 − 當時的預設」， 有 95% 區間的寫在方括號裡，只有各組種子點估計的寫成「+1.2／+0.8（2 組）」。更新 ${DATA.generatedAt}。`}
+          {tx`共 ${DATA.stats.rounds} 回合（到第 ${DATA.stats.latestRound} 回合），其中 ${DATA.stats.adoptedRounds} 回合有改成預設；勝率和差值都是機器人互打，不是對真人的戰績。更新 ${DATA.generatedAt}。`}
         </p>
       </footer>
     </div>
@@ -141,7 +139,7 @@ function Headline({ human }: { human: HumanState }): JSX.Element {
       </div>
       {now?.note && <p className="text-[11px] text-zinc-500">{zh(now.note)}。</p>}
       <p className="text-[11px] leading-relaxed text-zinc-500">
-        {tx('機器人兩列是機器人互打。真人列和數據分析「陣容強度」同一份資料、同一個算法（AI騎士 局不算；只算有陣容強度 S 的局）： S = 桌上 10 人開打前 PR 的平均；高端桌的切點跟著數據分析「分組」的 S 上切點，高強度 = S ≥ 65。只當參考目標。')}
+        {tx('前兩列是機器人互打；真人列只當參考目標。')} <HelpLink anchor="help-ai-history" />
       </p>
     </section>
   );
@@ -249,7 +247,7 @@ function TrendChart({ series, human }: { series: AiSeriesPoint[]; human: HumanRe
         )}
       </div>
       <p className="text-[11px] leading-relaxed text-zinc-400">
-        {tx('改紅方的回合藍方勝率會下降，是紅方變強，不是藍方變弱。第 32、33 回合是刻意的取捨：讀人改照真人強者、投票照嚴格的貝氏準則， 機器人互打的勝率先掉，換到判斷更準；之後從玩法上拿回來。第 26–30 回合的任務三藍偏高，是當時紅方還沒學會照強者比例藏牌。 各回合的局數與種子不同，點和點之間差 1 個百分點以內多半是雜訊。')}
+        {tx('改紅方的回合藍方勝率可能會下降，那是紅方變強；回合之間差 1 個百分點以內多半是雜訊。')} <HelpLink anchor="help-ai-history" />
       </p>
       <details className="text-xs text-zinc-300">
         <summary className="cursor-pointer text-zinc-400 hover:text-white">{tx('看數字')}</summary>
@@ -289,7 +287,7 @@ function RoleSummary(): JSX.Element {
     <section aria-labelledby="ai-history-roles" className="space-y-2">
       <h2 id="ai-history-roles" className="flex items-center gap-2 text-sm font-bold"><Users size={16} className="text-emerald-300" />{tx('分角色')}</h2>
       <p className="text-[11px] leading-relaxed text-zinc-400">
-        {tx('每個改動只算進一格（一次改多個角色的算在「整包」）。加總是各改動當時對當時預設量的點估計相加，對手也一直在變， 所以只看量級，不是精確的累計。紅方各格是紅方勝率。')}
+        {tx('加總只看量級，不是精確的累計；紅方各格是紅方勝率。')} <HelpLink anchor="help-ai-history" />
       </p>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         {rows.map((r) => (

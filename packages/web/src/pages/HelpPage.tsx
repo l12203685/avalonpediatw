@@ -142,6 +142,7 @@ const FAQ_SECTIONS: FaqSection[] = [
         get q() { return tx('AI騎士 對局頁記了什麼？'); },
         get a() { return tx('AI騎士 在遊玩頁打的每一局，打完後自動記錄在「AI騎士 對局」頁和 DC #牌譜紀錄與覆盤（標題有「含AI騎士」）。點一局可以看 AI騎士 每個派隊、投票、任務、湖、刺殺的理由；覺得哪一步怪，按「這步怪怪的」寫原因，會貼到那篇 DC 討論串。伺服器剛喚醒時，讀取要等 30–60 秒。'); },
       },
+      { id: 'help-ai-history', q: <HelpTitle k="faq.help-ai-history" />, a: <HelpBody k="faq.help-ai-history" /> },
       {
         id: 'help-seat-filler',
         get q() { return tx('怎麼叫 AI騎士 補位、讓它離開？'); },
