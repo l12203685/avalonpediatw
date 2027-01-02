@@ -63,7 +63,7 @@ export default function AiHistoryPage(): JSX.Element {
       <header className="space-y-2">
         <h1 className="flex items-center gap-2 text-lg font-bold"><Bot size={20} className="text-amber-300" />{tx('AI騎士 優化歷程')}</h1>
         <p className="text-xs leading-relaxed text-zinc-300">
-          {txNode`一回合改藍方、一回合改紅方；這頁只列量過後${<strong className="text-white">{tx('改成預設')}</strong>}的改動。`} <HelpLink anchor="help-ai-history" />
+          {txNode`這頁只列量過後${<strong className="text-white">{tx('改成預設')}</strong>}的改動，藍方、紅方都有。`} <HelpLink anchor="help-ai-history" />
         </p>
       </header>
       <Headline human={human} />
@@ -247,7 +247,7 @@ function TrendChart({ series, human }: { series: AiSeriesPoint[]; human: HumanRe
         )}
       </div>
       <p className="text-[11px] leading-relaxed text-zinc-400">
-        {tx('改紅方的回合藍方勝率會下降，是紅方變強；回合之間差 1 個百分點以內多半是雜訊。')} <HelpLink anchor="help-ai-history" />
+        {tx('改紅方的回合藍方勝率可能會下降，那是紅方變強；回合之間差 1 個百分點以內多半是雜訊。')} <HelpLink anchor="help-ai-history" />
       </p>
       <details className="text-xs text-zinc-300">
         <summary className="cursor-pointer text-zinc-400 hover:text-white">{tx('看數字')}</summary>
