@@ -6,6 +6,7 @@ import { replayRecordGame } from '../utils/recordAdapters';
 import { LoadingHint } from './LoadState';
 import { punct } from '../i18n/tx';
 import { formatMonthDay } from '../utils/displayFormat';
+import { ROLE_TEXT_COLOR } from '../utils/roleTextColor';
 
 /**
  * 近期對局的牌譜視窗（個人戰績頁、個人檔案頁共用；原本兩頁各複製一份）。
@@ -13,12 +14,6 @@ import { formatMonthDay } from '../utils/displayFormat';
  */
 
 export interface GameReplayState { roomId: string; events: GameEvent[]; game: RecentGame | null }
-
-const ROLE_COLORS: Record<string, string> = {
-  merlin: 'text-blue-300', percival: 'text-blue-200', loyal: 'text-blue-400',
-  assassin: 'text-red-400', morgana: 'text-rose-400', mordred: 'text-red-600',
-  oberon: 'text-slate-400', minion: 'text-red-300',
-};
 
 const EVENT_ICONS: Record<string, string> = {
   game_started:              '🎮',
@@ -136,7 +131,7 @@ export default function GameReplayModal({ replay, loading, onClose, roleNames }:
                   <p className="text-xs text-gray-400">{t('profile:replay.playerCount', { count: replay.game.player_count })}</p>
                   <div className="flex items-center gap-2">
                     <span className="text-xs text-gray-400">{t('profile:replay.yourRole')}</span>
-                    <span className={`text-sm font-semibold ${ROLE_COLORS[replay.game.role] ?? 'text-gray-300'}`}>
+                    <span className={`text-sm font-semibold ${ROLE_TEXT_COLOR[replay.game.role] ?? 'text-gray-300'}`}>
                       {roleNames[replay.game.role] ?? replay.game.role}
                     </span>
                     <span className={`text-[10px] px-2 py-0.5 rounded-full ml-auto ${
