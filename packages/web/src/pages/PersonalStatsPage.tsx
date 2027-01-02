@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import {
   ArrowLeft, Users, Swords, History, Loader, AlertCircle, Copy, Check,
   Link2, UserCircle, Mail, Lock, Eye, EyeOff, Shield, TrendingUp,
-  Clock, Trophy, BarChart3, ExternalLink,
+  Clock, Trophy, BarChart3,
 } from 'lucide-react';
 import { useGameStore } from '../store/gameStore';
 import { getStoredToken } from '../services/socket';
